@@ -86,3 +86,15 @@ promozione E2 calma CPU: tentativo 28 FALLITO (campioni: 248 95 164 263 %)
 promozione E2 calma CPU: tentativo 29 FALLITO (campioni: 231 170 323 82 %)
 promozione E2 calma CPU: tentativo 30 FALLITO (campioni: 132 154 97 114 %)
 E2 calma CPU MAI raggiunta in 30 tentativi — STOP prima delle misure
+CODA (criterio p.14): riprende dopo lo stop «E2 calma CPU» del 28/11 18:07; pin s191 = cc97fe04cb00cd50 nella canonica e nello stash; restano E2, quiescenza, micro, conferme post-pin, ORM, http-kernel, server
+promozione E2 calma CPU: PASS al tentativo 2 (campioni: 81 28 29 119 %)
+promozione quiescenza: PASS al tentativo 1
+promozione micro pin s191: rapporto_arith=2.2  [derivata: companion 0.94/0.43] rapporto_prop=2.3  [derivata: companion 0.97/0.42] rapporto_calls=3.6  [derivata: companion 1.63/0.45] rapporto_str=3.5  [derivata: companion 0.53/0.15] rapporto_arr=3.0  [derivata: companion 0.83/0.28] rapporto_re=2.5  [derivata: companion 0.91/0.36] 
+conferma post-pin ret-buf-dq-k0 (guardia, pin s191 vs stash s190, stessa toolchain; ns/iter = 65 Ret): D=+100.00 rumore=220.00 segni=2/5 A=6470.00 B=6370.00 ns/iter (N=1000000 dal driver) (attesa piatta o favorevole: nessuna leva di S-195 bersaglia il Ret; D ≤ −260 ns/iter = −4 ns/Ret con 5/5 segni = regressione da dichiarare)
+conferma post-pin mcalls-dq (guardia, pin s191 vs stash s190): D=+2.83 rumore=2.83 segni=5/5 A=136.67 B=133.83 ns/iter (N=60000000 dal driver) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)
+conferma post-pin calls-dq (guardia, pin s191 vs stash s190): D=-0.17 rumore=1.33 segni=1/5 A=81.00 B=81.17 ns/iter (N=60000000 dal driver) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)
+conferma post-pin prop-dq (guardia, pin s191 vs stash s190): D=+0.60 rumore=0.27 segni=5/5 A=33.53 B=32.93 ns/iter (N=150000000 dal driver) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)
+promozione gate ORM: fail-set per NOME == baseline (16 nomi) · Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, Skipped: 59, Incomplete: 2. · orm.rc=2 (exit PHPUnit, non gate)
+promozione gate http-kernel: 0E/0F · Tests: 1665, Assertions: 3850, PHPUnit Warnings: 2, Warnings: 5, Deprecations: 128. · hk.rc=1 (exit PHPUnit per warning/deprecation: il gate è sul summary — rilievo 4 S-180, dichiarato)
+promozione server: passo pin-server.sh TOLTO (criterio s194 p.9); canonica ripristinata dallo stash php-server-s191 = c413398a44f9b0a4 (pin di record intatto)
+PROMOZIONE COMPLETA rc=0 (da promo-out/rcb; catena del 28/11 fino ai gate di fixture + coda s195-promo-coda.sh): pin s191 = cc97fe04cb00cd50
