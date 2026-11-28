@@ -1,0 +1,44 @@
+2,5c2,4
+< # s195-catena-A.sh — S-195 register slice, form A = 8271e07d (criterion s195-criterio-fetta-registri.md p.4, p.8, p.12):
+< # (1) acceptance with the flag off (default) s195A, (2) acceptance with PHPR_REG_SLICE=1 exported s195Aon, (3) ORM instructions pin source
+< # (abcbfd90) against the candidate at its default (cost of HAVING the forms), (4) ORM candidate off/on alternated on wrappers that fix the
+< # flag (paths without spaces), (5) WordPress pin source, off, on. Outcome: out/catena-A.out, .rc, .done.
+---
+> # s195-catena-A2.sh — S-195 register slice, counter-test A2 = 21ce6c1d (criterion s195-criterio-fetta-registri.md p.13): the instruction
+> # counts of s195-catena-A.sh only (no acceptance: one attribute changed), with the pin-source binary already built by chain A.
+> # Declared copy of the counting part of s195-catena-A.sh (manifest s195-catena-A2-copia.diff). Outcome: out/catena-A2.out, .rc, .done.
+10,11c9,10
+< PINSRC=abcbfd9010e12079030856bca3750fec18e5f619; A=8271e07dab8ef43e3aeb796586407024b81d0956
+< V="$O/catena-A.out"; : > "$V"; rm -f "$O/catena-A.rc" "$O/catena-A.done"; RC=0
+---
+> A=21ce6c1d98b27a6106515bd7de21e7af168942b8
+> V="$O/catena-A2.out"; : > "$V"; rm -f "$O/catena-A2.rc" "$O/catena-A2.done"; RC=0
+13,17c12,13
+< bash "$P/wp192-harness/s192-accettazione.sh" s195A > "$O/catena-A-acc.log" 2>&1; r=$?
+< echo "accettazione s195A (flag spento): rc=$r" >> "$V"; [ "$r" = 0 ] || RC=1
+< PHPR_REG_SLICE=1 bash "$P/wp192-harness/s192-accettazione.sh" s195Aon > "$O/catena-A-acc-on.log" 2>&1; r=$?
+< echo "accettazione s195Aon (PHPR_REG_SLICE=1): rc=$r" >> "$V"; [ "$r" = 0 ] || RC=1
+< REPS=2 python3 "$W4/s194-orm-istruzioni.py" PIN=$PINSRC A=$A > "$O/catena-A-orm-pin.log" 2>&1; r=$?
+---
+> [ -x "$T/phpr-s195-P" ] || exit 2
+> REPS=2 python3 "$W4/s194-orm-istruzioni.py" PIN=$T/phpr-s195-P A=$A > "$O/catena-A2-orm-pin.log" 2>&1; r=$?
+19c15
+< cp "$W4/out/phpr-orm-istr-A" "$T/phpr-s195-A" && cp "$W4/out/phpr-orm-istr-PIN" "$T/phpr-s195-P" || exit 2
+---
+> cp "$W4/out/phpr-orm-istr-A" "$T/phpr-s195-A" || exit 2
+22c18
+< REPS=2 python3 "$W4/s194-orm-istruzioni.py" OFF=$T/phpr-s195-A0 ON=$T/phpr-s195-A1 > "$O/catena-A-orm-a.log" 2>&1; r=$?
+---
+> REPS=2 python3 "$W4/s194-orm-istruzioni.py" OFF=$T/phpr-s195-A0 ON=$T/phpr-s195-A1 > "$O/catena-A2-orm-a.log" 2>&1; r=$?
+24c20
+< REPS=2 python3 "$W4/s194-orm-istruzioni.py" ON=$T/phpr-s195-A1 OFF=$T/phpr-s195-A0 > "$O/catena-A-orm-b.log" 2>&1; r=$?
+---
+> REPS=2 python3 "$W4/s194-orm-istruzioni.py" ON=$T/phpr-s195-A1 OFF=$T/phpr-s195-A0 > "$O/catena-A2-orm-b.log" 2>&1; r=$?
+26c22
+< python3 "$W4/s194-wp-istruzioni.py" PIN=$T/phpr-s195-P OFF=$T/phpr-s195-A0 ON=$T/phpr-s195-A1 > "$O/catena-A-wp.log" 2>&1; r=$?
+---
+> python3 "$W4/s194-wp-istruzioni.py" PIN=$T/phpr-s195-P OFF=$T/phpr-s195-A0 ON=$T/phpr-s195-A1 > "$O/catena-A2-wp.log" 2>&1; r=$?
+28c24
+< echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/catena-A.rc"; : > "$O/catena-A.done"; exit "$RC"
+---
+> echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/catena-A2.rc"; : > "$O/catena-A2.done"; exit "$RC"

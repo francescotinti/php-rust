@@ -174,3 +174,12 @@ OFF        istruzioni  3434.947 G (dispersione 0.00 %)  vs PIN  -0.01 %  cicli 1
 ON         istruzioni  3439.625 G (dispersione 0.00 %)  vs PIN  +0.13 %  cicli 1181.824 G  user 652.77 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
 uploads-guard restore rc=0
 fine rc=0 2026-11-28 22:19:46
+== s194 WordPress (phpunit full) istruzioni ritirate per gamba, 2026-11-28 22:37:33 (direzione sul lavoro, non verdetto di tempo) ==
+binario PIN = /private/tmp/phpr-s195-P sha 6f4be83a2ac3b0d6
+binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
+binario ON = /private/tmp/phpr-s195-A1 sha 43927e55c2e7d986
+PIN        istruzioni  3436.189 G (dispersione 0.00 %)  vs PIN  +0.00 %  cicli 1194.557 G  user 658.45 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+OFF        istruzioni  3438.342 G (dispersione 0.00 %)  vs PIN  +0.06 %  cicli 1236.424 G  user 666.03 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+ON         istruzioni  3438.127 G (dispersione 0.00 %)  vs PIN  +0.06 %  cicli 1219.159 G  user 665.15 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-11-28 23:18:22
