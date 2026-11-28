@@ -7,6 +7,7 @@ use super::{RunExit, Vm};
 use php_types::{PhpError, Zval};
 
 impl<'m> Vm<'m> {
+    #[inline(always)] // A2 (criterion p.13): the out-of-line call cost more than the dispatch it saved
     pub(super) fn ret_direct(&mut self, top: usize, baseline: usize, ret: Zval) -> Result<Option<RunExit>, PhpError> {
         let fused = {
             let f = &self.frames[top];

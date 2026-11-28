@@ -164,3 +164,21 @@ binario S = /private/tmp/phpr-s195-S sha e0efb4dcc08624b0
 J          istruzioni   211.326 G (dispersione 0.04 %)  vs J  +0.00 %  cicli   60.598 G  user  27.62 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
 S          istruzioni   211.197 G (dispersione 0.00 %)  vs J  -0.06 %  cicli   60.560 G  user  27.61 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
 fine rc=0 2026-11-28 05:45:20
+== s194 ORM istruzioni ritirate per gamba, REPS=2, 2026-11-28 21:28:17 (direzione sul lavoro, non verdetto di tempo) ==
+binario PIN = abcbfd9010e12079030856bca3750fec18e5f619 sha 6f4be83a2ac3b0d6
+binario A = 8271e07dab8ef43e3aeb796586407024b81d0956 sha 9bd2a1a16697e411
+PIN        istruzioni   211.548 G (dispersione 0.10 %)  vs PIN  +0.00 %  cicli   61.968 G  user  28.12 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   211.649 G (dispersione 0.12 %)  vs PIN  +0.05 %  cicli   62.113 G  user  28.21 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-28 21:35:30
+== s194 ORM istruzioni ritirate per gamba, REPS=2, 2026-11-28 21:35:32 (direzione sul lavoro, non verdetto di tempo) ==
+binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
+binario ON = /private/tmp/phpr-s195-A1 sha 43927e55c2e7d986
+OFF        istruzioni   211.393 G (dispersione 0.01 %)  vs OFF  +0.00 %  cicli   60.949 G  user  27.77 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+ON         istruzioni   211.435 G (dispersione 0.07 %)  vs OFF  +0.02 %  cicli   61.075 G  user  27.84 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-28 21:37:45
+== s194 ORM istruzioni ritirate per gamba, REPS=2, 2026-11-28 21:37:45 (direzione sul lavoro, non verdetto di tempo) ==
+binario ON = /private/tmp/phpr-s195-A1 sha 43927e55c2e7d986
+binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
+ON         istruzioni   211.357 G (dispersione 0.02 %)  vs ON  +0.00 %  cicli   61.063 G  user  27.83 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+OFF        istruzioni   211.494 G (dispersione 0.11 %)  vs ON  +0.07 %  cicli   60.846 G  user  27.71 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-28 21:39:58
