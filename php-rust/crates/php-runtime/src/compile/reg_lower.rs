@@ -138,7 +138,7 @@ fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
         | Op::BinarySCSC { .. } | Op::IncDecSlotPop { .. } | Op::PropGetSlot { .. }
         | Op::PropSetPop { .. } | Op::StringifySlot { .. }
         | Op::PropGetSlotRecv { .. } | Op::BinaryTCPropSetPop { .. }
-        | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. }
+        | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. } | Op::RetConst(..) | Op::RetSlot(..)
         | Op::ConcatNConst { .. }
         | Op::ConcatN { .. } | Op::Echo { .. }
         | Op::Print { .. } | Op::Stringify { .. } | Op::ArrayInit { .. }
@@ -198,7 +198,7 @@ fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
 
 /// A foldable `LoadVar` source: index fits u16 and the name const equals
 /// `slot_names[slot]` (warning parity). `LoadSlot` is silent — never folded.
-fn fold_slot(f: &Func, i: usize) -> Option<u16> {
+pub(super) fn fold_slot(f: &Func, i: usize) -> Option<u16> {
     match &f.ops[i] {
         Op::LoadVar { slot, name } if *slot <= u16::MAX as u32 => {
             match &f.consts[*name as usize] {
@@ -215,7 +215,7 @@ fn fold_slot(f: &Func, i: usize) -> Option<u16> {
 }
 
 /// A foldable `PushConst` source (index fits u16).
-fn fold_const(f: &Func, i: usize) -> Option<u16> {
+pub(super) fn fold_const(f: &Func, i: usize) -> Option<u16> {
     match &f.ops[i] {
         Op::PushConst(c) if *c <= u16::MAX as u32 => Some(*c as u16),
         _ => None,
@@ -390,7 +390,7 @@ fn bin_op_of(op: &Op) -> Option<BinOp> {
         | Op::BinarySCSC { .. } | Op::IncDecSlotPop { .. } | Op::IncDecSlotJmp { .. }
         | Op::PropGetSlot { .. } | Op::PropSetPop { .. } | Op::StringifySlot { .. }
         | Op::PropGetSlotRecv { .. } | Op::BinaryTCPropSetPop { .. }
-        | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. }
+        | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. } | Op::RetConst(..) | Op::RetSlot(..)
         | Op::ConcatNConst { .. }
         | Op::CmpJmpSS { .. } | Op::CmpJmpSC { .. }
         | Op::ConcatN { .. } | Op::JumpIfNotNull { .. } | Op::JumpIfNull { .. }
@@ -1026,7 +1026,7 @@ echo g(1), ($h)(2), C::K;"#;
                 | Op::PropGetSlotRecv { .. }
                 | Op::BinaryTCPropSetPop { .. }
                 | Op::BinarySCSCDst { .. }
-                | Op::LoadVarPushConst { .. }
+                | Op::LoadVarPushConst { .. } | Op::RetConst(..) | Op::RetSlot(..)
                 // S-109 lotto-3: e questa.
                 | Op::ConcatNConst { .. }
         )

@@ -165,6 +165,7 @@ fn effect(op: &Op, park_targets: &[usize]) -> Effect {
             e.uses.push(*slot as u32);
         }
         Op::LoadVarPushConst { slot, .. } => e.uses.push(*slot as u32),
+        Op::RetSlot(s) => { e.uses.push(*s as u32); e.fall = false; } // S-195: a use and a terminator
         Op::PropGetSlot { slot, .. } | Op::StringifySlot { slot } => {
             e.uses.push(*slot as u32)
         }
@@ -332,7 +333,7 @@ fn effect(op: &Op, park_targets: &[usize]) -> Effect {
         }
 
         // ----- terminatori -----
-        Op::Ret | Op::Throw | Op::Rethrow | Op::Exit { .. } | Op::Fatal(_) => e.fall = false,
+        Op::Ret | Op::RetConst(_) | Op::Throw | Op::Rethrow | Op::Exit { .. } | Op::Fatal(_) => e.fall = false,
 
         // ----- nessun effetto sugli slot PER INDICE, fall-through -----
         // A-TH-97-2 / A-SK-97-2 (Concilio WP-97): l'elenco e' ESPLICITO e il
@@ -736,7 +737,7 @@ fn renounce(func: &Func) -> (bool, Bits) {
             | Op::PropUnset { .. }
             | Op::PushConst { .. }
             | Op::PushUndef { .. }
-            | Op::Ret { .. }
+            | Op::Ret { .. } | Op::RetConst(..) | Op::RetSlot(..)
             | Op::Rethrow { .. }
             | Op::StampThrowable { .. }
             | Op::StaticCall { .. }

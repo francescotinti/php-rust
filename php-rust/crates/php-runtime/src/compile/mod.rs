@@ -36,6 +36,7 @@ use crate::hir::{
 };
 
 mod arg_hazard;
+mod reg_slice;
 mod class;
 mod func;
 pub(crate) mod reg_lower;

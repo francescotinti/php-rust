@@ -4314,10 +4314,10 @@ impl<'m> super::Vm<'m> {
                     super::census_time::ret_slow(&self.frames[top], top);
                     #[cfg(feature = "op-census")]
                     super::census::census_branch(if self.frames[top].func.ret_shape != 0 { "Ret: generale, tipo di ritorno dichiarato" } else { "Ret: generale, altro motivo" });
-                    if let Some(exit) = self.ret_slow(top, baseline)? {
-                        return Ok(exit);
-                    }
+                    if let Some(exit) = self.ret_slow(top, baseline)? { return Ok(exit); }
                 }
+                Op::RetConst(c) => { let v = func.consts[*c as usize].to_zval(); if let Some(exit) = self.ret_direct(top, baseline, v)? { return Ok(exit); } } // S-195 register slice, form A
+                Op::RetSlot(s) => { let v = self.reg_load_slot(top, func, *s); if let Some(exit) = self.ret_direct(top, baseline, v)? { return Ok(exit); } }
                 Op::Yield { has_key } => {
                     // Suspend the running generator frame (GEN). Pop the yielded
                     // value (and key), park the frame back under its handle id, and
@@ -7164,7 +7164,7 @@ impl<'m> super::Vm<'m> {
     /// handler; qui passano forma ≠ 0, flag, `ret_cell`, `$this`, foreach,
     /// `ext`, `$$` e il ritorno di `main`.
     #[inline(never)]
-    fn ret_slow(&mut self, top: usize, baseline: usize) -> Result<Option<RunExit>, PhpError> {
+    pub(super) fn ret_slow(&mut self, top: usize, baseline: usize) -> Result<Option<RunExit>, PhpError> {
         if self.frames[top].func.ret_shape == Func::RS_HINT && self.ret_hint_exact(top) { return self.ret_typed_fused(top, baseline); } // S-194 C1b
         let mut ret = self.frames[top].stack.pop().unwrap_or(Zval::Null);
         let func = self.frames[top].func;

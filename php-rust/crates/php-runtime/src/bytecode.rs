@@ -961,7 +961,7 @@ pub enum Op {
     /// `[v] -> ` (frame ends) — pop the return value and unwind the current
     /// frame to the caller, which receives it on *its* operand stack. A function
     /// body with no explicit `return` ends with `PushConst(null); Ret`.
-    Ret,
+    Ret, RetConst(u16), RetSlot(u16), // S-195 register slice (user waiver 28/11): `PushConst; Ret` / `LoadVar; Ret` in one op, emitted only by compile/reg_slice
     /// `[value]` or `[key, value] -> [sent]` (GEN) — suspend the running
     /// generator frame at a `yield`. Pops the yielded value (and key, if
     /// `has_key`), parks the frame (with its `ip` already past this op), and
