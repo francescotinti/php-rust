@@ -1,0 +1,369 @@
+# Debian packaging build lane.
+#
+# Builds the phpr Debian packages (php-rust/debian) on the same distro
+# the packages target and publishes them as workflow artifacts:
+#   - phpr-cli_*_amd64.deb, phpr-server_*_amd64.deb
+#   - native source set (.dsc, .tar.xz) + .changes/.buildinfo
+#
+# This lane is deliberately SEPARATE from ci.yml (the build-and-test
+# gate for main): it does not run unit tests (they live in ci.yml and
+# in the local oracle gates). It reacts to the packaging branch and to
+# main.
+#
+# apt repository (php-rust/packaging/apt/README.md): every run turns
+# the packages it built into an apt repository and installs them from
+# it in a clean container, with the signature enforced. Off main, or
+# while the archive key is not set up, the repository is signed with a
+# throwaway key and never leaves the run (a rehearsal). On main, with
+# the secret APT_GPG_PRIVATE_KEY and its public half committed, it is
+# signed with the archive key and published on GitHub Pages under
+# /apt/. Third-party actions of the jobs that follow the build are
+# pinned by commit SHA.
+#
+# Toolchain stance (php-rust pins rustc/cargo 1.98.1):
+#   The lane builds on debian:trixie, whose rustc (1.85) can never
+#   satisfy the "rustc (>= 1.98)" Build-Depends. The PINNED toolchain
+#   therefore ALWAYS arrives via rustup — fetched with curl from the
+#   official https://sh.rustup.rs installer, never from the Debian
+#   archive — so the compiler follows the pin, not the suite. The
+#   resolved absolute toolchain pair is handed to dpkg-buildpackage
+#   via CARGO/RUSTC (debian/rules honours both). debian/rules strips
+#   ~/.cargo/bin from the build PATH, so rustup's proxy shims stay
+#   inert even in rustup mode.
+#
+# The workspace layout: the git repo ROOT contains php-rust/ (the cargo
+# workspace + debian/). dpkg-buildpackage runs in php-rust/ and writes
+# its artifacts (../) to the repo root.
+name: debian-packages
+
+on:
+  push:
+    branches: [debian-packaging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: php-rust
+
+concurrency:
+  group: debian-packages-${{ github.ref }}
+  # A run on main may be signing or deploying: it is never cancelled.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build-packages:
+    runs-on: ubuntu-latest
+    # The packaging target distro. trixie's rustc is older than the
+    # pin (1.85 vs 1.98.1), so the compiler never comes from apt here:
+    # the pinned toolchain is rustup-installed in a later step.
+    container: docker.io/library/debian:trixie
+    timeout-minutes: 60
+    steps:
+      # With git in the container actions/checkout makes a real clone:
+      # the snapshot version below is derived from the commit.
+      - name: Install git (for the snapshot version)
+        working-directory: /
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - uses: actions/checkout@v5
+
+      - name: Report build environment
+        run: |
+          head -2 /etc/os-release
+          dpkg --print-architecture
+
+      - name: Install build dependencies
+        # trixie cannot resolve "rustc (>= 1.98)" (debian/control), so
+        # apt-get build-dep is out: install the Build-Depends EXPLICITLY,
+        # MINUS rustc/cargo — the pinned toolchain arrives via rustup in
+        # the next step. libgd3/libtidy58 come along as runtime
+        # dependencies of the -dev packages, so the later `dpkg -i`
+        # smoke step needs no extra dependency resolution. lintian ships
+        # here too for the gate below.
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            dpkg-dev curl ca-certificates \
+            build-essential debhelper cmake pkgconf \
+            zlib1g-dev libxml2-dev libxslt1-dev libgd-dev libtidy-dev \
+            libclang-dev lintian
+
+      # Installs the pinned toolchain per the lane's policy and exposes
+      # the absolute paths via step outputs. rustup itself comes from
+      # the official installer (curl), the toolchain from the pin in
+      # rust-toolchain.toml.
+      - name: Install the pinned toolchain (rustup via curl)
+        id: toolchain
+        run: |
+          pinned=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          echo "pinned: $pinned"
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain none
+          . "$HOME/.cargo/env"
+          rustup toolchain install "$pinned" --profile minimal
+          cargo_bin=$(rustup which --toolchain "$pinned" cargo)
+          rustc_bin=$(rustup which --toolchain "$pinned" rustc)
+          echo "cargo=$cargo_bin" >> "$GITHUB_OUTPUT"
+          echo "rustc=$rustc_bin" >> "$GITHUB_OUTPUT"
+          "$rustc_bin" --version
+          "$cargo_bin" --version
+          cat "$GITHUB_OUTPUT" | sed 's/^/resolved: /'
+
+      # <changelog version>+git<commit time, UTC>.<sha>: every build of a
+      # later commit is an upgrade for apt, and still older than the
+      # next version in debian/changelog.
+      - name: Snapshot version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh packaging/apt/snapshot-version.sh
+
+      - name: Build packages
+        env:
+          CARGO: ${{ steps.toolchain.outputs.cargo }}
+          RUSTC: ${{ steps.toolchain.outputs.rustc }}
+        run: |
+          # -d (no check-builddeps): dpkg cannot see the rustup
+          # toolchain, and trixie's apt rustc could never satisfy
+          # ">= 1.98" anyway. Every other Build-Depend was installed
+          # explicitly in the earlier step; the lane was validated
+          # end-to-end on trixie (build, lintian gate, dpkg -i, both
+          # packaged smoke tests green).
+          dpkg-buildpackage -us -uc -d
+
+      - name: Lintian (fail on errors; warnings reported)
+        run: |
+          lintian --pedantic --fail-on error ../*.changes
+
+      # Installed-package smoke: the same tests autopkgtest would run on
+      # a real testbed (debian/tests/{cli,server}), executed as root in
+      # this container. dpkg -i needs no dependency resolution here: the
+      # build-dep step already installed every runtime library.
+      - name: Smoke test (installed packages)
+        run: |
+          dpkg -i ../phpr-cli_*_amd64.deb ../phpr-server_*_amd64.deb
+          debian/tests/cli
+          debian/tests/server
+
+      - name: Collect artifacts
+        run: |
+          ls -l ..
+          mkdir -p /tmp/out && cp ../*.deb ../*.dsc ../*.tar.xz ../*.changes ../*.buildinfo /tmp/out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phpr-debian-packages-amd64
+          path: /tmp/out/*
+          if-no-files-found: error
+
+  apt-repo:
+    name: Build the apt repository
+    needs: build-packages
+    runs-on: ubuntu-latest
+    container: docker.io/library/debian:trixie
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.mode.outputs.publish }}
+    steps:
+      - name: Install git and the repository tools
+        working-directory: /
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates reprepro gnupg dpkg-dev
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: phpr-debian-packages-amd64
+          path: php-rust/ci-debs
+
+      # The archive key signs only: on main, when the secret is set and
+      # its public half is committed, and for the commit that is the
+      # head of main right now (a re-run of an older run signs nothing).
+      # Everything else is a rehearsal with a throwaway key.
+      - name: Signing mode
+        id: mode
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          set -eu
+          publish=false
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::notice title=apt repository rehearsal::not main: signed with a throwaway key, not published"
+          elif [ -z "$APT_GPG_PRIVATE_KEY" ] || [ ! -f packaging/apt/phpr-archive-keyring.asc ]; then
+            echo "::notice title=apt repository rehearsal::the archive key is not set up (packaging/apt/README.md): signed with a throwaway key, not published"
+          else
+            head=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+            if [ "$head" = "$GITHUB_SHA" ]; then
+              publish=true
+            else
+              echo "::notice title=apt repository rehearsal::$GITHUB_SHA is not the head of main ($head): signed with a throwaway key, not published"
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign the repository
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          PUBLISH: ${{ steps.mode.outputs.publish }}
+        run: |
+          set -eu
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          if [ "$PUBLISH" = true ]; then
+            printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+            # the key the repository is signed with must be the committed one
+            want=$(gpg --batch --show-keys --with-colons packaging/apt/phpr-archive-keyring.asc | awk -F: '$1 == "fpr" { print $10; exit }')
+            have=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+            [ -n "$want" ] && [ "$want" = "$have" ] || { echo "the secret key ($have) is not the committed archive key ($want)" >&2; exit 1; }
+          else
+            gpg --batch --quiet --pinentry-mode loopback --passphrase '' \
+              --quick-generate-key 'phpr CI rehearsal key (not an archive key)' ed25519 sign 1d
+          fi
+          mkdir debs
+          cp ci-debs/*.deb debs/
+          sh packaging/apt/build-apt-repo.sh debs site/apt
+          cp packaging/apt/index.html site/index.html
+          gpgconf --kill all || true
+          rm -rf "$GNUPGHOME"
+          find site -type f | sort
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: phpr-apt-site
+          path: php-rust/site
+          if-no-files-found: error
+
+  # The repository as a user meets it: a clean trixie, the sources entry
+  # of the documentation with Signed-By enforced, the packages and their
+  # dependencies resolved by apt. Only the URI differs (the files of
+  # this run instead of Pages).
+  apt-install:
+    name: Install from the apt repository
+    needs: apt-repo
+    runs-on: ubuntu-latest
+    container: docker.io/library/debian:trixie
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: phpr-apt-site
+          path: /srv/phpr-site
+
+      - name: Install phpr-cli and phpr-server with apt
+        working-directory: /
+        run: |
+          set -eu
+          install -d -m 0755 /etc/apt/keyrings
+          cp /srv/phpr-site/apt/phpr-archive-keyring.asc /etc/apt/keyrings/phpr-archive-keyring.asc
+          printf '%s\n' 'Types: deb' 'URIs: file:/srv/phpr-site/apt' 'Suites: stable' 'Components: main' \
+            'Architectures: amd64' 'Signed-By: /etc/apt/keyrings/phpr-archive-keyring.asc' \
+            > /etc/apt/sources.list.d/phpr.sources
+          apt-get update
+          apt-cache policy phpr-cli phpr-server
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends phpr-cli phpr-server
+          dpkg-query -W phpr-cli phpr-server
+
+      - name: The installed interpreter runs
+        working-directory: /
+        run: |
+          set -eu
+          printf '%s\n' '<?php echo 6 * 7, "\n";' > /tmp/answer.php
+          [ "$(phpr /tmp/answer.php)" = 42 ]
+          [ "$(php /tmp/answer.php)" = 42 ]
+
+  deploy:
+    name: Publish on GitHub Pages
+    needs: [apt-repo, apt-install]
+    if: needs.apt-repo.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      current: ${{ steps.head.outputs.current }}
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Asked again at the last moment: a run that main has moved past
+      # while it was building must not put an older repository over a
+      # newer one.
+      - id: head
+        name: Is this still the head of main?
+        working-directory: /
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Pages not updated::$GITHUB_SHA is not the head of main ($head), so it does not publish"
+          fi
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: steps.head.outputs.current == 'true'
+        with:
+          name: phpr-apt-site
+          path: site
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: steps.head.outputs.current == 'true'
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.head.outputs.current == 'true'
+        with:
+          path: site
+      - id: deployment
+        if: steps.head.outputs.current == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # The published repository, fetched over HTTPS from Pages: catches a
+  # broken signature, repository file or URL that the install from the
+  # run's own files cannot see.
+  apt-install-published:
+    name: Install from the published repository
+    needs: deploy
+    if: needs.deploy.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    container: docker.io/library/debian:trixie
+    timeout-minutes: 15
+    env:
+      BASE: ${{ needs.deploy.outputs.url }}
+    steps:
+      - name: Install phpr-cli and phpr-server from Pages
+        working-directory: /
+        run: |
+          set -eu
+          base=${BASE%/}
+          apt-get update -qq
+          apt-get install -y --no-install-recommends ca-certificates curl
+          install -d -m 0755 /etc/apt/keyrings
+          curl -fsSLo /etc/apt/keyrings/phpr-archive-keyring.asc "$base/apt/phpr-archive-keyring.asc"
+          printf '%s\n' 'Types: deb' "URIs: $base/apt" 'Suites: stable' 'Components: main' \
+            'Architectures: amd64' 'Signed-By: /etc/apt/keyrings/phpr-archive-keyring.asc' \
+            > /etc/apt/sources.list.d/phpr.sources
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends phpr-cli phpr-server
+          printf '%s\n' '<?php echo 6 * 7, "\n";' > /tmp/answer.php
+          [ "$(phpr /tmp/answer.php)" = 42 ]
+      - name: It is the build this run published
+        working-directory: /
+        run: |
+          set -eu
+          v=$(dpkg-query -W -f '${Version}' phpr-cli)
+          echo "$v"
+          # Pages' CDN can serve the previous index for a few minutes: a
+          # mismatch is reported, the install itself is what must not fail.
+          case "$v" in
+          *"$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"*) ;;
+          *) echo "::warning title=Older package::the repository still served an older build than $GITHUB_SHA" ;;
+          esac
