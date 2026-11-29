@@ -200,3 +200,25 @@ binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
 ON         istruzioni   211.619 G (dispersione 0.05 %)  vs ON  +0.00 %  cicli   63.834 G  user  28.44 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
 OFF        istruzioni   211.785 G (dispersione 0.19 %)  vs ON  +0.08 %  cicli   66.369 G  user  29.66 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
 fine rc=0 2026-11-28 22:34:03
+== s194 ORM istruzioni ritirate per gamba, REPS=2, 2026-11-29 09:04:08 (direzione sul lavoro, non verdetto di tempo) ==
+binario PIN = abcbfd9010e12079030856bca3750fec18e5f619 sha 6f4be83a2ac3b0d6
+binario A = 54321342cbbbc644d1f5034a9c058f951f986526 sha 78d09f1650f17988
+PIN        istruzioni   211.526 G (dispersione 0.01 %)  vs PIN  +0.00 %  cicli   60.449 G  user  27.52 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   211.563 G (dispersione 0.00 %)  vs PIN  +0.02 %  cicli   60.686 G  user  27.65 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-29 09:11:15
+== s194 ORM istruzioni ritirate per gamba, REPS=2, 2026-11-29 09:11:19 (direzione sul lavoro, non verdetto di tempo) ==
+binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
+binario B = /private/tmp/phpr-s195-AB sha 5f2688e4c65ffda4
+binario C = /private/tmp/phpr-s195-AC sha 8704627d300713e3
+OFF        istruzioni   211.569 G (dispersione 0.03 %)  vs OFF  +0.00 %  cicli   60.646 G  user  27.64 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   211.552 G (dispersione 0.04 %)  vs OFF  -0.01 %  cicli   60.390 G  user  27.54 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+C          istruzioni   211.479 G (dispersione 0.01 %)  vs OFF  -0.04 %  cicli   60.534 G  user  27.60 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-29 09:14:36
+== s194 ORM istruzioni ritirate per gamba, REPS=2, 2026-11-29 09:14:36 (direzione sul lavoro, non verdetto di tempo) ==
+binario C = /private/tmp/phpr-s195-AC sha 8704627d300713e3
+binario B = /private/tmp/phpr-s195-AB sha 5f2688e4c65ffda4
+binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
+C          istruzioni   211.618 G (dispersione 0.11 %)  vs C  +0.00 %  cicli   60.617 G  user  27.64 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   211.497 G (dispersione 0.05 %)  vs C  -0.06 %  cicli   60.563 G  user  27.61 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+OFF        istruzioni   211.583 G (dispersione 0.07 %)  vs C  -0.02 %  cicli   60.652 G  user  27.64 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-29 09:17:54
