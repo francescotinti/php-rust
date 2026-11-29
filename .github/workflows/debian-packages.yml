@@ -7,18 +7,25 @@
 #
 # This lane is deliberately SEPARATE from ci.yml (the build-and-test
 # gate for main): it does not run unit tests (they live in ci.yml and
-# in the local oracle gates). It reacts to the packaging branch and to
-# main.
+# in the local oracle gates). It reacts to the packaging branch, to
+# main and to release tags (v<version of debian/changelog>).
 #
 # apt repository (php-rust/packaging/apt/README.md): every run turns
-# the packages it built into an apt repository and installs them from
-# it in a clean container, with the signature enforced. Off main, or
-# while the archive key is not set up, the repository is signed with a
-# throwaway key and never leaves the run (a rehearsal). On main, with
-# the secret APT_GPG_PRIVATE_KEY and its public half committed, it is
-# signed with the archive key and published on GitHub Pages under
-# /apt/. Third-party actions of the jobs that follow the build are
-# pinned by commit SHA.
+# the packages it built, together with the packages of every earlier
+# GitHub release, into an apt repository and installs its own packages
+# from it in a clean container, with the signature enforced.
+#   - A branch run is a rehearsal: snapshot version, throwaway key,
+#     nothing leaves the run.
+#   - Only a release tag publishes, and only a deliberate one: the tag
+#     must name the changelog version and sit on main, the secret
+#     APT_GPG_PRIVATE_KEY must be the committed archive key. The run
+#     then creates the GitHub release (the durable store of the
+#     packages) and publishes the repository on GitHub Pages under
+#     /apt/. Earlier versions stay installable (apt install
+#     phpr-cli=<version>): Pages replaces the whole site at each deploy,
+#     so the repository is rebuilt from the releases every time.
+# Third-party actions of the jobs that follow the build are pinned by
+# commit SHA.
 #
 # Toolchain stance (php-rust pins rustc/cargo 1.98.1):
 #   The lane builds on debian:trixie, whose rustc (1.85) can never
@@ -39,6 +46,7 @@ name: debian-packages
 on:
   push:
     branches: [debian-packaging, main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -49,9 +57,10 @@ defaults:
     working-directory: php-rust
 
 concurrency:
-  group: debian-packages-${{ github.ref }}
-  # A run on main may be signing or deploying: it is never cancelled.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # A release run signs and deploys: it is never cancelled, and release
+  # runs share one group, so two releases publish one after the other.
+  group: ${{ startsWith(github.ref, 'refs/tags/') && 'debian-packages-release' || format('debian-packages-{0}', github.ref) }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build-packages:
@@ -61,6 +70,8 @@ jobs:
     # the pinned toolchain is rustup-installed in a later step.
     container: docker.io/library/debian:trixie
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       # With git in the container actions/checkout makes a real clone:
       # the snapshot version below is derived from the commit.
@@ -114,13 +125,29 @@ jobs:
           "$cargo_bin" --version
           cat "$GITHUB_OUTPUT" | sed 's/^/resolved: /'
 
-      # <changelog version>+git<commit time, UTC>.<sha>: every build of a
-      # later commit is an upgrade for apt, and still older than the
-      # next version in debian/changelog.
-      - name: Snapshot version
+      # A release tag builds debian/changelog as it is, and must name its
+      # version. Any other run gets a snapshot version,
+      # <changelog version>+git<commit time, UTC>.<sha>, newer than the
+      # release it builds on and older than the next one.
+      - name: Version
+        id: version
         run: |
+          set -eu
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          sh packaging/apt/snapshot-version.sh
+          case "$GITHUB_REF" in
+          refs/tags/*)
+            version=$(dpkg-parsechangelog -S Version)
+            if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+              echo "::error title=Tag and changelog disagree::tag $GITHUB_REF_NAME, debian/changelog $version (expected tag v$version)" >&2
+              exit 1
+            fi
+            ;;
+          *)
+            version=$(sh packaging/apt/snapshot-version.sh)
+            ;;
+          esac
+          echo "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build packages
         env:
@@ -168,12 +195,13 @@ jobs:
     timeout-minutes: 15
     outputs:
       publish: ${{ steps.mode.outputs.publish }}
+      released: ${{ steps.collect.outputs.released }}
     steps:
       - name: Install git and the repository tools
         working-directory: /
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends git ca-certificates reprepro gnupg dpkg-dev
+          apt-get install -y --no-install-recommends git ca-certificates reprepro gnupg dpkg-dev curl jq
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -182,30 +210,79 @@ jobs:
           name: phpr-debian-packages-amd64
           path: php-rust/ci-debs
 
-      # The archive key signs only: on main, when the secret is set and
-      # its public half is committed, and for the commit that is the
-      # head of main right now (a re-run of an older run signs nothing).
+      # The archive key signs only a deliberate release: a tag (the build
+      # job has checked that it names the changelog version) whose commit
+      # is on main, with the secret set and its public half committed.
       # Everything else is a rehearsal with a throwaway key.
       - name: Signing mode
         id: mode
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           publish=false
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::notice title=apt repository rehearsal::not main: signed with a throwaway key, not published"
-          elif [ -z "$APT_GPG_PRIVATE_KEY" ] || [ ! -f packaging/apt/phpr-archive-keyring.asc ]; then
-            echo "::notice title=apt repository rehearsal::the archive key is not set up (packaging/apt/README.md): signed with a throwaway key, not published"
-          else
-            head=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
-            if [ "$head" = "$GITHUB_SHA" ]; then
-              publish=true
+          case "$GITHUB_REF" in
+          refs/tags/*)
+            if [ -z "$APT_GPG_PRIVATE_KEY" ] || [ ! -f packaging/apt/phpr-archive-keyring.asc ]; then
+              echo "::warning title=Release not published::the archive key is not set up (packaging/apt/README.md): signed with a throwaway key, not published"
             else
-              echo "::notice title=apt repository rehearsal::$GITHUB_SHA is not the head of main ($head): signed with a throwaway key, not published"
+              # "ahead" or "identical": main contains the tagged commit
+              status=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" | jq -r .status)
+              case "$status" in
+              ahead | identical) publish=true ;;
+              *) echo "::error title=Tag not on main::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main (compare: $status); nothing is signed" >&2; exit 1 ;;
+              esac
             fi
-          fi
+            ;;
+          *)
+            echo "::notice title=apt repository rehearsal::not a release tag: signed with a throwaway key, not published"
+            ;;
+          esac
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+      # Every released version stays in the repository. The packages of
+      # the earlier releases come from the GitHub releases, byte for byte
+      # as they were published. If this tag already has a release (a
+      # re-run), its packages are taken from there too, and the ones this
+      # run built are dropped: a published version never changes its bytes.
+      - name: Collect the packages of every release
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir debs
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases?per_page=100" > /tmp/releases.json
+          jq -r '.[] | select(.draft | not) | .tag_name as $t | .assets[]
+                 | select(.name | endswith(".deb")) | [$t, .name, .url] | @tsv' /tmp/releases.json > /tmp/assets.tsv
+          released=false
+          while IFS="$(printf '\t')" read -r tag name url; do
+            [ -n "$name" ] || continue
+            echo "release $tag: $name"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' -o "debs/$name" "$url"
+            [ "$tag" != "$GITHUB_REF_NAME" ] || released=true
+          done < /tmp/assets.tsv
+          if [ "$released" = true ]; then
+            echo "::notice title=Release exists::$GITHUB_REF_NAME is already released: its published packages are used"
+          else
+            cp ci-debs/*.deb debs/
+          fi
+          # A rehearsal also proves that two versions live side by side:
+          # the phpr-cli of this run once more, under a version older than
+          # any release.
+          case "$GITHUB_REF" in
+          refs/tags/*) ;;
+          *)
+            dpkg-deb -R ci-debs/phpr-cli_*.deb /tmp/older
+            sed -i 's/^Version: .*/Version: 0.0.0~rehearsal/' /tmp/older/DEBIAN/control
+            dpkg-deb --root-owner-group -b /tmp/older debs/phpr-cli_0.0.0~rehearsal_amd64.deb
+            ;;
+          esac
+          echo "released=$released" >> "$GITHUB_OUTPUT"
+          ls -l debs
 
       - name: Build and sign the repository
         env:
@@ -225,8 +302,6 @@ jobs:
             gpg --batch --quiet --pinentry-mode loopback --passphrase '' \
               --quick-generate-key 'phpr CI rehearsal key (not an archive key)' ed25519 sign 1d
           fi
-          mkdir debs
-          cp ci-debs/*.deb debs/
           sh packaging/apt/build-apt-repo.sh debs site/apt
           cp packaging/apt/index.html site/index.html
           gpgconf --kill all || true
@@ -242,13 +317,16 @@ jobs:
   # The repository as a user meets it: a clean trixie, the sources entry
   # of the documentation with Signed-By enforced, the packages and their
   # dependencies resolved by apt. Only the URI differs (the files of
-  # this run instead of Pages).
+  # this run instead of Pages). The version of this run is installed by
+  # name, the way an earlier release is.
   apt-install:
     name: Install from the apt repository
-    needs: apt-repo
+    needs: [build-packages, apt-repo]
     runs-on: ubuntu-latest
     container: docker.io/library/debian:trixie
     timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.build-packages.outputs.version }}
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -265,8 +343,9 @@ jobs:
             'Architectures: amd64' 'Signed-By: /etc/apt/keyrings/phpr-archive-keyring.asc' \
             > /etc/apt/sources.list.d/phpr.sources
           apt-get update
-          apt-cache policy phpr-cli phpr-server
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends phpr-cli phpr-server
+          apt-cache madison phpr-cli phpr-server
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            "phpr-cli=$VERSION" "phpr-server=$VERSION"
           dpkg-query -W phpr-cli phpr-server
 
       - name: The installed interpreter runs
@@ -277,14 +356,56 @@ jobs:
           [ "$(phpr /tmp/answer.php)" = 42 ]
           [ "$(php /tmp/answer.php)" = 42 ]
 
+      # Rehearsal only: the older version the repository job added is
+      # still offered next to the new one, and apt can go back to it.
+      - name: An older version stays installable
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        working-directory: /
+        run: |
+          set -eu
+          apt-cache madison phpr-cli | grep -qF '0.0.0~rehearsal'
+          apt-cache madison phpr-cli | grep -qF "$VERSION"
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --allow-downgrades \
+            'phpr-cli=0.0.0~rehearsal'
+          [ "$(dpkg-query -W -f '${Version}' phpr-cli)" = '0.0.0~rehearsal' ]
+          [ "$(phpr /tmp/answer.php)" = 42 ]
+
+  # The GitHub release is the durable store: the repository of every
+  # later release is rebuilt from the packages attached here. Made before
+  # the deploy, so that nothing is ever published that is not stored. A
+  # re-run finds the release and leaves it alone.
+  release:
+    name: Create the GitHub release
+    needs: [build-packages, apt-repo, apt-install]
+    if: needs.apt-repo.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: needs.apt-repo.outputs.released != 'true'
+        with:
+          name: phpr-debian-packages-amd64
+          path: release
+      - name: Create the release
+        if: needs.apt-repo.outputs.released != 'true'
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "phpr ${{ needs.build-packages.outputs.version }}" --generate-notes \
+            release/*.deb release/*.dsc release/*.tar.xz release/*.changes release/*.buildinfo
+
   deploy:
     name: Publish on GitHub Pages
-    needs: [apt-repo, apt-install]
+    needs: [apt-repo, apt-install, release]
     if: needs.apt-repo.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      current: ${{ steps.head.outputs.current }}
       url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       contents: read
@@ -294,36 +415,15 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # Asked again at the last moment: a run that main has moved past
-      # while it was building must not put an older repository over a
-      # newer one.
-      - id: head
-        name: Is this still the head of main?
-        working-directory: /
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" = "$GITHUB_SHA" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Pages not updated::$GITHUB_SHA is not the head of main ($head), so it does not publish"
-          fi
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        if: steps.head.outputs.current == 'true'
         with:
           name: phpr-apt-site
           path: site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-        if: steps.head.outputs.current == 'true'
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: steps.head.outputs.current == 'true'
         with:
           path: site
       - id: deployment
-        if: steps.head.outputs.current == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   # The published repository, fetched over HTTPS from Pages: catches a
@@ -331,13 +431,13 @@ jobs:
   # run's own files cannot see.
   apt-install-published:
     name: Install from the published repository
-    needs: deploy
-    if: needs.deploy.outputs.current == 'true'
+    needs: [build-packages, deploy]
     runs-on: ubuntu-latest
     container: docker.io/library/debian:trixie
     timeout-minutes: 15
     env:
       BASE: ${{ needs.deploy.outputs.url }}
+      VERSION: ${{ needs.build-packages.outputs.version }}
     steps:
       - name: Install phpr-cli and phpr-server from Pages
         working-directory: /
@@ -351,19 +451,14 @@ jobs:
           printf '%s\n' 'Types: deb' "URIs: $base/apt" 'Suites: stable' 'Components: main' \
             'Architectures: amd64' 'Signed-By: /etc/apt/keyrings/phpr-archive-keyring.asc' \
             > /etc/apt/sources.list.d/phpr.sources
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends phpr-cli phpr-server
+          # Pages' CDN can serve the previous index for a few minutes
+          n=0
+          until apt-get update && apt-cache madison phpr-cli | grep -qF "$VERSION"; do
+            n=$((n + 1))
+            [ "$n" -lt 10 ] || { echo "the published repository does not offer $VERSION" >&2; exit 1; }
+            sleep 60
+          done
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            "phpr-cli=$VERSION" "phpr-server=$VERSION"
           printf '%s\n' '<?php echo 6 * 7, "\n";' > /tmp/answer.php
           [ "$(phpr /tmp/answer.php)" = 42 ]
-      - name: It is the build this run published
-        working-directory: /
-        run: |
-          set -eu
-          v=$(dpkg-query -W -f '${Version}' phpr-cli)
-          echo "$v"
-          # Pages' CDN can serve the previous index for a few minutes: a
-          # mismatch is reported, the install itself is what must not fail.
-          case "$v" in
-          *"$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"*) ;;
-          *) echo "::warning title=Older package::the repository still served an older build than $GITHUB_SHA" ;;
-          esac

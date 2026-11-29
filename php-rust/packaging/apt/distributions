@@ -4,5 +4,6 @@ Suite: stable
 Codename: trixie
 Architectures: amd64
 Components: main
-Description: phpr, a reimplementation of PHP 8.5 in Rust (snapshot builds of main)
+Description: phpr, a reimplementation of PHP 8.5 in Rust (released versions)
 SignWith: yes
+Limit: 0
