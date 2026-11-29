@@ -1,0 +1,3 @@
+24,25d23
+< 
+< Deprecated: strtoupper(): Passing null to parameter #1 ($string) of type string is deprecated in fetta-bc.php on line 45
