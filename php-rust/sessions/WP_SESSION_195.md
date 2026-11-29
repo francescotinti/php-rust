@@ -17,6 +17,10 @@
 1. Notte s191 contro s190 (criterio di notte da scrivere prima): è il verdetto di tempo del pin.
 2. Fetta a registri: denti di p.7, poi forma A (`RetConst`/`RetSlot`), col conto a tre bracci.
 3. Catalogo: quattro divergenze trovate per caso, tutte già nel pin (ordine dei distruttori degli elementi di un array · id di oggetto riusato · riga dell'avviso «Undefined variable» di un `return $x` · `strlen` di una variabile non definita senza il Deprecated).
+## PR #10 (Bernd Zeimetz, packaging Debian)
+- I 7 commit della PR riportati sul `main` di oggi con autore preservato (`e51fb9a2` … `ff55d3d2`), ramo `debian-packaging` su origin; lane Debian e CI locale verdi; ringraziamento pubblicato sulla PR.
+- 29/11, su indicazione di Bernd (chiave GPG nei secret, pacchetti firmati in CI, repository su GitHub Pages): commit `e5cdc771` sullo stesso ramo. `packaging/apt/build-apt-repo.sh` (reprepro), versioni snapshot `0.1.0+git<ora del commit>.<sha>`, quattro job nuovi nella lane (repository, installazione con apt in un trixie pulito con firma imposta, pubblicazione su Pages, installazione dal pubblicato). Fuori da `main` o senza chiave: prova con chiave usa-e-getta, niente esce dalla corsa. Prova verde (corsa 46231387757); i due job di pubblicazione NON sono mai girati.
+- Restano all'utente: ff di `main`, chiave d'archivio + secret + Pages (`packaging/apt/README.md`). Aperta per NOME: più istanze di `phpr-server` (template systemd), da decidere una volta per tutte le distribuzioni.
 ## Lezioni
 - Un tetto misurato con gli strumenti che ci sono già costa un'ora e toglie di mezzo una discussione di molte sessioni.
 - Una soglia in cicli si scrive solo dopo un giro A-A nella stessa finestra: qui il rumore fra due copie dello stesso binario era 1,7 cicli.
