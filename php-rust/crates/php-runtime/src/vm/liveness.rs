@@ -164,7 +164,7 @@ fn effect(op: &Op, park_targets: &[usize]) -> Effect {
             e.uses.push(*recv as u32);
             e.uses.push(*slot as u32);
         }
-        Op::LoadVarPushConst { slot, .. } => e.uses.push(*slot as u32),
+        Op::LoadVarPushConst { slot, .. } | Op::CallBuiltinSlot { slot, .. } | Op::MethodCallSlot { slot, .. } => e.uses.push(*slot as u32), // S-195: a read of the slot, then the call
         Op::PropGetSlot { slot, .. } | Op::StringifySlot { slot } => {
             e.uses.push(*slot as u32)
         }
@@ -547,7 +547,7 @@ fn renounce(func: &Func) -> (bool, Bits) {
             // stessa strada di ri-lowering: rinuncia per prudenza, non perche'
             // sia provato che legga lo scope.
             Op::NewAnonDeferred { .. } | Op::DeclareDeferred { .. } => whole = true,
-            Op::CallBuiltin { name, .. } | Op::Strlen { name, .. } | Op::Count { name, .. }
+            Op::CallBuiltin { name, .. } | Op::CallBuiltinSlot { name, .. } | Op::Strlen { name, .. } | Op::Count { name, .. }
             | Op::CallBuiltinSpread { name, .. }
             | Op::CallHostBuiltin { name, .. }
             | Op::CallHostBuiltinRef { name, .. }
@@ -736,7 +736,7 @@ fn renounce(func: &Func) -> (bool, Bits) {
             | Op::PropUnset { .. }
             | Op::PushConst { .. }
             | Op::PushUndef { .. }
-            | Op::Ret { .. }
+            | Op::Ret { .. } | Op::CallBuiltinSlot { .. } | Op::MethodCallSlot { .. }
             | Op::Rethrow { .. }
             | Op::StampThrowable { .. }
             | Op::StaticCall { .. }

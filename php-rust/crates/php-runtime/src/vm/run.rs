@@ -366,7 +366,7 @@ impl<'m> super::Vm<'m> {
     /// seed-aware (`unit_slot_name`): a linked `{main}` cedes its
     /// `slot_names` table to the VM seed prefix (WP-65) AFTER the pass ran,
     /// and the seed prefix is byte-identical to the ceded table by contract.
-    fn reg_load_slot(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
+    pub(super) fn reg_load_slot(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
         let i = slot as usize;
         if matches!(self.frames[top].slots[i], Zval::Undef) {
             let msg = format!(
@@ -4303,7 +4303,7 @@ impl<'m> super::Vm<'m> {
                         if self.frames.len() == baseline {
                             return Ok(RunExit::Returned(ret));
                         }
-                        self.frames[top - 1].stack.push(ret);
+                        self.ret_deliver(top - 1, ret); // S-195 register slice, form B (vm/ret_deliver): a plain push when the flag is off
                         continue;
                     }
                     // Ogni altro Ret (forma ≠ 0, flag, ret_cell, $this, foreach, ext,
@@ -4314,10 +4314,10 @@ impl<'m> super::Vm<'m> {
                     super::census_time::ret_slow(&self.frames[top], top);
                     #[cfg(feature = "op-census")]
                     super::census::census_branch(if self.frames[top].func.ret_shape != 0 { "Ret: generale, tipo di ritorno dichiarato" } else { "Ret: generale, altro motivo" });
-                    if let Some(exit) = self.ret_slow(top, baseline)? {
-                        return Ok(exit);
-                    }
+                    if let Some(exit) = self.ret_slow(top, baseline)? { return Ok(exit); }
                 }
+                Op::CallBuiltinSlot { name, argc, f, fl, slot } => self.call_builtin_slot(top, func, ip, name, *argc, f.0, *fl, *slot)?, // S-195 register slice, form C (vm/call_slot)
+                Op::MethodCallSlot { method, argc, ic, deref, slot } => self.method_call_slot(top, func, ip, method, *argc, ic, *deref, *slot)?,
                 Op::Yield { has_key } => {
                     // Suspend the running generator frame (GEN). Pop the yielded
                     // value (and key), park the frame back under its handle id, and
@@ -7038,7 +7038,7 @@ impl<'m> super::Vm<'m> {
     /// chiamante prosegue sul funnel generico invariato.
     /// Criterio: wp165-harness/s165-criterio-mc1.md.
     #[inline(never)]
-    fn methodcall_fast(
+    pub(super) fn methodcall_fast(
         &mut self,
         top: usize,
         n: usize,

@@ -14,6 +14,8 @@ class M {
     public function byref(&$a) { $a = "changed"; return 1; }
     public function var(...$xs) { return count($xs); }
     public static function st($a) { return "st:$a"; }
+    public function zero() { return "zero"; }
+    public function self() { return $this; }
 }
 // --- B: discarded result ---
 k();
@@ -58,4 +60,13 @@ $name = "one"; echo $m->$name($a), " ", (clone $m)->one($arr), "\n";
 $nul = null;
 try { $nul->one($a); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), " line ", $e->getLine(), "\n"; }
 echo $nul?->one($a) ?? "nullsafe", "\n";
+// --- C: receiver from a variable, no argument ---
+echo $m->zero(), " ", $m->self()->zero(), "\n";
+$mr = &$m; echo $mr->zero(), "\n";
+try { $undef4->zero(); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), " line ", $e->getLine(), "\n"; }
+try { $nul->zero(); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), " line ", $e->getLine(), "\n"; }
+$str = "text"; try { $str->zero(); } catch (Error $e) { echo $e->getMessage(), "\n"; }
+$fn = function () { return "closure"; }; echo $fn->call($m), " ", $fn(), "\n"; // `$fn->__invoke()` is "undefined method" on the pin: a divergence of its own, kept out of this tooth
+function g2() { yield 1; yield 2; } $g2 = g2(); echo $g2->current(); $g2->next(); echo $g2->current(), "\n";
+for ($i = 0; $i < 3; $i++) { $acc = $m->zero(); } echo $acc, "\n";
 echo "end\n";

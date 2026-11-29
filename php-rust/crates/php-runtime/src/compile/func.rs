@@ -166,6 +166,9 @@ pub(super) fn compile_body(
     // esplicito nei due valori via `compile_program_with_mode`.
     if ctx.reg_lower {
         super::reg_lower::lower_func(&mut f);
+        if super::reg_slice::mode() & 2 != 0 {
+            super::reg_slice::lower_calls(&mut f); // S-195 register slice, form C
+        }
     }
     Ok(f)
 }

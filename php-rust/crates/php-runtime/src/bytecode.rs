@@ -871,7 +871,7 @@ pub enum Op {
     /// tree-walker does). Arguments are popped into a `&[Zval]`; the builtin runs
     /// against a `Ctx { out, diags }` borrowed from the VM. Builtins that need the
     /// evaluator (higher-order, class-introspection, `define`…) are *not* emitted (the compiler rejects them).
-    CallBuiltin { name: Rc<[u8]>, argc: u32, f: crate::vm::builtin_fast::BuiltinPtr, fl: u8 },
+    CallBuiltin { name: Rc<[u8]>, argc: u32, f: crate::vm::builtin_fast::BuiltinPtr, fl: u8 }, CallBuiltinSlot { name: Rc<[u8]>, argc: u32, f: crate::vm::builtin_fast::BuiltinPtr, fl: u8, slot: u16 }, // S-195 register slice, form C (user waiver 28/11): `LoadVar(slot); CallBuiltin` in one op, emitted only by compile/reg_slice
     Strlen { name: Rc<[u8]>, f: crate::vm::builtin_fast::BuiltinPtr }, Count { name: Rc<[u8]>, f: crate::vm::builtin_fast::BuiltinPtr }, // S-194 (user waiver): dedicated `strlen($x)` / `count($x)`, `[x] -> [len]`; every non-trivial case falls back to the CallBuiltin path
     /// `f(comp…)` into a by-value builtin where at least one component is a spread
     /// `...$src` (step 56b): one value per leading component is on the stack;
@@ -1104,7 +1104,7 @@ pub enum Op {
     /// frame's `RET_DEREF` flag instead of a trailing [`Op::DerefTop`]; false
     /// only for the `$x =& $o->m()` bind (`assign_ref_call`), whose
     /// `BindRefToChecked` needs the raw `Ref`.
-    MethodCall { method: Rc<[u8]>, argc: u32, ic: MethodIc, deref: bool },
+    MethodCall { method: Rc<[u8]>, argc: u32, ic: MethodIc, deref: bool }, MethodCallSlot { method: Rc<[u8]>, argc: u32, ic: MethodIc, deref: bool, slot: u16 }, // S-195 form C: `LoadVar(slot); MethodCall` in one op
     /// `[] -> [result]` — fused zero-argument `$this->m()` (WP-36, bigram
     /// This→MethodCall): same semantics as `This` + `MethodCall{argc: 0}` by
     /// construction (the handler feeds the shared `method_call` funnel), minus
