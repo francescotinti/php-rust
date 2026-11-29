@@ -1,0 +1,20 @@
+macchina ferma 2026-11-29 12:16:35 load=2.99
+giro W,pin,spento,B,C: rc=0
+binario C = /private/tmp/phpr-s195-AC sha 8704627d300713e3
+W          istruzioni  3436.680 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1183.393 G  user 643.10 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+PIN        istruzioni  3435.050 G (dispersione 0.00 %)  vs W  -0.05 %  cicli 1163.938 G  user 643.93 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+OFF        istruzioni  3438.595 G (dispersione 0.00 %)  vs W  +0.06 %  cicli 1172.343 G  user 647.36 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+B          istruzioni  3442.908 G (dispersione 0.00 %)  vs W  +0.18 %  cicli 1173.344 G  user 647.01 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+C          istruzioni  3435.223 G (dispersione 0.00 %)  vs W  -0.04 %  cicli 1168.855 G  user 646.66 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-11-29 13:22:23
+giro W,C,B,spento,pin: rc=0
+binario PIN = /private/tmp/phpr-s195-P sha 6f4be83a2ac3b0d6
+W          istruzioni  3434.125 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1166.514 G  user 645.46 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+C          istruzioni  3436.929 G (dispersione 0.00 %)  vs W  +0.08 %  cicli 1167.664 G  user 646.42 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+B          istruzioni  3441.189 G (dispersione 0.00 %)  vs W  +0.21 %  cicli 1170.882 G  user 646.80 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+OFF        istruzioni  3442.630 G (dispersione 0.00 %)  vs W  +0.25 %  cicli 1171.900 G  user 646.79 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+PIN        istruzioni  3437.586 G (dispersione 0.00 %)  vs W  +0.10 %  cicli 1170.325 G  user 646.56 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-11-29 16:49:01
+esito rc=0 2026-11-29 16:49:01
