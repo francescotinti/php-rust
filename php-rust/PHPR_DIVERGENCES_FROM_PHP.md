@@ -1340,6 +1340,30 @@ separato dopo la Parte B (leggere `timeout` del contesto, in difetto
 deve riportare 60; sonda bilaterale sull'oracle con server che accetta e tace;
 `file.rs` è al cap LOC ⇒ file nuovo).
 
+### 3.40 ✅ CURATA 2026-11-29 (S-195; residui dichiarati) `$closure->__invoke(...)` e le forme `[$closure, '__invoke']`
+
+Trovata scrivendo il dente della fetta a registri. Il pin s191 rispondeva
+«Call to undefined method Closure::__invoke()»: un ricevente closure conosceva
+solo `bindTo` e `call`. Ora `$c->__invoke(...)` è la chiamata `$c(...)` (stesso
+frame, stessi parametri per riferimento), e `[$c, '__invoke']` vale come
+callable per `$a()`, `call_user_func`, `is_callable`, `method_exists`. Dente:
+`php-cli/tests/closure_invoke.rs` (atteso = oracle). Corpus: 7 test congelati
+passano (emenda `wp195-harness/s195-corpus-emenda-2026-11-29.out`).
+
+Residui, visti sui 7 test che falliscono ancora più avanti (non curati qui):
+- **Messaggi passando da `__invoke`**: l'oracle omette «, called in F on line N»
+  (TypeError d'argomento) e «in F on line N» (ArgumentCountError) perché il
+  chiamante è interno; phpr li mette (closure_059).
+- **`$e =& $x($a)`** con callee che ritorna per riferimento (closure o oggetto
+  invocabile): il legame non avviene; via `->__invoke($a)` sì (closure_014).
+- **`is_callable([$closure, '__invoke'], false, $name)`**: il nome esce «Array»
+  invece di «Closure::__invoke» (closure_016).
+- **`Closure::fromCallable([$closure, '__invoke'])`**: «is not callable»
+  (bug78689).
+- **`var_dump` di una closure** senza le voci `static` e `this`;
+  **`is_a($closure, 'closure')`** false (closure_020, call_user_func_003);
+  bug77627 da leggere.
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con

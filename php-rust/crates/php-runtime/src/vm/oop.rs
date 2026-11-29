@@ -1363,6 +1363,10 @@ impl<'m> Vm<'m> {
         // are dispatched natively — a closure is not a user object (step 19-6).
         if let Zval::Closure(cl) = &this {
             let cl = Rc::clone(cl);
+            // `$c->__invoke(...)` is the call `$c(...)`: same frame, same by-ref mask.
+            if method.eq_ignore_ascii_case(b"__invoke") {
+                return self.invoke_value(this, args);
+            }
             let result = self.closure_instance_method(&cl, method, decay_args(args))?;
             let result =
                 if deref && matches!(result, Zval::Ref(_)) { result.deref_clone() } else { result };

@@ -3243,10 +3243,10 @@ impl<'m> super::Vm<'m> {
                 "method_exists() expects exactly 2 arguments".to_string(),
             ));
         };
-        let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else {
-            return Ok(Zval::Bool(false));
-        };
         let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
+        if Self::is_closure_invoke(&a0.deref_clone(), m.as_bytes()) { return Ok(Zval::Bool(true)); }
+        let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else { return Ok(Zval::Bool(false)); };
+        // Every closure value has `__invoke` (no method table behind it).
         // Abstract/interface-declared methods exist in Zend's function table
         // even without a body — the reflect walk covers them.
         Ok(Zval::Bool(

@@ -272,7 +272,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/clone/clone_with_010.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/clone/clone_with_011.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/clone/clone_with_013.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/bug52060.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/bug52193.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/bug69802_2.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/bug70630.phpt
@@ -283,7 +282,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/bug78689.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/bug79778.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_012.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_013.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_014.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_016.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_019.phpt
@@ -292,7 +290,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_024.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_026.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_027.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_030.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_031.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_034.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_035.phpt
@@ -300,7 +297,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_039.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_040.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_042.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_058.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_059.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_061.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_062.phpt
@@ -320,8 +316,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_from_callable_rebinding.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_get_current.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_instantiate.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_invoke_case_insensitive.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_invoke_ref_warning.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_static_property_error.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/closure_write_prop.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/closures/gh8083.phpt
@@ -1377,7 +1371,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/use_unlinked_class.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/varSyntax/tempDimFetchByRefError.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/varSyntax/tempPropFetchByRefError.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/variadic/closure_invoke.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/weakrefs/gh10043-001.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/weakrefs/gh10043-002.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/weakrefs/gh10043-005.phpt

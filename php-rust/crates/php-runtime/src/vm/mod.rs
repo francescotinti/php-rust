@@ -11173,7 +11173,7 @@ impl<'m> Vm<'m> {
                 if elems.len() != 2 {
                     return false;
                 }
-                let Zval::Str(m) = &elems[1] else { return false };
+                let Zval::Str(m) = &elems[1] else { return false }; if Self::is_closure_invoke(&elems[0], m.as_bytes()) { return true; }
                 match self.class_id_from_value(&elems[0]) {
                     Some(cid) => {
                         let is_obj = matches!(elems[0], Zval::Object(_));
@@ -11760,7 +11760,7 @@ impl<'m> Vm<'m> {
     /// anyway (non-object/native receiver, `__call` routing, unresolved or
     /// invisible method).
     fn instance_arg_ref_target(&self, top: usize, this: &Zval, method: &[u8]) -> Option<&'m Func> {
-        let Zval::Object(o) = this else { return None };
+        let Zval::Object(o) = this else { return self.closure_invoke_target(this, method) };
         let cid = o.borrow().class_id as usize;
         let resolved = resolve_method_runtime(&self.classes, cid, method);
         // Mirror the dispatch's private-rebind so the by-ref mask matches the

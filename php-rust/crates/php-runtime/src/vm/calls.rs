@@ -631,6 +631,7 @@ impl<'m> Vm<'m> {
                 let cid = self.resolve_dynamic_class(&elems[0])?;
                 self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
             }
+            c @ Zval::Closure(_) if Self::is_closure_invoke(c, &method) => self.invoke_value(c.clone(), args),
             _ => Err(not_callable()),
         };
 
@@ -854,6 +855,22 @@ impl<'m> Vm<'m> {
         } else {
             false
         }
+    }
+
+    /// The callee whose signature decides SEND_VAR_EX for `$c->__invoke(...)`
+    /// on a closure receiver; `None` for any other receiver or method.
+    pub(super) fn closure_invoke_target(&self, this: &Zval, method: &[u8]) -> Option<&'m Func> {
+        let Zval::Closure(cl) = this else { return None };
+        if !method.eq_ignore_ascii_case(b"__invoke") {
+            return None;
+        }
+        self.closure_func_mod(cl).map(|(f, _)| f)
+    }
+
+    /// Whether `[v, m]` names the `__invoke` of a closure value: every closure
+    /// has one, although `Closure` is not a class with a method table here.
+    pub(super) fn is_closure_invoke(v: &Zval, m: &[u8]) -> bool {
+        matches!(v, Zval::Closure(_)) && m.eq_ignore_ascii_case(b"__invoke")
     }
 
     /// Built-in methods on a closure value: `$c->bindTo($newThis)` (rebind) and
