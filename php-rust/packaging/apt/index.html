@@ -12,9 +12,11 @@ pre { background: #f4f4f4; padding: 1rem; overflow-x: auto; }
 </head>
 <body>
 <h1>phpr apt repository</h1>
-<p>Signed snapshot builds of <a href="https://github.com/francescotinti/php-rust">php-rust</a>
+<p>Signed packages of <a href="https://github.com/francescotinti/php-rust">php-rust</a>
 for Debian 13 (trixie), amd64: <code>phpr-cli</code> and <code>phpr-server</code>.
-The repository holds the latest build of <code>main</code> only.</p>
+The repository holds every released version: <code>apt install</code> takes the latest,
+<code>apt install phpr-cli=&lt;version&gt;</code> an earlier one
+(<code>apt list -a phpr-cli</code> lists them).</p>
 <pre>install -d -m 0755 /etc/apt/keyrings
 curl -fsSLo /etc/apt/keyrings/phpr-archive-keyring.asc \
     https://francescotinti.github.io/php-rust/apt/phpr-archive-keyring.asc
