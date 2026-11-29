@@ -1,6 +1,6 @@
 //! S-195 register slice (criterion `wp195-harness/s195-criterio-fetta-registri.md`, p.15): the register forms the measured
-//! ceiling says are still missing, behind `PHPR_REG_SLICE` (`B`, `C`, `BC` or `1`; absent or anything else = off).
-//! Form B (the return value handed to the caller's `Pop` / `StoreSlot`) has no op of its own and lives in `vm/ret_deliver`.
+//! ceiling says are still missing, behind `PHPR_REG_SLICE` (`C`, `BC` or `1`; absent or anything else = off).
+//! Form B (the return value handed to the caller's `Pop` / `StoreSlot`) was WITHDRAWN on 29/11 (criterion p.19: it cost with the flag off).
 //! Form C, here: `LoadVar(s); CallBuiltin` (the variable is the last argument) becomes `CallBuiltinSlot; CallBuiltin` and
 //! `LoadVar(s); MethodCall` becomes `MethodCallSlot; MethodCall`, whatever the variable is there: in practice the receiver of
 //! a call without arguments (`$o->m()`), since a variable argument of a method is a `PushRefArg`. The first op of
@@ -9,15 +9,13 @@
 
 use crate::bytecode::{Func, Op};
 
-/// Process mode of the slice, read once: bit 0 = form B, bit 1 = form C. The unit cache lives inside the process, so a cached
+/// Process mode of the slice, read once: bit 1 = form C (bit 0 was form B, withdrawn). The unit cache lives inside the process, so a cached
 /// unit never meets another mode.
 #[inline]
 pub(crate) fn mode() -> u8 {
     static V: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
     *V.get_or_init(|| match std::env::var_os("PHPR_REG_SLICE").as_deref().and_then(|v| v.to_str()) {
-        Some("B") => 1,
-        Some("C") => 2,
-        Some("BC") | Some("1") => 3,
+        Some("C") | Some("BC") | Some("1") => 2,
         _ => 0,
     })
 }

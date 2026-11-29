@@ -4303,7 +4303,7 @@ impl<'m> super::Vm<'m> {
                         if self.frames.len() == baseline {
                             return Ok(RunExit::Returned(ret));
                         }
-                        self.ret_deliver(top - 1, ret); // S-195 register slice, form B (vm/ret_deliver): a plain push when the flag is off
+                        self.frames[top - 1].stack.push(ret);
                         continue;
                     }
                     // Ogni altro Ret (forma ≠ 0, flag, ret_cell, $this, foreach, ext,
