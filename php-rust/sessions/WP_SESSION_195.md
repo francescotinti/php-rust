@@ -26,6 +26,7 @@
 ## Fetta a registri, forme B e C (29/11, ordine dell'utente) e `$closure->__invoke()`
 - B e C scritte dietro `PHPR_REG_SLICE` (`54321342`), accettazione verde a flag spento e acceso. Tre conti WordPress: due di mattina a macchina condivisa (non convincenti: la prima gamba di ogni corsa è la più alta del suo binario) e uno a macchina ferma con gamba di riscaldamento scartata (`s195-bc-fermo.out`): spento +0,125 % sul pin (i due giri concordano) ⇒ condizione (ii) violata; B senza resa ⇒ **B si ritira**; C accesa al livello del pin ⇒ controprova senza B dichiarata (criterio p.19), non ancora lanciata.
 - `$closure->__invoke()` (trovata scrivendo il dente): curata con le forme `[$closure, '__invoke']`; dente `php-cli/tests/closure_invoke.rs`; accettazione `s195inv`: batteria 1794/0/2, corpus 7 congelati che passano e 7 che falliscono più avanti, zero pass→fail, emenda dichiarata e gate rigiocato rc=0. Residui a catalogo §3.40.
+- Forma B tolta dall'albero (`7cfbf9aa`); controprova K (sola C) lanciata con `s195-catena-K.sh`, parte a coda CI vuota. Incidente: l'emenda del corpus ha cambiato le liste congelate nell'albero vivo mentre la CI giudicava commit più vecchi ⇒ `corpus-FAIL` falso su `4fb5b9f3` (atteso anche sui tre commit successivi fino a `6b74b4cb` escluso).
 ## Lezioni
 - Un tetto misurato con gli strumenti che ci sono già costa un'ora e toglie di mezzo una discussione di molte sessioni.
 - Una soglia in cicli si scrive solo dopo un giro A-A nella stessa finestra: qui il rumore fra due copie dello stesso binario era 1,7 cicli.
