@@ -19,7 +19,7 @@ installed phpr.
 **Every released version stays in the repository.** GitHub Pages replaces the
 whole site at each deploy, so the durable store is the GitHub releases: each
 release carries its `.deb` files, and the repository is rebuilt from all of
-them at every publish (`Limit: 0` in `distributions` keeps all versions).
+them at every publish (`build-apt-repo.sh` indexes every `.deb` it is given).
 `apt install phpr-cli` takes the latest; an earlier one is
 `apt install phpr-cli=0.1.0 phpr-server=0.1.0`, and `apt list -a phpr-cli`
 lists what is there. A published version never changes its bytes: a re-run of
