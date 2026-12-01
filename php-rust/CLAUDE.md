@@ -129,6 +129,8 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Corpus, cura che fa PASSARE test congelati: il gate esce rc=1 lo stesso. Emenda DICHIARATA
   (script + `.out` nell'harness di sessione) di `wp109-harness/corpus-gate/corpus-s109-{off,on}.fails`
   e dei digest in `golden-content-{off,on}.tsv`; mai a mano, sempre zero pass→fail.
+  La CI locale legge le liste congelate dall'albero VIVO: emendarle con commit più vecchi in coda dà `corpus-FAIL` falsi su quelli
+  (la CI giudica solo la punta di ogni push) ⇒ emendare a coda vuota, o annotare i commit attesi falsi.
 - Op nuova in `bytecode.rs`: aggiornare anche `vm/census.rs` (`N_OPS`, `OP_NAMES`, `op_index`, il
   test che conta dalla coda della tabella), le due liste di `compile/reg_lower.rs` e i due bracci
   di `vm/liveness.rs`.
@@ -144,15 +146,23 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   vive nel prelude PHP: un chiamante con `func.file == b"prelude"` conta come debole.
 - Accettazione di un passo: `wp192-harness/s192-accettazione.sh <tag>` (batteria + corpus ×2, esito
   in `.rc`). Conto in istruzioni sul carico intero: `wp194-harness/s194-{orm,wp}-istruzioni.py`.
+- `scripts/next-budget.sh`: il commit si condiziona al SUO rc (mai dietro `| tail`: l'rc è della pipe). `wp<N>-harness/out/` è
+  git-ignorata: un esito da committare si copia accanto agli script. `wp194-harness/s194-wp-istruzioni.out` è tracciato e si sporca
+  a ogni conto: `git add -u && git reset -q wp194-harness/s194-wp-istruzioni.out`.
 - Rimisura su un binario dello stash: `wp109-harness/pair109.sh` ha il canonico CABLATO (misurerebbe il pin in silenzio) ⇒ copia dichiarata
   con `PHPR=` esplicito e hash del binario letto dai file di gamba nel giudice (`wp194-harness/s194c-pair109-*.sh`).
 - Conto in cicli/istruzioni: `/usr/bin/time -l <bin> <fixture>` (righe `instructions retired`, `cycles elapsed`), binari a rotazione
   (`wp194-harness/s194g-cicli.py`, forme `s194g-forme.sh`, bisezione per commit `s194f-bisezione.py`). Su una fixture piccola i cicli
   NON seguono le istruzioni (S-194: −19 istr. = −0,8 cicli) e lo stesso paio di binari oscilla di ore in ore: giudicare sui carichi interi.
+  Conto WP a macchina condivisa: la prima gamba di ogni corsa è la più alta del suo binario ⇒ gamba di riscaldamento scartata,
+  due giri a ordine specchiato, attesa di macchina ferma (5 letture calme, load <3, niente cargo/rustc): `wp195-harness/s195-catena-K.sh`.
 - Binari da misurare su un percorso SENZA spazi (`/private/tmp/…`): il repo sta sotto «Extreme Pro» e `set -- $coppia` lo spezza
   (conto nullo senza errore); ogni conto verifica che la riga attesa esista. `/private/tmp/phpr-*` si cancella a fine sessione.
 - Il mutex della CI vede solo `harness/s1NN-` nell'argv: uno script `s194f-…` NON la ferma ⇒ aspettare `DONE` nel feed prima di
   lanciare build/misure e non pushare finché girano.
+- Un lanciatore che ASPETTA la coda CI vuota non deve avere `harness/s1NN-` nel proprio argv (attesa reciproca, la CI rinuncia
+  con `skipped-busy` dopo 4 h): lanciarlo dalla sua cartella, `cd wp<N>-harness && perl …/daemonize.pl <log> bash ./s<N>-….sh`,
+  e verificare con `pgrep -fl "harness/s1[0-9][0-9]-"` vuoto e uno `START` nuovo nel feed.
 - Fast-forward di `main` senza checkout (solo per delibera, dopo `DONE … OK` sul commit): `git push origin <sha>:refs/heads/main` +
   `git fetch . origin/main:main`; il push accoda un altro job CI sullo stesso commit.
 - Commit **e** push a ogni step concluso (no chiedere).
