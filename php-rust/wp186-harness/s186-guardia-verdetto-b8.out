@@ -1,0 +1,56 @@
+== s186 GUARDIA a buffer pieno (cura 22/10) TAG=b8 — A=9a6ae11bf7e900ef pin s183 (/Volumes/Extreme Pro/Claude/phpr-old-target/release/phpr-s183) Z=23c0a94c26db62eb (/Volumes/Extreme Pro/Claude/php-rust-experiment/php-rust/wp186-harness/ab-out/s186-leva/phpr-Z, gemello del pin ricostruito) B=cc97fe04cb00cd50 (/Users/francescotinti/Claude/php-rust-output/release/phpr, tree = pin + cura) oracle=8.5.7 · R=5 RE3=3 · 2026-12-01 01:46:34 ==
+N dal sorgente: mcalls-dq=60000000 calls-dq=60000000 ret-buf-dq K0/K4/K16=1000000 iter × 65 Ret/iter (giudice in ns/Ret) e3=100000/200000 obj-churn=1000000
+sentinella LS: /Users/francescotinti/.local/share/uv/tools/serena-agent/bin/python3 /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/bin/rust-analyzer /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/libexec/rust-analyzer-proc-macro-srv 
+parità mcalls-dq: A==Z==B==atteso oracle (60000000 )
+parità calls-dq: A==Z==B==atteso oracle (60000000 )
+parità ret-buf-dq-k0: A==Z==B==atteso oracle (64002016 )
+parità ret-buf-dq-k4: A==Z==B==atteso oracle (64002016 )
+parità ret-buf-dq-k16: A==Z==B==atteso oracle (64002016 )
+parità e3-churn-1e5: A==Z==B==atteso oracle (100000 )
+parità e3-churn-2e5: A==Z==B==atteso oracle (200000 )
+parità obj-churn: A==Z==B==atteso oracle (ok )
+floors (user, med3 di empty.php): A=0.02 Z=0.03 B=0.02 oracle=0.05
+  coppia1 [AZB] (A/Z/B/O): cd=7.64/7.66/7.92/1.35 gd=4.74/4.70/4.86/1.34 k0=6.52/6.62/6.34/1.42 k4=8.95/9.01/8.36/1.62 k16=15.48/15.64/13.25/2.26
+  coppia2 [BAZ] (A/Z/B/O): cd=7.64/7.65/8.03/1.40 gd=4.75/4.75/4.82/1.34 k0=6.58/6.54/6.34/1.48 k4=9.05/9.00/8.30/1.69 k16=15.55/15.73/13.12/2.30
+  coppia3 [ZBA] (A/Z/B/O): cd=7.63/7.68/8.04/1.40 gd=4.73/4.73/4.83/1.40 k0=6.58/6.55/6.32/1.42 k4=8.97/9.02/8.34/1.66 k16=15.56/15.63/13.20/2.26
+  coppia4 [ABZ] (A/Z/B/O): cd=7.63/7.70/7.93/1.40 gd=4.75/4.73/4.83/1.40 k0=6.56/6.52/6.36/1.48 k4=9.01/8.98/8.47/1.63 k16=15.51/15.57/13.12/2.24
+  coppia5 [BZA] (A/Z/B/O): cd=7.67/7.66/8.00/1.38 gd=4.74/4.75/4.91/1.37 k0=6.67/6.57/6.38/1.48 k4=9.00/9.01/8.38/1.69 k16=15.60/15.58/13.17/2.22
+  e3 corsa1 [A B]: A 1e5=0.12 2e5=0.28 · B 1e5=0.06 2e5=0.10
+  e3 corsa2 [B A]: A 1e5=0.12 2e5=0.28 · B 1e5=0.06 2e5=0.10
+  e3 corsa3 [A B]: A 1e5=0.12 2e5=0.28 · B 1e5=0.06 2e5=0.11
+  obj-churn corsa1 [OAB]: O=0.08 A=0.24 B=0.20
+  obj-churn corsa2 [ABO]: O=0.08 A=0.23 B=0.20
+  obj-churn corsa3 [BOA]: O=0.08 A=0.24 B=0.20
+  obj-churn corsa4 [OBA]: O=0.08 A=0.24 B=0.20
+  obj-churn corsa5 [AOB]: O=0.08 A=0.23 B=0.20
+micro pin: rapporto_arith=2.2 rapporto_prop=2.2 rapporto_calls=3.5 rapporto_str=4.3 rapporto_arr=3.0 rapporto_re=2.6 
+micro B:   rapporto_arith=2.2 rapporto_prop=2.3 rapporto_calls=3.6 rapporto_str=3.5 rapporto_arr=3.0 rapporto_re=2.6 
+floors: A=0.02 Z=0.03 B=0.02 O=0.05; N: mcalls=60000000 calls=60000000 ret-buf-dq=1000000×65 Ret (ns/Ret) obj-churn=1000000; corse valide R=5
+LAYOUT mcalls-dq: A=127.00 Z=127.17 ⇒ |A−Z| colonna 0.17 / appaiata 0.17 ns/iter (rumore drop-1 A'=0.17 Z'=0.50)
+GIUDICE mcalls-dq: oracle=22.50 ns/iter · A=127.00 (5.64×) Z=127.17 B=133.00 (5.91×) · D=B−A colonna=+6.00 appaiata=+5.50 soglia=4.00 (rumore drop-1 1.83, SL 0.17) segni B>A 5/5
+LAYOUT calls-dq: A=78.67 Z=78.33 ⇒ |A−Z| colonna 0.33 / appaiata 0.17 ns/iter (rumore drop-1 A'=0.17 Z'=0.33)
+GIUDICE calls-dq: oracle=22.00 ns/iter · A=78.67 (3.58×) Z=78.33 B=80.17 (3.64×) · D=B−A colonna=+1.50 appaiata=+1.67 soglia=4.00 (rumore drop-1 0.67, SL 0.33) segni B>A 5/5
+LAYOUT ret-buf-dq-K0: A=100.92 Z=100.31 ⇒ |A−Z| colonna 0.62 / appaiata 0.77 ns/iter (rumore drop-1 A'=0.92 Z'=0.77)
+GIUDICE ret-buf-dq-K0: oracle=22.00 ns/iter · A=100.92 (4.59×) Z=100.31 B=97.23 (4.42×) · D=B−A colonna=-3.69 appaiata=-3.69 soglia=4.00 (rumore drop-1 0.92, SL 0.77) segni B>A 0/5
+LAYOUT ret-buf-dq-K4: A=138.15 Z=138.15 ⇒ |A−Z| colonna 0.00 / appaiata 0.00 ns/iter (rumore drop-1 A'=0.92 Z'=0.31)
+GIUDICE ret-buf-dq-K4: oracle=24.77 ns/iter · A=138.15 (5.58×) Z=138.15 B=128.31 (5.18×) · D=B−A colonna=-9.85 appaiata=-9.54 soglia=4.00 (rumore drop-1 1.23, SL 0.00) segni B>A 0/5
+LAYOUT ret-buf-dq-K16: A=238.92 Z=240.00 ⇒ |A−Z| colonna 1.08 / appaiata 0.92 ns/iter (rumore drop-1 A'=1.38 Z'=1.08)
+GIUDICE ret-buf-dq-K16: oracle=34.00 ns/iter · A=238.92 (7.03×) Z=240.00 B=202.31 (5.95×) · D=B−A colonna=-36.62 appaiata=-36.77 soglia=4.00 (rumore drop-1 1.38, SL 1.08) segni B>A 0/5
+ATTESA (i) mcalls-dq |D| < max(rumore, 4, SL)=4.00: VIOLATA (|D| colonna 6.00 appaiata 5.50)
+ATTESA (i) calls-dq |D| < max(rumore, 4, SL)=4.00: PASS (|D| colonna 1.50 appaiata 1.67)
+ATTESA (i) ret-buf-dq-K0 |D| < max(rumore, 4, SL)=4.00: PASS (|D| colonna 3.69 appaiata 3.69)
+ATTESA (ii) ret-buf-dq-K4 piatto: D_B(K)−D_B(K0) colonna -6.15 appaiata -5.85 vs soglia 4.00: MORDE-K (lineare in K)
+ATTESA (ii) ret-buf-dq-K16 piatto: D_B(K)−D_B(K0) colonna -32.92 appaiata -33.08 vs soglia 4.00: MORDE-K (lineare in K)
+E3 Hoare array_map(fn ⇒ new A, range(1,N)): A 1e5=0.12s 2e5=0.28s ratio=2.33 · B 1e5=0.06s 2e5=0.10s ratio=1.67 (user grezzo, pavimento dentro — dichiarato)
+ATTESA (iii) ratio_B ≤ 2,5: PASS (ratio_A 2.33 a confronto)
+micro arith: pin 2.2× B 2.2× (tolleranza +0.2; spread phpr s pin/B 0.05/0.04): PASS
+micro prop: pin 2.2× B 2.3× (tolleranza +0.2; spread phpr s pin/B 0.02/0.36): PASS
+micro calls: pin 3.5× B 3.6× (tolleranza +0.2; spread phpr s pin/B 0.02/0.02): PASS
+micro str: pin 4.3× B 3.5× (tolleranza +0.2; spread phpr s pin/B 0.01/0.02): PASS
+micro arr: pin 3.0× B 3.0× (tolleranza +0.2; spread phpr s pin/B 0.04/0.04): PASS
+micro re: pin 2.6× B 2.6× (tolleranza +0.2; spread phpr s pin/B 0.01/0.01): PASS
+OBJ-CHURN (companion, nessun gate): oracle netto 0.030s pin 0.220s B 0.180s su 1000000 oggetti ⇒ D_obj(pin)=190 ns/oggetto · D_obj(B)=150 ns/oggetto · B−pin=-40 ns/oggetto (tetto oggetti della fetta 0 = N_obj × D_obj)
+PREV per la prossima misura (same-binary pin s183): mcalls-dq A=127.00 calls-dq A=78.67 ret-buf-dq-K0 A=100.92 ret-buf-dq-K4 A=138.15 ret-buf-dq-K16 A=238.92 (ret-buf-dq: la A di oggi diventa PREV)
+GUARDIA MORDE: (i) mcalls-dq D +6.00/+5.50 · (ii) ret-buf-dq-K4 Δ -6.15/-5.85 · (ii) ret-buf-dq-K16 Δ -32.92/-33.08 ⇒ cura O(1) PRIMA della promozione s184 (ordine obbligato (3)), guardia da ri-eseguire (rc=5)
+sentinella LS fine: /Users/francescotinti/.local/share/uv/tools/serena-agent/bin/python3 /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/bin/rust-analyzer /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/libexec/rust-analyzer-proc-macro-srv 
+ESITO rc=5 2026-12-01 02:01:55

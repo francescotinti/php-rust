@@ -1,0 +1,5 @@
+== s195 notte, coda r: ORM a ordine rovesciato (criterio p.10) ==
+primo giro (s191 poi s190): s191 t34 [5.365; 5.531] · s190 t35 [5.277; 5.349]
+coda r    (s190 poi s191): s190 t36 [5.284; 5.310] · s191 t37 [5.243; 5.294]
+LETTURA (gamma): intervalli sovrapposti, la regressione di t34 non si riproduce: ORM NON DECISO
+unioni: s191 [5.243; 5.531] · s190 [5.277; 5.349] · sovrapposte

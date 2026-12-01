@@ -1,0 +1,18 @@
+== s195 notte: s191 contro s190 nella STESSA notte (criterio s195-criterio-notte.md) ==
+s190: ORM [5.277; 5.349] · WordPress 1.559 (N=6)
+s191: ORM [5.365; 5.531] · WordPress 1.556 (N=6)
+GIUDIZIO s191 contro s190: ORM REGRESSIONE · WordPress NON DISTINGUIBILE (scarto -0.003, banda 0,010)
+CONFERMA (p.5): s191 NON confermato (regressione su un carico)
+deriva fra notti, ORM s190: stanotte [5.277; 5.349] contro 26/11 [5.184; 5.316]
+deriva fra notti, WordPress s190: stanotte 1.559 contro 26/11 1.555 (scarto +0.004)
+guardia b8, voce mcalls-dq (p.6: D <= 6,00 con rumore < 2,00 rientrato · D >= 9,00 non rientrato · altrimenti non deciso):
+  N dal sorgente: mcalls-dq=60000000 calls-dq=60000000 ret-buf-dq K0/K4/K16=1000000 iter × 65 Ret/iter (giudice in ns/Ret) e3=100000/200000 obj-churn=1000000
+  parità mcalls-dq: A==Z==B==atteso oracle (60000000 )
+  LAYOUT mcalls-dq: A=127.00 Z=127.17 ⇒ |A−Z| colonna 0.17 / appaiata 0.17 ns/iter (rumore drop-1 A'=0.17 Z'=0.50)
+  GIUDICE mcalls-dq: oracle=22.50 ns/iter · A=127.00 (5.64×) Z=127.17 B=133.00 (5.91×) · D=B−A colonna=+6.00 appaiata=+5.50 soglia=4.00 (rumore drop-1 1.83, SL 0.17) segni B>A 5/5
+  ATTESA (i) mcalls-dq |D| < max(rumore, 4, SL)=4.00: VIOLATA (|D| colonna 6.00 appaiata 5.50)
+  PREV per la prossima misura (same-binary pin s183): mcalls-dq A=127.00 calls-dq A=78.67 ret-buf-dq-K0 A=100.92 ret-buf-dq-K4 A=138.15 ret-buf-dq-K16 A=238.92 (ret-buf-dq: la A di oggi diventa PREV)
+  GUARDIA MORDE: (i) mcalls-dq D +6.00/+5.50 · (ii) ret-buf-dq-K4 Δ -6.15/-5.85 · (ii) ret-buf-dq-K16 Δ -32.92/-33.08 ⇒ cura O(1) PRIMA della promozione s184 (ordine obbligato (3)), guardia da ri-eseguire (rc=5)
+binario delle gambe WordPress t32: ['cc97fe04cb00cd50'] (atteso cc97fe04cb00cd50) OK
+binario delle gambe WordPress t33: ['97e000aa00fe802e'] (atteso 97e000aa00fe802e) OK
+limiti: ordine non bilanciato (ORM s191 prima, WordPress s190 prima); Data sotto soglia per delibera; macchina riavviata alle 01:05
