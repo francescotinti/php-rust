@@ -1,0 +1,41 @@
+coda CI vuota, lock preso 2026-11-30 10:54:43
+accettazione s195K (flag spento): rc=0
+accettazione s195Kon (PHPR_REG_SLICE=C): rc=0
+ORM sorgente del pin contro candidato (default): rc=0
+binario PIN = abcbfd9010e12079030856bca3750fec18e5f619 sha 6f4be83a2ac3b0d6
+binario A = 7cfbf9aa855f0e957de1adcf9329b509dcc8850a sha 3830b0691878e59d
+PIN        istruzioni   211.453 G (dispersione 0.07 %)  vs PIN  +0.00 %  cicli   61.830 G  user  28.12 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   211.382 G (dispersione 0.01 %)  vs PIN  -0.03 %  cicli   61.263 G  user  27.84 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-30 11:33:48
+forme emesse, flag 0: CallBuiltinSlot 0 MethodCallSlot 0
+forme emesse, flag C: CallBuiltinSlot 318 MethodCallSlot 162
+ORM giro spento,C: rc=0
+binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
+binario C = /private/tmp/phpr-s195-AC sha 8704627d300713e3
+OFF        istruzioni   211.688 G (dispersione 0.19 %)  vs OFF  +0.00 %  cicli   62.812 G  user  28.36 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+C          istruzioni   211.621 G (dispersione 0.08 %)  vs OFF  -0.03 %  cicli   62.489 G  user  28.23 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-30 11:36:09
+ORM giro C,spento: rc=0
+binario C = /private/tmp/phpr-s195-AC sha 8704627d300713e3
+binario OFF = /private/tmp/phpr-s195-A0 sha 0920d66c15ad2fd9
+C          istruzioni   211.542 G (dispersione 0.03 %)  vs C  +0.00 %  cicli   62.885 G  user  28.39 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+OFF        istruzioni   211.505 G (dispersione 0.08 %)  vs C  -0.02 %  cicli   61.971 G  user  28.06 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-11-30 11:38:25
+macchina ferma 2026-11-30 12:06:28 load=1.64
+WordPress giro W,pin,spento,C: rc=0
+binario C = /private/tmp/phpr-s195-AC sha 8704627d300713e3
+W          istruzioni  3441.535 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1188.268 G  user 652.05 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+PIN        istruzioni  3440.209 G (dispersione 0.00 %)  vs W  -0.04 %  cicli 1196.801 G  user 656.14 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+OFF        istruzioni  3440.109 G (dispersione 0.00 %)  vs W  -0.04 %  cicli 1179.749 G  user 649.96 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+C          istruzioni  3436.730 G (dispersione 0.00 %)  vs W  -0.14 %  cicli 1177.729 G  user 649.34 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-11-30 13:00:04
+WordPress giro W,C,spento,pin: rc=0
+binario PIN = /private/tmp/phpr-s195-P sha 6f4be83a2ac3b0d6
+W          istruzioni  3438.675 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1168.543 G  user 645.59 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+C          istruzioni  3434.424 G (dispersione 0.00 %)  vs W  -0.12 %  cicli 1166.038 G  user 645.15 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+OFF        istruzioni  3435.986 G (dispersione 0.00 %)  vs W  -0.08 %  cicli 1167.944 G  user 646.23 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+PIN        istruzioni  3437.582 G (dispersione 0.00 %)  vs W  -0.03 %  cicli 1173.398 G  user 647.59 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-11-30 13:52:55
+esito rc=0 2026-11-30 13:52:55
