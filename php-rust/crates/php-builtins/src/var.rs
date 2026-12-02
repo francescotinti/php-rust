@@ -937,7 +937,6 @@ pub(crate) fn filter_var(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
             }
         }
     };
-    let miss = || if flags & NULL_ON_FAILURE != 0 { Zval::Null } else { Zval::Bool(false) };
     let s = convert::to_zstr_cast(value, ctx.diags);
     let text = String::from_utf8_lossy(s.as_bytes());
     let trimmed = text.trim();
@@ -977,7 +976,7 @@ pub(crate) fn filter_var(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
         }
         VALIDATE_FLOAT => match trimmed.parse::<f64>() {
             Ok(f) => Ok(Zval::Double(f)),
-            Err(_) => Ok(miss()),
+            Err(_) => Ok(default_or_miss()),
         },
         // FILTER_VALIDATE_REGEXP: php_filter_validate_regexp — the value must
         // match the `regexp` option (a full PCRE pattern, delimiters included);
@@ -1036,7 +1035,7 @@ pub(crate) fn filter_var(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
                     scheme_ok && host_ok
                 }
             };
-            if ok { Ok(Zval::Str(s)) } else { Ok(miss()) }
+            if ok { Ok(Zval::Str(s)) } else { Ok(default_or_miss()) }
         }
         // FILTER_VALIDATE_IP: faithful port of php_filter_validate_ip
         // (ext/filter/logical_filters.c) — strict v4 (no leading zeros, no
@@ -1044,7 +1043,7 @@ pub(crate) fn filter_var(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
         // v4 tail), and the RFC 6890 special-purpose tables behind the
         // IPV4/IPV6/NO_PRIV_RANGE/NO_RES_RANGE/GLOBAL_RANGE flags.
         275 => {
-            if validate_ip(s.as_bytes(), flags) { Ok(Zval::Str(s)) } else { Ok(miss()) }
+            if validate_ip(s.as_bytes(), flags) { Ok(Zval::Str(s)) } else { Ok(default_or_miss()) }
         }
         // FILTER_VALIDATE_EMAIL: php_filter_validate_email — the 320-octet cap,
         // then the logical_filters.c pattern (`\pL\pN` + `/u` under FILTER_FLAG_EMAIL_UNICODE).
@@ -1082,7 +1081,7 @@ pub(crate) fn filter_var(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
                 },
                 _ => None,
             };
-            if validate_mac(s.as_bytes(), sep) { Ok(Zval::Str(s)) } else { Ok(miss()) }
+            if validate_mac(s.as_bytes(), sep) { Ok(Zval::Str(s)) } else { Ok(default_or_miss()) }
         }
         // FILTER_SANITIZE_NUMBER_INT: strip everything but digits, `+`, `-`
         // (php_filter_number_int's [^0-9+-] deny list).
