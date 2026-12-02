@@ -1,0 +1,75 @@
+2,6c2,6
+< # s195r-lancio-coda.sh — CODA r della notte di S-195 (criterio s195-criterio-notte.md p.10): aspetta la fine della catena della notte
+< # (file catena-s195n.done), ripete TUTTI i gate di finestra, riprende il lock TOKEN s195 e misura le due coppie ORM a ORDINE
+< # ROVESCIATO: t36 @ s190, poi t37 @ s191; poi s195r-confronto.py. COPIA DICHIARATA di s195n-lancio-notte.sh (manifest
+< # s195r-lancio-coda-copia.diff, generatore gen-coda-r-s195.py) coi SOLI adattamenti: attesa iniziale della catena, cartella
+< # catena-out-r e file catena-s195r.done, etichette, blocco finale coi due passi. Si lancia come "bash ./s195r-lancio-coda.sh".
+---
+> # s195q-lancio-coda.sh — CODA q di S-195 (criterio s195-criterio-notte.md p.12): aspetta la fine della catena del conto di self
+> # (file out/catena-self.done), ripete TUTTI i gate di finestra, prende il lock TOKEN s195 e misura quattro coppie ORM a disegno
+> # BILANCIATO: t38 @ s190, t39 @ s191, t40 @ s191, t41 @ s190; poi s195q-confronto.py. COPIA DICHIARATA di s195r-lancio-coda.sh
+> # (manifest s195q-lancio-coda-copia.diff, generatore gen-coda-q-s195.py) coi SOLI adattamenti: attesa iniziale, cartella catena-out-q
+> # e file catena-s195q.done, etichette, blocco finale coi quattro passi. Si lancia come "bash ./s195q-lancio-coda.sh".
+10,13c10,13
+< LOG="$H/catena-out-r/lancio-catena.log"; mkdir -p "$H/catena-out-r"
+< echo "$(date '+%F %T') coda r: attesa fine catena della notte" >> "$LOG"
+< while [ ! -e "$H/catena-out-n/catena-s195n.done" ]; do sleep 60; done
+< echo "$(date '+%F %T') catena finita ($(cat "$H/catena-out-n/catena-s195n.done")) — attesa quiete CI" >> "$LOG"
+---
+> LOG="$H/catena-out-q/lancio-catena.log"; mkdir -p "$H/catena-out-q"
+> echo "$(date '+%F %T') coda q: attesa fine catena del conto di self" >> "$LOG"
+> while [ ! -e "$H/out/catena-self.done" ]; do sleep 60; done
+> echo "$(date '+%F %T') catena finita (rc=$(cat "$H/out/catena-self.rc")) — attesa quiete CI" >> "$LOG"
+22c22
+< echo "s195 notte coda r t36+t37 @ s190/s191 $(date '+%F %T') pid=$$" > "$MLOCK"
+---
+> echo "s195 coda q t38+t39+t40+t41 @ s190/s191/s191/s190 $(date '+%F %T') pid=$$" > "$MLOCK"
+57c57
+< ( WD="$H/catena-out-r/watchdog-catena.txt"; PD="$H/catena-out-r/catena-s195r.done"; t0=$(date +%s); tdone=0
+---
+> ( WD="$H/catena-out-q/watchdog-catena.txt"; PD="$H/catena-out-q/catena-s195q.done"; t0=$(date +%s); tdone=0
+67,68c67,68
+< Q="$H/catena-out-r/quiet-decl-catena.txt"
+< { echo "== dichiarazione finestra quieta CODA r S-195 (t36, t37) $(date '+%F %T') =="
+---
+> Q="$H/catena-out-q/quiet-decl-catena.txt"
+> { echo "== dichiarazione finestra quieta CODA q S-195 (t38, t39, t40, t41) $(date '+%F %T') =="
+72c72
+< echo "$(date '+%F %T') quiete raggiunta — dichiarazione in quiet-decl-catena.txt — (1) ORM t36 @ s190, (2) ORM t37 @ s191" >> "$LOG"
+---
+> echo "$(date '+%F %T') quiete raggiunta — dichiarazione in quiet-decl-catena.txt — ORM t38 @ s190, t39 @ s191, t40 @ s191, t41 @ s190" >> "$LOG"
+74c74
+< DONE="$H/catena-out-r/catena-s195r.done"; rm -f "$DONE"
+---
+> DONE="$H/catena-out-q/catena-s195q.done"; rm -f "$DONE"
+83,84c83,84
+< for v in s195r-orm-coppia-verdetto-t36.out s195r-orm-coppia-verdetto-t37.out; do
+<   [ -e "$H/$v" ] && fine "verdetto $v ESISTE già: spostarlo prima" "rc=7 $v" 7
+---
+> for t in t38 t39 t40 t41; do
+>   [ -e "$H/s195q-orm-coppia-verdetto-$t.out" ] && fine "verdetto $t ESISTE già: spostarlo prima" "rc=7 $t" 7
+87,97c87,98
+< echo "$(date '+%F %T') binari copiati e verificati in $BIN — (1) ORM t36 @ s190" >> "$LOG"
+< SPD=/private/tmp/phpr-s195r-orm-s190; mkdir -p "$SPD"
+< PIN_ATTESO=97e000aa00fe802e MAPPA_SP="$SPD" /bin/bash "$H/s195r-orm-coppia-t36.sh"
+< rc1=$?; R1="$(cat "$H/orm-out-r-s190/rimisura.done" 2>/dev/null)"
+< echo "$(date '+%F %T') t36 fine rc=$rc1 ($R1) — (2) ORM t37 @ s191" >> "$LOG"
+< SPD=/private/tmp/phpr-s195r-orm-s191; mkdir -p "$SPD"
+< PIN_ATTESO=cc97fe04cb00cd50 MAPPA_SP="$SPD" /bin/bash "$H/s195r-orm-coppia-t37.sh"
+< rc2=$?; R2="$(cat "$H/orm-out-r-s191/rimisura.done" 2>/dev/null)"
+< python3 "$H/s195r-confronto.py" >> "$LOG" 2>&1
+< RC=0; for r in "$rc1" "$rc2"; do [ "$r" -gt "$RC" ] && RC=$r; done
+< fine "coda r fine: t36 rc=$rc1 · t37 rc=$rc2; confronto in s195r-confronto.out; lock rimosso" "rc=$RC t36=[$R1] t37=[$R2]" "$RC"
+---
+> echo "$(date '+%F %T') binari copiati e verificati in $BIN" >> "$LOG"
+> RC=0; RS=""
+> for step in t38:s190:a:97e000aa00fe802e t39:s191:a:cc97fe04cb00cd50 t40:s191:b:cc97fe04cb00cd50 t41:s190:b:97e000aa00fe802e; do
+>   t=$(echo "$step" | cut -d: -f1); n=$(echo "$step" | cut -d: -f2); k=$(echo "$step" | cut -d: -f3); h=$(echo "$step" | cut -d: -f4)
+>   echo "$(date '+%F %T') ORM $t @ $n" >> "$LOG"
+>   SPD=/private/tmp/phpr-s195q-orm-$n$k; mkdir -p "$SPD"
+>   PIN_ATTESO=$h MAPPA_SP="$SPD" /bin/bash "$H/s195q-orm-coppia-$t.sh"
+>   r=$?; R="$(cat "$H/orm-out-q-$n$k/rimisura.done" 2>/dev/null)"
+>   echo "$(date '+%F %T') $t fine rc=$r ($R)" >> "$LOG"; RS="$RS $t=$r"; [ "$r" -gt "$RC" ] && RC=$r
+> done
+> python3 "$H/s195q-confronto.py" >> "$LOG" 2>&1
+> fine "coda q fine:$RS; confronto in s195q-confronto.out; lock rimosso" "rc=$RC$RS" "$RC"
