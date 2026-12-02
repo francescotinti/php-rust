@@ -45,3 +45,23 @@ fn filter_validate_domain() {
         "11 11 10 00 00 00 10 10 10 11 11 00 11 00 10 11 NULL\nstring(1) \"d\"\n"
     );
 }
+
+#[test]
+fn filter_validate_defaults_on_failure() {
+    assert_eq!(
+        out("<?php foreach ([FILTER_VALIDATE_FLOAT => ['bad', '1.25'],
+                 FILTER_VALIDATE_URL => ['bad', 'https://example.com'],
+                 FILTER_VALIDATE_IP => ['bad', '127.0.0.1'],
+                 FILTER_VALIDATE_MAC => ['bad', '00:11:22:33:44:55']] as $filter => [$bad, $good]) {
+                 var_dump(filter_var($bad, $filter));
+                 var_dump(filter_var($bad, $filter, FILTER_NULL_ON_FAILURE));
+                 var_dump(filter_var($bad, $filter, ['options' => ['default' => 'fallback']]));
+                 var_dump(filter_var($bad, $filter, ['flags' => FILTER_NULL_ON_FAILURE, 'options' => ['default' => 0]]));
+                 var_dump(filter_var($good, $filter, ['options' => ['default' => 'fallback']]));
+             }"),
+        "bool(false)\nNULL\nstring(8) \"fallback\"\nint(0)\nfloat(1.25)\n\
+         bool(false)\nNULL\nstring(8) \"fallback\"\nint(0)\nstring(19) \"https://example.com\"\n\
+         bool(false)\nNULL\nstring(8) \"fallback\"\nint(0)\nstring(9) \"127.0.0.1\"\n\
+         bool(false)\nNULL\nstring(8) \"fallback\"\nint(0)\nstring(17) \"00:11:22:33:44:55\"\n"
+    );
+}
