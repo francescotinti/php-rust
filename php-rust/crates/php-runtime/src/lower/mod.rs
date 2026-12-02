@@ -3560,13 +3560,15 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
         Hint::Iterable(_) => HintKind::Iterable,
         Hint::Object(_) => HintKind::Object,
         Hint::Static(_) => HintKind::Class(b"static"[..].into()), // S-194: checked against the called class at return
-        // A class / interface name → an `instanceof` check at the binder. A name
-        // that is actually a reserved type keyword (a *qualified* `\int`, `\bool`,
-        // …, which PHP rejects as "must be unqualified") is left unenforced rather
-        // than mistaken for a class.
+        // S-195: `self` is the declaring class, known here — except in a trait (the using class) and in a closure (rebindable scope).
+        Hint::Self_(_) => match (&lo.cur_class, &lo.cur_trait, &lo.cur_function) {
+            (Some(c), None, f) if !f.as_deref().is_some_and(|f| f.starts_with(b"{closure")) => HintKind::Class(c.clone()),
+            _ => return None,
+        },
+        // A class / interface name → an `instanceof` check at the binder. A reserved type keyword (a *qualified*
+        // `\int`, `\bool`, …, which PHP rejects as "must be unqualified") is left unenforced, not mistaken for a class.
         Hint::Identifier(id) => {
-            // A reserved scalar/type keyword is decided on the *bare* last segment
-            // (`\int` → `int`); a real class hint resolves to its FQN (step 50).
+            // A reserved keyword is decided on the *bare* last segment (`\int` → `int`); a class hint resolves to its FQN (step 50).
             if is_reserved_type_name(bare_last_segment(id)) {
                 return None;
             }
@@ -3577,10 +3579,8 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
             let inner = lower_hint(lo, n.hint)?;
             return Some(TypeHint { nullable: true, ..inner });
         }
-        // `A|B[|null]`: enforced when EVERY member is itself enforceable —
-        // `null` folds into nullability, a single surviving member collapses
-        // to a plain hint. Any unenforceable member (mixed, `self`, literal
-        // `true`, a nested intersection, …) keeps the whole union unenforced.
+        // `A|B[|null]`: enforced when EVERY member is itself enforceable — `null` folds into nullability, a single surviving member
+        // collapses to a plain hint. Any unenforceable member (mixed, literal `true`, a nested intersection, …) keeps the union unenforced.
         Hint::Union(_) => {
             let mut members: Vec<HintKind> = Vec::new();
             let mut nullable = false;
@@ -3593,7 +3593,7 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
                 _ => Some(TypeHint { kind: HintKind::Union(members), nullable }),
             };
         }
-        // Intersection / `self`/`parent` / `mixed` / `void` / literal types stay unenforced (lowered to `None`) for now.
+        // Intersection / `parent` / `mixed` / `void` / literal types stay unenforced (lowered to `None`) for now.
         _ => return None,
     };
     Some(TypeHint { kind, nullable: false })

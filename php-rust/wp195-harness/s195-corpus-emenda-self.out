@@ -1,0 +1,3 @@
+S-195, emenda dichiarata del corpus-gate (`self` come tipo dichiarato; zero pass->fail)
+modo off: congelato 1392 -> 1390 (passano ora: objects/objects_022.phpt, typehints/bug43332_1.phpt); golden: 1389 -> 1387 righe, 2 digest aggiornati (falliscono ancora: l'errore ora c'e', resta il nome della classe anonima nel messaggio: gh19304.phpt, type_declarations/union_types/anonymous_class.phpt)
+modo on: congelato 1392 -> 1390 (passano ora: objects/objects_022.phpt, typehints/bug43332_1.phpt); golden: 1389 -> 1387 righe, 2 digest aggiornati (falliscono ancora: l'errore ora c'e', resta il nome della classe anonima nel messaggio: gh19304.phpt, type_declarations/union_types/anonymous_class.phpt)

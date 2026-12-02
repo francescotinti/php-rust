@@ -990,7 +990,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/object_types/return_type_inheritance_in_interface.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_001.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_015.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_022.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_025.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_032.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_034.phpt
@@ -1350,7 +1349,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/variance/loading_exception1.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/variance/loading_exception2.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/weak_include_strict.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/typehints/bug43332_1.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/typehints/bug43332_2.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/typehints/bug62441.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/typehints/or_null.phpt

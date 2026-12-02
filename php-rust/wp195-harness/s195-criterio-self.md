@@ -1,0 +1,9 @@
+# S-195 — `self` come tipo dichiarato viene verificato: criterio
+
+Generato con assistenza AI (Claude Fable 5.2). Scritto il 03/12 00:07, dopo la cura e il dente, PRIMA di ogni conto in istruzioni.
+
+1. **Divergenza** (apertura per nome di S-194, `s194-criterio-N.md` r.38): `self` non è mai verificato. `$c->same(1)` passa, PHP lancia TypeError. Sul pin s191 il dente `php-cli/tests/self_type.rs` diverge dall'oracle su 13 righe di 25 (parametro, `?self`, `self|int`, parametro promosso, ritorno `: self`, proprietà `?self`, enum).
+2. **Cura, senza op nuove**: `lower_hint` risolve `self` nella classe dichiarante a compile-time (`HintKind::Class`), come fa PHP (il messaggio nomina la classe). Il punto è condiviso: la cura vale per parametri, proprietà e ritorni.
+3. **Non curati, dichiarati**: `self` in un metodo di trait (la classe è quella che usa il trait, ignota al lowering) e in una closure (scope rilegabile): restano non verificati, come oggi. `parent` resta non verificato. Trovata scrivendo la sonda, non curata: `parent` in una classe senza genitore non dà il Fatal di compilazione.
+4. **Costo, e regola scritta prima delle cifre**: un ritorno `: self` (frequente nel codice a catena dell'ORM) e un parametro `self` pagano ora il controllo di classe (memo T1). Conto in istruzioni sul carico intero, nella stessa corsa, sorgente del commit precedente contro candidato (`wp194-harness/s194-{orm,wp}-istruzioni.py`, REPS=2 ORM; WordPress con gamba di riscaldamento scartata). **Si tiene intera se ORM ≤ +0,10 % e WordPress ≤ +0,10 %.** Se uno dei due supera la soglia: la cura si restringe ai soli parametri e proprietà (ritorni non verificati, residuo dichiarato) e si riconta; se supera ancora, si ritira.
+5. **Gate**: accettazione `s192-accettazione.sh s195self` (batteria + corpus ×2, zero pass→fail); un test congelato che passa = emenda dichiarata.

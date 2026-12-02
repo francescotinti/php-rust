@@ -1,0 +1,15 @@
+corpus-gate (live runner=f3634886934092d6) 2026-12-03 00:20:13
+gate CORPUS(off) NOMI: DIVERGE dal congelato (extra 0, mancanti 2)
+  -/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_022.phpt
+  -/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/typehints/bug43332_1.phpt
+gate CORPUS(off) CONTENUTO: 2 test con chunk DIVERSO dal golden
+  /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/gh19304.phpt
+  /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/anonymous_class.phpt
+gate CORPUS(on) NOMI: DIVERGE dal congelato (extra 0, mancanti 2)
+  -/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/objects/objects_022.phpt
+  -/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/typehints/bug43332_1.phpt
+gate CORPUS(on) CONTENUTO: 2 test con chunk DIVERSO dal golden
+  /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/gh19304.phpt
+  /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/anonymous_class.phpt
+gate CORPUS off↔on: rc=0 — CORPUS-DIFF: ZERO differenze per-test off<->on fuori carve-out
+CORPUS-GATE COMPLESSIVO: rc=1 (nomi E contenuto E off↔on; rc in /Volumes/Extreme Pro/Claude/php-rust-experiment/php-rust/wp190-harness/corpus-out/s195self/corpus-gate.rc)
