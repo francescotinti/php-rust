@@ -8,7 +8,7 @@
 - **Tetto dei registri** (`s195-criterio-tetto-registri.md`, pin nei due modi): le forme esistenti rendono −2,78 % ORM / −2,73 % WP; 86,5 / 73,2 istruzioni per op tolta; movimento di pila residuo 30,5 % / 33,0 % degli op; **tetto per eccesso 6,5 % / 6,9 %** ⇒ per la regola scritta prima, una fetta dietro flag, non una riscrittura.
 - **Promozione → s191** (delibera 28/11, `s195-criterio-promozione.md`): catena generata, prova a secco 41 gate zero morsi, **cancello in cicli di REGOLE §6 applicato per la prima volta con soglia dal giro A-A (T = 3,46): candidato − s190 = −8,71 cicli, −30,8 istruzioni per chiamata**, sotto anche a s189. Lanciata con Data 8G per delibera; fermata dopo la nascita del pin dal controllo «CPU calma» (un'altra sessione compilava), chiusa da una coda dichiarata: **PROMOZIONE COMPLETA rc=0, pin s191 `cc97fe04cb00cd50`**; cancello ripetuto sul pin: −7,10 cicli contro s190, al livello di s189.
 - **Fetta a registri aperta** (`s195-criterio-fetta-registri.md`): ritorno diretto, risultato di chiamata nello slot, ultimo argomento dallo slot; flag `PHPR_REG_SLICE`; tre bracci; kill a −0,3 % sui due carichi. Codice non iniziato (aspetta il pin).
-## Incidenti (contati: 7)
+## Incidenti (contati: 9)
 1. Prima forma della cura dell'invio con quattro allocazioni per invio a rischio: +0,10 % sull'ORM, alla soglia del kill; rifatta (forma J) prima di tenerla.
 2. Il conto in istruzioni dell'ORM deriva fra corse (212,12 → 211,21 G sullo stesso binario in un'ora): scoperto a misura fatta; da qui solo confronti dentro la stessa corsa. Causa non cercata.
 3. Data a 7–8G per tutta la sessione: promozione lanciata sotto soglia per delibera, con una guardia in più prima della nascita del pin.
@@ -33,6 +33,8 @@
 - **WordPress**: s190 1,559 · s191 1,556 (N=6 pulite ciascuno) ⇒ non distinguibile; nessuna deriva sul 26/11.
 - **Guardia b8**: mcalls-dq D = +6,00 contro s183 (s190 +9,67, s189 +4,83), rumore 1,83 ⇒ rientrato per la regola, esattamente sulla soglia.
 - **ORM**: primo giro s191 [5,365; 5,531] contro s190 [5,277; 5,349] = REGRESSIONE per la regola; coda a ordine rovesciato dichiarata prima delle sue cifre: s190 [5,284; 5,310], s191 [5,243; 5,294] ⇒ non si riproduce. La coppia alta è la prima dopo il riavvio. **ORM NON DECISO, dovuto a disegno bilanciato.** Nessun pin cambia.
+- **03/12, `self` come tipo dichiarato (`s195-criterio-self.md`)**; macchina riavviata da sola il 02/12 alle 23:07 (incidente 8), Data 7–10G per `df`, misure lanciate per parola dell'utente. `self` non era mai verificato (dente `php-cli/tests/self_type.rs`, 13 righe su 25 diverse sul pin). Cura in `lower_hint`; forma intera: ORM +0,29 % / +0,10 % in istruzioni ⇒ per la regola scritta prima il ritorno `: self` torna non verificato (`lower/ret_self`). Riconto: ORM −0,04 % / −0,02 %, WordPress +0,07 % / −0,01 % ⇒ resta. Batteria 1795/0/2, corpus 1390 (due congelati passano, due emende dichiarate).
+- **03/12, ORM s191 contro s190, disegno bilanciato (coda q, criterio p.12-13)**: t38 s190 [5,365; 5,386] · t39 s191 [5,213; 5,286] · t40 s191 [5,346; 5,643] · t41 s190 [5,312; 5,375] ⇒ **s191 CONFERMATO sull'ORM** per la regola; riserva: t40 larga. Incidente 9: primo lancio rc=8 senza cifre, l'attesa della sessione aveva `phpr-ci` nell'argv.
 ## Lezioni
 - Un tetto misurato con gli strumenti che ci sono già costa un'ora e toglie di mezzo una discussione di molte sessioni.
 - Una soglia in cicli si scrive solo dopo un giro A-A nella stessa finestra: qui il rumore fra due copie dello stesso binario era 1,7 cicli.

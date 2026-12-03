@@ -1,0 +1,45 @@
+2c2,3
+< # s195-catena-self.sh — S-195, cost of `self` as an enforced type (criterion s195-criterio-self.md p.4): instructions on the whole
+---
+> # s195-catena-selfP.sh — S-195, RECOUNT of `self` restricted to parameters and properties (criterion s195-criterio-self.md p.6-7); copy of
+> # s195-catena-self.sh, only the candidate commit and the file names change (manifest s195-catena-selfP-copia.diff): instructions on the whole
+6c7
+< # Launch from this folder (bash ./s195-catena-self.sh). Do not push while it runs. Generato con assistenza AI (Claude Fable 5.2).
+---
+> # Launch from this folder (bash ./s195-catena-selfP.sh). Do not push while it runs. Generato con assistenza AI (Claude Fable 5.2).
+10,11c11,12
+< B=c0c19492908c930767b83d5f5502f17296513200; A=8790a02a8f0cc1615401a7227a833f1595db41b5
+< V="$O/catena-self.out"; mkdir -p "$O"; : > "$V"; rm -f "$O/catena-self.rc" "$O/catena-self.done"; RC=0
+---
+> B=c0c19492908c930767b83d5f5502f17296513200; A=ca277fed0acd60295fcb2d7448717174000c6d08
+> V="$O/catena-selfP.out"; mkdir -p "$O"; : > "$V"; rm -f "$O/catena-selfP.rc" "$O/catena-selfP.done"; RC=0
+15,16c16,17
+< echo "s195-catena-self $$" > "$LOCK"; echo "coda CI vuota, lock preso $(date '+%F %T'); Data libera $(df -g /System/Volumes/Data | awk 'NR==2{print $4}')G" >> "$V"
+< REPS=2 python3 "$W4/s194-orm-istruzioni.py" B=$B A=$A > "$O/catena-self-orm-a.log" 2>&1; r=$?
+---
+> echo "s195-catena-selfP $$" > "$LOCK"; echo "coda CI vuota, lock preso $(date '+%F %T'); Data libera $(df -g /System/Volumes/Data | awk 'NR==2{print $4}')G" >> "$V"
+> REPS=2 python3 "$W4/s194-orm-istruzioni.py" B=$B A=$A > "$O/catena-selfP-orm-a.log" 2>&1; r=$?
+18,20c19,21
+< cp "$W4/out/phpr-orm-istr-A" "$T/phpr-s195self-A" && cp "$W4/out/phpr-orm-istr-B" "$T/phpr-s195self-B" || { rm -f "$LOCK"; echo 2 > "$O/catena-self.rc"; exit 2; }
+< echo "hash B $(shasum -a 256 "$T/phpr-s195self-B" | cut -c1-16) A $(shasum -a 256 "$T/phpr-s195self-A" | cut -c1-16)" >> "$V"
+< REPS=2 python3 "$W4/s194-orm-istruzioni.py" A=$T/phpr-s195self-A B=$T/phpr-s195self-B > "$O/catena-self-orm-b.log" 2>&1; r=$?
+---
+> cp "$W4/out/phpr-orm-istr-A" "$T/phpr-s195selfP-A" && cp "$W4/out/phpr-orm-istr-B" "$T/phpr-s195selfP-B" || { rm -f "$LOCK"; echo 2 > "$O/catena-selfP.rc"; exit 2; }
+> echo "hash B $(shasum -a 256 "$T/phpr-s195selfP-B" | cut -c1-16) A $(shasum -a 256 "$T/phpr-s195selfP-A" | cut -c1-16)" >> "$V"
+> REPS=2 python3 "$W4/s194-orm-istruzioni.py" A=$T/phpr-s195selfP-A B=$T/phpr-s195selfP-B > "$O/catena-selfP-orm-b.log" 2>&1; r=$?
+26c27
+<   echo "$(date '+%T') load=$load calm=$calm" > "$O/catena-self.attesa"
+---
+>   echo "$(date '+%T') load=$load calm=$calm" > "$O/catena-selfP.attesa"
+30c31
+< python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195self-B B=$T/phpr-s195self-B A=$T/phpr-s195self-A > "$O/catena-self-wp-a.log" 2>&1; r=$?
+---
+> python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195selfP-B B=$T/phpr-s195selfP-B A=$T/phpr-s195selfP-A > "$O/catena-selfP-wp-a.log" 2>&1; r=$?
+32c33
+< python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195self-B A=$T/phpr-s195self-A B=$T/phpr-s195self-B > "$O/catena-self-wp-b.log" 2>&1; r=$?
+---
+> python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195selfP-B A=$T/phpr-s195selfP-A B=$T/phpr-s195selfP-B > "$O/catena-selfP-wp-b.log" 2>&1; r=$?
+35c36
+< echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/catena-self.rc"; : > "$O/catena-self.done"; exit "$RC"
+---
+> echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/catena-selfP.rc"; : > "$O/catena-selfP.done"; exit "$RC"
