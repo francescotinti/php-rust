@@ -1,0 +1,9 @@
+corpus-gate (live runner=6509fd1b0b3cb921) 2026-12-03 05:16:12
+gate CORPUS(off) NOMI: == congelato s109 (1390)
+gate CORPUS(off) CONTENUTO: 1 test con chunk DIVERSO dal golden
+  /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/anonymous_class.phpt
+gate CORPUS(on) NOMI: == congelato s109 (1390)
+gate CORPUS(on) CONTENUTO: 1 test con chunk DIVERSO dal golden
+  /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/anonymous_class.phpt
+gate CORPUS off↔on: rc=0 — CORPUS-DIFF: ZERO differenze per-test off<->on fuori carve-out
+CORPUS-GATE COMPLESSIVO: rc=1 (nomi E contenuto E off↔on; rc in /Volumes/Extreme Pro/Claude/php-rust-experiment/php-rust/wp190-harness/corpus-out/s195selfP/corpus-gate.rc)

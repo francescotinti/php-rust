@@ -1700,7 +1700,7 @@ impl<'f> Lowerer<'f> {
         let ret_hint = method
             .return_type_hint
             .as_ref()
-            .and_then(|r| lower_hint(self, &r.hint));
+            .and_then(|r| ret_self::lower_ret_hint(self, &r.hint));
         let ret_reflect_type = method
             .return_type_hint
             .as_ref()

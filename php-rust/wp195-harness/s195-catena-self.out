@@ -1,0 +1,30 @@
+coda CI vuota, lock preso 2026-12-03 00:27:18; Data libera 10G
+ORM giro B,A (costruiti dai commit): rc=0
+binario B = c0c19492908c930767b83d5f5502f17296513200 sha 3830b0691878e59d
+binario A = 8790a02a8f0cc1615401a7227a833f1595db41b5 sha ce58aa373d3f729f
+B          istruzioni   211.672 G (dispersione 0.01 %)  vs B  +0.00 %  cicli   61.272 G  user  27.83 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   212.294 G (dispersione 0.08 %)  vs B  +0.29 %  cicli   61.588 G  user  27.83 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-03 00:34:34
+hash B 3830b0691878e59d A ce58aa373d3f729f
+ORM giro A,B: rc=0
+binario A = /private/tmp/phpr-s195self-A sha ce58aa373d3f729f
+binario B = /private/tmp/phpr-s195self-B sha 3830b0691878e59d
+A          istruzioni   212.319 G (dispersione 0.05 %)  vs A  +0.00 %  cicli   61.506 G  user  27.76 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   212.107 G (dispersione 0.24 %)  vs A  -0.10 %  cicli   61.597 G  user  27.78 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-03 00:36:51
+macchina ferma 2026-12-03 00:41:51 load=1.77
+WordPress giro W,B,A: rc=0
+binario A = /private/tmp/phpr-s195self-A sha ce58aa373d3f729f
+W          istruzioni  3432.826 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1163.605 G  user 645.14 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+B          istruzioni  3435.615 G (dispersione 0.00 %)  vs W  +0.08 %  cicli 1176.177 G  user 649.87 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+A          istruzioni  3431.853 G (dispersione 0.00 %)  vs W  -0.03 %  cicli 1168.215 G  user 647.16 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-12-03 01:21:20
+WordPress giro W,A,B: rc=0
+binario B = /private/tmp/phpr-s195self-B sha 3830b0691878e59d
+W          istruzioni  3432.969 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1163.814 G  user 644.96 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+A          istruzioni  3432.363 G (dispersione 0.00 %)  vs W  -0.02 %  cicli 1168.509 G  user 647.09 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+B          istruzioni  3434.281 G (dispersione 0.00 %)  vs W  +0.04 %  cicli 1168.048 G  user 646.63 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-12-03 02:00:54
+esito rc=0 2026-12-03 02:00:54

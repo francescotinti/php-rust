@@ -36,6 +36,7 @@ use crate::hir::{
 mod stmt;
 mod class;
 mod curl_consts;
+mod ret_self;
 mod expr;
 
 /// Why a script could not be lowered to HIR.
@@ -3652,8 +3653,7 @@ fn lower_reflect_type(lo: &Lowerer, hint: &Hint) -> Option<crate::hir::ReflectTy
         Hint::Parenthesized(p) => lower_reflect_type(lo, p.hint),
         // `?T` where T is a special single type the enforced hint can't model.
         Hint::Nullable(n) => single_special(lo, n.hint).map(|(named, _)| ReflectType::Single(named, true)),
-        // A bare special single type (`mixed`/`void`/`self`/…); scalars, `array`,
-        // class names, etc. return `None` here and reflect via the enforced hint.
+        // A bare special single type (`mixed`/`void`/`self`/…); scalars, `array`, class names, etc. return `None` here and reflect via the enforced hint.
         other => single_special(lo, other).map(|(named, nullable)| ReflectType::Single(named, nullable)),
     }
 }

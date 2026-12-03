@@ -1,0 +1,5 @@
+== s195 coda q: ORM s191 contro s190 a disegno bilanciato (criterio p.12) ==
+prima meta'   (s190 poi s191): s190 t38 [5.365; 5.386] · s191 t39 [5.213; 5.286]
+seconda meta' (s191 poi s190): s191 t40 [5.346; 5.643] · s190 t41 [5.312; 5.375]
+unioni: s191 [5.213; 5.643] · s190 [5.312; 5.386]
+LETTURA: in nessuna meta' s191 sta sopra s190: s191 CONFERMATO sull'ORM (non peggiore di s190)
