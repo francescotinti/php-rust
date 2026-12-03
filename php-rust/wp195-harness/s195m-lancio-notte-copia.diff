@@ -1,0 +1,105 @@
+2,8c2,8
+< # s195n-lancio-notte.sh — NOTTE di S-195 (criterio wp195-harness/s195-criterio-notte.md): CATENA UNICA, un solo lock TOKEN s195, gate
+< # di finestra INVARIATI, poi in ORDINE: (1) guardia b8 = s186-guardia.sh INVARIATO (A = stash s183, Z gemello S-186, B = CANONICO
+< # s191) · (2) ORM t34 @ s191 · (3) ORM t35 @ s190 · (4) WP t33 @ s190 · (5) WP t32 @ s191 · poi s195n-notte-confronto.py.
+< # COPIA DICHIARATA di wp194-harness/s194c-lancio-coda.sh (manifest s195n-lancio-notte-copia.diff, generatore gen-notte-s195.py) coi
+< # SOLI adattamenti: harness wp195, nessuna attesa di una catena precedente, cartella catena-out-n e file catena-s195n.done, etichette,
+< # blocco finale con la guardia e i quattro passi sui binari copiati dallo stash in /private/tmp/phpr-s195n-bin. Si lancia dalla sua cartella come
+< # "bash ./s195n-lancio-notte.sh". Testo precedente sotto:
+---
+> # s195m-lancio-notte.sh — NOTTE m di S-195 (criterio wp195-harness/s195-criterio-notte-m.md): CATENA UNICA, un solo lock TOKEN s195,
+> # gate di finestra INVARIATI, poi in ORDINE: (1) guardia b9 = s186-guardia.sh INVARIATO (A = stash s183, Z gemello S-186, B =
+> # CANONICO s192) · (2) ORM t42 @ s191, t43 @ s192, t44 @ s192, t45 @ s191 · (3) WP t46 @ s191 · (4) WP t47 @ s192 · poi
+> # s195m-notte-confronto.py. COPIA DICHIARATA di s195n-lancio-notte.sh (manifest s195m-lancio-notte-copia.diff, generatore
+> # gen-notte-s195m.py) coi SOLI adattamenti: cartella catena-out-m e file catena-s195m.done, etichette, blocco finale con la guardia
+> # b9, le quattro coppie ORM e le due WordPress sui binari copiati dallo stash in /private/tmp/phpr-s195m-bin. Si lancia dalla sua cartella come
+> # "bash ./s195m-lancio-notte.sh".
+12c12
+< LOG="$H/catena-out-n/lancio-catena.log"; mkdir -p "$H/catena-out-n"
+---
+> LOG="$H/catena-out-m/lancio-catena.log"; mkdir -p "$H/catena-out-m"
+22c22
+< echo "s195 notte b8+t34+t35+t33+t32 @ s191/s190 $(date '+%F %T') pid=$$" > "$MLOCK"
+---
+> echo "s195 notte m b9+t42..t47 @ s192/s191 $(date '+%F %T') pid=$$" > "$MLOCK"
+57c57
+< ( WD="$H/catena-out-n/watchdog-catena.txt"; PD="$H/catena-out-n/catena-s195n.done"; t0=$(date +%s); tdone=0
+---
+> ( WD="$H/catena-out-m/watchdog-catena.txt"; PD="$H/catena-out-m/catena-s195m.done"; t0=$(date +%s); tdone=0
+67,68c67,68
+< Q="$H/catena-out-n/quiet-decl-catena.txt"
+< { echo "== dichiarazione finestra quieta NOTTE S-195 (b8, t34, t35, t33, t32) $(date '+%F %T') =="
+---
+> Q="$H/catena-out-m/quiet-decl-catena.txt"
+> { echo "== dichiarazione finestra quieta NOTTE m S-195 (b9, t42-t45, t46, t47) $(date '+%F %T') =="
+72c72
+< echo "$(date '+%F %T') quiete raggiunta — dichiarazione in quiet-decl-catena.txt — (1) guardia b8, (2) ORM t34, (3) ORM t35, (4) WP t33, (5) WP t32" >> "$LOG"
+---
+> echo "$(date '+%F %T') quiete raggiunta — dichiarazione in quiet-decl-catena.txt — (1) guardia b9, (2) ORM t42-t45, (3) WP t46, (4) WP t47" >> "$LOG"
+74c74
+< DONE="$H/catena-out-n/catena-s195n.done"; rm -f "$DONE"
+---
+> DONE="$H/catena-out-m/catena-s195m.done"; rm -f "$DONE"
+76,77c76,77
+< BIN=/private/tmp/phpr-s195n-bin; mkdir -p "$BIN"
+< for pair in s191:cc97fe04cb00cd50 s190:97e000aa00fe802e; do
+---
+> BIN=/private/tmp/phpr-s195m-bin; mkdir -p "$BIN"
+> for pair in s192:a560bec78a5d4f5f s191:cc97fe04cb00cd50; do
+85c85
+< [ "$PC" = "cc97fe04cb00cd50" ] || fine "pin canonico $PC != s191 cc97fe04cb00cd50" "rc=9 pin" 9
+---
+> [ "$PC" = "a560bec78a5d4f5f" ] || fine "pin canonico $PC != s192 a560bec78a5d4f5f" "rc=9 pin" 9
+90c90
+< [ -e "$REPO/wp186-harness/s186-guardia-verdetto-b8.out" ] && fine "verdetto b8 ESISTE già: spostarlo prima" "rc=7 verdetto-b8" 7
+---
+> [ -e "$REPO/wp186-harness/s186-guardia-verdetto-b9.out" ] && fine "verdetto b9 ESISTE già: spostarlo prima" "rc=7 verdetto-b9" 7
+93c93
+< for v in s195n-orm-coppia-verdetto-t34.out s195n-orm-coppia-verdetto-t35.out s195-pair-verdetto-t32.out s195-pair-verdetto-t33.out; do
+---
+> for v in s195m-orm-coppia-verdetto-t42.out s195m-orm-coppia-verdetto-t43.out s195m-orm-coppia-verdetto-t44.out s195m-orm-coppia-verdetto-t45.out s195-pair-verdetto-t46.out s195-pair-verdetto-t47.out; do
+96,98c96,98
+< echo "$(date '+%F %T') binari copiati e verificati in $BIN · canonico $PC (s191) · stash s183 $PIN183 · server $SRVC · Z ok — (1) GUARDIA b8 (A=stash s183, Z, B=CANONICO s191, R=5)" >> "$LOG"
+< PIN="$STASH/phpr-s183" Z="$ZB" B="$CANON" R=5 RE3=3 TAG=b8 /bin/bash "$REPO/wp186-harness/s186-guardia.sh"
+< rc0=$?; GR="$(cat "$REPO/wp186-harness/guardia-out-b8/guardia.done" 2>/dev/null)"
+---
+> echo "$(date '+%F %T') binari copiati e verificati in $BIN · canonico $PC (s192) · stash s183 $PIN183 · server $SRVC · Z ok — (1) GUARDIA b9 (A=stash s183, Z, B=CANONICO s192, R=5)" >> "$LOG"
+> PIN="$STASH/phpr-s183" Z="$ZB" B="$CANON" R=5 RE3=3 TAG=b9 /bin/bash "$REPO/wp186-harness/s186-guardia.sh"
+> rc0=$?; GR="$(cat "$REPO/wp186-harness/guardia-out-b9/guardia.done" 2>/dev/null)"
+100,116c100,117
+< echo "$(date '+%F %T') guardia b8 fine rc=$rc0 ($GR) — (2) ORM t34 @ s191" >> "$LOG"
+< SPD=/private/tmp/phpr-s195n-orm-s191; mkdir -p "$SPD"
+< PIN_ATTESO=cc97fe04cb00cd50 MAPPA_SP="$SPD" /bin/bash "$H/s195n-orm-coppia-t34.sh"
+< rc1=$?; R1="$(cat "$H/orm-out-n-s191/rimisura.done" 2>/dev/null)"
+< echo "$(date '+%F %T') t34 fine rc=$rc1 ($R1) — (3) ORM t35 @ s190" >> "$LOG"
+< SPD=/private/tmp/phpr-s195n-orm-s190; mkdir -p "$SPD"
+< PIN_ATTESO=97e000aa00fe802e MAPPA_SP="$SPD" /bin/bash "$H/s195n-orm-coppia-t35.sh"
+< rc2=$?; R2="$(cat "$H/orm-out-n-s190/rimisura.done" 2>/dev/null)"
+< echo "$(date '+%F %T') t35 fine rc=$rc2 ($R2) — (4) WP t33 @ s190" >> "$LOG"
+< PIN_ATTESO=97e000aa00fe802e SRV_ATTESO="$SRVC" /bin/bash "$H/s195n-pair-s190.sh" t33
+< rc3=$?; R3="$(cat "$H/pair-out/pair195-t33.done" 2>/dev/null)"
+< echo "$(date '+%F %T') t33 fine rc=$rc3 ($R3) — (5) WP t32 @ s191" >> "$LOG"
+< PIN_ATTESO=cc97fe04cb00cd50 SRV_ATTESO="$SRVC" /bin/bash "$H/s195n-pair-s191.sh" t32
+< rc4=$?; R4="$(cat "$H/pair-out/pair195-t32.done" 2>/dev/null)"
+< python3 "$H/s195n-notte-confronto.py" >> "$LOG" 2>&1
+< RC=0; for r in "$rc1" "$rc2" "$rc3" "$rc4"; do [ "$r" -gt "$RC" ] && RC=$r; done
+< fine "notte fine: b8 rc=$rc0 · t34 rc=$rc1 · t35 rc=$rc2 · t33 rc=$rc3 · t32 rc=$rc4; confronto in s195n-notte-confronto.out; lock rimosso" "rc=$RC b8=[$GR] t34=[$R1] t35=[$R2] t33=[$R3] t32=[$R4]" "$RC"
+---
+> echo "$(date '+%F %T') guardia b9 fine rc=$rc0 ($GR)" >> "$LOG"
+> RC=0; RS=""
+> for step in t42:s191:a:cc97fe04cb00cd50 t43:s192:a:a560bec78a5d4f5f t44:s192:b:a560bec78a5d4f5f t45:s191:b:cc97fe04cb00cd50; do
+>   t=$(echo "$step" | cut -d: -f1); n=$(echo "$step" | cut -d: -f2); k=$(echo "$step" | cut -d: -f3); h=$(echo "$step" | cut -d: -f4)
+>   echo "$(date '+%F %T') ORM $t @ $n" >> "$LOG"
+>   SPD=/private/tmp/phpr-s195m-orm-$n$k; mkdir -p "$SPD"
+>   PIN_ATTESO=$h MAPPA_SP="$SPD" /bin/bash "$H/s195m-orm-coppia-$t.sh"
+>   r=$?; R="$(cat "$H/orm-out-m-$n$k/rimisura.done" 2>/dev/null)"
+>   echo "$(date '+%F %T') $t fine rc=$r ($R)" >> "$LOG"; RS="$RS $t=$r"; [ "$r" -gt "$RC" ] && RC=$r
+> done
+> echo "$(date '+%F %T') WP t46 @ s191" >> "$LOG"
+> PIN_ATTESO=cc97fe04cb00cd50 SRV_ATTESO="$SRVC" /bin/bash "$H/s195m-pair-s191.sh" t46
+> r=$?; R3="$(cat "$H/pair-out/pair195-t46.done" 2>/dev/null)"; RS="$RS t46=$r"; [ "$r" -gt "$RC" ] && RC=$r
+> echo "$(date '+%F %T') t46 fine rc=$r ($R3) — WP t47 @ s192" >> "$LOG"
+> PIN_ATTESO=a560bec78a5d4f5f SRV_ATTESO="$SRVC" /bin/bash "$H/s195m-pair-s192.sh" t47
+> r=$?; R4="$(cat "$H/pair-out/pair195-t47.done" 2>/dev/null)"; RS="$RS t47=$r"; [ "$r" -gt "$RC" ] && RC=$r
+> python3 "$H/s195m-notte-confronto.py" >> "$LOG" 2>&1
+> fine "notte m fine: b9 rc=$rc0 ·$RS; confronto in s195m-notte-confronto.out; lock rimosso" "rc=$RC b9=[$GR]$RS t46=[$R3] t47=[$R4]" "$RC"

@@ -1,0 +1,42 @@
+1a2,4
+> # s195m-pair-s192.sh <tentativo> — S-195 notte m: coppia full/media WP t47 @ copia dello STASH s192 (s192 contro s191 nella stessa
+> # notte). COPIA DICHIARATA di s195n-pair-s191.sh (manifest accanto, generatore gen-notte-s195m.py) coi SOLI adattamenti: binario in
+> # /private/tmp/phpr-s195m-bin, pair109 = copia dichiarata con lo stesso binario, etichette t47/s192. Testo precedente sotto:
+24c27
+< # s184-pair.sh <tentativo> — S-184: coppia full/media WP @ pin s182 (DOVUTA: pin nuovo, promozione COMPOSTA stash s191 (notte S-195, s191 contro s190); criterio
+---
+> # s184-pair.sh <tentativo> — S-184: coppia full/media WP @ pin s182 (DOVUTA: pin nuovo, promozione COMPOSTA stash s192 (notte m S-195, s192 contro s191); criterio
+27c30
+< # + t24=1,770 (banda giudizio INVARIATA [1,738;1,799]); messaggi GIÙ/REGRESSIONE riferiti a stash s191 (notte S-195, s191 contro s190) (pin NUOVO: la direzione
+---
+> # + t24=1,770 (banda giudizio INVARIATA [1,738;1,799]); messaggi GIÙ/REGRESSIONE riferiti a stash s192 (notte m S-195, s192 contro s191) (pin NUOVO: la direzione
+77c80
+< PHPR="/private/tmp/phpr-s195n-bin/phpr-s191"
+---
+> PHPR="/private/tmp/phpr-s195m-bin/phpr-s192"
+172c175
+<     "$H/s195n-pair109-s191.sh" "$mode" >> "$OUT/progress-$T.txt" 2>&1
+---
+>     "$H/s195m-pair109-s192.sh" "$mode" >> "$OUT/progress-$T.txt" 2>&1
+199c202
+< print(f"== s195 coppia t32: WP full+media @ stash s191 MISURATO phpr={PINH} server={SRVH} tentativo={T} (criteri s132/s146/s148 EREDITATI + s184-criterio-coppia-t25.md: giudizio a MEDIANA per finestra, az.rev.3 S-149) ==")
+---
+> print(f"== s195 coppia t47: WP full+media @ stash s192 MISURATO phpr={PINH} server={SRVH} tentativo={T} (criteri s132/s146/s148 EREDITATI + s184-criterio-coppia-t25.md: giudizio a MEDIANA per finestra, az.rev.3 S-149) ==")
+277,282c280,285
+<         med_t32 = statistics.median(props)
+<         print(f"mediana_t32={med_t32:.3f} (N={len(props)} coppie proprie ON PULITE; mediane storiche t1=1.799 t2=1.738 t3=1.789 t4=1.781 t5=1.757 t6=1.771 t7=1.795 t8=1.754 t9=1.767 t10=1.760 t11=1.765 t12=1.767 t13=1.763 t14=1.761 t15=1.746 t16=1.749 t17=1.776 t18=1.769 t19=1.772 t20=1.765 t21=1.744 t23=1.799 t24=1.770 t25=1.747 t26=1.751 t27=1.705 t28=1.646; riferimento stash s191 (notte S-195, s191 contro s190): t24=1.770 t25=1.747 t26=1.751 t27=1.705 t28=1.646)")
+<         if MED_LO <= med_t32 <= MED_HI:
+<             print(f"giudizio_MEDIANA (canonico, criterio coppia-t25 p.4): COMPATIBILE (mediana in [{MED_LO}; {MED_HI}]) — stash s191 (notte S-195, s191 contro s190) sotto-risoluzione su WP (dichiarato); vs t28=1.646: {'≤' if med_t32 <= 1.646 else '>'} (direzione, non cifra)")
+<         elif med_t32 < MED_LO:
+<             print(f"giudizio_MEDIANA (canonico, criterio coppia-t25 p.4): direzione GIU' SEGNALATA (mediana {med_t32:.3f} < {MED_LO}) — stash s191: coerente con stash s191 (notte S-195, s191 contro s190) (attesa ≤0), magnitudine non ripartita")
+---
+>         med_t47 = statistics.median(props)
+>         print(f"mediana_t47={med_t47:.3f} (N={len(props)} coppie proprie ON PULITE; mediane storiche t1=1.799 t2=1.738 t3=1.789 t4=1.781 t5=1.757 t6=1.771 t7=1.795 t8=1.754 t9=1.767 t10=1.760 t11=1.765 t12=1.767 t13=1.763 t14=1.761 t15=1.746 t16=1.749 t17=1.776 t18=1.769 t19=1.772 t20=1.765 t21=1.744 t23=1.799 t24=1.770 t25=1.747 t26=1.751 t27=1.705 t28=1.646; riferimento stash s192 (notte m S-195, s192 contro s191): t24=1.770 t25=1.747 t26=1.751 t27=1.705 t28=1.646)")
+>         if MED_LO <= med_t47 <= MED_HI:
+>             print(f"giudizio_MEDIANA (canonico, criterio coppia-t25 p.4): COMPATIBILE (mediana in [{MED_LO}; {MED_HI}]) — stash s192 (notte m S-195, s192 contro s191) sotto-risoluzione su WP (dichiarato); vs t28=1.646: {'≤' if med_t47 <= 1.646 else '>'} (direzione, non cifra)")
+>         elif med_t47 < MED_LO:
+>             print(f"giudizio_MEDIANA (canonico, criterio coppia-t25 p.4): direzione GIU' SEGNALATA (mediana {med_t47:.3f} < {MED_LO}) — stash s192: coerente con stash s192 (notte m S-195, s192 contro s191) (attesa ≤0), magnitudine non ripartita")
+284c287
+<             print(f"giudizio_MEDIANA (canonico, criterio coppia-t25 p.4): REGRESSIONE SEGNALATA (mediana {med_t32:.3f} > {MED_HI}) — in finestra pulita = REPERTO contro stash s191 (notte S-195, s191 contro s190) (criterio coppia-t25 p.5: regola 4, indagine prima di ogni leva)")
+---
+>             print(f"giudizio_MEDIANA (canonico, criterio coppia-t25 p.4): REGRESSIONE SEGNALATA (mediana {med_t47:.3f} > {MED_HI}) — in finestra pulita = REPERTO contro stash s192 (notte m S-195, s192 contro s191) (criterio coppia-t25 p.5: regola 4, indagine prima di ogni leva)")

@@ -1,0 +1,4 @@
+24c24
+< PHPR="/private/tmp/phpr-s195n-bin/phpr-s191"  # s195n: stash copy (declared copy of pair109.sh, generator gen-notte-s195.py)
+---
+> PHPR="/private/tmp/phpr-s195m-bin/phpr-s191"  # s195m: stash copy (declared copy of s195n-pair109-s191.sh, generator gen-notte-s195m.py)

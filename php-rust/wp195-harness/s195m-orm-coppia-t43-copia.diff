@@ -1,0 +1,38 @@
+1a2,4
+> # s195m-orm-coppia-t43.sh — S-195 notte m: coppia dbal+ORM t43 @ copia dello STASH s192, disegno bilanciato (criterio notte-m p.2).
+> # COPIA DICHIARATA di s195q-orm-coppia-t39.sh (manifest accanto, generatore gen-notte-s195m.py) coi SOLI adattamenti: binario in /private/tmp/phpr-s195m-bin,
+> # cartella orm-out-m-s192a, verdetto s195m-orm-coppia-verdetto-t43.out, PIN_ATTESO, etichette. Testo precedente sotto:
+65c68
+< # per gamba (retry x3), scaletta a DUE estremi. rc SOLO da orm-out-q-s191a/rimisura.done.
+---
+> # per gamba (retry x3), scaletta a DUE estremi. rc SOLO da orm-out-m-s192a/rimisura.done.
+73c76
+< PHPR="/private/tmp/phpr-s195n-bin/phpr-s191"
+---
+> PHPR="/private/tmp/phpr-s195m-bin/phpr-s192"
+75,76c78,79
+< OUT="$H/orm-out-q-s191a"; mkdir -p "$OUT"
+< VERD="$H/s195q-orm-coppia-verdetto-t39.out"
+---
+> OUT="$H/orm-out-m-s192a"; mkdir -p "$OUT"
+> VERD="$H/s195m-orm-coppia-verdetto-t43.out"
+81c84
+< PIN_ATTESO="${PIN_ATTESO:-cc97fe04cb00cd50}"
+---
+> PIN_ATTESO="${PIN_ATTESO:-a560bec78a5d4f5f}"
+117c120
+<     p "quiescenza $1 rc=$q tentativo-gate=$attempt (file: orm-out-q-s191a/quiesce-$1.rc)"
+---
+>     p "quiescenza $1 rc=$q tentativo-gate=$attempt (file: orm-out-m-s192a/quiesce-$1.rc)"
+221c224
+< print("coppia-t39 @ s191 (user CPU; pavimenti PARZIALI phpunit --version: orm o=%.3f p=%.3f · dbal o=%.3f p=%.3f) — costanti giudice: %s" % (fo, fp, dfo, dfp, "E5 (istruttoria DRIFT)" if E5 else "canone E4 (S-176)"))
+---
+> print("coppia-t43 @ s192 (user CPU; pavimenti PARZIALI phpunit --version: orm o=%.3f p=%.3f · dbal o=%.3f p=%.3f) — costanti giudice: %s" % (fo, fp, dfo, dfp, "E5 (istruttoria DRIFT)" if E5 else "canone E4 (S-176)"))
+323c326
+< { echo "== s195 coppia t39 dbal+ORM (stash s191 MISURATO $PINM vs oracle 8.5.7; criterio s185-criterio-istruttoria-orm.md p.5-6) =="
+---
+> { echo "== s195 coppia t43 dbal+ORM (stash s192 MISURATO $PINM vs oracle 8.5.7; criterio s185-criterio-istruttoria-orm.md p.5-6) =="
+332c335
+<     echo "quiescenza $g: rc=$(cat "$OUT/quiesce-$g.rc" 2>/dev/null || echo MANCANTE) (file: orm-out-q-s191a/quiesce-$g.rc)"
+---
+>     echo "quiescenza $g: rc=$(cat "$OUT/quiesce-$g.rc" 2>/dev/null || echo MANCANTE) (file: orm-out-m-s192a/quiesce-$g.rc)"
