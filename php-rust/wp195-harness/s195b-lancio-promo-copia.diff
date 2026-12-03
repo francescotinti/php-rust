@@ -1,0 +1,27 @@
+2c2,3
+< # s195-lancio-promo.sh — lanciatore DETACHED della catena di promozione s195 → pin s191 (s195-promozione.sh).
+---
+> # s195b-lancio-promo.sh — lanciatore DETACHED della catena di promozione s195b → pin s192 (s195b-promozione.sh).
+> # COPIA DICHIARATA di s195-lancio-promo.sh (manifest s195b-lancio-promo-copia.diff, generatore gen-promozione-s195b.py): path/tag e soglia del disco passata al generatore (criterio p.11).
+15c16
+< H="$SRC/wp195-harness"; O="$H/promo-out"; mkdir -p "$O"
+---
+> H="$SRC/wp195-harness"; O="$H/promo-out-b"; mkdir -p "$O"
+17c18
+< export PROMO_SP="/private/tmp/promo-s195-sp"
+---
+> export PROMO_SP="/private/tmp/promo-s195b-sp"
+27c28
+< if [ "${DG:-0}" -lt 7 ]; then l "STOP: Data ${DG}G < 7G (soglia 10G abbassata per delibera 28/11) al lancio (veto S-188) — nessuna catena"; echo 7 > "$LRC"; echo "rc=7 rcb=assente (Data ${DG}G < 7G (soglia 10G abbassata per delibera 28/11))" > "$LDONE"; exit 7; fi
+---
+> if [ "${DG:-0}" -lt 10 ]; then l "STOP: Data ${DG}G < 10G (soglia del lancio, criterio s195b p.11) al lancio (veto S-188) — nessuna catena"; echo 7 > "$LRC"; echo "rc=7 rcb=assente (Data ${DG}G < 10G (soglia del lancio, criterio s195b p.11))" > "$LDONE"; exit 7; fi
+34,35c35,36
+< echo "s195 promozione pin s191 $(date '+%F %T') pid=$$" > "$MLOCK"
+< l "CI quieta — lock scritto: $MLOCK (TOKEN s195-promo)"
+---
+> echo "s195b promozione pin s192 $(date '+%F %T') pid=$$" > "$MLOCK"
+> l "CI quieta — lock scritto: $MLOCK (TOKEN s195b-promo)"
+37c38
+< "$H/s195-promozione.sh" >> "$LOG" 2>&1
+---
+> "$H/s195b-promozione.sh" >> "$LOG" 2>&1

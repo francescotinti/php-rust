@@ -1,0 +1,111 @@
+2,11c2,10
+< # s195-promozione.sh — gate di PROMOZIONE del tree «pin s190 + pacchetto S (corpo di Sweep) + valore all'invio (forma J)» → pin
+< # phpr s191 (criterio wp195-harness/s195-criterio-promozione.md; s190 resta nello stash; delibera dell'utente 28/11).
+< # COPIA DICHIARATA di wp194-harness/s194e-promozione.sh (manifest s195-promozione-copia.diff, generatore gen-promozione-s195.py)
+< # coi SOLI adattamenti: (1) tag s191, etichette dello stash s189 → s190 (il pin del SERVER php-server-s191 resta com'era: le sue
+< # tre righe sono protette nel generatore), verdetto s195-promo-verdetto.out, uscite in wp195-harness/promo-out; (2) CANDIDATO =
+< # braccio con la ricetta del pin sul commit passato al generatore (out/phpr-cand); precondizione = accettazione s195J rc=0;
+< # (3) REF = stash phpr-s190 (97e000aa00fe802e); (4) il dente dell'invio entra come gate BILATERALE; i gate che le cure rendono
+< # diversi dallo stash passano da invarianti a bilaterali, per nome nel criterio; (5) corpus congelato 1399 per modo, invariato;
+< # (6) dichiarazioni PRE riscritte; (7) una guardia sul disco in piu subito PRIMA di pin-phpr.sh (lancio sotto 10G per delibera
+< # dell'utente del 28/11: uno stop per spazio deve arrivare prima che il pin nasca); nel lanciatore la soglia 10G scende a 7G.
+---
+> # s195b-promozione.sh — gate di PROMOZIONE del tree «pin s191 + $closure->__invoke() + self su parametri e proprieta + forma C della
+> # fetta a registri (spenta)» → pin phpr s192 (criterio wp195-harness/s195-criterio-promozione-b.md; s191 resta nello stash; delibera
+> # dell'utente 03/12). COPIA DICHIARATA di s195-promozione.sh (manifest s195b-promozione-copia.diff, generatore
+> # gen-promozione-s195b.py) coi SOLI adattamenti: (1) tag s192, etichette dello stash s190 → s191 (il pin del SERVER php-server-s191
+> # resta com'era: le sue tre righe sono protette nel generatore), verdetto s195b-promo-verdetto.out, uscite in promo-out-b;
+> # (2) CANDIDATO = braccio sul commit passato al generatore (out/phpr-cand); precondizione = accettazione s195selfP rc=0; (3) REF =
+> # stash phpr-s191 (cc97fe04cb00cd50); (4) il dente di self entra come gate BILATERALE; i gate che le cure rendono diversi dallo
+> # stash passano da invarianti a bilaterali, per nome nel criterio; (5) corpus congelato 1390 per modo; (6) dichiarazioni PRE
+> # riscritte. La guardia sul disco prima di pin-phpr.sh resta. Testo dell'intestazione precedente in s195-promozione.sh.
+29,30c28,29
+< OUT="$H15/promo-out"; mkdir -p "$OUT"
+< VERD="$H15/s195-promo-verdetto.out"
+---
+> OUT="$H15/promo-out-b"; mkdir -p "$OUT"
+> VERD="$H15/s195b-promo-verdetto.out"
+32,33c31,32
+< REF="$STASH/phpr-s190"; REF_EXP="97e000aa00fe802e"
+< CAND="$H15/out/phpr-cand"; CAND_COMMIT="${CAND_COMMIT:-abcbfd90}"
+---
+> REF="$STASH/phpr-s191"; REF_EXP="cc97fe04cb00cd50"
+> CAND="$H15/out/phpr-cand"; CAND_COMMIT="${CAND_COMMIT:-ca277fed}"
+42c41
+<          "$H8/fx-cr1.php" "$H9/calls-dq.php" "$H3/fx-rt1.php" "$H9/fx-rt2.php" "$H10/fx-mc2.php" "$H10/mcalls-dq.php" "$H12/ret-buf-dq-k0.php" "$H4/fixtures/fx-sw2-gc.php" "$H11/fx-mc2-wp172.expected-diff" "$CAND" "$SRC/wp192-harness/out/accettazione-s195J.rc" "$H14/s194-n-comportamento.php" "$H14/s194-f-comportamento.php" "$H14/s194-dbis-comportamento.php" "$H14/s194-dedicate-comportamento.php" "$H14/s194-a-comportamento.php" "$H14/s194-c-comportamento.php" "$H14/s194-c-comportamento-strict.php" "$H14/s194-c3-comportamento.php" "$H14/s194-c3b-comportamento.php" "$H14/s194-p1-comportamento.php" "$H14/s194-p2-comportamento.php" "$H14/s194-p3-comportamento.php" "$H14/s194-p4-comportamento.php" "$H14/s194-c4-comportamento.php" "$H14/s194-n1-comportamento.php" "$H14/s194-t1-comportamento.php" "$H15/s195-invio-comportamento.php" \
+---
+>          "$H8/fx-cr1.php" "$H9/calls-dq.php" "$H3/fx-rt1.php" "$H9/fx-rt2.php" "$H10/fx-mc2.php" "$H10/mcalls-dq.php" "$H12/ret-buf-dq-k0.php" "$H4/fixtures/fx-sw2-gc.php" "$H11/fx-mc2-wp172.expected-diff" "$CAND" "$SRC/wp192-harness/out/accettazione-s195selfP.rc" "$H14/s194-n-comportamento.php" "$H14/s194-f-comportamento.php" "$H14/s194-dbis-comportamento.php" "$H14/s194-dedicate-comportamento.php" "$H14/s194-a-comportamento.php" "$H14/s194-c-comportamento.php" "$H14/s194-c-comportamento-strict.php" "$H14/s194-c3-comportamento.php" "$H14/s194-c3b-comportamento.php" "$H14/s194-p1-comportamento.php" "$H14/s194-p2-comportamento.php" "$H14/s194-p3-comportamento.php" "$H14/s194-p4-comportamento.php" "$H14/s194-c4-comportamento.php" "$H14/s194-n1-comportamento.php" "$H14/s194-t1-comportamento.php" "$H15/s195-invio-comportamento.php" "$H15/s195-self-comportamento.php" \
+50,51c49,50
+< [ "$(shasum -a 256 "$REF" | cut -c1-16)" = "$REF_EXP" ] || stop "PRE: stash phpr-s190 hash != $REF_EXP — STOP"
+< [ "$(cat "$SRC/wp192-harness/out/accettazione-s195J.rc")" = 0 ] || stop "PRE: catena di accettazione s195J rc=$(cat "$SRC/wp192-harness/out/accettazione-s195J.rc") ≠ 0 — nessuna promozione senza accettazione verde — STOP"
+---
+> [ "$(shasum -a 256 "$REF" | cut -c1-16)" = "$REF_EXP" ] || stop "PRE: stash phpr-s191 hash != $REF_EXP — STOP"
+> [ "$(cat "$SRC/wp192-harness/out/accettazione-s195selfP.rc")" = 0 ] || stop "PRE: catena di accettazione s195selfP rc=$(cat "$SRC/wp192-harness/out/accettazione-s195selfP.rc") ≠ 0 — nessuna promozione senza accettazione verde — STOP"
+53,54c52,53
+< note "PRE: candidato = braccio da archivio $CH (commit $CAND_COMMIT; accettazione s195J rc=0, conto in istruzioni su ORM e WordPress nei criteri s195); REF = stash s190 $REF_EXP"
+< note "PRE: DICHIARAZIONE dei cambiamenti del pin s191 rispetto a s190 (per nome, wp195-harness/s195-criterio-sweep.md, s195-criterio-invio.md): pacchetto S, corpo di Sweep (b9365351): rilascio a cascata senza hash su due mappe quasi sempre vuote, nota di un oggetto in una funzione propria; valore di un argomento-variabile letto all INVIO (e04ce6e4, abcbfd90), con CURA di una divergenza dal PHP ufficiale: in una chiamata a bersaglio dinamico una variabile inviata per valore e modificata da un argomento successivo arriva col valore dell invio. Residui dichiarati nel criterio di promozione p.3. Corpus: fail-set congelato 1399 per modo, invariato."
+---
+> note "PRE: candidato = braccio da archivio $CH (commit $CAND_COMMIT; accettazione s195selfP rc=0, conto in istruzioni su ORM e WordPress nei criteri s195); REF = stash s191 $REF_EXP"
+> note "PRE: DICHIARAZIONE dei cambiamenti del pin s192 rispetto a s191 (per nome, wp195-harness/s195-criterio-promozione-b.md p.1-3): closure->__invoke() e le forme [closure, __invoke] (6b74b4cb, catalogo 3.40); self verificato su parametri e proprieta (8790a02a, ca277fed), ritorno self NON verificato per costo; forma C della fetta a registri dietro PHPR_REG_SLICE, spenta (54321342, 7cfbf9aa). Residui dichiarati nel criterio p.3. Corpus: fail-set congelato 1390 per modo (emende dichiarate 29/11 e 03/12)."
+118c117
+< "$SRC/scripts/pin-phpr.sh" s191 > "$OUT/pin.log" 2>&1
+---
+> "$SRC/scripts/pin-phpr.sh" s192 > "$OUT/pin.log" 2>&1
+127c126
+< note "promozione corpus-gate: rc=0 — nomi==congelato (1399 per modo, emenda dichiarata 25/11), CONTENUTO==golden, off-on zero (ZERO flip come atteso: corpus-gate ×2 verde a ogni leva di S-194 e nella catena s194P)"
+---
+> note "promozione corpus-gate: rc=0 — nomi==congelato (1390 per modo, emende dichiarate 29/11 e 03/12), CONTENUTO==golden, off-on zero (ZERO flip come atteso: corpus-gate ×2 verde a ogni leva di S-194 e nella catena s194P)"
+152c151
+< # gate INVARIANTE: pin==stash s190 byte-id (+ marcatore quando preteso)
+---
+> # gate INVARIANTE: pin==stash s191 byte-id (+ marcatore quando preteso)
+155c154
+<   "$REF" "$f" > "$OUT/$n-s190.out" 2>&1
+---
+>   "$REF" "$f" > "$OUT/$n-s191.out" 2>&1
+159,160c158,159
+<   if diff -q "$OUT/$n-s190.out" "$OUT/$n-pin.out" > /dev/null; then
+<     note "promozione gate $n: pin==stash s190 BYTE-ID ($d)"
+---
+>   if diff -q "$OUT/$n-s191.out" "$OUT/$n-pin.out" > /dev/null; then
+>     note "promozione gate $n: pin==stash s191 BYTE-ID ($d)"
+162,163c161,162
+<     diff "$OUT/$n-s190.out" "$OUT/$n-pin.out" > "$OUT/$n.diff" || true
+<     stop "gate $n: pin DIVERGE dallo stash s190 (promo-out/$n.diff)"
+---
+>     diff "$OUT/$n-s191.out" "$OUT/$n-pin.out" > "$OUT/$n.diff" || true
+>     stop "gate $n: pin DIVERGE dallo stash s191 (promo-out/$n.diff)"
+196c195
+< invar fxsw2gc "$H4/fixtures/fx-sw2-gc.php" "FX-SW2 DONE" "§3.33 fixture di CONTEGGI GC: invariante vs stash s190 (prova a secco 22/11 col candidato), non bilaterale"
+---
+> invar fxsw2gc "$H4/fixtures/fx-sw2-gc.php" "FX-SW2 DONE" "§3.33 fixture di CONTEGGI GC: invariante vs stash s191 (prova a secco 22/11 col candidato), non bilaterale"
+200c199
+< bilat fxmc2s190 "$H10/fx-mc2.php" "FX-MC2 DONE" "presidio DIRETTO L-MR1+L-MC2 (S-185): Ret fuso dei metodi (nota GC del ricevitore: dtor-late, ordine slots poi ricevitore, cascata del ricevitore risorto), MethodCall in pila (by-ref, default, ArgPlace sul cammino storico, dtor di temporanei in istruzione propria)" -d log_errors=0 -d display_errors=1
+---
+> bilat fxmc2s191 "$H10/fx-mc2.php" "FX-MC2 DONE" "presidio DIRETTO L-MR1+L-MC2 (S-185): Ret fuso dei metodi (nota GC del ricevitore: dtor-late, ordine slots poi ricevitore, cascata del ricevitore risorto), MethodCall in pila (by-ref, default, ArgPlace sul cammino storico, dtor di temporanei in istruzione propria)" -d log_errors=0 -d display_errors=1
+218a218
+> bilat s195self "$H15/s195-self-comportamento.php" "" "dente di self (S-195): self come tipo dichiarato su parametri e proprieta" -d log_errors=0 -d display_errors=1
+239,240c239,240
+< PHPR="$BIN" R=5 "$SRC/wp97-harness/micro/run-micro.sh" > "$OUT/micro-pin-s191.out" 2>&1
+< note "promozione micro pin s191: $(grep -E '^rapporto_' "$OUT/micro-pin-s191.out" | tr '\n' ' ')"
+---
+> PHPR="$BIN" R=5 "$SRC/wp97-harness/micro/run-micro.sh" > "$OUT/micro-pin-s192.out" 2>&1
+> note "promozione micro pin s192: $(grep -E '^rapporto_' "$OUT/micro-pin-s192.out" | tr '\n' ' ')"
+242c242
+< # ---- conferma POST-PIN = guardia di costo sul binario della canonica (REGOLE §6): R=5 pin s191 vs stash s190 (STESSA toolchain 1.98.1) su ret-buf-dq-k0, mcalls-dq, calls-dq, prop-dq; D = A(stash) − B(pin): POSITIVO = pin più veloce ----
+---
+> # ---- conferma POST-PIN = guardia di costo sul binario della canonica (REGOLE §6): R=5 pin s192 vs stash s191 (STESSA toolchain 1.98.1) su ret-buf-dq-k0, mcalls-dq, calls-dq, prop-dq; D = A(stash) − B(pin): POSITIVO = pin più veloce ----
+268,271c268,271
+< note "conferma post-pin ret-buf-dq-k0 (guardia, pin s191 vs stash s190, stessa toolchain; ns/iter = 65 Ret): $(conferma "$H12/ret-buf-dq-k0.php" k0) (attesa piatta o favorevole: nessuna leva di S-195 bersaglia il Ret; D ≤ −260 ns/iter = −4 ns/Ret con 5/5 segni = regressione da dichiarare)"
+< note "conferma post-pin mcalls-dq (guardia, pin s191 vs stash s190): $(conferma "$H10/mcalls-dq.php" mcalls) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)"
+< note "conferma post-pin calls-dq (guardia, pin s191 vs stash s190): $(conferma "$H9/calls-dq.php" calls) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)"
+< note "conferma post-pin prop-dq (guardia, pin s191 vs stash s190): $(conferma "$H/prop-dq.php" prop) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)"
+---
+> note "conferma post-pin ret-buf-dq-k0 (guardia, pin s192 vs stash s191, stessa toolchain; ns/iter = 65 Ret): $(conferma "$H12/ret-buf-dq-k0.php" k0) (attesa piatta o favorevole: nessuna leva di S-195 bersaglia il Ret; D ≤ −260 ns/iter = −4 ns/Ret con 5/5 segni = regressione da dichiarare)"
+> note "conferma post-pin mcalls-dq (guardia, pin s192 vs stash s191): $(conferma "$H10/mcalls-dq.php" mcalls) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)"
+> note "conferma post-pin calls-dq (guardia, pin s192 vs stash s191): $(conferma "$H9/calls-dq.php" calls) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)"
+> note "conferma post-pin prop-dq (guardia, pin s192 vs stash s191): $(conferma "$H/prop-dq.php" prop) (attesa piatta o favorevole; D ≤ −4 con 5/5 segni = regressione da dichiarare)"
+309c309
+< note "PROMOZIONE COMPLETA rc=0 (da promo-out/rcb): pin s191 = $H2"
+---
+> note "PROMOZIONE COMPLETA rc=0 (da promo-out/rcb): pin s192 = $H2"

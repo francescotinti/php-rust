@@ -1,0 +1,23 @@
+2c2,3
+< # s195-dryrun.sh — S-195 promotion to pin s191, criterion s195-criterio-promozione.md p.7 (declared copy of wp194-harness/out/e-dryrun.sh, manifest
+---
+> # s195b-dryrun.sh — S-195 promotion b to pin s192, criterion s195-criterio-promozione-b.md p.7; declared copy of s195-dryrun.sh (names only).
+> # Previous header: S-195 promotion to pin s191, p.7 (declared copy of wp194-harness/out/e-dryrun.sh, manifest
+10,11c11,12
+< BIN="$W/out/phpr-cand"; REF="/Volumes/Extreme Pro/Claude/phpr-old-target/release/phpr-s190"
+< OUT="$W/out/dryrun"; rm -rf "$OUT"; mkdir -p "$OUT"; V="$W/out/dryrun.out"; : > "$V"; BAD=0
+---
+> BIN="$W/out/phpr-cand"; REF="/Volumes/Extreme Pro/Claude/phpr-old-target/release/phpr-s191"
+> OUT="$W/out/dryrun-b"; rm -rf "$OUT"; mkdir -p "$OUT"; V="$W/out/dryrun-b.out"; : > "$V"; BAD=0
+16,18c17,19
+< a=$(grep -n '^ORACLE=/opt/homebrew' "$W/s195-promozione.sh" | cut -d: -f1); b=$(grep -n '^# E2 (emenda S-177' "$W/s195-promozione.sh" | cut -d: -f1)
+< [ -n "$a" ] && [ -n "$b" ] || { echo "blocco dei gate non trovato" >> "$V"; echo 99 > "$W/out/dryrun.rc"; exit 99; }
+< sed -n "${a},$((b - 1))p" "$W/s195-promozione.sh" > "$OUT/gates.sh"
+---
+> a=$(grep -n '^ORACLE=/opt/homebrew' "$W/s195b-promozione.sh" | cut -d: -f1); b=$(grep -n '^# E2 (emenda S-177' "$W/s195b-promozione.sh" | cut -d: -f1)
+> [ -n "$a" ] && [ -n "$b" ] || { echo "blocco dei gate non trovato" >> "$V"; echo 99 > "$W/out/dryrun-b.rc"; exit 99; }
+> sed -n "${a},$((b - 1))p" "$W/s195b-promozione.sh" > "$OUT/gates.sh"
+20c21
+< echo "gate che mordono: $BAD su $(grep -c -E '^(bilat|invar|expdiff) ' "$OUT/gates.sh")" >> "$V"; echo "$BAD" > "$W/out/dryrun.rc"
+---
+> echo "gate che mordono: $BAD su $(grep -c -E '^(bilat|invar|expdiff) ' "$OUT/gates.sh")" >> "$V"; echo "$BAD" > "$W/out/dryrun-b.rc"
