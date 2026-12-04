@@ -1,0 +1,4 @@
+<?php
+function g2($a,$b){return 1;} class C { function m($a,$b){} static function s($a,$b){} function __invoke($a,$b){} }
+$tests = [fn()=>g2(a:1), fn()=>(new C)->m(a:1), fn()=>C::s(a:1), fn()=>call_user_func_array('g2',['a'=>1]), fn()=>call_user_func_array([new C,'m'],['a'=>1]), fn()=>call_user_func_array('C::s',['a'=>1]), fn()=>g2(...['a'=>1]), fn()=>(new C)->m(...['a'=>1]), function(){$f=fn($a,$b)=>1; return $f(...['a'=>1]);}, fn()=>call_user_func_array(fn($a,$b)=>1,['a'=>1]), fn()=>call_user_func_array(new C,['a'=>1]), fn()=>new class(a:1){function __construct($a,$b){}}, fn()=>(new C)->m(1)];
+foreach($tests as $i=>$t){try{$t();echo "$i ok\n";}catch(Throwable $e){echo $i,' ',get_class($e),":",preg_replace('/ in .* on line \d+/','',$e->getMessage()),"\n";}}

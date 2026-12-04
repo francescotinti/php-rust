@@ -1690,7 +1690,7 @@ fn local_slot(place: &Place) -> crate::hir::Slot {
 /// arguments (php.net signatures), for the compile-time named→positional
 /// rewrite in [`FnCompiler::call`]. By-reference and variadic builtins stay
 /// out — their argument handling is positional-only.
-fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
+pub(crate) fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
     Some(match name.to_ascii_lowercase().as_slice() {
         b"debug_backtrace" => &[b"options", b"limit"],
         b"strlen" => &[b"string"],

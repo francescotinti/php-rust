@@ -467,7 +467,7 @@ pub(super) fn build_named_frame<'m>(
         None => n_params,
     };
     let has_variadic = callee.variadic_slot.is_some();
-    let passed = positional.len() + named.len();
+    let mut hw = positional.len(); // Zend's num_args: the highest bound position, holes included
     let mut frame = Frame::new(callee, module);
     let mut variadic = PhpArray::new();
     // Positional args fill the leading fixed slots; surplus goes to the variadic.
@@ -487,7 +487,7 @@ pub(super) fn build_named_frame<'m>(
                     String::from_utf8_lossy(&name)
                 )))
             }
-            Some(j) => frame.slots[j] = val,
+            Some(j) => (frame.slots[j], hw) = (val, hw.max(j + 1)),
             None if has_variadic => {
                 variadic.insert(Key::Str(PhpStr::new(name.to_vec())), val);
             }
@@ -503,7 +503,7 @@ pub(super) fn build_named_frame<'m>(
         frame.slots[vs as usize] = Zval::Array(Rc::new(variadic));
     }
     // Every required (default-less, non-variadic) parameter must be bound.
-    for (i, &required) in callee.param_required.iter().enumerate() {
+    for (i, &required) in callee.param_required.iter().enumerate().take(hw) {
         if required && matches!(frame.slots[i], Zval::Undef) {
             return Err(PhpError::ArgumentCountError(format!(
                 "{display_name}(): Argument #{} (${}) not passed",
@@ -512,7 +512,7 @@ pub(super) fn build_named_frame<'m>(
             )));
         }
     }
-    frame.argc = passed as u32;
+    frame.argc = hw as u32; // a trailing gap is left to the body's `CheckArity`: "Too few arguments"
     Ok(frame)
 }
 

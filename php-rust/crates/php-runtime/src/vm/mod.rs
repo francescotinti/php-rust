@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -14951,8 +14951,7 @@ macro_rules! host_builtins {
 
 host_builtins! {
     vm: vm, name: name, args: args;
-    // HD2-hostcall (S-156) — prima tranche convertita: corpi SOLO-LETTURA
-    // verificati, un solo chiamante ciascuno; firme `&[Zval]`.
+    // HD2-hostcall (S-156) — prima tranche convertita: corpi SOLO-LETTURA verificati, un solo chiamante ciascuno; firme `&[Zval]`.
     slice:
     b"class_exists" => vm.ho_class_exists(args),
     b"function_exists" => vm.ho_function_exists(args),
@@ -14979,6 +14978,7 @@ host_builtins! {
     b"spl_autoload_call" => vm.ho_spl_autoload_call(args),
     b"call_user_func" => vm.ho_call_user_func(args),
     b"call_user_func_array" => vm.ho_call_user_func_array(args),
+    b"__phpr_deprecated" => vm.ho_deprecated(args),
     b"iterator_to_array" => vm.ho_iterator_to_array(args),
     b"iterator_count" => vm.ho_iterator_count(args),
     b"json_encode" => vm.ho_json_encode(args),
@@ -24272,9 +24272,9 @@ mod tests {
     fn named_method_missing_required() {
         assert_eq!(
             vm_stdout(b"<?php class C { function m($a,$b){} } try { (new C)->m(a:1); } catch(ArgumentCountError $e){ echo $e->getMessage(); }"),
-            // zend_handle_undef_args: a named call reports the unbound parameter,
-            // not the positional-only "Too few arguments" form (oracle-verified).
-            b"C::m(): Argument #2 ($b) not passed"
+            // Only a HOLE is zend_handle_undef_args' "not passed"; a trailing gap is the
+            // body's "Too few arguments" (oracle 8.5.7, S-195).
+            b"Too few arguments to function C::m(), 1 passed in test.php on line 1 and exactly 2 expected"
         );
     }
 

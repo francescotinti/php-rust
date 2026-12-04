@@ -18,7 +18,7 @@ pub(super) fn compile_fndecl(fd: &FnDecl, ctx: &ProgramCtx, is_closure: bool) ->
     compile_body(
         &fd.name,
         &fd.file,
-        &fd.body,
+        &body_of(fd),
         fd.slots.len() as u32,
         &fd.params,
         &fd.slots,
@@ -39,6 +39,19 @@ pub(super) fn compile_fndecl(fd: &FnDecl, ctx: &ProgramCtx, is_closure: bool) ->
         f.end_line = fd.end_line;
         f
     })
+}
+
+/// S-195: the body of a function or method, opened — when the declaration
+/// carries `#[\Deprecated]` — by the hidden host call that raises
+/// E_USER_DEPRECATED at the caller's line (`Vm::ho_deprecated`).
+pub(super) fn body_of(fd: &FnDecl) -> std::borrow::Cow<'_, [Stmt]> {
+    let Some(a) = fd.attributes.iter().find(|a| a.name.eq_ignore_ascii_case(b"Deprecated")) else {
+        return std::borrow::Cow::Borrowed(&fd.body);
+    };
+    let kind = ExprKind::Call { name: (*b"__phpr_deprecated").into(), fallback: None, args: vec![a.args_expr.clone()], named: Vec::new() };
+    let mut body = vec![Stmt { line: fd.line, kind: StmtKind::Expr(Expr { line: fd.line, kind }) }];
+    body.extend(fd.body.iter().cloned());
+    std::borrow::Cow::Owned(body)
 }
 
 /// Compile one body (the script's, a function's, or a method's) into a [`Func`].
@@ -334,7 +347,7 @@ pub(super) fn compile_hook(fd: &crate::hir::FnDecl, ctx: &ProgramCtx, cid: Class
     compile_body(
         &fd.name,
         &fd.file,
-        &fd.body,
+        &body_of(fd),
         fd.slots.len() as u32,
         &fd.params,
         &fd.slots,

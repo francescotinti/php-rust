@@ -1907,40 +1907,10 @@ impl<'m> super::Vm<'m> {
         self.warn_trampoline_byref(&callee, argv.len(), &[])?;
         self.call_callable_site(callee, argv)
     }
-    /// `call_user_func_array($callable, $args)`: the second argument is an array
-    /// whose *values* become the positional arguments (string-keyed named
-    /// arguments are a scope-out, mirroring the evaluator).
+    /// `call_user_func_array($callable, $args)`: body in [`Self::cufa`]
+    /// (integer keys positional, string keys named arguments).
     pub(super) fn ho_call_user_func_array(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        if args.len() < 2 {
-            return Err(PhpError::ArgumentCountError(format!(
-                "call_user_func_array() expects exactly 2 arguments, {} given",
-                args.len()
-            )));
-        }
-        let callee = args[0].deref_clone();
-        // Track which elements were references: `_array` passes those by
-        // REFERENCE — keep the live `Zval::Ref` so a by-ref parameter aliases
-        // the caller's cell (frame binding derefs it at by-value positions).
-        // WordPress' Walker accumulates its whole output through
-        // `call_user_func_array([$this,'start_el'], array_merge([&$output, …]))`.
-        // Only the *non*-reference elements at by-ref positions warn.
-        let (argv, arg_is_ref): (Vec<Zval>, Vec<bool>) = match args[1].deref_clone() {
-            Zval::Array(a) => a
-                .iter()
-                .map(|(_, v)| match v {
-                    Zval::Ref(rc) => (Zval::Ref(Rc::clone(rc)), true),
-                    other => (other.clone(), false),
-                })
-                .unzip(),
-            other => {
-                return Err(PhpError::TypeError(format!(
-                    "call_user_func_array(): Argument #2 ($args) must be of type array, {} given",
-                    other.type_name_for_error()
-                )))
-            }
-        };
-        self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
-        self.call_callable_site(callee, argv)
+        self.cufa(args)
     }
     /// `array_map($callback, ...$arrays)` (Session C): a single array preserves
     /// keys; several arrays re-index 0..max and pass one element from each per row

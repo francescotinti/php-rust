@@ -1,0 +1,245 @@
+//! S-195 — named arguments through a runtime callable.
+//!
+//! `call_user_func_array($f, ['b' => 1])` and a spread on a dynamic call
+//! (`$f(...['b' => 1])`) used to drop the string keys and bind by position.
+//! PHP binds a string key as a named argument on every callable shape; this
+//! module carries the names down to [`build_named_frame`], the binder direct
+//! named calls already use. With no string key every entry point falls back to
+//! the positional path it replaced, unchanged.
+
+use super::calls::{args_from_array_value, build_named_frame};
+use super::*;
+
+/// Named arguments in source order.
+pub(super) type Named = Vec<(Box<[u8]>, Zval)>;
+
+/// Split a spread array for a dynamic call: values as [`args_from_array_value`]
+/// yields them, string-keyed ones apart as named arguments.
+pub(super) fn split_spread(v: Zval) -> (Vec<Zval>, Named) {
+    match v.deref_clone() {
+        Zval::Array(a) if a.iter().any(|(k, _)| matches!(k, Key::Str(_))) => {
+            let (mut pos, mut named) = (Vec::new(), Vec::new());
+            for (k, v) in a.iter() {
+                match k {
+                    Key::Int(_) => pos.push(v.deref_clone()),
+                    Key::Str(s) => named.push((s.as_bytes().to_vec().into_boxed_slice(), v.deref_clone())),
+                }
+            }
+            (pos, named)
+        }
+        other => (args_from_array_value(other), Vec::new()),
+    }
+}
+
+fn unknown(name: &[u8]) -> PhpError {
+    PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(name)))
+}
+
+impl<'m> Vm<'m> {
+    /// [`Self::invoke_value`] with named arguments.
+    pub(super) fn invoke_value_named(&mut self, callee: Zval, args: Vec<Zval>, named: Named) -> Result<(), PhpError> {
+        if named.is_empty() {
+            return self.invoke_value(callee, args);
+        }
+        let top = self.frames.len() - 1;
+        match callee {
+            Zval::Closure(cl) => match &cl.named {
+                None => {
+                    let m = self.modules.get(cl.module_id).copied().unwrap_or(self.module);
+                    let Some(f) = m.closures.get(cl.fn_idx) else {
+                        return Err(PhpError::Error("closure is not callable in this context".to_string()));
+                    };
+                    let qn = String::from_utf8_lossy(&f.name).into_owned();
+                    let mut frame = build_named_frame(f, m, &qn, args, named)?;
+                    frame.ext_mut().closure_id = Some(cl.id);
+                    for (slot, val) in &cl.captures {
+                        frame.slots[*slot as usize] = val.clone();
+                    }
+                    frame.this = cl.bound_this.clone();
+                    frame.class = cl.scope;
+                    frame.static_class = cl.lsb.or_else(|| cl.bound_this.as_ref().and_then(object_class_id)).or(cl.scope);
+                    self.enter_callee(frame)
+                }
+                Some(name) => {
+                    let nb = name.as_bytes();
+                    let Some(pos) = nb.windows(2).position(|w| w == b"::") else {
+                        return self.invoke_fn_named(&nb.to_vec(), args, named);
+                    };
+                    // A method closure is pre-authorized: no visibility check.
+                    let method = nb[pos + 2..].to_vec();
+                    let this = cl.bound_this.clone().filter(|t| matches!(t, Zval::Object(_)));
+                    let cid = match &this {
+                        Some(t) => object_class_id(t).expect("bound method object"),
+                        None => self.resolve_dynamic_class(&Zval::Str(PhpStr::new(nb[..pos].to_vec())))?,
+                    };
+                    self.enter_authorized_named(cid, this, &method, args, named)
+                }
+            },
+            Zval::Str(ref s) => {
+                let bytes = s.as_bytes();
+                match bytes.windows(2).position(|w| w == b"::") {
+                    Some(pos) => {
+                        let cid = self.resolve_dynamic_class(&Zval::Str(PhpStr::new(bytes[..pos].to_vec())))?;
+                        self.dispatch_static_call(top, cid, &bytes[pos + 2..].to_vec(), false, args, named, None)
+                    }
+                    None => self.invoke_fn_named(&bytes.to_vec(), args, named),
+                }
+            }
+            Zval::Array(ref a) => {
+                let elems: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
+                let method = match (elems.len(), elems.get(1)) {
+                    (2, Some(Zval::Str(s))) => s.as_bytes().to_vec(),
+                    _ => return Err(PhpError::Error("Value of type array is not callable".to_string())),
+                };
+                match &elems[0] {
+                    Zval::Object(_) => self.dispatch_instance_call_named(top, elems[0].clone(), &method, args, named, false),
+                    Zval::Str(_) => {
+                        let cid = self.resolve_dynamic_class(&elems[0])?;
+                        self.dispatch_static_call(top, cid, &method, false, args, named, None)
+                    }
+                    c @ Zval::Closure(_) if Self::is_closure_invoke(c, &method) => self.invoke_value_named(c.clone(), args, named),
+                    _ => Err(PhpError::Error("Value of type array is not callable".to_string())),
+                }
+            }
+            Zval::Object(ref o) => {
+                let cid = o.borrow().class_id as usize;
+                if resolve_method_runtime(&self.classes, cid, b"__invoke").is_none() {
+                    return Err(PhpError::Error(format!(
+                        "Object of type {} is not callable",
+                        String::from_utf8_lossy(&self.classes[cid].name)
+                    )));
+                }
+                self.dispatch_instance_call_named(top, callee.clone(), b"__invoke", args, named, false)
+            }
+            Zval::Ref(rc) => {
+                let inner = rc.borrow().clone();
+                self.invoke_value_named(inner, args, named)
+            }
+            other => Err(PhpError::Error(format!("Value of type {} is not callable", other.type_name_for_error()))),
+        }
+    }
+
+    /// A function name with named arguments: a user function binds by name; a
+    /// builtin whose parameter names are known is reordered to positional.
+    fn invoke_fn_named(&mut self, written: &[u8], mut args: Vec<Zval>, named: Named) -> Result<(), PhpError> {
+        let name = written.strip_prefix(b"\\").unwrap_or(written);
+        let user = match self.module.find_fn_ci(name) {
+            Some(idx) => Some((self.module, idx)),
+            None => self.linked_functions.get(LcKey::new(name).as_slice()).copied(),
+        };
+        if let Some((fmod, idx)) = user {
+            let f = &fmod.functions[idx];
+            let qn = String::from_utf8_lossy(&f.name).into_owned();
+            let frame = build_named_frame(f, fmod, &qn, args, named)?;
+            return self.enter_callee(frame);
+        }
+        // BUG(port): a builtin outside the name table, or one left with a hole,
+        // still receives the named values in array order (the behaviour before
+        // S-195); the table of `compile::builtin_param_names` is partial.
+        match crate::compile::builtin_param_names(&name.to_ascii_lowercase()) {
+            Some(pnames) => {
+                let mut slots: Vec<Option<Zval>> = args.iter().cloned().map(Some).collect();
+                slots.resize(pnames.len().max(slots.len()), None);
+                for (n, v) in &named {
+                    let p = pnames.iter().position(|pn| *pn == &n[..]).ok_or_else(|| unknown(n))?;
+                    if slots[p].is_some() {
+                        return Err(PhpError::Error(format!(
+                            "Named parameter ${} overwrites previous argument",
+                            String::from_utf8_lossy(n)
+                        )));
+                    }
+                    slots[p] = Some(v.clone());
+                }
+                let filled = slots.iter().take_while(|s| s.is_some()).count();
+                if slots[filled..].iter().all(|s| s.is_none()) {
+                    args = slots.into_iter().flatten().collect();
+                } else {
+                    args.extend(named.into_iter().map(|(_, v)| v));
+                }
+            }
+            None => args.extend(named.into_iter().map(|(_, v)| v)),
+        }
+        self.invoke_named(written, args)
+    }
+
+    /// [`Self::enter_authorized_method`] with named arguments.
+    fn enter_authorized_named(&mut self, cid: usize, this: Option<Zval>, method: &[u8], args: Vec<Zval>, named: Named) -> Result<(), PhpError> {
+        if let Some((defc, midx)) = resolve_method_runtime(&self.classes, cid, method) {
+            let f = &self.classes[defc].methods[midx].func;
+            let qn = format!("{}::{}", String::from_utf8_lossy(&self.classes[defc].name), String::from_utf8_lossy(method));
+            let mut frame = build_named_frame(f, self.class_mod(defc), &qn, args, named)?;
+            frame.this = this;
+            frame.class = Some(defc);
+            frame.static_class = Some(cid);
+            return self.enter_callee(frame);
+        }
+        let magic: &[u8] = if this.is_some() { b"__call" } else { b"__callStatic" };
+        match resolve_method_runtime(&self.classes, cid, magic) {
+            Some((defc, midx)) => {
+                self.push_magic_call_named(defc, midx, this, cid, method, args, named);
+                Ok(())
+            }
+            None => Err(undefined_method(&self.classes, cid, method)),
+        }
+    }
+
+    /// [`Self::invoke_named_fallback`] for a spread that may carry names.
+    pub(super) fn invoke_fallback_spread(&mut self, name: &[u8], fallback: &[u8], argsval: Zval) -> Result<(), PhpError> {
+        let (args, named) = split_spread(argsval);
+        if named.is_empty() {
+            return self.invoke_named_fallback(name, fallback, args);
+        }
+        let target = if self.is_name_callable(name) || !self.is_name_callable(fallback) { name } else { fallback };
+        self.invoke_fn_named(target, args, named)
+    }
+
+    /// `call_user_func_array($callable, $args)`: integer keys are positional,
+    /// string keys named arguments. A reference element stays a live reference
+    /// (a by-ref parameter aliases the caller's cell; WordPress' Walker builds
+    /// its output through `call_user_func_array([$this,'start_el'], [&$output, …])`);
+    /// only the non-reference elements at by-ref positions warn.
+    pub(super) fn cufa(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        if args.len() < 2 {
+            return Err(PhpError::ArgumentCountError(format!(
+                "call_user_func_array() expects exactly 2 arguments, {} given",
+                args.len()
+            )));
+        }
+        let callee = args[0].deref_clone();
+        let Zval::Array(a) = args[1].deref_clone() else {
+            return Err(PhpError::TypeError(format!(
+                "call_user_func_array(): Argument #2 ($args) must be of type array, {} given",
+                args[1].deref_clone().type_name_for_error()
+            )));
+        };
+        let (mut argv, mut arg_is_ref, mut named): (Vec<Zval>, Vec<bool>, Named) = Default::default();
+        for (k, v) in a.iter() {
+            let (v, is_ref) = match v {
+                Zval::Ref(rc) => (Zval::Ref(Rc::clone(rc)), true),
+                other => (other.clone(), false),
+            };
+            match k {
+                Key::Str(s) => named.push((s.as_bytes().to_vec().into_boxed_slice(), v)),
+                Key::Int(_) if !named.is_empty() => {
+                    return Err(PhpError::Error("Cannot use positional argument after named argument".to_string()))
+                }
+                Key::Int(_) => {
+                    argv.push(v);
+                    arg_is_ref.push(is_ref);
+                }
+            }
+        }
+        self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
+        if named.is_empty() {
+            return self.call_callable_site(callee, argv);
+        }
+        let baseline = self.frames.len();
+        let entered = self.invoke_value_named(callee, argv, named);
+        self.host_weak = false;
+        entered?;
+        if self.frames.len() == baseline {
+            return Ok(self.frames[baseline - 1].stack.pop().expect("host callable result on the caller stack"));
+        }
+        self.drive_to_return(baseline)
+    }
+}

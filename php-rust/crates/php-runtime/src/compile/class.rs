@@ -187,7 +187,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             let func = match compile_body(
                 &m.decl.name,
                 &m.decl.file,
-                &m.decl.body,
+                &body_of(&m.decl),
                 m.decl.slots.len() as u32,
                 &m.decl.params,
                 &m.decl.slots,
