@@ -1,0 +1,39 @@
+== s195 coppia t44 dbal+ORM (stash s192 MISURATO a560bec78a5d4f5f vs oracle 8.5.7; criterio s185-criterio-istruttoria-orm.md p.5-6) ==
+costanti giudice: E5=1 ORA_REF2=4.870 SENT=[4.81;4.93] REF2=[34.23;34.31] (default = canone E4 S-176)
+# estrazione summ/names con LC_ALL=C + grep -a (fix az.rev. S-155 #4); reperto conteggi dbal phpr vs oracle A VERBALE (companion, non arbitra)
+# ADATTAMENTI (i)-(iii) dall'istruttoria p.1 + az.rev. S-159 #1: rodaggio non giudicante, quiescenza per gamba, scaletta a due estremi
+sentinella language-server inizio finestra (az.rev. S-157 #4): /Users/francescotinti/.local/share/uv/tools/serena-agent/bin/python3 /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/bin/rust-analyzer /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/libexec/rust-analyzer-proc-macro-srv 
+sentinella language-server fine finestra: /Users/francescotinti/.local/share/uv/tools/serena-agent/bin/python3 /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/bin/rust-analyzer /Users/francescotinti/.rustup/toolchains/1.98.1-aarch64-apple-darwin/libexec/rust-analyzer-proc-macro-srv 
+rodaggio (NON giudicato, companion istruttoria) ictx/s: orm_oracle=7.1 orm_phpr=164.7 dbal_oracle=120.3 dbal_phpr=69.8
+quiescenza orm-leg1: rc=0 (file: orm-out-m-s192b/quiesce-orm-leg1.rc)
+quiescenza dbal-leg1: rc=0 (file: orm-out-m-s192b/quiesce-dbal-leg1.rc)
+quiescenza orm-leg2: rc=0 (file: orm-out-m-s192b/quiesce-orm-leg2.rc)
+quiescenza dbal-leg2: rc=0 (file: orm-out-m-s192b/quiesce-dbal-leg2.rc)
+floor_user_med3 orm: oracle=0.06 phpr=0.06 · dbal: oracle=0.06 phpr=0.18 (phpunit --version, pavimento PARZIALE dichiarato)
+coppia-t44 @ s192 (user CPU; pavimenti PARZIALI phpunit --version: orm o=0.060 p=0.060 · dbal o=0.060 p=0.180) — costanti giudice: E5 (istruttoria DRIFT)
+grade=VERDICT  # derivazione meccanica dai .time
+orm_leg1: oracle_user=5.12 (sys=0.49) phpr_user=27.18 (sys=1.27) ratio_raw=5.309 ratio_net=5.360
+orm_leg2: oracle_user=5.03 (sys=0.46) phpr_user=26.18 (sys=1.04) ratio_raw=5.205 ratio_net=5.256
+orm_ictx_abs: oracle1=4382 phpr1=32217 oracle2=98 phpr2=201
+orm_ictx/s (gate emenda S-127): oracle1=758.1 phpr1=1105.6 oracle2=17.8 phpr2=7.4  SEGNALATE(>1,5x med): ['oracle1', 'phpr1']
+dbal_leg1: oracle_user=1.15 (sys=0.22) phpr_user=6.55 (sys=0.31) ratio_raw=5.696 ratio_net=5.844
+dbal_leg2: oracle_user=1.15 (sys=0.21) phpr_user=6.59 (sys=0.34) ratio_raw=5.730 ratio_net=5.881
+dbal_ictx_abs: oracle1=286 phpr1=106 oracle2=287 phpr2=1552
+dbal_ictx/s (gate emenda S-127): oracle1=198.6 phpr1=15.4 oracle2=200.7 phpr2=222.3  SEGNALATE(>1,5x med): ['phpr2']
+dbal_parita': phpr_failset_stabile=True |phpr_fail|=1 |diff_vs_oracle|=1
+dbal_diff_nomi: Doctrine\DBAL\Tests\Schema\Name\Parser\GenericNameParserTest::testValidInput with data set #11 ('schéma."übermäßigkeit".`àçcên...ràctér', [Doctrine\DBAL\Schema\Name\Identifier Object (...), Doctrine\DBAL\Schema\Name\Identifier Object (...), Doctrine\DBAL\Schema\Name\Identifier Object (...), Doctrine\DBAL\Schema\Name\Identifier Object (...), Doctrine\DBAL\Schema\Name\Identifier Object (...)])
+attesa-MC1 assoluto (companion): phpr_orm_net_new=[26.12; 27.12] ref=[34.23; 34.31] Delta=[+7.11; +8.19] s
+attesa-MC1 ORACLE-NORMALIZZATO (CANONICO coppia): net_norm=[25.59; 26.10] (ORA_REF=4.87, oracle_net_gambe=[5.06, 4.97]) Delta_norm=[+8.13; +8.72] s
+rapporto net (companion): [5.256; 5.360] vs registrato S-162 [7.023; 7.053]
+nota t19 (S-173): rapporto net t19 [6,988;7,012] RIENTRATO <=7,05 (regola 4 non scattata); se t20 torna >7,05 la voce si riapre — t20 min=5.256 <=7,05: resta rientrata
+SENTINELLA ORACLE FUORI BANDA [4.81;4.93]: gambe [5.06, 4.97] — Delta_norm NON GIUDICANTE (emenda S-166), istruttoria drift dedicata
+gambe ictx SEGNALATE ['oracle1', 'phpr1'] — a verbale (rodaggio nel canone; se ricorre, istruttoria dedicata)
+parita': orm phpr per NOME vs baseline 16 · dbal fail-set stabile tra gambe — rc=0 (0=tutte valide)
+orm  oracle1: Tests: 3484, Assertions: 12003, Skipped: 59, Incomplete: 2.
+orm  phpr1:   Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, Skipped: 59, Incomplete: 2.
+dbal oracle1: Tests: 3929, Assertions: 5706, Skipped: 594, Incomplete: 13.
+dbal phpr1:   Tests: 3921, Assertions: 5597, Errors: 1, Skipped: 626, Incomplete: 13.
+orm  oracle2: Tests: 3484, Assertions: 12003, Skipped: 59, Incomplete: 2.
+orm  phpr2:   Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, Skipped: 59, Incomplete: 2.
+dbal oracle2: Tests: 3929, Assertions: 5706, Skipped: 594, Incomplete: 13.
+dbal phpr2:   Tests: 3921, Assertions: 5597, Errors: 1, Skipped: 626, Incomplete: 13.

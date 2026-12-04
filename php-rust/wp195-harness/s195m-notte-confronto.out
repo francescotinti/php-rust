@@ -1,0 +1,20 @@
+== s195 notte m: s192 contro s191 nella STESSA notte (criterio s195-criterio-notte-m.md) ==
+ORM prima meta'   (s191 poi s192): s191 t42 [4.917; 5.303] · s192 t43 [5.315; 5.384]
+ORM seconda meta' (s192 poi s191): s192 t44 [5.256; 5.360] · s191 t45 [5.059; 5.324]
+ORM unioni: s192 [5.256; 5.384] · s191 [4.917; 5.324]
+WordPress: s191 t46 1.552 (N=4) · s192 t47 1.558 (N=6)
+GIUDIZIO s192 contro s191: ORM NON DECISO (s192 sopra s191 in una sola meta') · WordPress NON DISTINGUIBILE (scarto +0.006, banda 0,010)
+CONFERMA (p.5): carico dovuto, nessun verdetto completo
+deriva fra notti, WordPress s191: stanotte 1.552 contro 01/12 1.556 (scarto -0.004)
+deriva fra notti, ORM s191: stanotte [4.917; 5.303] e [5.059; 5.324] contro 03/12 [5.213; 5.286] e [5.346; 5.643]
+guardia b9, voce mcalls-dq (p.6: D <= 8,00 con rumore < 2,00 non peggiorato · D >= 10,00 peggiorato · altrimenti non deciso; s191 il 01/12: +6,00):
+  N dal sorgente: mcalls-dq=60000000 calls-dq=60000000 ret-buf-dq K0/K4/K16=1000000 iter × 65 Ret/iter (giudice in ns/Ret) e3=100000/200000 obj-churn=1000000
+  parità mcalls-dq: A==Z==B==atteso oracle (60000000 )
+  LAYOUT mcalls-dq: A=127.17 Z=127.67 ⇒ |A−Z| colonna 0.50 / appaiata 0.50 ns/iter (rumore drop-1 A'=1.83 Z'=0.83)
+  GIUDICE mcalls-dq: oracle=22.33 ns/iter · A=127.17 (5.69×) Z=127.67 B=132.50 (5.93×) · D=B−A colonna=+5.33 appaiata=+6.17 soglia=5.17 (rumore drop-1 5.17, SL 0.50) segni B>A 5/5
+  ATTESA (i) mcalls-dq |D| < max(rumore, 4, SL)=5.17: VIOLATA (|D| colonna 5.33 appaiata 6.17)
+  PREV per la prossima misura (same-binary pin s183): mcalls-dq A=127.17 calls-dq A=78.33 ret-buf-dq-K0 A=100.77 ret-buf-dq-K4 A=139.69 ret-buf-dq-K16 A=240.00 (ret-buf-dq: la A di oggi diventa PREV)
+  GUARDIA MORDE: (i) mcalls-dq D +5.33/+6.17 · (ii) ret-buf-dq-K4 Δ -7.54/-7.08 · (ii) ret-buf-dq-K16 Δ -33.38/-33.23 · (iv) micro calls 3.5→3.8 ⇒ cura O(1) PRIMA della promozione s184 (ordine obbligato (3)), guardia da ri-eseguire (rc=5)
+binario delle gambe WordPress t46: ['cc97fe04cb00cd50'] (atteso cc97fe04cb00cd50) OK
+binario delle gambe WordPress t47: ['a560bec78a5d4f5f'] (atteso a560bec78a5d4f5f) OK
+limiti: WordPress a ordine non bilanciato (s191 prima); Data sotto soglia per delibera

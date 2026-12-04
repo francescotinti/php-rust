@@ -1,0 +1,30 @@
+1a2,4
+> # s195p-orm-coppia-t48.sh — S-195, coda p: coppia dbal+ORM t48 @ copia dello STASH s192 (criterio notte-m p.12).
+> # COPIA DICHIARATA di s195m-orm-coppia-t43.sh (manifest accanto, generatore gen-coda-p-s195.py) coi SOLI adattamenti: cartella orm-out-p-s192a,
+> # verdetto s195p-orm-coppia-verdetto-t48.out, etichette. Testo precedente sotto:
+68c71
+< # per gamba (retry x3), scaletta a DUE estremi. rc SOLO da orm-out-m-s192a/rimisura.done.
+---
+> # per gamba (retry x3), scaletta a DUE estremi. rc SOLO da orm-out-p-s192a/rimisura.done.
+78,79c81,82
+< OUT="$H/orm-out-m-s192a"; mkdir -p "$OUT"
+< VERD="$H/s195m-orm-coppia-verdetto-t43.out"
+---
+> OUT="$H/orm-out-p-s192a"; mkdir -p "$OUT"
+> VERD="$H/s195p-orm-coppia-verdetto-t48.out"
+120c123
+<     p "quiescenza $1 rc=$q tentativo-gate=$attempt (file: orm-out-m-s192a/quiesce-$1.rc)"
+---
+>     p "quiescenza $1 rc=$q tentativo-gate=$attempt (file: orm-out-p-s192a/quiesce-$1.rc)"
+224c227
+< print("coppia-t43 @ s192 (user CPU; pavimenti PARZIALI phpunit --version: orm o=%.3f p=%.3f · dbal o=%.3f p=%.3f) — costanti giudice: %s" % (fo, fp, dfo, dfp, "E5 (istruttoria DRIFT)" if E5 else "canone E4 (S-176)"))
+---
+> print("coppia-t48 @ s192 (user CPU; pavimenti PARZIALI phpunit --version: orm o=%.3f p=%.3f · dbal o=%.3f p=%.3f) — costanti giudice: %s" % (fo, fp, dfo, dfp, "E5 (istruttoria DRIFT)" if E5 else "canone E4 (S-176)"))
+326c329
+< { echo "== s195 coppia t43 dbal+ORM (stash s192 MISURATO $PINM vs oracle 8.5.7; criterio s185-criterio-istruttoria-orm.md p.5-6) =="
+---
+> { echo "== s195 coppia t48 dbal+ORM (stash s192 MISURATO $PINM vs oracle 8.5.7; criterio s185-criterio-istruttoria-orm.md p.5-6) =="
+335c338
+<     echo "quiescenza $g: rc=$(cat "$OUT/quiesce-$g.rc" 2>/dev/null || echo MANCANTE) (file: orm-out-m-s192a/quiesce-$g.rc)"
+---
+>     echo "quiescenza $g: rc=$(cat "$OUT/quiesce-$g.rc" 2>/dev/null || echo MANCANTE) (file: orm-out-p-s192a/quiesce-$g.rc)"
