@@ -11381,7 +11381,7 @@ impl<'m> Vm<'m> {
         let obj_name = deref_object(&value)
             .map(|o| String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned());
         let strict = self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict);
-        match self.coerce_or_check_hint(value.clone(), &hint, strict) {
+        match calls::undo_prop_widen(self.coerce_or_check_hint(value.clone(), &hint, strict), &self.typed_refs, &hint, strict, matches!(value, Zval::Long(_))) {
             Ok(v) => Ok(v),
             Err(given) => {
                 // Weak typing: a Stringable object assigned to a string-typed slot

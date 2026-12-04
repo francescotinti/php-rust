@@ -24,7 +24,7 @@ head_new = '''#!/bin/bash
 # di s195b-promozione.sh (manifest s195c-promozione-copia.diff, generatore gen-promozione-s195c.py) coi SOLI adattamenti: (1) tag
 # s193, etichette dello stash s191 → s192 (il pin del SERVER resta com'era: le sue tre righe sono protette nel generatore),
 # verdetto s195c-promo-verdetto.out, uscite in promo-out-c; (2) CANDIDATO = braccio sul commit passato al generatore; precondizione
-# = accettazione s195w3 rc=0; (3) REF = stash phpr-s192 (a560bec78a5d4f5f); (4) un gate BILATERALE in più (sonde/r02); (5) il
+# = accettazione s195w4 rc=0; (3) REF = stash phpr-s192 (a560bec78a5d4f5f); (4) un gate BILATERALE in più (sonde/r02); (5) il
 # CANCELLO DELLE SONDE di REGOLE §9 (scripts/sonde-gate.py) due volte: in precondizione sul candidato e, nato il pin, sul pin,
 # contro s192, s191 e s190; (6) dichiarazioni PRE riscritte. Testo dell'intestazione precedente in s195b-promozione.sh.
 '''
@@ -39,8 +39,8 @@ s = rep(s, 'OUT="$H15/promo-out-b"; mkdir -p "$OUT"', 'OUT="$H15/promo-out-c"; m
 s = rep(s, 'VERD="$H15/s195b-promo-verdetto.out"', 'VERD="$H15/s195c-promo-verdetto.out"')
 s = rep(s, 'REF_EXP="cc97fe04cb00cd50"', 'REF_EXP="a560bec78a5d4f5f"')
 s = rep(s, 'CAND_COMMIT="${CAND_COMMIT:-ca277fed}"', 'CAND_COMMIT="${CAND_COMMIT:-%s}"' % COMMIT)
-s = rep(s, 'accettazione-s195selfP.rc', 'accettazione-s195w3.rc', 2)
-s = rep(s, 'accettazione s195selfP rc=', 'accettazione s195w3 rc=', 2)
+s = rep(s, 'accettazione-s195selfP.rc', 'accettazione-s195w4.rc', 2)
+s = rep(s, 'accettazione s195selfP rc=', 'accettazione s195w4 rc=', 2)
 s = rep(s, '"$H15/s195-self-comportamento.php" \\', '"$H15/s195-self-comportamento.php" "$SRC/sonde/r02_strict_union_widen.php" \\')
 SG = '''sonde_gate(){ # $1=etichetta $2=binario: REGOLE §9, nessun passo indietro contro s192, s191, s190
   local n r m

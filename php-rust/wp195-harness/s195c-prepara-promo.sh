@@ -1,6 +1,6 @@
 #!/bin/bash
 # s195c-prepara-promo.sh — S-195 promotion c, criterion s195-criterio-promozione-c.md p.4/p.7/p.8/p.9, everything before the launch: (1) candidate
-# arm (chain W3, commit of the corrected cure) copied to out/phpr-cand, (2) chain generated, (3) dry run of the fixture gates, (4) probe gate of
+# arm (chain W4, commit of the corrected cure) copied to out/phpr-cand, (2) chain generated, (3) dry run of the fixture gates, (4) probe gate of
 # REGOLE §9 against s192, s191, s190, (5) cycle gate on mcalls-dq (R=9): stash s192, a second COPY of s192 (A-A), candidate, stash s191.
 # Adapted from s195b-prepara-promo.sh (names, arm, references, the probe gate added). Outcome: out/prepara-promo-c.out, .rc, .done.
 # Generato con assistenza AI (Claude Fable 5.2).
@@ -10,10 +10,10 @@ P="/Volumes/Extreme Pro/Claude/php-rust-experiment/php-rust"; W="$P/wp195-harnes
 ST="/Volumes/Extreme Pro/Claude/phpr-old-target/release"
 V="$O/prepara-promo-c.out"; : > "$V"; rm -f "$O/prepara-promo-c.rc" "$O/prepara-promo-c.done"; RC=0
 cd "$P" || exit 2
-cp /private/tmp/phpr-s195W3-A "$O/phpr-cand" || exit 2
-h=$(shasum -a 256 "$O/phpr-cand" | cut -c1-16); echo "candidato $h (braccio A della catena W3, commit 434ceec2)" >> "$V"
-grep -q "hash B .* A $h" "$O/catena-W3.out" || { echo "candidato != braccio A della catena W3" >> "$V"; RC=1; }
-python3 "$W/gen-promozione-s195c.py" 434ceec2 "$@" >> "$V" 2>&1 || RC=1
+cp /private/tmp/phpr-s195W4-A "$O/phpr-cand" || exit 2
+h=$(shasum -a 256 "$O/phpr-cand" | cut -c1-16); echo "candidato $h (braccio A della catena W4, commit @@A@@)" >> "$V"
+grep -q "hash B .* A $h" "$O/catena-W4.out" || { echo "candidato != braccio A della catena W4" >> "$V"; RC=1; }
+python3 "$W/gen-promozione-s195c.py" @@A@@ "$@" >> "$V" 2>&1 || RC=1
 bash -n "$W/s195c-promozione.sh" && bash -n "$W/s195c-lancio-promo.sh" && bash -n "$W/s195c-dryrun.sh" || RC=1
 bash "$W/s195c-dryrun.sh"; echo "prova a secco: gate che mordono = $(cat "$O/dryrun-c.rc")" >> "$V"; [ "$(cat "$O/dryrun-c.rc")" = 0 ] || RC=1
 grep "MORDE" "$O/dryrun-c.out" | cut -c1-200 >> "$V"
