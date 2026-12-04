@@ -152,3 +152,58 @@ t(function(){$f='xml_error_string';return $f(...['error_code'=>1]);});"##;
 #4 "No memory""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// The three roots of the eleventh pre-pin review: a closure over a prelude function binds in array order when it lacks
+/// a name, a generator with a trailing gap says "Too few arguments" at the call, a `&...$r` pack reached by name warns.
+#[test]
+fn the_eleventh_review_roots_stay_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",preg_replace('/ passed in .* on line \d+/','',$e->getMessage()),"\n";}}
+// A closure over a prelude function/method (first-class callable, Closure::fromCallable) given PHP's parameter name.
+t(function(){$a=SplFixedArray::fromArray([7,8,9]);$f=$a->offsetGet(...);return call_user_func_array($f,['index'=>1]);});
+t(function(){$a=SplFixedArray::fromArray([7,8,9]);$f=$a->offsetGet(...);return $f(...['index'=>2]);});
+t(function(){$a=SplFixedArray::fromArray([7,8,9]);$f=Closure::fromCallable([$a,'offsetGet']);return call_user_func_array($f,['index'=>1]);});
+t(function(){$f=SplFixedArray::fromArray(...);return call_user_func_array($f,['array'=>[1,2],'preserveKeys'=>false])->toArray();});
+t(function(){$f=xml_error_string(...);return call_user_func_array($f,['error_code'=>2]);});
+t(function(){$f=Closure::fromCallable('xml_error_string');return $f(...['error_code'=>2]);});
+// The line number of "passed in" is cut by t(): s192 raised the right text lazily (at the first resume), the candidate raises at the call with another text.
+function g2($a,$b){yield $a;}
+class G{ function m($a,$b){yield 1;} function __invoke($a,$b){yield 1;} }
+t(fn()=>call_user_func_array('g2',['a'=>1])->current());
+t(fn()=>call_user_func_array([new G,'m'],['a'=>1])->current());
+t(fn()=>call_user_func_array(new G,['a'=>1])->current());
+t(function(){$c=function($a,$b){yield 1;};return $c(...['a'=>2])->current();});
+t(function(){$c=g2(...);return $c(...['a'=>2])->current();});
+// Only the presence of the warning is printed: s192 words it with "($r)", the oracle without.
+set_error_handler(function($n,$s){echo "W$n:",(int)str_contains($s,'must be passed by reference')," ";return true;});
+function frv($a,&...$r){return count($r);}
+class V{ function m(&...$r){return count($r);} static function s($a,&...$r){return count($r);} }
+$x=1;
+echo "#1 ",call_user_func_array('frv',['a'=>0,'n'=>$x]),"\n";
+echo "#2 ",call_user_func_array([new V,'m'],['n'=>$x]),"\n";
+echo "#3 ",call_user_func_array(fn(&...$r)=>count($r),['n'=>$x]),"\n";
+echo "#4 ",call_user_func_array('V::s',[0,'n'=>$x,'m'=>$x]),"\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok 8
+#2 ok 9
+#3 ok 8
+#4 ok [1,2]
+#5 ok "Invalid document start"
+#6 ok "Invalid document start"
+#7 ArgumentCountError: Too few arguments to function g2(), 1 and exactly 2 expected
+#8 ArgumentCountError: Too few arguments to function G::m(), 1 and exactly 2 expected
+#9 ArgumentCountError: Too few arguments to function G::__invoke(), 1 and exactly 2 expected
+#10 ArgumentCountError: Too few arguments to function {closure:{closure:Command line code:15}:15}(), 1 and exactly 2 expected
+#11 ArgumentCountError: Too few arguments to function g2(), 1 and exactly 2 expected
+#1 W2:1 1
+#2 W2:1 1
+#3 W2:1 1
+#4 W2:1 W2:1 2"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

@@ -124,40 +124,77 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// Whether `callee` resolves to a prelude function or method that lacks one of the names.
-    fn prelude_unknown_name(&self, callee: &Zval, named: &Named) -> bool {
+    /// The function behind a callable value, for the shapes [`Self::invoke_value`] resolves to PHP code.
+    fn callee_func(&self, callee: &Zval) -> Option<&Func> {
         let method = |cid: usize, m: &[u8]| resolve_method_runtime(&self.classes, cid, m).map(|(d, i)| &self.classes[d].methods[i].func);
         let class = |n: &[u8]| self.class_index.get(LcKey::new(n.strip_prefix(b"\\").unwrap_or(n)).as_slice()).copied();
-        let f: Option<&Func> = match callee {
-            Zval::Ref(c) => return self.prelude_unknown_name(&c.borrow(), named),
-            Zval::Str(s) => {
-                let b = s.as_bytes();
-                match b.windows(2).position(|w| w == b"::") {
-                    Some(p) => class(&b[..p]).and_then(|cid| method(cid, &b[p + 2..])),
-                    None => {
-                        let n = b.strip_prefix(b"\\").unwrap_or(b);
-                        match self.module.find_fn_ci(n) {
-                            Some(i) => Some(&self.module.functions[i]),
-                            None => self.linked_functions.get(LcKey::new(n).as_slice()).map(|&(m, i)| &*m.functions[i]),
-                        }
-                    }
-                }
+        let function = |n: &[u8]| -> Option<&Func> {
+            let n = n.strip_prefix(b"\\").unwrap_or(n);
+            match self.module.find_fn_ci(n) {
+                Some(i) => Some(&self.module.functions[i]),
+                None => self.linked_functions.get(LcKey::new(n).as_slice()).map(|&(m, i)| &*m.functions[i]),
             }
+        };
+        let by_name = |b: &[u8], this: Option<usize>| match b.windows(2).position(|w| w == b"::") {
+            Some(p) => this.or_else(|| class(&b[..p])).and_then(|cid| method(cid, &b[p + 2..])),
+            None => function(b),
+        };
+        match callee {
+            Zval::Ref(c) => {
+                let inner = c.borrow().clone();
+                self.callee_func(&inner)
+            }
+            Zval::Closure(cl) => match &cl.named {
+                Some(name) => by_name(name.as_bytes(), cl.bound_this.as_ref().and_then(object_class_id)),
+                None => self.modules.get(cl.module_id).copied().unwrap_or(self.module).closures.get(cl.fn_idx),
+            },
+            Zval::Str(s) => by_name(s.as_bytes(), None),
             Zval::Array(a) => {
                 let e: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
                 match (e.first(), e.get(1)) {
                     (Some(Zval::Object(o)), Some(Zval::Str(m))) if e.len() == 2 => method(o.borrow().class_id as usize, m.as_bytes()),
                     (Some(Zval::Str(c)), Some(Zval::Str(m))) if e.len() == 2 => class(c.as_bytes()).and_then(|cid| method(cid, m.as_bytes())),
+                    (Some(c @ Zval::Closure(_)), Some(Zval::Str(m))) if e.len() == 2 && Self::is_closure_invoke(c, m.as_bytes()) => self.callee_func(c),
                     _ => None,
                 }
             }
             Zval::Object(o) => method(o.borrow().class_id as usize, b"__invoke"),
             _ => None,
-        };
-        f.is_some_and(|f| {
+        }
+    }
+
+    /// Whether `callee` resolves to a prelude function or method that lacks one of the names.
+    fn prelude_unknown_name(&self, callee: &Zval, named: &Named) -> bool {
+        self.callee_func(callee).is_some_and(|f| {
             let fixed = f.variadic_slot.map_or(f.n_params as usize, |s| s as usize);
             f.file.as_ref() == b"prelude" && named.iter().any(|(n, _)| &n[..] != POS_AFTER_NAMED && !f.param_names[..fixed].iter().any(|pn| pn[..] == n[..]))
         })
+    }
+
+    /// A generator's body (and its `CheckArity`) does not run at the call: the "Too few arguments" of the call is raised here.
+    #[cold]
+    pub(super) fn generator_arity(&self, func: &Func, call_line: Line) -> Result<(), PhpError> {
+        let Some((required, exactly)) = func.ops.iter().find_map(|op| match op {
+            Op::CheckArity { required, exactly } => Some((*required, *exactly)),
+            _ => None,
+        }) else {
+            return Ok(());
+        };
+        let top = self.frames.len() - 1;
+        let argc = self.frames[top].argc;
+        if argc >= required {
+            return Ok(());
+        }
+        let name = match self.frames[top].class {
+            Some(cid) => format!("{}::{}", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&func.name)),
+            None => String::from_utf8_lossy(&func.name).into_owned(),
+        };
+        let file = &self.frames[top.saturating_sub(1)].module.file;
+        Err(PhpError::ArgumentCountError(format!(
+            "Too few arguments to function {name}(), {argc} passed in {} on line {call_line} and {} {required} expected",
+            String::from_utf8_lossy(file),
+            if exactly { "exactly" } else { "at least" }
+        )))
     }
 
     /// A function name with named arguments: a user function binds by name; a
@@ -278,10 +315,17 @@ impl<'m> Vm<'m> {
             return self.call_callable_site(callee, argv);
         }
         // The same warning for a by-reference parameter reached by name.
+        let by_ref_pack = self.callee_func(&callee).and_then(|f| f.variadic_slot.filter(|&v| f.param_by_ref.get(v as usize).copied().unwrap_or(false)));
         if let Some((display, by_ref, names)) = self.callee_byref_sig(&callee) {
             let line = self.cur_line(self.frames.len() - 1);
             for ((n, _), &r) in named.iter().zip(&named_is_ref) {
-                let Some(i) = names.iter().position(|p| p[..] == n[..]) else { continue };
+                let Some(i) = names.iter().position(|p| p[..] == n[..]) else {
+                    // A name no parameter carries lands in the variadic pack: `&...$r` wants a reference too.
+                    if let Some(v) = by_ref_pack.filter(|_| !r) {
+                        self.raise_diagnostic(2, &format!("{display}(): Argument #{} must be passed by reference, value given", v + 1), line)?;
+                    }
+                    continue;
+                };
                 if by_ref.get(i).copied().unwrap_or(false) && !r {
                     let msg = format!("{display}(): Argument #{} (${}) must be passed by reference, value given", i + 1, String::from_utf8_lossy(n));
                     self.raise_diagnostic(2, &msg, line)?;

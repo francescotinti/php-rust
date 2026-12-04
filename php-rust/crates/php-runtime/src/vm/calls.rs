@@ -518,8 +518,7 @@ pub(super) fn build_named_frame<'m>(
         frame.slots[vs as usize] = Zval::Array(Rc::new(variadic));
     }
     // Every required (default-less, non-variadic) parameter must be bound.
-    // A generator's body (and its `CheckArity`) does not run at the call: every gap is reported here, as before S-195.
-    for (i, &required) in callee.param_required.iter().enumerate().take(if callee.is_generator { usize::MAX } else { hw }) {
+    for (i, &required) in callee.param_required.iter().enumerate().take(hw) {
         if required && matches!(frame.slots[i], Zval::Undef) {
             return Err(PhpError::ArgumentCountError(format!(
                 "{display_name}(): Argument #{} (${}) not passed",
@@ -1545,6 +1544,7 @@ impl<'m> Vm<'m> {
         // A generator function materialises a `Generator` handle instead of running:
         // pop the (checked) frame back off and hand it to `make_generator`.
         if func.is_generator {
+            self.generator_arity(func, call_line)?;
             let mut frame = self.frames.pop().expect("just-pushed generator frame");
             // Honour a return cell (e.g. an `IteratorAggregate::getIterator()` that
             // is itself a generator): the handle goes to the cell, not the stack.

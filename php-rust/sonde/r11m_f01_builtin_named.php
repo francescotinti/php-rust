@@ -1,0 +1,65 @@
+<?php 
+function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",is_object($r)?get_class($r):json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",preg_replace('/, called in.*/','',$e->getMessage()),"\n";}}
+$GLOBALS['E']=[];
+set_error_handler(function($no,$s,$f,$l){$GLOBALS['E'][]="[$no:$s]";return true;});
+function e(){$r=implode('',$GLOBALS['E']);$GLOBALS['E']=[];return $r;}
+
+t(fn()=>call_user_func_array('str_replace',['search'=>'a','replace'=>'b','subject'=>'aa']));
+t(fn()=>call_user_func_array('str_replace',['subject'=>'aa','search'=>'a','replace'=>'b']));
+t(function(){$c=0;$r=call_user_func_array('str_replace',['search'=>'a','replace'=>'b','subject'=>'aa','count'=>&$c]);return [$r,$c];});
+t(function(){$m=[];$r=call_user_func_array('preg_match',['pattern'=>'/(a)/','subject'=>'xa','matches'=>&$m]);return [$r,$m];});
+t(function(){$m=[];$r=call_user_func_array('preg_match',['/(a)/','xa','matches'=>&$m]);return [$r,$m];});
+t(function(){$m=[];$r=call_user_func_array('preg_match',['/(a)/','xa',&$m,'flags'=>PREG_OFFSET_CAPTURE]);return [$r,$m];});
+t(function(){$m=[];$r=call_user_func_array('preg_match_all',['pattern'=>'/a/','subject'=>'aa','matches'=>&$m]);return [$r,$m];});
+t(function(){$a=[3,1,2];$r=call_user_func_array('sort',['array'=>&$a]);return [$r,$a];});
+t(function(){$a=[3,1,2];$r=call_user_func_array('usort',['array'=>&$a,'callback'=>fn($x,$y)=>$y<=>$x]);return [$r,$a];});
+t(function(){$a=[3,1,2];$r=call_user_func_array('usort',['callback'=>fn($x,$y)=>$y<=>$x,'array'=>&$a]);return [$r,$a];});
+t(function(){$a=[3,1,2];$r=call_user_func_array('array_push',['array'=>&$a,'x'=>9]);return [$r,$a];});
+t(function(){$a=[3,1,2];$r=call_user_func_array('array_splice',['array'=>&$a,'offset'=>1,'length'=>1]);return [$r,$a];});
+t(function(){$a=[3,1,2];$r=call_user_func_array('array_walk',['array'=>&$a,'callback'=>function(&$v,$k){$v*=2;}]);return [$r,$a];});
+t(fn()=>call_user_func_array('array_map',['callback'=>fn($x)=>$x+1,'array'=>[1,2]]));
+t(fn()=>call_user_func_array('array_map',['array'=>[1,2],'callback'=>fn($x)=>$x+1]));
+t(fn()=>call_user_func_array('array_filter',['array'=>[1,0,2],'callback'=>fn($x)=>$x>1]));
+t(fn()=>call_user_func_array('array_filter',['array'=>['a'=>1,'b'=>2],'mode'=>ARRAY_FILTER_USE_KEY,'callback'=>fn($k)=>$k=='b']));
+t(fn()=>call_user_func_array('array_slice',['array'=>[1,2,3,4],'offset'=>1,'length'=>2]));
+t(fn()=>call_user_func_array('array_slice',['array'=>[1,2,3,4],'offset'=>1,'preserve_keys'=>true]));
+t(fn()=>call_user_func_array('in_array',['needle'=>'1','haystack'=>[1],'strict'=>true]));
+t(fn()=>call_user_func_array('in_array',['haystack'=>[1],'needle'=>'1']));
+t(fn()=>call_user_func_array('implode',['separator'=>',','array'=>[1,2]]));
+t(fn()=>call_user_func_array('implode',['array'=>[1,2],'separator'=>',']));
+t(fn()=>call_user_func_array('explode',['string'=>'a,b','separator'=>',']));
+t(fn()=>call_user_func_array('explode',['separator'=>',','string'=>'a,b,c','limit'=>2]));
+t(fn()=>call_user_func_array('substr',['string'=>'abcdef','offset'=>1,'length'=>2]));
+t(fn()=>call_user_func_array('substr',['offset'=>1,'string'=>'abcdef']));
+t(fn()=>call_user_func_array('str_pad',['string'=>'a','length'=>3,'pad_type'=>STR_PAD_LEFT]));
+t(fn()=>call_user_func_array('json_encode',['value'=>['a'=>1],'flags'=>JSON_PRETTY_PRINT]));
+t(fn()=>call_user_func_array('json_decode',['json'=>'{"a":1}','associative'=>true]));
+t(fn()=>call_user_func_array('json_decode',['associative'=>true,'json'=>'{"a":1}']));
+t(fn()=>call_user_func_array('htmlspecialchars',['string'=>'<a>','double_encode'=>false]));
+t(fn()=>call_user_func_array('number_format',['num'=>1234.5,'decimals'=>1]));
+t(fn()=>call_user_func_array('round',['num'=>1.55,'precision'=>1]));
+t(fn()=>call_user_func_array('max',['a'=>1,'b'=>5]));
+t(fn()=>call_user_func_array('sprintf',['format'=>'%s-%s','values'=>1,'b'=>2]));
+t(fn()=>call_user_func_array('array_merge',['a'=>[1],'b'=>[2]]));
+t(fn()=>call_user_func_array('compact',['var_name'=>'x']));
+t(fn()=>call_user_func_array('intdiv',['num2'=>2,'num1'=>9]));
+t(fn()=>call_user_func_array('strpos',['needle'=>'b','haystack'=>'abc']));
+t(fn()=>call_user_func_array('strpos',['haystack'=>'abcb','needle'=>'b','offset'=>2]));
+t(fn()=>call_user_func_array('str_contains',['needle'=>'b','haystack'=>'abc']));
+t(fn()=>call_user_func_array('array_key_exists',['array'=>['k'=>1],'key'=>'k']));
+t(fn()=>call_user_func_array('is_a',['object_or_class'=>'ArrayObject','class'=>'Countable','allow_string'=>true]));
+t(fn()=>call_user_func_array('range',['end'=>3,'start'=>1]));
+t(fn()=>call_user_func_array('array_fill',['count'=>2,'value'=>'x','start_index'=>5]));
+t(fn()=>call_user_func_array('trim',['characters'=>'x','string'=>'xax']));
+t(fn()=>call_user_func_array('str_repeat',['times'=>2,'string'=>'ab']));
+t(fn()=>call_user_func_array('array_search',['haystack'=>['a','b'],'needle'=>'b']));
+t(fn()=>call_user_func_array('array_combine',['values'=>[1],'keys'=>['k']]));
+t(fn()=>call_user_func_array('ucwords',['string'=>'a-b c','separators'=>'-']));
+t(fn()=>call_user_func_array('var_export',['value'=>1,'return'=>true]));
+t(fn()=>call_user_func_array('print_r',['return'=>true,'value'=>[1]]));
+t(fn()=>call_user_func_array('define',['constant_name'=>'ZZ','value'=>4]).ZZ);
+t(fn()=>call_user_func_array('array_keys',['array'=>[1,2,1],'filter_value'=>1]));
+t(fn()=>call_user_func_array('iterator_to_array',['iterator'=>new ArrayIterator(['a'=>1]),'preserve_keys'=>false]));
+t(fn()=>call_user_func_array('func_get_args',[]));
+t(fn()=>e());
+
