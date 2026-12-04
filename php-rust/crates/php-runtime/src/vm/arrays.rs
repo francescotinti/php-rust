@@ -1918,14 +1918,14 @@ impl<'m> Vm<'m> {
         rebind: bool,
         rw: bool,
     ) -> Result<(), PhpError> {
-        let mut pending = aa;
+        let (mut pending, mut drilled) = (aa, false);
         while let Some(op) = pending.take() {
-            // A magic / dynamic property write (`$this->e->foo = v`) needs no
-            // ArrayAccess; the array dispatches below do.
+            // A magic / dynamic property write (`$this->e->foo = v`) needs no ArrayAccess; the array dispatches below do.
             if let AaOp::MagicSet(AaMagicSet { obj, name, value }) = op {
-                self.prop_set_magic_or_dynamic(obj, &name, value, top)?;
+                self.widen_off = drilled; let r = self.prop_set_magic_or_dynamic(obj, &name, value, top); self.widen_off = false; r?; // S-195: after a drill the slot test is not trustworthy, the s192 refusal of the strict union widening stays
                 continue;
             }
+            drilled = true;
             if let AaOp::MagicDescend(AaMagicDescend { obj, name, rest, keys, value }) = op {
                 let o = deref_object(&obj).expect("MagicDescend carries an object");
                 let (cid, cname) = {

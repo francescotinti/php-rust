@@ -773,7 +773,7 @@ pub fn vm_new<'m>(
         closure_statics: HashMap::default(),
         magic_guard: HashSet::default(),
         typed_refs: Vec::new(),
-        widen_stash: None,
+        widen_stash: None, widen_off: false,
         created: Default::default(),
         teardown_weaks: Vec::new(),
         destructed: HashSet::default(),
@@ -3281,7 +3281,7 @@ pub struct Vm<'m> {
     /// declared type. Dead cells are pruned on registration; empty in the
     /// common program, so the write-path check is a cheap `is_empty`.
     typed_refs: Vec<TypedRefSource>,
-    widen_stash: Option<Zval>, // S-195: the float an undone strict union widening would have produced (calls::coerce_prop_hint)
+    widen_stash: Option<Zval>, widen_off: bool, // S-195 (widen_off: arrays::drain_aa_pending): the float an undone strict union widening would have produced (calls::coerce_prop_hint)
     /// A strong handle to every object created via `new`, keyed by object id
     /// (OOP-3d). Ids are monotonic, so key order IS creation order — iteration
     /// replaces the old Vec's positional order, and the sweep's per-object
@@ -7968,7 +7968,7 @@ impl<'m> Vm<'m> {
         }
         // Typed enforcement + through-ref sources, mirroring Op::PropSet (the
         // dynamic-name write path lands here; typed_properties_002).
-        let mut value = self.coerce_typed_prop_write(ocid, name, value)?;
+        let mut value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => { let shared = matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))); self.widened_for_plain_slot(e, shared)? } }; // S-195
         if !self.typed_refs.is_empty() {
             let cell = match o.borrow().props.get(&key) {
                 Some(Zval::Ref(c)) => Some(Rc::clone(c)),
@@ -9987,7 +9987,7 @@ impl<'m> Vm<'m> {
         match v {
             Zval::Ref(r) => { // S-195: one rewritten cell per source cell (registered before the recursion), so a shared reference stays `R:` through the hooks
                 let (key, cell) = (Rc::as_ptr(&r) as *const u8 as usize, php_types::zcell(Zval::Null)); if let Some(z) = memo.get(&key) { return Ok(z.clone()); }
-                memo.insert(key, Zval::Ref(Rc::clone(&cell))); let inner = r.borrow().clone(); *cell.borrow_mut() = self.prepare_serialize(inner, memo)?; Ok(Zval::Ref(cell))
+                memo.insert(key, Zval::Ref(Rc::clone(&cell))); memo.insert(key + 1, Zval::Ref(Rc::clone(&r))); /* key + 1 (never an address) keeps the source cell alive: its address is the key */ let inner = r.borrow().clone(); *cell.borrow_mut() = self.prepare_serialize(inner, memo)?; Ok(Zval::Ref(cell))
             }
             Zval::Array(a) => {
                 let mut out = PhpArray::new();
@@ -11391,7 +11391,7 @@ impl<'m> Vm<'m> {
                 // initialize a lazy object
                 // (setRawValueWithoutLazyInitialization_side_effect_toString).
                 if !strict {
-                    if let Some(s) = self.stringify_for_string_hint(&value, &hint)? {
+                    let s = self.stringify_for_string_hint(&value, &hint); self.widen_stash = None; if let Some(s) = s? { // S-195: __toString may have run a write that left a stash
                         if let Ok(v) = self.coerce_or_check_hint(s, &hint, strict) {
                             return Ok(v);
                         }
@@ -11400,7 +11400,7 @@ impl<'m> Vm<'m> {
                 let given = match (given.as_str(), obj_name) {
                     ("object", Some(n)) => n,
                     _ => given,
-                };
+                }; if self.widen_stash.is_some() && !self.prop_declared_once(ocid, name) { self.widen_stash = None; } // S-195: the hint is resolved by name
                 Err(PhpError::TypeError(format!(
                     "Cannot assign {given} to property {}::${} of type {}",
                     String::from_utf8_lossy(&self.classes[decl].name),

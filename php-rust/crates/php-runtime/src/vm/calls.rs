@@ -891,12 +891,20 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// S-195: whether exactly one class of `ocid`'s chain declares a property called `name`. The hint of a property write is
+    /// resolved by name, so with a same-named private in parent and child it may not be the hint of the slot written.
+    pub(super) fn prop_declared_once(&self, ocid: ClassId, name: &[u8]) -> bool {
+        let (mut c, mut n) = (Some(ocid), 0);
+        while let Some(i) = c { n += usize::from(self.classes[i].prop_info.contains_key(name)); c = self.classes[i].parent; }
+        n == 1
+    }
+
     /// S-195: on the error path of a plain `$o->p = v`, the write site (which knows the slot) takes the stashed float
     /// back when the slot is NOT a reference cell: only then is the write "by copy" and the widening the oracle's.
     #[cold]
     #[inline(never)]
     pub(super) fn widened_for_plain_slot(&mut self, e: PhpError, shared: bool) -> Result<Zval, PhpError> {
-        match self.widen_stash.take() { Some(v) if !shared => Ok(v), _ => Err(e) }
+        match self.widen_stash.take() { Some(v) if !shared && !self.widen_off => Ok(v), _ => Err(e) }
     }
 
     /// Whether `[v, m]` names the `__invoke` of a closure value: every closure
