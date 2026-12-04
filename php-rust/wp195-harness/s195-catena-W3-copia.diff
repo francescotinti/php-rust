@@ -1,0 +1,51 @@
+2,3c2,6
+< # s195-catena-selfP.sh — S-195, RECOUNT of `self` restricted to parameters and properties (criterion s195-criterio-self.md p.6-7); copy of
+< # s195-catena-self.sh, only the candidate commit and the file names change (manifest s195-catena-selfP-copia.diff): instructions on the whole
+---
+> # s195-catena-W.sh — S-195, promotion c (criterion s195-criterio-promozione-c.md p.6-7): acceptance s195w, then the instruction count
+> # of the strict-union widening, commit before the cure (B) against the commit of the cure (A). DECLARED COPY of s195-catena-W3.sh
+> # (generator gen-catena-W-s195.py, manifest s195-catena-W-copia.diff). Previous header below.
+> # s195-catena-W3.sh — S-195, RECOUNT of `self` restricted to parameters and properties (criterion s195-criterio-self.md p.6-7); copy of
+> # s195-catena-self.sh, only the candidate commit and the file names change (manifest s195-catena-W3-copia.diff): instructions on the whole
+7c10
+< # Launch from this folder (bash ./s195-catena-selfP.sh). Do not push while it runs. Generato con assistenza AI (Claude Fable 5.2).
+---
+> # Launch from this folder (bash ./s195-catena-W3.sh). Do not push while it runs. Generato con assistenza AI (Claude Fable 5.2).
+11,12c14,15
+< B=c0c19492908c930767b83d5f5502f17296513200; A=ca277fed0acd60295fcb2d7448717174000c6d08
+< V="$O/catena-selfP.out"; mkdir -p "$O"; : > "$V"; rm -f "$O/catena-selfP.rc" "$O/catena-selfP.done"; RC=0
+---
+> B=f9ccc80233944e644c8121a5120797f723fde34e; A=434ceec2ab89d4209933c03f8d0d7292e1f165ec
+> V="$O/catena-W3.out"; mkdir -p "$O"; : > "$V"; rm -f "$O/catena-W3.rc" "$O/catena-W3.done"; RC=0
+16,17c19,22
+< echo "s195-catena-selfP $$" > "$LOCK"; echo "coda CI vuota, lock preso $(date '+%F %T'); Data libera $(df -g /System/Volumes/Data | awk 'NR==2{print $4}')G" >> "$V"
+< REPS=2 python3 "$W4/s194-orm-istruzioni.py" B=$B A=$A > "$O/catena-selfP-orm-a.log" 2>&1; r=$?
+---
+> echo "s195-catena-W3 $$" > "$LOCK"; echo "coda CI vuota, lock preso $(date '+%F %T'); Data libera $(df -g /System/Volumes/Data | awk 'NR==2{print $4}')G" >> "$V"
+> bash "$P/wp192-harness/s192-accettazione.sh" s195w3 > "$O/catena-W-acc.log" 2>&1; r=$?
+> echo "accettazione s195w3: rc=$r" >> "$V"; cat "$P/wp192-harness/out/accettazione-s195w3.out" >> "$V"; [ "$r" = 0 ] || { rm -f "$LOCK"; echo 1 > "$O/catena-W3.rc"; : > "$O/catena-W3.done"; exit 1; }
+> REPS=2 python3 "$W4/s194-orm-istruzioni.py" B=$B A=$A > "$O/catena-W3-orm-a.log" 2>&1; r=$?
+19,21c24,26
+< cp "$W4/out/phpr-orm-istr-A" "$T/phpr-s195selfP-A" && cp "$W4/out/phpr-orm-istr-B" "$T/phpr-s195selfP-B" || { rm -f "$LOCK"; echo 2 > "$O/catena-selfP.rc"; exit 2; }
+< echo "hash B $(shasum -a 256 "$T/phpr-s195selfP-B" | cut -c1-16) A $(shasum -a 256 "$T/phpr-s195selfP-A" | cut -c1-16)" >> "$V"
+< REPS=2 python3 "$W4/s194-orm-istruzioni.py" A=$T/phpr-s195selfP-A B=$T/phpr-s195selfP-B > "$O/catena-selfP-orm-b.log" 2>&1; r=$?
+---
+> cp "$W4/out/phpr-orm-istr-A" "$T/phpr-s195W3-A" && cp "$W4/out/phpr-orm-istr-B" "$T/phpr-s195W3-B" || { rm -f "$LOCK"; echo 2 > "$O/catena-W3.rc"; exit 2; }
+> echo "hash B $(shasum -a 256 "$T/phpr-s195W3-B" | cut -c1-16) A $(shasum -a 256 "$T/phpr-s195W3-A" | cut -c1-16)" >> "$V"
+> REPS=2 python3 "$W4/s194-orm-istruzioni.py" A=$T/phpr-s195W3-A B=$T/phpr-s195W3-B > "$O/catena-W3-orm-b.log" 2>&1; r=$?
+27c32
+<   echo "$(date '+%T') load=$load calm=$calm" > "$O/catena-selfP.attesa"
+---
+>   echo "$(date '+%T') load=$load calm=$calm" > "$O/catena-W3.attesa"
+31c36
+< python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195selfP-B B=$T/phpr-s195selfP-B A=$T/phpr-s195selfP-A > "$O/catena-selfP-wp-a.log" 2>&1; r=$?
+---
+> python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195W3-B B=$T/phpr-s195W3-B A=$T/phpr-s195W3-A > "$O/catena-W3-wp-a.log" 2>&1; r=$?
+33c38
+< python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195selfP-B A=$T/phpr-s195selfP-A B=$T/phpr-s195selfP-B > "$O/catena-selfP-wp-b.log" 2>&1; r=$?
+---
+> python3 "$W4/s194-wp-istruzioni.py" W=$T/phpr-s195W3-B A=$T/phpr-s195W3-A B=$T/phpr-s195W3-B > "$O/catena-W3-wp-b.log" 2>&1; r=$?
+36c41
+< echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/catena-selfP.rc"; : > "$O/catena-selfP.done"; exit "$RC"
+---
+> echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/catena-W3.rc"; : > "$O/catena-W3.done"; exit "$RC"
