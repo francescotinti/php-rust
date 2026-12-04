@@ -178,6 +178,14 @@ impl<'m> Vm<'m> {
         func.ops.iter().any(|op| matches!(op, Op::CheckArity { required, .. } if argc < *required))
     }
 
+    /// The parked "Argument #N not passed" of the frame at `top`, with its true argument count back for the trace.
+    #[cold]
+    pub(super) fn raise_named_hole(&mut self, top: usize) -> PhpError {
+        let (argc, msg) = self.frames[top].ext_mut().named_hole.take().expect("a frame with a parked hole");
+        self.frames[top].argc = argc;
+        PhpError::ArgumentCountError(msg.into())
+    }
+
     /// A function name with named arguments: a user function binds by name; a
     /// builtin whose parameter names are known is reordered to positional.
     fn invoke_fn_named(&mut self, written: &[u8], mut args: Vec<Zval>, named: Named) -> Result<(), PhpError> {

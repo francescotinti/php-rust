@@ -238,3 +238,46 @@ try { f(1, a: 1); } catch (Error $e) { echo $e->getLine(), "/", count($e->getTra
 9/0"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// The two roots of the thirteenth pre-pin review: a hole speaks before any coercion of the other arguments, and its
+/// trace keeps the bound arguments (alive until the exception goes).
+#[test]
+fn the_thirteenth_review_roots_stay_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function f(int $a,int $b,int $c=0){return 1;}
+t(fn()=>f(c:"x",a:1));
+t(fn()=>f(b:"x"));
+class S{function __toString(){echo "[ts]";return "s";}}
+function g(string $a,$b,string $c=""){return 1;}
+function fi(int $a,$b,int $c=0){return 1;}
+t(fn()=>g(c:new S,a:"q"));
+t(fn()=>fi(c:1.5,a:1));
+class Dt{function __construct(public $n){} function __destruct(){echo "[d{$this->n}]";}}
+function fd($a,$b,$c=null){return 1;}
+t(fn()=>fd(c:new Dt(1),a:new Dt(2)));
+echo "A\n";
+t(fn()=>fd(new Dt(3)));
+echo "B\n";
+try{fd(c:new Dt(4),a:1);}catch(Error $e){echo "c1 ";echo strlen($e->getMessage())," ";echo "c2\n";}
+echo "C\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ArgumentCountError: f(): Argument #2 ($b) not passed
+#2 ArgumentCountError: f(): Argument #1 ($a) not passed
+#3 ArgumentCountError: g(): Argument #2 ($b) not passed
+#4 ArgumentCountError: fi(): Argument #2 ($b) not passed
+#5 ArgumentCountError: fd(): Argument #2 ($b) not passed
+[d2][d1]A
+#6 ArgumentCountError: Too few arguments to function fd(), 1 passed in Command line code on line 14 and at least 2 expected
+[d3]B
+c1 33 c2
+C
+[d4]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

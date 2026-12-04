@@ -1895,7 +1895,7 @@ impl<'m> super::Vm<'m> {
                 Op::CheckArity { required, exactly } => {
                     let argc = self.frames[top].argc;
                     if argc < *required {
-                        if let Some(h) = self.frames[top].ext().and_then(|e| e.named_hole.clone()) { return Err(PhpError::ArgumentCountError(h.into())); }
+                        if self.frames[top].ext().is_some_and(|e| e.named_hole.is_some()) { return Err(self.raise_named_hole(top)); }
                         let func_name = self.frames[top].func.name.clone();
                         let name = match self.frames[top].class {
                             Some(cid) => format!(

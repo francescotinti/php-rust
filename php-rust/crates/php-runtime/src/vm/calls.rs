@@ -486,12 +486,14 @@ pub(super) fn build_named_frame<'m>(
             frame.slots[i] = own(i, a);
         } else if has_variadic {
             let _ = variadic.append(own(vs, a));
+        } else {
+            frame.ext_mut().extra_args.push(decay_arg(a)); // as `bind_params`: `argc` counts it, `func_get_args` and a trace read it
         }
     }
     // Named args target a fixed parameter by name, or collect into the variadic.
     for (name, val) in named {
         if &name[..] == POS_AFTER_NAMED {
-            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { let _ = variadic.append(own(vs, val)); }
+            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { let _ = variadic.append(own(vs, val)); } else { frame.ext_mut().extra_args.push(decay_arg(val)); }
             hw += 1;
             continue;
         }
@@ -523,7 +525,7 @@ pub(super) fn build_named_frame<'m>(
         if required && matches!(frame.slots[i], Zval::Undef) {
             // Zend raises it inside the callee (line and trace are the function's): parked for the body's `CheckArity`.
             let msg = format!("{display_name}(): Argument #{} (${}) not passed", i + 1, String::from_utf8_lossy(&callee.param_names[i]));
-            (frame.ext_mut().named_hole, frame.argc) = (Some(msg.into()), 0);
+            (frame.ext_mut().named_hole, frame.argc) = (Some((hw as u32, msg.into())), 0);
             break;
         }
     }
@@ -1454,6 +1456,10 @@ impl<'m> Vm<'m> {
                 String::from_utf8_lossy(&func.name),
                 self.frames.len()
             );
+        }
+        if self.frames[top].ext().is_some_and(|e| e.named_hole.is_some()) {
+            // S-195: a hole speaks before any coercion of the other arguments: the body's `CheckArity` raises it (a generator's too, as a plain frame).
+            return Ok(());
         }
         if func.has_hints {
             let strict = caller_strict;

@@ -1,0 +1,50 @@
+<?php
+function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",is_object($r)?get_class($r):json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function tl(callable $f){static $n=500;echo "#",++$n," ";try{$r=$f();echo "ok ",is_object($r)?get_class($r):json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e)," L",$e->getLine()," T",count($e->getTrace())," ",implode(">",array_map(fn($x)=>($x['class']??'').($x['type']??'').$x['function'].'@'.($x['line']??'-'),$e->getTrace())),"\n";}}
+set_error_handler(function($n,$s,$f,$l){echo "[h$n:$s@$l]";return true;});
+
+t(fn()=>str_replace(search:'a',replace:'b',subject:'aaa'));
+t(fn()=>str_replace(subject:'aaa',search:'a',replace:'b'));
+t(fn()=>array_slice([1,2,3,4],offset:1,length:2));
+t(fn()=>array_slice(array:[1,2,3,4],offset:1,preserve_keys:true));
+t(fn()=>in_array(needle:"1",haystack:[1,2],strict:true));
+t(fn()=>json_encode(value:[1],flags:JSON_PRETTY_PRINT));
+t(fn()=>json_decode('{"a":1}',associative:true));
+t(fn()=>htmlspecialchars("<a>",double_encode:false));
+t(fn()=>number_format(1234.5,decimals:1));
+t(fn()=>number_format(num:1234.5,thousands_separator:' '));
+t(fn()=>implode(separator:',',array:[1,2]));
+t(fn()=>explode(separator:',',string:'a,b,c',limit:2));
+t(fn()=>array_fill(start_index:5,count:2,value:'x'));
+t(fn()=>range(start:1,end:5,step:2));
+t(fn()=>str_pad(string:"a",length:3,pad_type:STR_PAD_LEFT));
+t(fn()=>array_keys(array:[1,2,1],filter_value:1));
+t(fn()=>trim(string:" a "));
+t(fn()=>strlen(string:"abc"));
+t(fn()=>strlen(str:"abc"));
+t(fn()=>strlen("abc",string:"x"));
+t(fn()=>call_user_func_array('str_replace',['search'=>'a','replace'=>'b','subject'=>'aaa']));
+t(fn()=>call_user_func_array('str_replace',['subject'=>'aaa','search'=>'a','replace'=>'b']));
+t(fn()=>call_user_func_array('array_slice',[[1,2,3,4],'length'=>2,'offset'=>1]));
+t(fn()=>call_user_func_array('in_array',['haystack'=>[1,2],'needle'=>2]));
+t(fn()=>call_user_func_array('strlen',['string'=>'abc']));
+t(fn()=>call_user_func_array('implode',['array'=>[1,2],'separator'=>'-']));
+t(fn()=>call_user_func_array('explode',[',','string'=>'a,b']));
+t(fn()=>call_user_func_array('max',[1,2,3]));
+t(fn()=>call_user_func_array('sprintf',['%s-%s','a','b']));
+t(function(){$f='str_replace';return $f(...['subject'=>'aaa','search'=>'a','replace'=>'c']);});
+t(function(){$f='array_slice';return $f(...[[1,2,3]],...['offset'=>1]);});
+t(function(){$f=strtoupper(...);return $f(...['string'=>'a']);});
+t(fn()=>array_map(callback:fn($x)=>$x*2,array:[1,2]));
+t(fn()=>array_map(array:[1,2],callback:fn($x)=>$x*2));
+t(fn()=>usort(array:$GLOBALS['zz'],callback:fn($a,$b)=>$a<=>$b));
+t(fn()=>array_filter([1,0,2],mode:ARRAY_FILTER_USE_KEY,callback:fn($k)=>$k>0));
+t(fn()=>preg_replace(pattern:'/a/',replacement:'b',subject:'aa',limit:1));
+t(fn()=>preg_match(subject:'abc',pattern:'/b/'));
+t(fn()=>class_exists(class:'stdClass',autoload:false));
+t(fn()=>interface_exists(interface:'Countable'));
+t(fn()=>enum_exists(enum:'Nope',autoload:false));
+t(fn()=>trait_exists(trait:'Nope'));
+t(fn()=>method_exists(object_or_class:'ArrayObject',method:'count'));
+t(fn()=>is_a(object_or_class:new ArrayObject,class:'Countable'));
+t(fn()=>intdiv(num1:7,num2:2));
