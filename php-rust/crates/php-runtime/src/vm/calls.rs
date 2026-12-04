@@ -902,7 +902,13 @@ impl<'m> Vm<'m> {
     /// S-195: whether the set side of `name` is guarded (readonly, asymmetric visibility). The deferred nested leaf does not
     /// enforce those guards on any pin: there the refusal of the int is the only error left, and it stays.
     pub(super) fn prop_guarded_set(&self, ocid: ClassId, name: &[u8]) -> bool {
-        super::prop_info(&self.classes, ocid, name).is_none_or(|pi| pi.readonly || pi.set_visibility.is_some())
+        super::prop_info(&self.classes, ocid, name).is_none_or(|pi| pi.readonly || pi.set_visibility.is_some() || pi.hooks.is_some())
+    }
+
+    /// S-195: whether `name` has property hooks. Hook dispatch precedes the visibility check and its guard outlives a
+    /// throwing hook on every pin, so the write that lands on a hooked property keeps the refusal at all three sites.
+    pub(super) fn prop_hooked(&self, ocid: ClassId, name: &[u8]) -> bool {
+        super::prop_info(&self.classes, ocid, name).is_none_or(|pi| pi.hooks.is_some())
     }
 
     /// S-195: on the error path of a plain `$o->p = v`, the write site (which knows the slot) takes the stashed float
