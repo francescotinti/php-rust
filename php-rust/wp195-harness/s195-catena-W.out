@@ -1,0 +1,20 @@
+coda CI vuota, lock preso 2026-12-04 09:41:03; Data libera 7G
+accettazione s195w: rc=0
+build dev-release: rc=0
+catena S-190: rc=0 (wp190-harness/s190-c2-catena-s195w.out)
+batteria cargo test --release: rc=0 (passati/falliti/ignorati 1796/0/2)
+esito rc=0 2026-12-04 10:05:46
+ORM giro B,A (costruiti dai commit): rc=0
+binario B = f9ccc80233944e644c8121a5120797f723fde34e sha b76c4f8a57048f51
+binario A = 06687c00872e45a11877f2c48eb2ea616d20f418 sha 1fe0a573f9c75c4f
+B          istruzioni   213.356 G (dispersione 0.40 %)  vs B  +0.00 %  cicli   81.523 G  user  35.31 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   213.005 G (dispersione 0.07 %)  vs B  -0.16 %  cicli   77.675 G  user  33.80 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-04 10:14:32
+hash B b76c4f8a57048f51 A 1fe0a573f9c75c4f
+ORM giro A,B: rc=0
+binario A = /private/tmp/phpr-s195W-A sha 1fe0a573f9c75c4f
+binario B = /private/tmp/phpr-s195W-B sha b76c4f8a57048f51
+A          istruzioni   212.701 G (dispersione 0.15 %)  vs A  +0.00 %  cicli   75.910 G  user  33.22 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   212.581 G (dispersione 0.07 %)  vs A  -0.06 %  cicli   73.784 G  user  32.49 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-04 10:17:17
+fermata a mano il 04/12 10:27: superata dalla forma corretta (criterio c p.13); WordPress non contato
