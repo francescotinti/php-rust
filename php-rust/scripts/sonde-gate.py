@@ -8,7 +8,7 @@ non-error line and the previous pin had no error there either, or (c) the oracle
 on a case (whatever the previous pin's message) and the candidate no longer does. Probes number their cases ("#3 ok …") so that equal lines of
 different cases cannot be confused. Exit 0 = no bite, 1 = bites (listed), 2 = apparatus.
 Generato con assistenza AI (Claude Fable 5.2)."""
-import os, re, subprocess, sys
+import collections, os, re, subprocess, sys
 ORACLE = "/opt/homebrew/opt/php/bin/php"
 ERR = re.compile(r"(Error|Exception|Fatal|Warning|Deprecated|Notice)\b")
 def run(b, d, f):
@@ -51,7 +51,12 @@ def main():
                     if tag == "replace" and ERR.search(x[b1 + k]) and not ERR.search(o[a1 + k]): e[a1 + k] = x[b1 + k]
             return e, cov
         (ep, cp), (ec, cc) = errs(p), errs(c)
+        # The oracle prints an uncaught error twice (stdout and stderr): the previous pin and the candidate may each be aligned to a
+        # different copy of the same text. A line the candidate reproduces on a copy the previous pin did not match is no step back
+        # (user ruling 2026-12-04, criterion S-195 p.24); it is listed as ALIAS, never silently dropped.
+        spare = collections.Counter(o[i] for i in mc - mp)
         for i in sorted(mp - mc):
+            if spare[o[i]] > 0: spare[o[i]] -= 1; print("ALIAS %s:%d %s" % (f, i + 1, o[i][:120])); continue
             bites += 1; bite("%s:%d" % (f, i + 1), "was right", o[i], o[i], c[i] if i < len(c) else "<missing>")
         for i in sorted(set(ec) - set(ep) - (mp - mc)):
             if i not in cp: continue  # the previous pin never got to this case (it died earlier): not a step back
