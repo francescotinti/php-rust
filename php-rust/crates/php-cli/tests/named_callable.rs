@@ -207,3 +207,34 @@ echo "#4 ",call_user_func_array('V::s',[0,'n'=>$x,'m'=>$x]),"\n";"##;
 #4 W2:1 W2:1 2"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// The two roots of the twelfth pre-pin review: an ArgumentCountError of the binder is raised inside the callee
+/// (the function's line, the call in the trace), for a hole and for a generator called with too few arguments.
+#[test]
+fn the_twelfth_review_roots_stay_cured() {
+    let script = r##"function f(int $a, $b = 1) {}
+function g($a, $b) { yield; }
+try { f("x"); } catch (TypeError $e) { echo $e->getLine(), "/", count($e->getTrace()), "\n"; }
+try { f(b: 1); } catch (Error $e) { echo $e->getLine(), "/", count($e->getTrace()), "\n"; }
+try { f(); } catch (Error $e) { echo $e->getLine(), "/", count($e->getTrace()), "\n"; }
+try { $x = 'f'; $x(...['b' => 1]); } catch (Error $e) { echo $e->getLine(), "/", count($e->getTrace()), "\n"; }
+try { g(1); } catch (Error $e) { echo $e->getLine(), "/", count($e->getTrace()), "\n"; }
+try { f(z: 1); } catch (Error $e) { echo $e->getLine(), "/", count($e->getTrace()), "\n"; }
+try { f(1, a: 1); } catch (Error $e) { echo $e->getLine(), "/", count($e->getTrace()), "\n"; }"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"1/1
+1/1
+1/1
+1/1
+2/1
+8/0
+9/0"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

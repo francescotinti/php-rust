@@ -2642,9 +2642,9 @@ struct FrameExt {
     /// ordinary frame. Set when a generator frame is created; read by
     /// [`Op::Yield`] to park the frame back into [`Vm::generators`] under its id.
     gen_id: Option<u32>,
-    /// An in-progress `yield from` delegation (GEN-3), `None` outside one. Lives
-    /// on the frame so it is preserved across the generator's suspensions.
+    /// An in-progress `yield from` delegation (GEN-3), `None` outside one: on the frame, so it survives the generator's suspensions.
     yield_from: Option<YieldFromState>,
+    named_hole: Option<Box<str>>, // S-195: the "Argument #N not passed" of a named call; argc is 0, the body's CheckArity raises it
     /// Arguments passed *beyond* the declared (non-variadic) parameters, snapshotted
     /// at bind time for `func_get_args` / `func_get_arg` (Session D1). Empty for a
     /// variadic callee (the surplus lands in the variadic array) or a call with no

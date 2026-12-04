@@ -171,30 +171,11 @@ impl<'m> Vm<'m> {
         })
     }
 
-    /// A generator's body (and its `CheckArity`) does not run at the call: the "Too few arguments" of the call is raised here.
-    #[cold]
-    pub(super) fn generator_arity(&self, func: &Func, call_line: Line) -> Result<(), PhpError> {
-        let Some((required, exactly)) = func.ops.iter().find_map(|op| match op {
-            Op::CheckArity { required, exactly } => Some((*required, *exactly)),
-            _ => None,
-        }) else {
-            return Ok(());
-        };
-        let top = self.frames.len() - 1;
-        let argc = self.frames[top].argc;
-        if argc >= required {
-            return Ok(());
-        }
-        let name = match self.frames[top].class {
-            Some(cid) => format!("{}::{}", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&func.name)),
-            None => String::from_utf8_lossy(&func.name).into_owned(),
-        };
-        let file = &self.frames[top.saturating_sub(1)].module.file;
-        Err(PhpError::ArgumentCountError(format!(
-            "Too few arguments to function {name}(), {argc} passed in {} on line {call_line} and {} {required} expected",
-            String::from_utf8_lossy(file),
-            if exactly { "exactly" } else { "at least" }
-        )))
+    /// A generator's body does not run at the call, so its `CheckArity` would only speak at the first resume: a call
+    /// with too few arguments is entered as a plain frame instead, and the body raises at the call like any function.
+    pub(super) fn generator_short(&self, func: &Func) -> bool {
+        let argc = self.frames[self.frames.len() - 1].argc;
+        func.ops.iter().any(|op| matches!(op, Op::CheckArity { required, .. } if argc < *required))
     }
 
     /// A function name with named arguments: a user function binds by name; a

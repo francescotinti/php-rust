@@ -518,16 +518,15 @@ pub(super) fn build_named_frame<'m>(
         frame.slots[vs as usize] = Zval::Array(Rc::new(variadic));
     }
     // Every required (default-less, non-variadic) parameter must be bound.
+    frame.argc = hw as u32; // a trailing gap is left to the body's `CheckArity`: "Too few arguments"
     for (i, &required) in callee.param_required.iter().enumerate().take(hw) {
         if required && matches!(frame.slots[i], Zval::Undef) {
-            return Err(PhpError::ArgumentCountError(format!(
-                "{display_name}(): Argument #{} (${}) not passed",
-                i + 1,
-                String::from_utf8_lossy(&callee.param_names[i])
-            )));
+            // Zend raises it inside the callee (line and trace are the function's): parked for the body's `CheckArity`.
+            let msg = format!("{display_name}(): Argument #{} (${}) not passed", i + 1, String::from_utf8_lossy(&callee.param_names[i]));
+            (frame.ext_mut().named_hole, frame.argc) = (Some(msg.into()), 0);
+            break;
         }
     }
-    frame.argc = hw as u32; // a trailing gap is left to the body's `CheckArity`: "Too few arguments"
     Ok(frame)
 }
 
@@ -1444,7 +1443,7 @@ impl<'m> Vm<'m> {
         // and "thrown in" reports the definition line. By-reference and variadic
         // slots are left untouched; an omitted (`Undef`) optional argument is
         // coerced later, when the default prologue fills it.
-        if !frame.func.attributes.is_empty() { self.deprecated_notice(frame.func, frame.module, frame.class, call_line)?; } // S-195: `#[\Deprecated]`, raised in the caller before the callee exists
+        if !frame.func.attributes.is_empty() && frame.ext().is_none_or(|e| e.named_hole.is_none()) { self.deprecated_notice(frame.func, frame.module, frame.class, call_line)?; } // S-195: `#[\Deprecated]`, raised in the caller before the callee exists
         self.frames.push(frame);
         let top = self.frames.len() - 1;
         let func = self.frames[top].func;
@@ -1543,8 +1542,7 @@ impl<'m> Vm<'m> {
         }
         // A generator function materialises a `Generator` handle instead of running:
         // pop the (checked) frame back off and hand it to `make_generator`.
-        if func.is_generator {
-            self.generator_arity(func, call_line)?;
+        if func.is_generator && !self.generator_short(func) {
             let mut frame = self.frames.pop().expect("just-pushed generator frame");
             // Honour a return cell (e.g. an `IteratorAggregate::getIterator()` that
             // is itself a generator): the handle goes to the cell, not the stack.
