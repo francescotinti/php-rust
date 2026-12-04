@@ -11297,7 +11297,7 @@ impl<'m> Vm<'m> {
                 if members.iter().any(exact) {
                     return Ok(value);
                 }
-                if strict && matches!(v, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float
+                if strict && matches!(value, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float (reference holders re-check it: by-ref argument binder, bind_typed_ref)
                     return coerce_to_hint(value, &TypeHint { kind: HintKind::Scalar(ScalarType::Float), nullable: hint.nullable }, &mut self.diags, true).map_err(str::to_string);
                 }
                 if !strict {
@@ -13163,7 +13163,9 @@ impl<'m> Vm<'m> {
         let cid = o.borrow().class_id as usize;
         if let Some((decl, hint)) = prop_type_decl(&self.classes, cid, &name) {
             let cur = cell.borrow().clone();
-            let coerced = self.coerce_typed_prop_write(cid, &name, cur)?;
+            let (was_int, strict) = (matches!(cur, Zval::Long(_)), self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict));
+            let mut coerced = self.coerce_typed_prop_write(cid, &name, cur)?;
+            if was_int && matches!(coerced, Zval::Double(_)) { coerced = self.typed_ref_assign(cell, coerced, strict)?; } // S-195: a widened int must still fit every property already holding the cell
             *cell.borrow_mut() = coerced;
             self.register_typed_ref(cell, &o, decl, &name, hint);
         }
@@ -14550,10 +14552,8 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// Coerce (weak mode) / check (strict) `v` for a write through `cell` when
-    /// the cell is a registered typed-property reference; pass-through
-    /// otherwise. A mismatch is Zend's typed-ref TypeError ("Cannot assign
-    /// string to reference held by property C::$p of type int").
+    /// Coerce (weak mode) / check (strict) `v` for a write through `cell` when the cell is a registered typed-property reference; pass-through otherwise.
+    /// A mismatch is Zend's typed-ref TypeError ("Cannot assign string to reference held by property C::$p of type int").
     fn typed_ref_assign(&mut self, cell: &Rc<RefCell<Zval>>, v: Zval, strict: bool) -> Result<Zval, PhpError> {
         let ptr = Rc::as_ptr(cell);
         // The owning object must still be alive beyond the VM's own `created`

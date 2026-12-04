@@ -1411,7 +1411,14 @@ impl<'m> Vm<'m> {
                     // The frame stays pushed on the error path so the unwind's trace
                     // capture includes this call; unwind then pops it.
                     Ok(c) if by_ref => {
-                        if let Zval::Ref(cell) = &self.frames[top].slots[i] { *cell.borrow_mut() = c; }
+                        if let Zval::Ref(cell) = &self.frames[top].slots[i] {
+                            let cell = std::rc::Rc::clone(cell);
+                            // S-195: an int widened to float (strict union) must still fit every typed property holding the reference; Zend refuses the argument.
+                            if matches!(c, Zval::Double(_)) && matches!(&*cell.borrow(), Zval::Long(_)) && self.typed_ref_assign(&cell, c.clone(), strict).is_err() {
+                                return Err(self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), &hint, &"int".to_string(), call_line));
+                            }
+                            *cell.borrow_mut() = c;
+                        }
                     }
                     Ok(c) => self.frames[top].slots[i] = c,
                     Err(given) => {
