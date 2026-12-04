@@ -773,6 +773,7 @@ pub fn vm_new<'m>(
         closure_statics: HashMap::default(),
         magic_guard: HashSet::default(),
         typed_refs: Vec::new(),
+        widen_stash: None,
         created: Default::default(),
         teardown_weaks: Vec::new(),
         destructed: HashSet::default(),
@@ -3280,6 +3281,7 @@ pub struct Vm<'m> {
     /// declared type. Dead cells are pruned on registration; empty in the
     /// common program, so the write-path check is a cheap `is_empty`.
     typed_refs: Vec<TypedRefSource>,
+    widen_stash: Option<Zval>, // S-195: the float an undone strict union widening would have produced (calls::coerce_prop_hint)
     /// A strong handle to every object created via `new`, keyed by object id
     /// (OOP-3d). Ids are monotonic, so key order IS creation order — iteration
     /// replaces the old Vec's positional order, and the sweep's per-object
@@ -9983,9 +9985,9 @@ impl<'m> Vm<'m> {
         memo: &mut HashMap<usize, Zval>,
     ) -> Result<Zval, PhpError> {
         match v {
-            Zval::Ref(r) => {
-                let inner = r.borrow().clone();
-                self.prepare_serialize(inner, memo)
+            Zval::Ref(r) => { // S-195: one rewritten cell per source cell (registered before the recursion), so a shared reference stays `R:` through the hooks
+                let (key, cell) = (Rc::as_ptr(&r) as *const u8 as usize, php_types::zcell(Zval::Null)); if let Some(z) = memo.get(&key) { return Ok(z.clone()); }
+                memo.insert(key, Zval::Ref(Rc::clone(&cell))); let inner = r.borrow().clone(); *cell.borrow_mut() = self.prepare_serialize(inner, memo)?; Ok(Zval::Ref(cell))
             }
             Zval::Array(a) => {
                 let mut out = PhpArray::new();
@@ -11297,7 +11299,7 @@ impl<'m> Vm<'m> {
                 if members.iter().any(exact) {
                     return Ok(value);
                 }
-                if strict && matches!(value, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float (reference contexts undo it: calls::undo_ref_widen)
+                if strict && matches!(value, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float (reference contexts and property writes undo it: calls::undo_ref_widen, calls::coerce_prop_hint)
                     return coerce_to_hint(value, &TypeHint { kind: HintKind::Scalar(ScalarType::Float), nullable: hint.nullable }, &mut self.diags, true).map_err(str::to_string);
                 }
                 if !strict {
@@ -11381,7 +11383,7 @@ impl<'m> Vm<'m> {
         let obj_name = deref_object(&value)
             .map(|o| String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned());
         let strict = self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict);
-        match calls::undo_prop_widen(self.coerce_or_check_hint(value.clone(), &hint, strict), &self.typed_refs, &hint, strict, matches!(value, Zval::Long(_))) {
+        match self.coerce_prop_hint(value.clone(), &hint, strict) {
             Ok(v) => Ok(v),
             Err(given) => {
                 // Weak typing: a Stringable object assigned to a string-typed slot
@@ -13163,9 +13165,7 @@ impl<'m> Vm<'m> {
         let cid = o.borrow().class_id as usize;
         if let Some((decl, hint)) = prop_type_decl(&self.classes, cid, &name) {
             let cur = cell.borrow().clone();
-            let (was_int, strict) = (matches!(cur, Zval::Long(_)), self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict));
             let coerced = self.coerce_typed_prop_write(cid, &name, cur)?;
-            if calls::undo_ref_widen(&hint, strict, was_int, Ok(coerced.clone())).is_err() { return Err(PhpError::TypeError(format!("Cannot assign int to property {}::${} of type {}", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name), hint.display_name()))); } // S-195: no strict union widening when binding a reference
             *cell.borrow_mut() = coerced;
             self.register_typed_ref(cell, &o, decl, &name, hint);
         }

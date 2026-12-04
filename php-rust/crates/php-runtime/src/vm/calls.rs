@@ -47,14 +47,6 @@ pub(super) fn undo_ref_widen(hint: &TypeHint, strict: bool, was_long: bool, out:
     }
 }
 
-/// S-195: a direct write to a typed property is "by copy" only while NO typed reference is alive in the VM: the registry
-/// keeps one source per cell and the compound-assignment paths do not consult it, so the storage of this property may be
-/// a cell shared with another typed property under any name. While one is alive, the widening is undone here too.
-pub(super) fn undo_prop_widen(out: Result<Zval, String>, refs: &[super::TypedRefSource], hint: &TypeHint, strict: bool, was_long: bool) -> Result<Zval, String> {
-    let held = || refs.iter().any(|t| t.cell.strong_count() > 0 && t.obj.strong_count() > 1);
-    if matches!(out, Ok(Zval::Double(_))) && held() { undo_ref_widen(hint, strict, was_long, out) } else { out }
-}
-
 pub(super) fn value_builtin_string_coerces(name: &[u8]) -> bool {
     matches!(
         name,
@@ -883,6 +875,28 @@ impl<'m> Vm<'m> {
             return None;
         }
         self.closure_func_mod(cl).map(|(f, _)| f)
+    }
+
+    /// S-195: the hint check of a typed-property write. The strict union widening (int to float) is always UNDONE here —
+    /// the property's storage may be a reference cell shared with another typed property, which this function cannot see —
+    /// and the float it would have produced is stashed. Every `Err` leaving this function refreshes the stash.
+    pub(super) fn coerce_prop_hint(&mut self, value: Zval, hint: &TypeHint, strict: bool) -> Result<Zval, String> {
+        let was_long = matches!(value, Zval::Long(_));
+        match self.coerce_or_check_hint(value, hint, strict) {
+            Ok(v) => match undo_ref_widen(hint, strict, was_long, Ok(v.clone())) {
+                Ok(_) => Ok(v),
+                Err(given) => { self.widen_stash = Some(v); Err(given) }
+            },
+            Err(given) => { self.widen_stash = None; Err(given) }
+        }
+    }
+
+    /// S-195: on the error path of a plain `$o->p = v`, the write site (which knows the slot) takes the stashed float
+    /// back when the slot is NOT a reference cell: only then is the write "by copy" and the widening the oracle's.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn widened_for_plain_slot(&mut self, e: PhpError, shared: bool) -> Result<Zval, PhpError> {
+        match self.widen_stash.take() { Some(v) if !shared => Ok(v), _ => Err(e) }
     }
 
     /// Whether `[v, m]` names the `__invoke` of a closure value: every closure
