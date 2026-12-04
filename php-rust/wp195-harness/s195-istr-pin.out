@@ -1,0 +1,11 @@
+cc97fe04cb00cd50 a560bec78a5d4f5f
+giro S191,S192 rc=0
+binario S192 = /private/tmp/phpr-s195m-bin/phpr-s192 sha a560bec78a5d4f5f
+S191       istruzioni   211.689 G (dispersione 0.11 %)  vs S191  +0.00 %  cicli   60.682 G  user  27.60 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+S192       istruzioni   211.767 G (dispersione 0.23 %)  vs S191  +0.04 %  cicli   60.986 G  user  27.73 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-04 06:53:24
+giro S192,S191 rc=0
+binario S191 = /private/tmp/phpr-s195m-bin/phpr-s191 sha cc97fe04cb00cd50
+S192       istruzioni   211.754 G (dispersione 0.03 %)  vs S192  +0.00 %  cicli   61.137 G  user  27.81 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+S191       istruzioni   211.761 G (dispersione 0.08 %)  vs S192  +0.00 %  cicli   61.326 G  user  27.85 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-04 06:56:45
