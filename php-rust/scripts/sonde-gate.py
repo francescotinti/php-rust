@@ -4,7 +4,8 @@
 previous pin and the candidate (cwd = probe dir, relative name, stdout+stderr). Outputs are ALIGNED to the oracle's (difflib), not
 compared by index (a missing Deprecated line must not shift the rest). The candidate BITES when (a) an oracle line the previous pin
 reproduced is not reproduced by the candidate, or (b) the candidate puts an error/diagnostic line where the oracle has a
-non-error line and the previous pin had no error there either. Probes number their cases ("#3 ok …") so that equal lines of
+non-error line and the previous pin had no error there either, or (c) the oracle and the previous pin both raise an error
+on a case (whatever the previous pin's message) and the candidate no longer does. Probes number their cases ("#3 ok …") so that equal lines of
 different cases cannot be confused. Exit 0 = no bite, 1 = bites (listed), 2 = apparatus.
 Generato con assistenza AI (Claude Fable 5.2)."""
 import os, re, subprocess, sys
@@ -49,12 +50,15 @@ def main():
                     cov[a1 + k] = x[b1 + k]
                     if tag == "replace" and ERR.search(x[b1 + k]) and not ERR.search(o[a1 + k]): e[a1 + k] = x[b1 + k]
             return e, cov
-        (ep, cp), (ec, _) = errs(p), errs(c)
+        (ep, cp), (ec, cc) = errs(p), errs(c)
         for i in sorted(mp - mc):
             bites += 1; bite("%s:%d" % (f, i + 1), "was right", o[i], o[i], c[i] if i < len(c) else "<missing>")
         for i in sorted(set(ec) - set(ep) - (mp - mc)):
             if i not in cp: continue  # the previous pin never got to this case (it died earlier): not a step back
             bites += 1; bite("%s:%d" % (f, i + 1), "new error", o[i], cp[i], ec[i])
+        for i in sorted(set(cp) & set(cc)):
+            if ERR.search(o[i]) and ERR.search(cp[i]) and not ERR.search(cc[i]):
+                bites += 1; bite("%s:%d" % (f, i + 1), "lost error", o[i], cp[i], cc[i])
     print("sonde-gate: %d probes, %d lines · equal to oracle: previous %d, candidate %d · bites %d" % (len(files), lines, samep, same, bites))
     return 1 if bites else 0
 sys.exit(main())

@@ -37,6 +37,16 @@ pub(super) fn builtin_ref_call(
 /// takes only string/scalar parameters, so precomputing all object arguments is
 /// safe (an object only ever lands on a string parameter). Introspection and
 /// int/array builtins are intentionally excluded — no `__toString` runs for them.
+/// S-195: in a reference context (by-reference argument, write through a typed reference) the strict union widening of
+/// an int to float is undone: the outcome is the mismatch it was before the cure. Zend allows no conversion through a
+/// typed reference; which references are typed is not tracked precisely enough here to widen only the others.
+pub(super) fn undo_ref_widen(hint: &TypeHint, strict: bool, was_long: bool, out: Result<Zval, String>) -> Result<Zval, String> {
+    match out {
+        Ok(Zval::Double(_)) if strict && was_long && matches!(hint.kind, HintKind::Union(_)) => Err("int".to_string()),
+        other => other,
+    }
+}
+
 pub(super) fn value_builtin_string_coerces(name: &[u8]) -> bool {
     matches!(
         name,
@@ -1412,10 +1422,10 @@ impl<'m> Vm<'m> {
                     // capture includes this call; unwind then pops it.
                     Ok(c) if by_ref => {
                         if let Zval::Ref(cell) = &self.frames[top].slots[i] {
-                            let cell = std::rc::Rc::clone(cell);
-                            // S-195: an int widened to float (strict union) must still fit every typed property holding the reference; Zend refuses the argument.
-                            if matches!(c, Zval::Double(_)) && matches!(&*cell.borrow(), Zval::Long(_)) && self.typed_ref_assign(&cell, c.clone(), strict).is_err() {
-                                return Err(self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), &hint, &"int".to_string(), call_line));
+                            // S-195: the strict union widening (int to float) is for values passed by copy; through a reference the argument is refused, as before the cure.
+                            let was_long = matches!(&*cell.borrow(), Zval::Long(_));
+                            if let Err(given) = undo_ref_widen(&hint, strict, was_long, Ok(c.clone())) {
+                                return Err(self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), &hint, &given, call_line));
                             }
                             *cell.borrow_mut() = c;
                         }

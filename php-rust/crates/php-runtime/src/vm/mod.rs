@@ -11297,7 +11297,7 @@ impl<'m> Vm<'m> {
                 if members.iter().any(exact) {
                     return Ok(value);
                 }
-                if strict && matches!(value, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float (reference holders re-check it: by-ref argument binder, bind_typed_ref)
+                if strict && matches!(value, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float (reference contexts undo it: calls::undo_ref_widen)
                     return coerce_to_hint(value, &TypeHint { kind: HintKind::Scalar(ScalarType::Float), nullable: hint.nullable }, &mut self.diags, true).map_err(str::to_string);
                 }
                 if !strict {
@@ -13164,8 +13164,8 @@ impl<'m> Vm<'m> {
         if let Some((decl, hint)) = prop_type_decl(&self.classes, cid, &name) {
             let cur = cell.borrow().clone();
             let (was_int, strict) = (matches!(cur, Zval::Long(_)), self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict));
-            let mut coerced = self.coerce_typed_prop_write(cid, &name, cur)?;
-            if was_int && matches!(coerced, Zval::Double(_)) { coerced = self.typed_ref_assign(cell, coerced, strict)?; } // S-195: a widened int must still fit every property already holding the cell
+            let coerced = self.coerce_typed_prop_write(cid, &name, cur)?;
+            if calls::undo_ref_widen(&hint, strict, was_int, Ok(coerced.clone())).is_err() { return Err(PhpError::TypeError(format!("Cannot assign int to property {}::${} of type {}", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name), hint.display_name()))); } // S-195: no strict union widening when binding a reference
             *cell.borrow_mut() = coerced;
             self.register_typed_ref(cell, &o, decl, &name, hint);
         }
@@ -14556,8 +14556,7 @@ impl<'m> Vm<'m> {
     /// A mismatch is Zend's typed-ref TypeError ("Cannot assign string to reference held by property C::$p of type int").
     fn typed_ref_assign(&mut self, cell: &Rc<RefCell<Zval>>, v: Zval, strict: bool) -> Result<Zval, PhpError> {
         let ptr = Rc::as_ptr(cell);
-        // The owning object must still be alive beyond the VM's own `created`
-        // tracking handle: Zend deletes the type source at object free, and
+        // The owning object must still be alive beyond the VM's own `created` tracking handle: Zend deletes the type source at object free, and
         // an object whose only remaining handle is the tracking one is
         // dead-pending-sweep (`typed_properties_094`). A cell aliased by
         // SEVERAL typed properties (`$o->b =& $o->a`) must satisfy every
@@ -14574,7 +14573,8 @@ impl<'m> Vm<'m> {
             .collect();
         let mut v = v;
         for (hint, cls, prop) in sources {
-            v = self.coerce_or_check_hint(v, &hint, strict).map_err(|given| {
+            let was_long = matches!(v, Zval::Long(_));
+            v = calls::undo_ref_widen(&hint, strict, was_long, self.coerce_or_check_hint(v, &hint, strict)).map_err(|given| {
                 PhpError::TypeError(format!(
                     "Cannot assign {given} to reference held by property {}::${} of type {}",
                     String::from_utf8_lossy(&cls),
