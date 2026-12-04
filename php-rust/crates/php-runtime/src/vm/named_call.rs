@@ -7,21 +7,23 @@
 //! named calls already use. With no string key every entry point falls back to
 //! the positional path it replaced, unchanged.
 
-use super::calls::{args_from_array_value, build_named_frame};
+use super::calls::{args_from_array_value, build_named_frame, POS_AFTER_NAMED};
 use super::*;
 
 /// Named arguments in source order.
 pub(super) type Named = Vec<(Box<[u8]>, Zval)>;
 
 /// Split a spread array for a dynamic call: values as [`args_from_array_value`]
-/// yields them, string-keyed ones apart as named arguments.
+/// yields them, string-keyed ones apart as named arguments. An integer key
+/// after a string key (a later spread) stays in order, as [`POS_AFTER_NAMED`].
 pub(super) fn split_spread(v: Zval) -> (Vec<Zval>, Named) {
     match v.deref_clone() {
         Zval::Array(a) if a.iter().any(|(k, _)| matches!(k, Key::Str(_))) => {
             let (mut pos, mut named) = (Vec::new(), Vec::new());
             for (k, v) in a.iter() {
                 match k {
-                    Key::Int(_) => pos.push(v.deref_clone()),
+                    Key::Int(_) if named.is_empty() => pos.push(v.deref_clone()),
+                    Key::Int(_) => named.push((POS_AFTER_NAMED.into(), v.deref_clone())),
                     Key::Str(s) => named.push((s.as_bytes().to_vec().into_boxed_slice(), v.deref_clone())),
                 }
             }
@@ -29,10 +31,6 @@ pub(super) fn split_spread(v: Zval) -> (Vec<Zval>, Named) {
         }
         other => (args_from_array_value(other), Vec::new()),
     }
-}
-
-fn unknown(name: &[u8]) -> PhpError {
-    PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(name)))
 }
 
 impl<'m> Vm<'m> {
@@ -133,31 +131,31 @@ impl<'m> Vm<'m> {
             let frame = build_named_frame(f, fmod, &qn, args, named)?;
             return self.enter_callee(frame);
         }
-        // BUG(port): a builtin outside the name table, or one left with a hole,
-        // still receives the named values in array order (the behaviour before
-        // S-195); the table of `compile::builtin_param_names` is partial.
-        match crate::compile::builtin_param_names(&name.to_ascii_lowercase()) {
-            Some(pnames) => {
-                let mut slots: Vec<Option<Zval>> = args.iter().cloned().map(Some).collect();
-                slots.resize(pnames.len().max(slots.len()), None);
-                for (n, v) in &named {
-                    let p = pnames.iter().position(|pn| *pn == &n[..]).ok_or_else(|| unknown(n))?;
-                    if slots[p].is_some() {
-                        return Err(PhpError::Error(format!(
-                            "Named parameter ${} overwrites previous argument",
-                            String::from_utf8_lossy(n)
-                        )));
-                    }
-                    slots[p] = Some(v.clone());
-                }
-                let filled = slots.iter().take_while(|s| s.is_some()).count();
-                if slots[filled..].iter().all(|s| s.is_none()) {
-                    args = slots.into_iter().flatten().collect();
-                } else {
-                    args.extend(named.into_iter().map(|(_, v)| v));
-                }
+        // BUG(port): a builtin outside the name table, one given a name the table
+        // does not carry, or one left with a hole, still receives the named values
+        // in array order (the behaviour before S-195): the table of
+        // `compile::builtin_param_names` is partial (trailing and by-ref
+        // parameters are missing), so it is trusted to reorder, not to refuse.
+        let mut slots: Vec<Option<Zval>> = args.iter().cloned().map(Some).collect();
+        let mut known = crate::compile::builtin_param_names(name);
+        for (n, v) in &named {
+            let p = if &n[..] == POS_AFTER_NAMED { Some(slots.len()) } else { known.and_then(|t| t.iter().position(|pn| *pn == &n[..])) };
+            let Some(p) = p else {
+                known = None; // a name the table does not carry: the table is not trusted to refuse it
+                break;
+            };
+            if p >= slots.len() {
+                slots.resize(p + 1, None);
             }
-            None => args.extend(named.into_iter().map(|(_, v)| v)),
+            if slots[p].is_some() {
+                return Err(PhpError::Error(format!("Named parameter ${} overwrites previous argument", String::from_utf8_lossy(n))));
+            }
+            slots[p] = Some(v.clone());
+        }
+        if known.is_some() && slots.iter().all(|s| s.is_some()) {
+            args = slots.into_iter().flatten().collect();
+        } else {
+            args.extend(named.into_iter().map(|(_, v)| v));
         }
         self.invoke_named(written, args)
     }
@@ -212,14 +210,17 @@ impl<'m> Vm<'m> {
                 args[1].deref_clone().type_name_for_error()
             )));
         };
-        let (mut argv, mut arg_is_ref, mut named): (Vec<Zval>, Vec<bool>, Named) = Default::default();
+        let (mut argv, mut arg_is_ref, mut named, mut named_is_ref): (Vec<Zval>, Vec<bool>, Named, Vec<bool>) = Default::default();
         for (k, v) in a.iter() {
             let (v, is_ref) = match v {
                 Zval::Ref(rc) => (Zval::Ref(Rc::clone(rc)), true),
                 other => (other.clone(), false),
             };
             match k {
-                Key::Str(s) => named.push((s.as_bytes().to_vec().into_boxed_slice(), v)),
+                Key::Str(s) => {
+                    named.push((s.as_bytes().to_vec().into_boxed_slice(), v));
+                    named_is_ref.push(is_ref);
+                }
                 Key::Int(_) if !named.is_empty() => {
                     return Err(PhpError::Error("Cannot use positional argument after named argument".to_string()))
                 }
@@ -232,6 +233,17 @@ impl<'m> Vm<'m> {
         self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
         if named.is_empty() {
             return self.call_callable_site(callee, argv);
+        }
+        // The same warning for a by-reference parameter reached by name.
+        if let Some((display, by_ref, names)) = self.callee_byref_sig(&callee) {
+            let line = self.cur_line(self.frames.len() - 1);
+            for ((n, _), &r) in named.iter().zip(&named_is_ref) {
+                let Some(i) = names.iter().position(|p| p[..] == n[..]) else { continue };
+                if by_ref.get(i).copied().unwrap_or(false) && !r {
+                    let msg = format!("{display}(): Argument #{} (${}) must be passed by reference, value given", i + 1, String::from_utf8_lossy(n));
+                    self.raise_diagnostic(2, &msg, line)?;
+                }
+            }
         }
         let baseline = self.frames.len();
         let entered = self.invoke_value_named(callee, argv, named);

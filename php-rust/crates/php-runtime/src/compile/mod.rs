@@ -1749,9 +1749,9 @@ pub(crate) fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]
         b"http_build_query" => &[b"data", b"numeric_prefix", b"arg_separator", b"encoding_type"],
         b"get_object_vars" => &[b"object"],
         b"get_class_methods" => &[b"object_or_class"],
-        b"class_exists" | b"interface_exists" | b"enum_exists" | b"trait_exists" => {
-            &[b"class", b"autoload"]
-        }
+        b"class_exists" => &[b"class", b"autoload"],
+        b"interface_exists" => &[b"interface", b"autoload"],
+        b"enum_exists" => &[b"enum", b"autoload"], b"trait_exists" => &[b"trait", b"autoload"],
         _ => return None,
     })
 }

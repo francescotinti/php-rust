@@ -454,6 +454,11 @@ pub(super) fn unknown_named_param(named: &[(Box<[u8]>, Zval)]) -> PhpError {
 /// positional-only "Too few arguments" form never applies here). `display_name`
 /// is the `Class::method` used in that message; `frame.this`/`class`/
 /// `static_class` are set by the caller.
+/// The "name" of a positional argument that FOLLOWS a named one (a later spread:
+/// `$f(...['a' => 1], ...[2])`): Zend sends it to the position after the highest
+/// one bound so far. Never a parameter name.
+pub(super) const POS_AFTER_NAMED: &[u8] = b"\0";
+
 pub(super) fn build_named_frame<'m>(
     callee: &'m Func,
     module: &'m Module,
@@ -480,6 +485,11 @@ pub(super) fn build_named_frame<'m>(
     }
     // Named args target a fixed parameter by name, or collect into the variadic.
     for (name, val) in named {
+        if &name[..] == POS_AFTER_NAMED {
+            if hw < fixed { frame.slots[hw] = val; } else if has_variadic { let _ = variadic.append(val); }
+            hw += 1;
+            continue;
+        }
         match callee.param_names[..fixed].iter().position(|pn| pn[..] == name[..]) {
             Some(j) if !matches!(frame.slots[j], Zval::Undef) => {
                 return Err(PhpError::Error(format!(
@@ -1429,6 +1439,7 @@ impl<'m> Vm<'m> {
         // and "thrown in" reports the definition line. By-reference and variadic
         // slots are left untouched; an omitted (`Undef`) optional argument is
         // coerced later, when the default prologue fills it.
+        if !frame.func.attributes.is_empty() { self.deprecated_notice(frame.func, frame.module, frame.class, call_line)?; } // S-195: `#[\Deprecated]`, raised in the caller before the callee exists
         self.frames.push(frame);
         let top = self.frames.len() - 1;
         let func = self.frames[top].func;

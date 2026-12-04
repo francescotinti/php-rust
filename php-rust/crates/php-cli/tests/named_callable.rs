@@ -68,3 +68,43 @@ echo 'end';"##;
 end"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// The four roots of the ninth pre-pin review: a positional spread after a named one, the by-reference warning for an
+/// argument reached by name, the builtin parameter names, and no hidden function behind `#[\Deprecated]`.
+#[test]
+fn the_ninth_review_roots_stay_cured() {
+    let script = r##"function f($a, $b = 2, $c = 3) { return "f:$a:$b:$c"; } function r1(&$a) { $a .= '!'; return $a; } interface II {} trait TT {} #[\Deprecated] function old() { return __FUNCTION__; }
+set_error_handler(function($n, $s) { echo "[$n $s]"; return true; });
+function t($f) { try { echo json_encode($f()), PHP_EOL; } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), PHP_EOL; } }
+t(function() { $g = 'f'; return $g(...['a' => 1], ...[2]); });
+t(function() { $g = 'f'; return $g(...['b' => 1], ...[7]); });
+t(fn() => f(...['a' => 1], ...[2]));
+t(fn() => f(...['a' => 1, 0 => 2]));
+t(function() { $x = 'q'; return [call_user_func_array('r1', ['a' => $x]), $x]; });
+t(function() { $x = 'q'; return [call_user_func_array('r1', ['a' => &$x]), $x]; });
+t(fn() => call_user_func_array('interface_exists', ['interface' => 'II']));
+t(fn() => call_user_func_array('trait_exists', ['trait' => 'TT']));
+t(fn() => [function_exists('__phpr_deprecated'), is_callable('__phpr_deprecated')]);
+t(fn() => __phpr_deprecated([]));
+t(fn() => old());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##""f:1:2:3"
+ArgumentCountError: f(): Argument #1 ($a) not passed
+"f:1:2:3"
+Error: Cannot use positional argument after named argument during unpacking
+[2 r1(): Argument #1 ($a) must be passed by reference, value given]["q!","q"]
+["q!","q!"]
+true
+true
+[false,false]
+Error: Call to undefined function __phpr_deprecated()
+[16384 Function old() is deprecated]"old""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

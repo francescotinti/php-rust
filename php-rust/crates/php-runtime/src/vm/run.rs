@@ -3821,17 +3821,17 @@ impl<'m> super::Vm<'m> {
                             // Integer keys are positional, string keys named; a
                             // positional after a named (within the unpacking) is an
                             // error, a non-iterable a TypeError.
+                            let mut here = false; // S-195: Zend checks the order inside ONE unpacking; a later spread is positional again
                             for (k, v) in self.spread_pairs(val)? {
                                 match k {
-                                    Key::Int(_) => {
-                                        if seen_named {
-                                            return Err(PhpError::Error("Cannot use positional argument after named argument during unpacking".to_string()));
-                                        }
-                                        positional.push(v);
+                                    Key::Int(_) if here => {
+                                        return Err(PhpError::Error("Cannot use positional argument after named argument during unpacking".to_string()));
                                     }
+                                    Key::Int(_) if seen_named => named.push((super::calls::POS_AFTER_NAMED.into(), v)),
+                                    Key::Int(_) => positional.push(v),
                                     Key::Str(s) => {
                                         named.push((s.as_bytes().to_vec().into_boxed_slice(), v));
-                                        seen_named = true;
+                                        (seen_named, here) = (true, true);
                                     }
                                 }
                             }

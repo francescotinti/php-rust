@@ -11633,6 +11633,7 @@ impl<'m> Vm<'m> {
                 let _ = arr.append(a);
             }
             for (name, val) in named {
+                if &name[..] == calls::POS_AFTER_NAMED { let _ = arr.append(val); continue; }
                 arr.insert(Key::Str(PhpStr::new(name.to_vec())), val);
             }
             frame.slots[1] = Zval::Array(Rc::new(arr));
@@ -14977,9 +14978,7 @@ host_builtins! {
     b"spl_autoload_functions" => vm.ho_spl_autoload_functions(),
     b"spl_autoload_call" => vm.ho_spl_autoload_call(args),
     b"call_user_func" => vm.ho_call_user_func(args),
-    b"call_user_func_array" => vm.ho_call_user_func_array(args),
-    b"__phpr_deprecated" => vm.ho_deprecated(args),
-    b"iterator_to_array" => vm.ho_iterator_to_array(args),
+    b"call_user_func_array" => vm.ho_call_user_func_array(args),    b"iterator_to_array" => vm.ho_iterator_to_array(args),
     b"iterator_count" => vm.ho_iterator_count(args),
     b"json_encode" => vm.ho_json_encode(args),
     b"is_callable" => vm.ho_is_callable(args),

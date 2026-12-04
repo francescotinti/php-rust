@@ -187,7 +187,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             let func = match compile_body(
                 &m.decl.name,
                 &m.decl.file,
-                &body_of(&m.decl),
+                &m.decl.body,
                 m.decl.slots.len() as u32,
                 &m.decl.params,
                 &m.decl.slots,
@@ -206,6 +206,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             };
             let mut func = func;
             func.attributes = compile_attrs(&m.decl.attributes, ctx, Some(cid));
+            mark_deprecated(&mut func);
             func.ret_reflect_type = m.decl.ret_reflect_type.clone();
             func.doc = m.decl.doc.clone();
             func.end_line = m.decl.end_line;
@@ -288,6 +289,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             };
             let mut func = func;
             func.attributes = compile_attrs(&m.decl.attributes, ctx, Some(cid));
+            mark_deprecated(&mut func);
             func.ret_reflect_type = m.decl.ret_reflect_type.clone();
             func.doc = m.decl.doc.clone();
             func.end_line = m.decl.end_line;
