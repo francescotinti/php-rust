@@ -899,6 +899,12 @@ impl<'m> Vm<'m> {
         n == 1
     }
 
+    /// S-195: whether the set side of `name` is guarded (readonly, asymmetric visibility). The deferred nested leaf does not
+    /// enforce those guards on any pin: there the refusal of the int is the only error left, and it stays.
+    pub(super) fn prop_guarded_set(&self, ocid: ClassId, name: &[u8]) -> bool {
+        super::prop_info(&self.classes, ocid, name).is_none_or(|pi| pi.readonly || pi.set_visibility.is_some())
+    }
+
     /// S-195: on the error path of a plain `$o->p = v`, the write site (which knows the slot) takes the stashed float
     /// back when the slot is NOT a reference cell: only then is the write "by copy" and the widening the oracle's.
     #[cold]
