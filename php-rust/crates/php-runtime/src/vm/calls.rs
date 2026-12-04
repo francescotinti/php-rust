@@ -899,10 +899,10 @@ impl<'m> Vm<'m> {
     pub(super) fn coerce_prop_hint(&mut self, value: Zval, hint: &TypeHint, strict: bool) -> Result<Zval, String> {
         let was_long = matches!(value, Zval::Long(_));
         match self.coerce_or_check_hint(value, hint, strict) {
-            Ok(v) => match undo_ref_widen(hint, strict, was_long, Ok(v.clone())) {
-                Ok(_) => Ok(v),
-                Err(given) => { self.widen_stash = Some(v); Err(given) }
-            },
+            Ok(v) if strict && was_long && matches!(v, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) => {
+                self.widen_stash = Some(v); Err("int".to_string()) // the condition of `undo_ref_widen`, without a clone on the hot path
+            }
+            Ok(v) => Ok(v),
             Err(given) => { self.widen_stash = None; Err(given) }
         }
     }

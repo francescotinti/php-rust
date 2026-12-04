@@ -175,7 +175,7 @@ impl<'m> Vm<'m> {
     /// with too few arguments is entered as a plain frame instead, and the body raises at the call like any function.
     pub(super) fn generator_short(&self, func: &Func) -> bool {
         let argc = self.frames[self.frames.len() - 1].argc;
-        func.ops.iter().any(|op| matches!(op, Op::CheckArity { required, .. } if argc < *required))
+        argc < func.n_params as u32 && func.ops.iter().any(|op| matches!(op, Op::CheckArity { required, .. } if argc < *required))
     }
 
     /// The parked "Argument #N not passed" of the frame at `top`, with its true argument count back for the trace.
