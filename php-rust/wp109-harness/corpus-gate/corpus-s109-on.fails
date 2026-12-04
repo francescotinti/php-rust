@@ -86,19 +86,9 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/001.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/deprecated_handler_001.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/deprecated_handler_002.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/deprecated_handler_003.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/error_code_001.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/gh17866.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/magic_call.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/message_004.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/message_005.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/throwing_error_handler_001.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/throwing_error_handler_002.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/functions/throwing_error_handler_003.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/message_001.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/message_002.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/message_003.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/message_004.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/property_readonly_001.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/property_readonly_002.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/attributes/deprecated/property_readonly_003.phpt
@@ -955,7 +945,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/multibyte/multibyte_encoding_007.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/backtrace.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/basic.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/call_user_func_array.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/cannot_pass_by_ref.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/gh17216.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/references.phpt

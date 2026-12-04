@@ -1,0 +1,32 @@
+2,5c2,6
+< """s195-corpus-emenda-self.py — S-195, declared emend of the corpus gate for `self` as a declared type (acceptance tag s195self).
+< DECLARED COPY of s195-corpus-emenda-invoke.py: only the two name lists, the run directory, the output name and two message strings change.
+< Two frozen Zend failures pass now; two more still fail but now raise the TypeError (what is left is the anonymous-class name in the
+< message). Same asserts as the original; the caller replays the gate (corpus-gate.sh --replay) and commits only on rc=0.
+---
+> """s195-corpus-emenda-named.py — S-195, declared emend of the corpus gate for named arguments through runtime callables and
+> #[\\Deprecated] on user functions (forms nine to fourteen, tip 1ff83abe). DECLARED COPY of s195-corpus-emenda-self.py: only the two name
+> lists, the run directory (the local CI's corpus run of the tip, same code as the acceptance that follows), the output name and two
+> message strings change. Eleven frozen Zend failures pass now; thirteen more still fail with a different output (each checked against
+> the oracle: closer or equal, none further). Same asserts as the original; the caller replays the gate and commits only on rc=0.
+10,12c11,13
+< RUN = P / "wp190-harness/corpus-out/s195self"
+< NOW = ["objects/objects_022.phpt", "typehints/bug43332_1.phpt"]
+< MOVED = ["gh19304.phpt", "type_declarations/union_types/anonymous_class.phpt"]
+---
+> RUN = pathlib.Path("/Volumes/Extreme Pro/Claude/phpr-ci/out/1ff83abe11c0/corpus")
+> NOW = ["attributes/deprecated/functions/deprecated_handler_003.phpt","attributes/deprecated/functions/error_code_001.phpt","attributes/deprecated/functions/message_004.phpt","attributes/deprecated/functions/message_005.phpt","attributes/deprecated/functions/throwing_error_handler_002.phpt","attributes/deprecated/functions/throwing_error_handler_003.phpt","attributes/deprecated/message_001.phpt","attributes/deprecated/message_002.phpt","attributes/deprecated/message_003.phpt","attributes/deprecated/message_004.phpt","named_params/call_user_func_array.phpt"]
+> MOVED = ["attributes/delayed_target_validation/with_Deprecated.phpt","attributes/deprecated/functions/001.phpt","attributes/deprecated/functions/deprecated_handler_001.phpt","attributes/deprecated/functions/deprecated_handler_002.phpt","attributes/deprecated/functions/throwing_error_handler_001.phpt","attributes/deprecated/type_validation_001.phpt","attributes/deprecated/type_validation_002.phpt","attributes/deprecated/type_validation_003.phpt","attributes/deprecated/type_validation_004.phpt","attributes/nodiscard/008.phpt","constexpr/new_named_params.phpt","function_arguments/gh20435.phpt","named_params/variadic.phpt"]
+23c24
+< out = ["S-195, emenda dichiarata del corpus-gate (`self` come tipo dichiarato; zero pass->fail)"]
+---
+> out = ["S-195, emenda dichiarata del corpus-gate (argomenti con nome via callable a run-time e `#[\\Deprecated]`; zero pass->fail)"]
+42,44c43,45
+<     out.append(f"modo {mode}: congelato {n0} -> {len(names)} (passano ora: {', '.join(NOW)}); golden: {r0} -> {len(keep)} righe, {changed} digest aggiornati (falliscono ancora: l'errore ora c'e', resta il nome della classe anonima nel messaggio: {', '.join(MOVED)})")
+< (P / "wp195-harness/s195-corpus-emenda-self.out").write_text("\n".join(out) + "\n")
+< print("\n".join(out))
+---
+>     out.append(f"modo {mode}: congelato {n0} -> {len(names)} (passano ora: {', '.join(NOW)}); golden: {r0} -> {len(keep)} righe, {changed} digest aggiornati (falliscono ancora con uscita diversa, piu' vicina all'oracle o uguale in conto: {', '.join(MOVED)})")
+> (P / "wp195-harness/s195-corpus-emenda-named.out").write_text("\n".join(out) + "\n")
+> print("\n".join(out))
+\ No newline at end of file
