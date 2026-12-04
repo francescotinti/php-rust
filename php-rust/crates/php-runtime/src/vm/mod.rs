@@ -11277,10 +11277,7 @@ impl<'m> Vm<'m> {
                 let exact = |k: &HintKind| -> bool {
                     match k {
                         HintKind::Scalar(ScalarType::Int) => matches!(v, Zval::Long(_)),
-                        // An int is NOT an exact float in a union: when `int`
-                        // is absent, Zend WIDENS it to float (`bool|float|string`
-                        // given 7 yields 7.0), which the preference loop below
-                        // performs — exact acceptance would keep it an int.
+                        // An int is NOT an exact float in a union: with `int` absent Zend WIDENS it to float (7 yields 7.0), below.
                         HintKind::Scalar(ScalarType::Float) => matches!(v, Zval::Double(_)),
                         HintKind::Scalar(ScalarType::String) => matches!(v, Zval::Str(_)),
                         HintKind::Scalar(ScalarType::Bool) => matches!(v, Zval::Bool(_)),
@@ -11299,6 +11296,9 @@ impl<'m> Vm<'m> {
                 };
                 if members.iter().any(exact) {
                     return Ok(value);
+                }
+                if strict && matches!(v, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float
+                    return coerce_to_hint(value, &TypeHint { kind: HintKind::Scalar(ScalarType::Float), nullable: hint.nullable }, &mut self.diags, true).map_err(str::to_string);
                 }
                 if !strict {
                     // Weak union coercion follows Zend's PREFERENCE order —
