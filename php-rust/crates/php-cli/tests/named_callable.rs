@@ -108,3 +108,47 @@ Error: Call to undefined function __phpr_deprecated()
 [16384 Function old() is deprecated]"old""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// The three roots of the tenth pre-pin review: a reference element never aliases a by-value parameter, a generator
+/// reports a missing argument at the call, a prelude function that lacks a name gets the values in array order.
+#[test]
+fn the_tenth_review_roots_stay_cured() {
+    let script = r##"// by-value parameter aliased to the caller's variable when the args array carries a string key and a reference element
+function f($a, $b = 2) { $a = 99; return "f"; }
+$x = 1; call_user_func_array('f', ['a' => &$x]); echo "#1 ", $x, "\n";           // oracle/s192: 1
+$y = 1; call_user_func_array('f', [&$y, 'b' => 5]); echo "#2 ", $y, "\n";         // oracle/s192: 1
+$d = ['a' => 'T']; foreach ($d as &$v) {} unset($v);
+call_user_func_array('f', $d); echo "#3 ", $d['a'], "\n";                         // oracle/s192: T
+function v($a, ...$r) { $r['k'] = 0; return 1; }
+$z = 5; call_user_func_array('v', [1, 'k' => &$z]); echo "#4 ", $z, "\n";         // oracle/s192: 5
+// a generator called by name with a missing trailing required parameter: the ArgumentCountError is no longer raised at the call
+function g($a, $b) { yield $a; }
+try { $gen = g(a: 1); echo "#1 no error at call\n"; } catch (ArgumentCountError $e) { echo "#1 ArgumentCountError at call\n"; }
+class Q { function gen($a, $b) { yield 1; } }
+try { $gen = (new Q)->gen(a: 1); echo "#2 no error at call\n"; } catch (ArgumentCountError $e) { echo "#2 ArgumentCountError at call\n"; }
+// builtins implemented in the PHP prelude with parameter names that differ from PHP's: named keys now raise
+function t($f){static $n=0;echo "#",++$n," ";try{echo json_encode($f()),"\n";}catch(Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+t(function(){$a=new SplFixedArray(2);call_user_func_array([$a,'offsetSet'],['index'=>0,'value'=>'v']);return call_user_func_array([$a,'offsetGet'],['index'=>0]);});
+t(fn()=>call_user_func_array('xml_error_string',['error_code'=>1]));
+t(function(){$r=new ReflectionProperty('Exception','message');$e=new Exception('x');call_user_func_array([$r,'setValue'],['objectOrValue'=>$e,'value'=>'y']);return $e->getMessage();});
+t(function(){$f='xml_error_string';return $f(...['error_code'=>1]);});"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 1
+#2 1
+#3 T
+#4 5
+#1 ArgumentCountError at call
+#2 ArgumentCountError at call
+#1 "v"
+#2 "No memory"
+#3 "y"
+#4 "No memory""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

@@ -39,6 +39,13 @@ impl<'m> Vm<'m> {
         if named.is_empty() {
             return self.invoke_value(callee, args);
         }
+        if self.prelude_unknown_name(&callee, &named) {
+            // A function written in PHP inside the prelude does not always carry PHP's parameter
+            // names: a name it lacks is not refused, the values go in array order (as before S-195).
+            let mut args = args;
+            args.extend(named.into_iter().map(|(_, v)| v));
+            return self.invoke_value(callee, args);
+        }
         let top = self.frames.len() - 1;
         match callee {
             Zval::Closure(cl) => match &cl.named {
@@ -115,6 +122,42 @@ impl<'m> Vm<'m> {
             }
             other => Err(PhpError::Error(format!("Value of type {} is not callable", other.type_name_for_error()))),
         }
+    }
+
+    /// Whether `callee` resolves to a prelude function or method that lacks one of the names.
+    fn prelude_unknown_name(&self, callee: &Zval, named: &Named) -> bool {
+        let method = |cid: usize, m: &[u8]| resolve_method_runtime(&self.classes, cid, m).map(|(d, i)| &self.classes[d].methods[i].func);
+        let class = |n: &[u8]| self.class_index.get(LcKey::new(n.strip_prefix(b"\\").unwrap_or(n)).as_slice()).copied();
+        let f: Option<&Func> = match callee {
+            Zval::Ref(c) => return self.prelude_unknown_name(&c.borrow(), named),
+            Zval::Str(s) => {
+                let b = s.as_bytes();
+                match b.windows(2).position(|w| w == b"::") {
+                    Some(p) => class(&b[..p]).and_then(|cid| method(cid, &b[p + 2..])),
+                    None => {
+                        let n = b.strip_prefix(b"\\").unwrap_or(b);
+                        match self.module.find_fn_ci(n) {
+                            Some(i) => Some(&self.module.functions[i]),
+                            None => self.linked_functions.get(LcKey::new(n).as_slice()).map(|&(m, i)| &*m.functions[i]),
+                        }
+                    }
+                }
+            }
+            Zval::Array(a) => {
+                let e: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
+                match (e.first(), e.get(1)) {
+                    (Some(Zval::Object(o)), Some(Zval::Str(m))) if e.len() == 2 => method(o.borrow().class_id as usize, m.as_bytes()),
+                    (Some(Zval::Str(c)), Some(Zval::Str(m))) if e.len() == 2 => class(c.as_bytes()).and_then(|cid| method(cid, m.as_bytes())),
+                    _ => None,
+                }
+            }
+            Zval::Object(o) => method(o.borrow().class_id as usize, b"__invoke"),
+            _ => None,
+        };
+        f.is_some_and(|f| {
+            let fixed = f.variadic_slot.map_or(f.n_params as usize, |s| s as usize);
+            f.file.as_ref() == b"prelude" && named.iter().any(|(n, _)| &n[..] != POS_AFTER_NAMED && !f.param_names[..fixed].iter().any(|pn| pn[..] == n[..]))
+        })
     }
 
     /// A function name with named arguments: a user function binds by name; a

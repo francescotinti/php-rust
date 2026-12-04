@@ -475,18 +475,23 @@ pub(super) fn build_named_frame<'m>(
     let mut hw = positional.len(); // Zend's num_args: the highest bound position, holes included
     let mut frame = Frame::new(callee, module);
     let mut variadic = PhpArray::new();
+    // S-195: as in `bind_params`, only a by-reference parameter keeps the caller's cell; a reference argument (an
+    // element of a `call_user_func_array` array) decays to its value everywhere else.
+    let by_ref = |i: usize| callee.param_by_ref.get(i).copied().unwrap_or(false);
+    let own = |i: usize, a: Zval| if by_ref(i) { a } else { decay_arg(a) };
+    let vs = callee.variadic_slot.map_or(usize::MAX, |s| s as usize);
     // Positional args fill the leading fixed slots; surplus goes to the variadic.
     for (i, a) in positional.into_iter().enumerate() {
         if i < fixed {
-            frame.slots[i] = a;
+            frame.slots[i] = own(i, a);
         } else if has_variadic {
-            let _ = variadic.append(a);
+            let _ = variadic.append(own(vs, a));
         }
     }
     // Named args target a fixed parameter by name, or collect into the variadic.
     for (name, val) in named {
         if &name[..] == POS_AFTER_NAMED {
-            if hw < fixed { frame.slots[hw] = val; } else if has_variadic { let _ = variadic.append(val); }
+            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { let _ = variadic.append(own(vs, val)); }
             hw += 1;
             continue;
         }
@@ -497,9 +502,9 @@ pub(super) fn build_named_frame<'m>(
                     String::from_utf8_lossy(&name)
                 )))
             }
-            Some(j) => (frame.slots[j], hw) = (val, hw.max(j + 1)),
+            Some(j) => (frame.slots[j], hw) = (own(j, val), hw.max(j + 1)),
             None if has_variadic => {
-                variadic.insert(Key::Str(PhpStr::new(name.to_vec())), val);
+                variadic.insert(Key::Str(PhpStr::new(name.to_vec())), own(vs, val));
             }
             None => {
                 return Err(PhpError::Error(format!(
@@ -513,7 +518,8 @@ pub(super) fn build_named_frame<'m>(
         frame.slots[vs as usize] = Zval::Array(Rc::new(variadic));
     }
     // Every required (default-less, non-variadic) parameter must be bound.
-    for (i, &required) in callee.param_required.iter().enumerate().take(hw) {
+    // A generator's body (and its `CheckArity`) does not run at the call: every gap is reported here, as before S-195.
+    for (i, &required) in callee.param_required.iter().enumerate().take(if callee.is_generator { usize::MAX } else { hw }) {
         if required && matches!(frame.slots[i], Zval::Undef) {
             return Err(PhpError::ArgumentCountError(format!(
                 "{display_name}(): Argument #{} (${}) not passed",
