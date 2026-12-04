@@ -11,9 +11,9 @@ ST="/Volumes/Extreme Pro/Claude/phpr-old-target/release"
 V="$O/prepara-promo-c.out"; : > "$V"; rm -f "$O/prepara-promo-c.rc" "$O/prepara-promo-c.done"; RC=0
 cd "$P" || exit 2
 cp /private/tmp/phpr-s195W7-A "$O/phpr-cand" || exit 2
-h=$(shasum -a 256 "$O/phpr-cand" | cut -c1-16); echo "candidato $h (braccio A della catena W7, commit @@A@@)" >> "$V"
+h=$(shasum -a 256 "$O/phpr-cand" | cut -c1-16); echo "candidato $h (braccio A della catena W7, commit 972b7261)" >> "$V"
 grep -q "hash B .* A $h" "$O/catena-W7.out" || { echo "candidato != braccio A della catena W7" >> "$V"; RC=1; }
-python3 "$W/gen-promozione-s195c.py" @@A@@ "$@" >> "$V" 2>&1 || RC=1
+python3 "$W/gen-promozione-s195c.py" 972b7261 "$@" >> "$V" 2>&1 || RC=1
 bash -n "$W/s195c-promozione.sh" && bash -n "$W/s195c-lancio-promo.sh" && bash -n "$W/s195c-dryrun.sh" || RC=1
 bash "$W/s195c-dryrun.sh"; echo "prova a secco: gate che mordono = $(cat "$O/dryrun-c.rc")" >> "$V"; [ "$(cat "$O/dryrun-c.rc")" = 0 ] || RC=1
 grep "MORDE" "$O/dryrun-c.out" | cut -c1-200 >> "$V"
