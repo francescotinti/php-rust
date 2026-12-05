@@ -17,8 +17,24 @@ pub(super) type Named = Vec<(Box<[u8]>, Zval)>;
 /// yields them, string-keyed ones apart as named arguments. An integer key
 /// after a string key (a later spread) stays in order, as [`POS_AFTER_NAMED`].
 pub(super) fn split_spread(v: Zval) -> (Vec<Zval>, Named) {
+    if !spread_has_names(&v) {
+        return (args_from_array_value(v), Vec::new()); // the common spread: no clone, no second pass
+    }
+    split_spread_named(v)
+}
+
+/// Whether a spread array carries a string key (a named argument).
+#[inline]
+pub(super) fn spread_has_names(v: &Zval) -> bool {
+    let names = |z: &Zval| matches!(z, Zval::Array(a) if a.iter().any(|(k, _)| matches!(k, Key::Str(_))));
+    match v { Zval::Ref(r) => names(&r.borrow()), z => names(z) }
+}
+
+#[cold]
+#[inline(never)]
+fn split_spread_named(v: Zval) -> (Vec<Zval>, Named) {
     match v.deref_clone() {
-        Zval::Array(a) if a.iter().any(|(k, _)| matches!(k, Key::Str(_))) => {
+        Zval::Array(a) => {
             let (mut pos, mut named) = (Vec::new(), Vec::new());
             for (k, v) in a.iter() {
                 match k {
@@ -34,6 +50,15 @@ pub(super) fn split_spread(v: Zval) -> (Vec<Zval>, Named) {
 }
 
 impl<'m> Vm<'m> {
+    /// `Op::CallValueArgs` when the spread carries names: the callee sits beneath the array just popped.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn call_value_spread_named(&mut self, top: usize, argsval: Zval) -> Result<(), PhpError> {
+        let (args, named) = split_spread_named(argsval);
+        let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
+        self.invoke_value_named(callee, args, named)
+    }
+
     /// [`Self::invoke_value`] with named arguments.
     pub(super) fn invoke_value_named(&mut self, callee: Zval, args: Vec<Zval>, named: Named) -> Result<(), PhpError> {
         if named.is_empty() {

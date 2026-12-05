@@ -7968,7 +7968,7 @@ impl<'m> Vm<'m> {
         }
         // Typed enforcement + through-ref sources, mirroring Op::PropSet (the
         // dynamic-name write path lands here; typed_properties_002).
-        let mut value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => { let shared = matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) || self.prop_guarded_set(ocid, name); self.widened_for_plain_slot(e, shared)? } }; // S-195
+        let mut value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) || vm.prop_guarded_set(ocid, name))? }; // S-195
         if !self.typed_refs.is_empty() {
             let cell = match o.borrow().props.get(&key) {
                 Some(Zval::Ref(c)) => Some(Rc::clone(c)),
@@ -11300,7 +11300,7 @@ impl<'m> Vm<'m> {
                     return Ok(value);
                 }
                 if strict && matches!(value, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float (reference contexts and property writes undo it: calls::undo_ref_widen, calls::coerce_prop_hint)
-                    return coerce_to_hint(value, &TypeHint { kind: HintKind::Scalar(ScalarType::Float), nullable: hint.nullable }, &mut self.diags, true).map_err(str::to_string);
+                    return self.widen_long_strict(value, hint.nullable); // out of line: this function is on every typed path
                 }
                 if !strict {
                     // Weak union coercion follows Zend's PREFERENCE order —
@@ -11383,31 +11383,9 @@ impl<'m> Vm<'m> {
         let obj_name = deref_object(&value)
             .map(|o| String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned());
         let strict = self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict);
-        match self.coerce_prop_hint(value.clone(), &hint, strict) {
-            Ok(v) => Ok(v),
-            Err(given) => {
-                // Weak typing: a Stringable object assigned to a string-typed slot
-                // coerces via __toString — which may run arbitrary code and even
-                // initialize a lazy object
-                // (setRawValueWithoutLazyInitialization_side_effect_toString).
-                if !strict {
-                    let s = self.stringify_for_string_hint(&value, &hint); self.widen_stash = None; if let Some(s) = s? { // S-195: __toString may have run a write that left a stash
-                        if let Ok(v) = self.coerce_or_check_hint(s, &hint, strict) {
-                            return Ok(v);
-                        }
-                    }
-                }
-                let given = match (given.as_str(), obj_name) {
-                    ("object", Some(n)) => n,
-                    _ => given,
-                }; if self.widen_stash.is_some() && !self.prop_declared_once(ocid, name) { self.widen_stash = None; } // S-195: the hint is resolved by name
-                Err(PhpError::TypeError(format!(
-                    "Cannot assign {given} to property {}::${} of type {}",
-                    String::from_utf8_lossy(&self.classes[decl].name),
-                    String::from_utf8_lossy(name),
-                    hint.display_name(),
-                )))
-            }
+        match self.coerce_or_check_hint(value.clone(), &hint, strict) {
+            Ok(v) if !(matches!(v, Zval::Double(_)) && matches!(value, Zval::Long(_))) => Ok(v),
+            r => self.prop_write_miss(r, value, obj_name, strict, ocid, name, decl, &hint), // S-195: the widening and every refusal, out of line (calls.rs)
         }
     }
 

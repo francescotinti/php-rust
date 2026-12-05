@@ -459,6 +459,19 @@ pub(super) fn unknown_named_param(named: &[(Box<[u8]>, Zval)]) -> PhpError {
 /// one bound so far. Never a parameter name.
 pub(super) const POS_AFTER_NAMED: &[u8] = b"\0";
 
+#[cold]
+#[inline(never)]
+fn surplus_arg(frame: &mut Frame<'_>, a: Zval) {
+    frame.ext_mut().extra_args.push(decay_arg(a));
+}
+
+#[cold]
+#[inline(never)]
+fn park_hole(frame: &mut Frame<'_>, display_name: &str, i: usize, hw: usize) {
+    let msg = format!("{display_name}(): Argument #{} (${}) not passed", i + 1, String::from_utf8_lossy(&frame.func.param_names[i]));
+    (frame.ext_mut().named_hole, frame.argc) = (Some((hw as u32, msg.into())), 0);
+}
+
 pub(super) fn build_named_frame<'m>(
     callee: &'m Func,
     module: &'m Module,
@@ -478,7 +491,7 @@ pub(super) fn build_named_frame<'m>(
     // S-195: as in `bind_params`, only a by-reference parameter keeps the caller's cell; a reference argument (an
     // element of a `call_user_func_array` array) decays to its value everywhere else.
     let by_ref = |i: usize| callee.param_by_ref.get(i).copied().unwrap_or(false);
-    let own = |i: usize, a: Zval| if by_ref(i) { a } else { decay_arg(a) };
+    let own = |i: usize, a: Zval| if matches!(a, Zval::Ref(_)) && !by_ref(i) { decay_arg(a) } else { a };
     let vs = callee.variadic_slot.map_or(usize::MAX, |s| s as usize);
     // Positional args fill the leading fixed slots; surplus goes to the variadic.
     for (i, a) in positional.into_iter().enumerate() {
@@ -487,13 +500,13 @@ pub(super) fn build_named_frame<'m>(
         } else if has_variadic {
             let _ = variadic.append(own(vs, a));
         } else {
-            frame.ext_mut().extra_args.push(decay_arg(a)); // as `bind_params`: `argc` counts it, `func_get_args` and a trace read it
+            surplus_arg(&mut frame, a); // as `bind_params`: `argc` counts it, `func_get_args` and a trace read it
         }
     }
     // Named args target a fixed parameter by name, or collect into the variadic.
     for (name, val) in named {
         if &name[..] == POS_AFTER_NAMED {
-            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { let _ = variadic.append(own(vs, val)); } else { frame.ext_mut().extra_args.push(decay_arg(val)); }
+            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { let _ = variadic.append(own(vs, val)); } else { surplus_arg(&mut frame, val); }
             hw += 1;
             continue;
         }
@@ -524,8 +537,7 @@ pub(super) fn build_named_frame<'m>(
     for (i, &required) in callee.param_required.iter().enumerate().take(hw) {
         if required && matches!(frame.slots[i], Zval::Undef) {
             // Zend raises it inside the callee (line and trace are the function's): parked for the body's `CheckArity`.
-            let msg = format!("{display_name}(): Argument #{} (${}) not passed", i + 1, String::from_utf8_lossy(&callee.param_names[i]));
-            (frame.ext_mut().named_hole, frame.argc) = (Some((hw as u32, msg.into())), 0);
+            park_hole(&mut frame, display_name, i, hw);
             break;
         }
     }
@@ -896,15 +908,50 @@ impl<'m> Vm<'m> {
     /// S-195: the hint check of a typed-property write. The strict union widening (int to float) is always UNDONE here —
     /// the property's storage may be a reference cell shared with another typed property, which this function cannot see —
     /// and the float it would have produced is stashed. Every `Err` leaving this function refreshes the stash.
-    pub(super) fn coerce_prop_hint(&mut self, value: Zval, hint: &TypeHint, strict: bool) -> Result<Zval, String> {
-        let was_long = matches!(value, Zval::Long(_));
-        match self.coerce_or_check_hint(value, hint, strict) {
-            Ok(v) if strict && was_long && matches!(v, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) => {
-                self.widen_stash = Some(v); Err("int".to_string()) // the condition of `undo_ref_widen`, without a clone on the hot path
+    #[cold]
+    #[inline(never)]
+    fn byref_widen_error(&mut self, func: &Func, i: usize, hint: &TypeHint, call_line: Line) -> PhpError {
+        self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), hint, "int", call_line)
+    }
+
+    #[inline(never)]
+    pub(super) fn widen_long_strict(&mut self, value: Zval, nullable: bool) -> Result<Zval, String> {
+        coerce_to_hint(value, &TypeHint { kind: HintKind::Scalar(ScalarType::Float), nullable }, &mut self.diags, true).map_err(str::to_string)
+    }
+
+    /// The slow side of `coerce_typed_prop_write`: `r` is a refusal, or an int that became a float. Every `Err` leaving
+    /// this function refreshes the stash.
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn prop_write_miss(&mut self, r: Result<Zval, String>, value: Zval, obj_name: Option<String>, strict: bool, ocid: ClassId, name: &[u8], decl: ClassId, hint: &TypeHint) -> Result<Zval, PhpError> {
+        let given = match r {
+            Ok(v) if strict && matches!(hint.kind, HintKind::Union(_)) => { self.widen_stash = Some(v); "int".to_string() } // the condition of `undo_ref_widen`
+            Ok(v) => return Ok(v),
+            Err(given) => { self.widen_stash = None; given }
+        };
+        // Weak typing: a Stringable object assigned to a string-typed slot coerces via __toString — which may run arbitrary
+        // code and even initialize a lazy object (setRawValueWithoutLazyInitialization_side_effect_toString).
+        if !strict {
+            let s = self.stringify_for_string_hint(&value, hint); self.widen_stash = None; // __toString may have run a write that left a stash
+            if let Some(s) = s? {
+                if let Ok(v) = self.coerce_or_check_hint(s, hint, strict) {
+                    return Ok(v);
+                }
             }
-            Ok(v) => Ok(v),
-            Err(given) => { self.widen_stash = None; Err(given) }
         }
+        // Zend names the CLASS of an object value in the mismatch message; the scalar coercion layer only knows "object".
+        let given = match (given.as_str(), obj_name) {
+            ("object", Some(n)) => n,
+            _ => given,
+        };
+        if self.widen_stash.is_some() && !self.prop_declared_once(ocid, name) { self.widen_stash = None; } // the hint is resolved by name
+        Err(PhpError::TypeError(format!(
+            "Cannot assign {given} to property {}::${} of type {}",
+            String::from_utf8_lossy(&self.classes[decl].name),
+            String::from_utf8_lossy(name),
+            hint.display_name(),
+        )))
     }
 
     /// S-195: whether exactly one class of `ocid`'s chain declares a property called `name`. The hint of a property write is
@@ -931,8 +978,8 @@ impl<'m> Vm<'m> {
     /// back when the slot is NOT a reference cell: only then is the write "by copy" and the widening the oracle's.
     #[cold]
     #[inline(never)]
-    pub(super) fn widened_for_plain_slot(&mut self, e: PhpError, shared: bool) -> Result<Zval, PhpError> {
-        match self.widen_stash.take() { Some(v) if !shared && !self.widen_off => Ok(v), _ => Err(e) }
+    pub(super) fn widened_for_plain_slot(&mut self, e: PhpError, shared: impl FnOnce(&Self) -> bool) -> Result<Zval, PhpError> {
+        match self.widen_stash.take() { Some(v) if !self.widen_off && !shared(self) => Ok(v), _ => Err(e) }
     }
 
     /// Whether `[v, m]` names the `__invoke` of a closure value: every closure
@@ -1457,8 +1504,8 @@ impl<'m> Vm<'m> {
                 self.frames.len()
             );
         }
-        if self.frames[top].ext().is_some_and(|e| e.named_hole.is_some()) {
-            // S-195: a hole speaks before any coercion of the other arguments: the body's `CheckArity` raises it (a generator's too, as a plain frame).
+        // S-195: a hole speaks before any coercion of the other arguments: the body's `CheckArity` raises it (a generator's too, as a plain frame).
+        if (func.has_hints || func.is_generator || func.variadic_slot.is_some()) && self.frames[top].ext().is_some_and(|e| e.named_hole.is_some()) {
             return Ok(());
         }
         if func.has_hints {
@@ -1486,9 +1533,8 @@ impl<'m> Vm<'m> {
                     Ok(c) if by_ref => {
                         if let Zval::Ref(cell) = &self.frames[top].slots[i] {
                             // S-195: the strict union widening (int to float) is for values passed by copy; through a reference the argument is refused, as before the cure.
-                            let was_long = matches!(&*cell.borrow(), Zval::Long(_));
-                            if let Err(given) = undo_ref_widen(&hint, strict, was_long, Ok(c.clone())) {
-                                return Err(self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), &hint, &given, call_line));
+                            if strict && matches!(c, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) && matches!(&*cell.borrow(), Zval::Long(_)) {
+                                return Err(self.byref_widen_error(func, i, &hint, call_line)); // the condition of `undo_ref_widen`
                             }
                             *cell.borrow_mut() = c;
                         }
@@ -1519,7 +1565,7 @@ impl<'m> Vm<'m> {
                 if let Some(hint) = func.param_hints.get(v).and_then(|h| h.as_ref()) {
                     let strict = caller_strict;
                     let items: Vec<(Key, Zval)> = match &self.frames[top].slots[v] {
-                        Zval::Array(a) => {
+                        Zval::Array(a) if a.len() > 0 => { // S-195: the empty pack costs nothing whatever the inliner decides
                             a.iter().map(|(k, val)| (k.clone(), val.clone())).collect()
                         }
                         _ => Vec::new(),

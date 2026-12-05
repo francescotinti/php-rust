@@ -981,7 +981,7 @@ impl<'m> super::Vm<'m> {
                     });
                     if raw & crate::bytecode::PropIc::TY != 0 {
                         let ocid = o.borrow().class_id as usize;
-                        value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, matches!(o.borrow().props.get_slot(slot), Some(Zval::Ref(_))) || self.prop_hooked(ocid, name))? }; // S-195
+                        value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| matches!(o.borrow().props.get_slot(slot), Some(Zval::Ref(_))) || vm.prop_hooked(ocid, name))? }; // S-195
                         if !self.typed_refs.is_empty() {
                             let cell = {
                                 let b = o.borrow();
@@ -1230,7 +1230,7 @@ impl<'m> super::Vm<'m> {
             // property's declared type (or TypeError). The assignment
             // expression yields the coerced value.
             if declared_slot {
-                value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => { let shared = match slot_idx { Some(i) => matches!(o.borrow().props.get_slot(i), Some(Zval::Ref(_))), None => matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) } || self.prop_hooked(ocid, name); self.widened_for_plain_slot(e, shared)? } }; // S-195
+                value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| match slot_idx { Some(i) => matches!(o.borrow().props.get_slot(i), Some(Zval::Ref(_))), None => matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) } || vm.prop_hooked(ocid, name))? }; // S-195
                 if ro_mark != 0 { super::field_plain::ro_mark_key(o, &key, ro_mark == 2); }
             }
         }
@@ -2987,9 +2987,9 @@ impl<'m> super::Vm<'m> {
                     // Spread `$f(...$a)`: the arguments are the values of a runtime
                     // array (the callee sits beneath it), expanded in order.
                     let argsval = self.frames[top].stack.pop().expect("CallValueArgs array");
-                    let (args, named) = super::named_call::split_spread(argsval);
-                    let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
-                    self.invoke_value_named(callee, args, named)?;
+                    if super::named_call::spread_has_names(&argsval) { self.call_value_spread_named(top, argsval)?; } else {
+                        let (args, callee) = (super::calls::args_from_array_value(argsval), self.frames[top].stack.pop().expect("CallValueArgs callee")); self.invoke_value(callee, args)?;
+                    }
                 }
                 Op::CallNsFallbackArgs { name, fallback } => {
                     // Spread on the two-step namespaced lookup: arguments from a
