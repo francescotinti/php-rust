@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>imageantialias(enable:1));
+t(fn()=>call_user_func_array('imageantialias',['enable'=>1]));
+t(function(){$n='imageantialias';return $n(...['enable'=>1]);});
+t(fn()=>imageantialias(image:1));
+t(fn()=>call_user_func_array('imageantialias',['image'=>1]));
+t(function(){$n='imageantialias';return $n(...['image'=>1]);});
+t(fn()=>imageantialias(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imageantialias',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imageantialias';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagesetinterpolation(method:1));
+t(fn()=>call_user_func_array('imagesetinterpolation',['method'=>1]));
+t(function(){$n='imagesetinterpolation';return $n(...['method'=>1]);});
+t(fn()=>imagesetinterpolation(image:1));
+t(fn()=>call_user_func_array('imagesetinterpolation',['image'=>1]));
+t(function(){$n='imagesetinterpolation';return $n(...['image'=>1]);});
+t(fn()=>imagesetinterpolation(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagesetinterpolation',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagesetinterpolation';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorallocate(blue:1));
+t(fn()=>call_user_func_array('imagecolorallocate',['blue'=>1]));
+t(function(){$n='imagecolorallocate';return $n(...['blue'=>1]);});
+t(fn()=>imagecolorallocate(image:1));
+t(fn()=>call_user_func_array('imagecolorallocate',['image'=>1]));
+t(function(){$n='imagecolorallocate';return $n(...['image'=>1]);});
+t(fn()=>imagecolorallocate(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolorallocate',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolorallocate';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorallocate(image:1,green:1));
+t(fn()=>call_user_func_array('imagecolorallocate',['image'=>1,'green'=>1]));
+t(function(){$n='imagecolorallocate';return $n(...['image'=>1,'green'=>1]);});
+t(fn()=>imagecolorallocatealpha(alpha:1));
+t(fn()=>call_user_func_array('imagecolorallocatealpha',['alpha'=>1]));
+t(function(){$n='imagecolorallocatealpha';return $n(...['alpha'=>1]);});
+t(fn()=>imagecolorallocatealpha(image:1));
+t(fn()=>call_user_func_array('imagecolorallocatealpha',['image'=>1]));
+t(function(){$n='imagecolorallocatealpha';return $n(...['image'=>1]);});

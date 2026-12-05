@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>imagesetpixel(image:1,y:1));
+t(fn()=>call_user_func_array('imagesetpixel',['image'=>1,'y'=>1]));
+t(function(){$n='imagesetpixel';return $n(...['image'=>1,'y'=>1]);});
+t(fn()=>imageline(color:1));
+t(fn()=>call_user_func_array('imageline',['color'=>1]));
+t(function(){$n='imageline';return $n(...['color'=>1]);});
+t(fn()=>imageline(image:1));
+t(fn()=>call_user_func_array('imageline',['image'=>1]));
+t(function(){$n='imageline';return $n(...['image'=>1]);});
+t(fn()=>imageline(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imageline',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imageline';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imageline(image:1,y1:1));
+t(fn()=>call_user_func_array('imageline',['image'=>1,'y1'=>1]));
+t(function(){$n='imageline';return $n(...['image'=>1,'y1'=>1]);});
+t(fn()=>imagerectangle(color:1));
+t(fn()=>call_user_func_array('imagerectangle',['color'=>1]));
+t(function(){$n='imagerectangle';return $n(...['color'=>1]);});
+t(fn()=>imagerectangle(image:1));
+t(fn()=>call_user_func_array('imagerectangle',['image'=>1]));
+t(function(){$n='imagerectangle';return $n(...['image'=>1]);});
+t(fn()=>imagerectangle(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagerectangle',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagerectangle';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagerectangle(image:1,y1:1));
+t(fn()=>call_user_func_array('imagerectangle',['image'=>1,'y1'=>1]));
+t(function(){$n='imagerectangle';return $n(...['image'=>1,'y1'=>1]);});
+t(fn()=>imagefilledrectangle(color:1));
+t(fn()=>call_user_func_array('imagefilledrectangle',['color'=>1]));
+t(function(){$n='imagefilledrectangle';return $n(...['color'=>1]);});
+t(fn()=>imagefilledrectangle(image:1));
+t(fn()=>call_user_func_array('imagefilledrectangle',['image'=>1]));
+t(function(){$n='imagefilledrectangle';return $n(...['image'=>1]);});
+t(fn()=>imagefilledrectangle(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagefilledrectangle',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagefilledrectangle';return $n(...['image'=>1,'zzz_unknown'=>1]);});

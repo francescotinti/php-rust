@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>hash_init(key:1));
+t(fn()=>call_user_func_array('hash_init',['key'=>1]));
+t(function(){$n='hash_init';return $n(...['key'=>1]);});
+t(fn()=>hash_init(algo:1));
+t(fn()=>call_user_func_array('hash_init',['algo'=>1]));
+t(function(){$n='hash_init';return $n(...['algo'=>1]);});
+t(fn()=>hash_init(algo:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('hash_init',['algo'=>1,'zzz_unknown'=>1]));
+t(function(){$n='hash_init';return $n(...['algo'=>1,'zzz_unknown'=>1]);});
+t(fn()=>hash_init(algo:1,key:1));
+t(fn()=>call_user_func_array('hash_init',['algo'=>1,'key'=>1]));
+t(function(){$n='hash_init';return $n(...['algo'=>1,'key'=>1]);});
+t(fn()=>hash_update(data:1));
+t(fn()=>call_user_func_array('hash_update',['data'=>1]));
+t(function(){$n='hash_update';return $n(...['data'=>1]);});
+t(fn()=>hash_update(context:1));
+t(fn()=>call_user_func_array('hash_update',['context'=>1]));
+t(function(){$n='hash_update';return $n(...['context'=>1]);});
+t(fn()=>hash_update(context:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('hash_update',['context'=>1,'zzz_unknown'=>1]));
+t(function(){$n='hash_update';return $n(...['context'=>1,'zzz_unknown'=>1]);});
+t(fn()=>hash_final(binary:1));
+t(fn()=>call_user_func_array('hash_final',['binary'=>1]));
+t(function(){$n='hash_final';return $n(...['binary'=>1]);});
+t(fn()=>hash_final(context:1));
+t(fn()=>call_user_func_array('hash_final',['context'=>1]));
+t(function(){$n='hash_final';return $n(...['context'=>1]);});
+t(fn()=>hash_final(context:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('hash_final',['context'=>1,'zzz_unknown'=>1]));
+t(function(){$n='hash_final';return $n(...['context'=>1,'zzz_unknown'=>1]);});
+t(fn()=>deflate_init(options:1));
+t(fn()=>call_user_func_array('deflate_init',['options'=>1]));
+t(function(){$n='deflate_init';return $n(...['options'=>1]);});
+t(fn()=>deflate_init(encoding:1));
+t(fn()=>call_user_func_array('deflate_init',['encoding'=>1]));
+t(function(){$n='deflate_init';return $n(...['encoding'=>1]);});

@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>imagecolorresolvealpha(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolorresolvealpha',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolorresolvealpha';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorresolvealpha(image:1,green:1));
+t(fn()=>call_user_func_array('imagecolorresolvealpha',['image'=>1,'green'=>1]));
+t(function(){$n='imagecolorresolvealpha';return $n(...['image'=>1,'green'=>1]);});
+t(fn()=>imagecolorsforindex(color:1));
+t(fn()=>call_user_func_array('imagecolorsforindex',['color'=>1]));
+t(function(){$n='imagecolorsforindex';return $n(...['color'=>1]);});
+t(fn()=>imagecolorsforindex(image:1));
+t(fn()=>call_user_func_array('imagecolorsforindex',['image'=>1]));
+t(function(){$n='imagecolorsforindex';return $n(...['image'=>1]);});
+t(fn()=>imagecolorsforindex(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolorsforindex',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolorsforindex';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorat(y:1));
+t(fn()=>call_user_func_array('imagecolorat',['y'=>1]));
+t(function(){$n='imagecolorat';return $n(...['y'=>1]);});
+t(fn()=>imagecolorat(image:1));
+t(fn()=>call_user_func_array('imagecolorat',['image'=>1]));
+t(function(){$n='imagecolorat';return $n(...['image'=>1]);});
+t(fn()=>imagecolorat(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolorat',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolorat';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorat(image:1,y:1));
+t(fn()=>call_user_func_array('imagecolorat',['image'=>1,'y'=>1]));
+t(function(){$n='imagecolorat';return $n(...['image'=>1,'y'=>1]);});
+t(fn()=>imagesetpixel(color:1));
+t(fn()=>call_user_func_array('imagesetpixel',['color'=>1]));
+t(function(){$n='imagesetpixel';return $n(...['color'=>1]);});
+t(fn()=>imagesetpixel(image:1));
+t(fn()=>call_user_func_array('imagesetpixel',['image'=>1]));
+t(function(){$n='imagesetpixel';return $n(...['image'=>1]);});
+t(fn()=>imagesetpixel(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagesetpixel',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagesetpixel';return $n(...['image'=>1,'zzz_unknown'=>1]);});

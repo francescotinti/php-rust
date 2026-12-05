@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>(new DOMDocument)->schemaValidate(flags:1));
+t(fn()=>call_user_func_array([new DOMDocument,'schemaValidate'],['flags'=>1]));
+t(function(){$c=[new DOMDocument,'schemaValidate'];return $c(...['flags'=>1]);});
+t(fn()=>(new DOMDocument)->schemaValidate(filename:1));
+t(fn()=>call_user_func_array([new DOMDocument,'schemaValidate'],['filename'=>1]));
+t(function(){$c=[new DOMDocument,'schemaValidate'];return $c(...['filename'=>1]);});
+t(fn()=>(new DOMDocument)->schemaValidate(filename:1,zzz_unknown:1));
+t(fn()=>call_user_func_array([new DOMDocument,'schemaValidate'],['filename'=>1,'zzz_unknown'=>1]));
+t(function(){$c=[new DOMDocument,'schemaValidate'];return $c(...['filename'=>1,'zzz_unknown'=>1]);});
+t(fn()=>(new DOMDocument)->schemaValidateSource(flags:1));
+t(fn()=>call_user_func_array([new DOMDocument,'schemaValidateSource'],['flags'=>1]));
+t(function(){$c=[new DOMDocument,'schemaValidateSource'];return $c(...['flags'=>1]);});
+t(fn()=>(new DOMDocument)->schemaValidateSource(source:1));
+t(fn()=>call_user_func_array([new DOMDocument,'schemaValidateSource'],['source'=>1]));
+t(function(){$c=[new DOMDocument,'schemaValidateSource'];return $c(...['source'=>1]);});
+t(fn()=>(new DOMDocument)->schemaValidateSource(source:1,zzz_unknown:1));
+t(fn()=>call_user_func_array([new DOMDocument,'schemaValidateSource'],['source'=>1,'zzz_unknown'=>1]));
+t(function(){$c=[new DOMDocument,'schemaValidateSource'];return $c(...['source'=>1,'zzz_unknown'=>1]);});
+t(fn()=>(new DOMDocument)->createElement(value:1));
+t(fn()=>call_user_func_array([new DOMDocument,'createElement'],['value'=>1]));
+t(function(){$c=[new DOMDocument,'createElement'];return $c(...['value'=>1]);});
+t(fn()=>(new DOMDocument)->createElement(localName:1));
+t(fn()=>call_user_func_array([new DOMDocument,'createElement'],['localName'=>1]));
+t(function(){$c=[new DOMDocument,'createElement'];return $c(...['localName'=>1]);});
+t(fn()=>(new DOMDocument)->createElement(localName:1,zzz_unknown:1));
+t(fn()=>call_user_func_array([new DOMDocument,'createElement'],['localName'=>1,'zzz_unknown'=>1]));
+t(function(){$c=[new DOMDocument,'createElement'];return $c(...['localName'=>1,'zzz_unknown'=>1]);});
+t(fn()=>(new DOMDocument)->createProcessingInstruction(data:1));
+t(fn()=>call_user_func_array([new DOMDocument,'createProcessingInstruction'],['data'=>1]));
+t(function(){$c=[new DOMDocument,'createProcessingInstruction'];return $c(...['data'=>1]);});
+t(fn()=>(new DOMDocument)->createProcessingInstruction(target:1));
+t(fn()=>call_user_func_array([new DOMDocument,'createProcessingInstruction'],['target'=>1]));
+t(function(){$c=[new DOMDocument,'createProcessingInstruction'];return $c(...['target'=>1]);});
+t(fn()=>(new DOMDocument)->createProcessingInstruction(target:1,zzz_unknown:1));
+t(fn()=>call_user_func_array([new DOMDocument,'createProcessingInstruction'],['target'=>1,'zzz_unknown'=>1]));
+t(function(){$c=[new DOMDocument,'createProcessingInstruction'];return $c(...['target'=>1,'zzz_unknown'=>1]);});

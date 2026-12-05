@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>gmp_pow(num:1));
+t(fn()=>call_user_func_array('gmp_pow',['num'=>1]));
+t(function(){$n='gmp_pow';return $n(...['num'=>1]);});
+t(fn()=>gmp_pow(num:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_pow',['num'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_pow';return $n(...['num'=>1,'zzz_unknown'=>1]);});
+t(fn()=>gmp_gcd(num2:1));
+t(fn()=>call_user_func_array('gmp_gcd',['num2'=>1]));
+t(function(){$n='gmp_gcd';return $n(...['num2'=>1]);});
+t(fn()=>gmp_gcd(num1:1));
+t(fn()=>call_user_func_array('gmp_gcd',['num1'=>1]));
+t(function(){$n='gmp_gcd';return $n(...['num1'=>1]);});
+t(fn()=>gmp_gcd(num1:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_gcd',['num1'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_gcd';return $n(...['num1'=>1,'zzz_unknown'=>1]);});
+t(fn()=>gmp_lcm(num2:1));
+t(fn()=>call_user_func_array('gmp_lcm',['num2'=>1]));
+t(function(){$n='gmp_lcm';return $n(...['num2'=>1]);});
+t(fn()=>gmp_lcm(num1:1));
+t(fn()=>call_user_func_array('gmp_lcm',['num1'=>1]));
+t(function(){$n='gmp_lcm';return $n(...['num1'=>1]);});
+t(fn()=>gmp_lcm(num1:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_lcm',['num1'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_lcm';return $n(...['num1'=>1,'zzz_unknown'=>1]);});
+t(fn()=>gmp_cmp(num2:1));
+t(fn()=>call_user_func_array('gmp_cmp',['num2'=>1]));
+t(function(){$n='gmp_cmp';return $n(...['num2'=>1]);});
+t(fn()=>gmp_cmp(num1:1));
+t(fn()=>call_user_func_array('gmp_cmp',['num1'=>1]));
+t(function(){$n='gmp_cmp';return $n(...['num1'=>1]);});
+t(fn()=>gmp_cmp(num1:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_cmp',['num1'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_cmp';return $n(...['num1'=>1,'zzz_unknown'=>1]);});
+t(fn()=>gmp_powm(modulus:1));
+t(fn()=>call_user_func_array('gmp_powm',['modulus'=>1]));
+t(function(){$n='gmp_powm';return $n(...['modulus'=>1]);});

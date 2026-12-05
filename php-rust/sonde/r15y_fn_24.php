@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>imagegif(image:1));
+t(fn()=>call_user_func_array('imagegif',['image'=>1]));
+t(function(){$n='imagegif';return $n(...['image'=>1]);});
+t(fn()=>imagegif(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagegif',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagegif';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagewebp(quality:1));
+t(fn()=>call_user_func_array('imagewebp',['quality'=>1]));
+t(function(){$n='imagewebp';return $n(...['quality'=>1]);});
+t(fn()=>imagewebp(image:1));
+t(fn()=>call_user_func_array('imagewebp',['image'=>1]));
+t(function(){$n='imagewebp';return $n(...['image'=>1]);});
+t(fn()=>imagewebp(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagewebp',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagewebp';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagewebp(image:1,quality:1));
+t(fn()=>call_user_func_array('imagewebp',['image'=>1,'quality'=>1]));
+t(function(){$n='imagewebp';return $n(...['image'=>1,'quality'=>1]);});
+t(fn()=>imageavif(speed:1));
+t(fn()=>call_user_func_array('imageavif',['speed'=>1]));
+t(function(){$n='imageavif';return $n(...['speed'=>1]);});
+t(fn()=>imageavif(image:1));
+t(fn()=>call_user_func_array('imageavif',['image'=>1]));
+t(function(){$n='imageavif';return $n(...['image'=>1]);});
+t(fn()=>imageavif(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imageavif',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imageavif';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imageavif(image:1,quality:1));
+t(fn()=>call_user_func_array('imageavif',['image'=>1,'quality'=>1]));
+t(function(){$n='imageavif';return $n(...['image'=>1,'quality'=>1]);});
+t(fn()=>gmp_init(base:1));
+t(fn()=>call_user_func_array('gmp_init',['base'=>1]));
+t(function(){$n='gmp_init';return $n(...['base'=>1]);});
+t(fn()=>gmp_init(num:1));
+t(fn()=>call_user_func_array('gmp_init',['num'=>1]));
+t(function(){$n='gmp_init';return $n(...['num'=>1]);});

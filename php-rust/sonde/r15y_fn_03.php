@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>curl_escape(handle:1));
+t(fn()=>call_user_func_array('curl_escape',['handle'=>1]));
+t(function(){$n='curl_escape';return $n(...['handle'=>1]);});
+t(fn()=>curl_escape(handle:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('curl_escape',['handle'=>1,'zzz_unknown'=>1]));
+t(function(){$n='curl_escape';return $n(...['handle'=>1,'zzz_unknown'=>1]);});
+t(fn()=>curl_unescape(string:1));
+t(fn()=>call_user_func_array('curl_unescape',['string'=>1]));
+t(function(){$n='curl_unescape';return $n(...['string'=>1]);});
+t(fn()=>curl_unescape(handle:1));
+t(fn()=>call_user_func_array('curl_unescape',['handle'=>1]));
+t(function(){$n='curl_unescape';return $n(...['handle'=>1]);});
+t(fn()=>curl_unescape(handle:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('curl_unescape',['handle'=>1,'zzz_unknown'=>1]));
+t(function(){$n='curl_unescape';return $n(...['handle'=>1,'zzz_unknown'=>1]);});
+t(fn()=>enum_exists(autoload:1));
+t(fn()=>call_user_func_array('enum_exists',['autoload'=>1]));
+t(function(){$n='enum_exists';return $n(...['autoload'=>1]);});
+t(fn()=>enum_exists(enum:1));
+t(fn()=>call_user_func_array('enum_exists',['enum'=>1]));
+t(function(){$n='enum_exists';return $n(...['enum'=>1]);});
+t(fn()=>enum_exists(enum:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('enum_exists',['enum'=>1,'zzz_unknown'=>1]));
+t(function(){$n='enum_exists';return $n(...['enum'=>1,'zzz_unknown'=>1]);});
+t(fn()=>preg_replace_callback_array(flags:1));
+t(fn()=>call_user_func_array('preg_replace_callback_array',['flags'=>1]));
+t(function(){$n='preg_replace_callback_array';return $n(...['flags'=>1]);});
+t(fn()=>preg_replace_callback_array(pattern:1));
+t(fn()=>call_user_func_array('preg_replace_callback_array',['pattern'=>1]));
+t(function(){$n='preg_replace_callback_array';return $n(...['pattern'=>1]);});
+t(fn()=>preg_replace_callback_array(pattern:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('preg_replace_callback_array',['pattern'=>1,'zzz_unknown'=>1]));
+t(function(){$n='preg_replace_callback_array';return $n(...['pattern'=>1,'zzz_unknown'=>1]);});
+t(fn()=>preg_replace_callback_array(pattern:1,limit:1));
+t(fn()=>call_user_func_array('preg_replace_callback_array',['pattern'=>1,'limit'=>1]));
+t(function(){$n='preg_replace_callback_array';return $n(...['pattern'=>1,'limit'=>1]);});

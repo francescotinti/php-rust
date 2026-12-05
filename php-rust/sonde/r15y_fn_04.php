@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>timezone_identifiers_list(countryCode:1));
+t(fn()=>call_user_func_array('timezone_identifiers_list',['countryCode'=>1]));
+t(function(){$n='timezone_identifiers_list';return $n(...['countryCode'=>1]);});
+t(fn()=>timezone_identifiers_list(countryCode:1));
+t(fn()=>call_user_func_array('timezone_identifiers_list',['countryCode'=>1]));
+t(function(){$n='timezone_identifiers_list';return $n(...['countryCode'=>1]);});
+t(fn()=>timezone_identifiers_list(countryCode:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('timezone_identifiers_list',['countryCode'=>1,'zzz_unknown'=>1]));
+t(function(){$n='timezone_identifiers_list';return $n(...['countryCode'=>1,'zzz_unknown'=>1]);});
+t(fn()=>timezone_identifiers_list(timezoneGroup:1,countryCode:1));
+t(fn()=>call_user_func_array('timezone_identifiers_list',['timezoneGroup'=>1,'countryCode'=>1]));
+t(function(){$n='timezone_identifiers_list';return $n(...['timezoneGroup'=>1,'countryCode'=>1]);});
+t(fn()=>timezone_offset_get(datetime:1));
+t(fn()=>call_user_func_array('timezone_offset_get',['datetime'=>1]));
+t(function(){$n='timezone_offset_get';return $n(...['datetime'=>1]);});
+t(fn()=>timezone_offset_get(object:1));
+t(fn()=>call_user_func_array('timezone_offset_get',['object'=>1]));
+t(function(){$n='timezone_offset_get';return $n(...['object'=>1]);});
+t(fn()=>timezone_offset_get(object:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('timezone_offset_get',['object'=>1,'zzz_unknown'=>1]));
+t(function(){$n='timezone_offset_get';return $n(...['object'=>1,'zzz_unknown'=>1]);});
+t(fn()=>timezone_transitions_get(timestampEnd:1));
+t(fn()=>call_user_func_array('timezone_transitions_get',['timestampEnd'=>1]));
+t(function(){$n='timezone_transitions_get';return $n(...['timestampEnd'=>1]);});
+t(fn()=>timezone_transitions_get(object:1));
+t(fn()=>call_user_func_array('timezone_transitions_get',['object'=>1]));
+t(function(){$n='timezone_transitions_get';return $n(...['object'=>1]);});
+t(fn()=>timezone_transitions_get(object:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('timezone_transitions_get',['object'=>1,'zzz_unknown'=>1]));
+t(function(){$n='timezone_transitions_get';return $n(...['object'=>1,'zzz_unknown'=>1]);});
+t(fn()=>timezone_transitions_get(object:1,timestampEnd:1));
+t(fn()=>call_user_func_array('timezone_transitions_get',['object'=>1,'timestampEnd'=>1]));
+t(function(){$n='timezone_transitions_get';return $n(...['object'=>1,'timestampEnd'=>1]);});
+t(fn()=>date_format(format:1));
+t(fn()=>call_user_func_array('date_format',['format'=>1]));
+t(function(){$n='date_format';return $n(...['format'=>1]);});

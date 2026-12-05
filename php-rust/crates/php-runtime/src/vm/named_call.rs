@@ -56,7 +56,7 @@ impl<'m> Vm<'m> {
     pub(super) fn call_value_spread_named(&mut self, top: usize, argsval: Zval) -> Result<(), PhpError> {
         let (args, named) = split_spread_named(argsval);
         let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
-        self.invoke_value_named(callee, args, named)
+        super::calls::dyn_named(|| self.invoke_value_named(callee, args, named))
     }
 
     /// [`Self::invoke_value`] with named arguments.
@@ -208,7 +208,13 @@ impl<'m> Vm<'m> {
     pub(super) fn raise_named_hole(&mut self, top: usize) -> PhpError {
         let (argc, msg) = self.frames[top].ext_mut().named_hole.take().expect("a frame with a parked hole");
         self.frames[top].argc = argc;
-        PhpError::ArgumentCountError(msg.into())
+        // Made HERE, while the callee's frame is the top one (a call through a host function unwinds it before the error
+        // reaches a `catch`). A function of the prelude stands for an internal one: Zend locates its error at the call.
+        let loc = (top > 0 && self.frames[top].func.file.as_ref() == b"prelude").then(|| self.diagnostic_site(0));
+        match self.class_index.get(&b"argumentcounterror"[..]).copied().map(|cid| self.synthesize_throwable_at(cid, &msg, loc)) {
+            Some(Ok(v)) => PhpError::Thrown(v),
+            _ => PhpError::ArgumentCountError(msg.into()),
+        }
     }
 
     /// A function name with named arguments: a user function binds by name; a
@@ -282,7 +288,7 @@ impl<'m> Vm<'m> {
             return self.invoke_named_fallback(name, fallback, args);
         }
         let target = if self.is_name_callable(name) || !self.is_name_callable(fallback) { name } else { fallback };
-        self.invoke_fn_named(target, args, named)
+        super::calls::dyn_named(|| self.invoke_fn_named(target, args, named))
     }
 
     /// `call_user_func_array($callable, $args)`: integer keys are positional,
@@ -347,7 +353,7 @@ impl<'m> Vm<'m> {
             }
         }
         let baseline = self.frames.len();
-        let entered = self.invoke_value_named(callee, argv, named);
+        let entered = super::calls::dyn_named(|| self.invoke_value_named(callee, argv, named));
         self.host_weak = false;
         entered?;
         if self.frames.len() == baseline {

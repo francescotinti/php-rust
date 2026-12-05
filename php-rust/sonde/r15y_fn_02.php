@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>curl_setopt(value:1));
+t(fn()=>call_user_func_array('curl_setopt',['value'=>1]));
+t(function(){$n='curl_setopt';return $n(...['value'=>1]);});
+t(fn()=>curl_setopt(handle:1));
+t(fn()=>call_user_func_array('curl_setopt',['handle'=>1]));
+t(function(){$n='curl_setopt';return $n(...['handle'=>1]);});
+t(fn()=>curl_setopt(handle:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('curl_setopt',['handle'=>1,'zzz_unknown'=>1]));
+t(function(){$n='curl_setopt';return $n(...['handle'=>1,'zzz_unknown'=>1]);});
+t(fn()=>curl_setopt(handle:1,value:1));
+t(fn()=>call_user_func_array('curl_setopt',['handle'=>1,'value'=>1]));
+t(function(){$n='curl_setopt';return $n(...['handle'=>1,'value'=>1]);});
+t(fn()=>curl_setopt_array(options:1));
+t(fn()=>call_user_func_array('curl_setopt_array',['options'=>1]));
+t(function(){$n='curl_setopt_array';return $n(...['options'=>1]);});
+t(fn()=>curl_setopt_array(handle:1));
+t(fn()=>call_user_func_array('curl_setopt_array',['handle'=>1]));
+t(function(){$n='curl_setopt_array';return $n(...['handle'=>1]);});
+t(fn()=>curl_setopt_array(handle:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('curl_setopt_array',['handle'=>1,'zzz_unknown'=>1]));
+t(function(){$n='curl_setopt_array';return $n(...['handle'=>1,'zzz_unknown'=>1]);});
+t(fn()=>curl_getinfo(option:1));
+t(fn()=>call_user_func_array('curl_getinfo',['option'=>1]));
+t(function(){$n='curl_getinfo';return $n(...['option'=>1]);});
+t(fn()=>curl_getinfo(handle:1));
+t(fn()=>call_user_func_array('curl_getinfo',['handle'=>1]));
+t(function(){$n='curl_getinfo';return $n(...['handle'=>1]);});
+t(fn()=>curl_getinfo(handle:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('curl_getinfo',['handle'=>1,'zzz_unknown'=>1]));
+t(function(){$n='curl_getinfo';return $n(...['handle'=>1,'zzz_unknown'=>1]);});
+t(fn()=>curl_getinfo(handle:1,option:1));
+t(fn()=>call_user_func_array('curl_getinfo',['handle'=>1,'option'=>1]));
+t(function(){$n='curl_getinfo';return $n(...['handle'=>1,'option'=>1]);});
+t(fn()=>curl_escape(string:1));
+t(fn()=>call_user_func_array('curl_escape',['string'=>1]));
+t(function(){$n='curl_escape';return $n(...['string'=>1]);});

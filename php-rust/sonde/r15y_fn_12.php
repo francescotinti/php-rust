@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>xml_parse_into_struct(parser:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('xml_parse_into_struct',['parser'=>1,'zzz_unknown'=>1]));
+t(function(){$n='xml_parse_into_struct';return $n(...['parser'=>1,'zzz_unknown'=>1]);});
+t(fn()=>xml_parse_into_struct(parser:1,values:1));
+t(fn()=>call_user_func_array('xml_parse_into_struct',['parser'=>1,'values'=>1]));
+t(function(){$n='xml_parse_into_struct';return $n(...['parser'=>1,'values'=>1]);});
+t(fn()=>finfo_buffer(context:1));
+t(fn()=>call_user_func_array('finfo_buffer',['context'=>1]));
+t(function(){$n='finfo_buffer';return $n(...['context'=>1]);});
+t(fn()=>finfo_buffer(finfo:1));
+t(fn()=>call_user_func_array('finfo_buffer',['finfo'=>1]));
+t(function(){$n='finfo_buffer';return $n(...['finfo'=>1]);});
+t(fn()=>finfo_buffer(finfo:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('finfo_buffer',['finfo'=>1,'zzz_unknown'=>1]));
+t(function(){$n='finfo_buffer';return $n(...['finfo'=>1,'zzz_unknown'=>1]);});
+t(fn()=>finfo_buffer(finfo:1,flags:1));
+t(fn()=>call_user_func_array('finfo_buffer',['finfo'=>1,'flags'=>1]));
+t(function(){$n='finfo_buffer';return $n(...['finfo'=>1,'flags'=>1]);});
+t(fn()=>finfo_set_flags(flags:1));
+t(fn()=>call_user_func_array('finfo_set_flags',['flags'=>1]));
+t(function(){$n='finfo_set_flags';return $n(...['flags'=>1]);});
+t(fn()=>finfo_set_flags(finfo:1));
+t(fn()=>call_user_func_array('finfo_set_flags',['finfo'=>1]));
+t(function(){$n='finfo_set_flags';return $n(...['finfo'=>1]);});
+t(fn()=>finfo_set_flags(finfo:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('finfo_set_flags',['finfo'=>1,'zzz_unknown'=>1]));
+t(function(){$n='finfo_set_flags';return $n(...['finfo'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecreate(height:1));
+t(fn()=>call_user_func_array('imagecreate',['height'=>1]));
+t(function(){$n='imagecreate';return $n(...['height'=>1]);});
+t(fn()=>imagecreate(width:1));
+t(fn()=>call_user_func_array('imagecreate',['width'=>1]));
+t(function(){$n='imagecreate';return $n(...['width'=>1]);});
+t(fn()=>imagecreate(width:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecreate',['width'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecreate';return $n(...['width'=>1,'zzz_unknown'=>1]);});

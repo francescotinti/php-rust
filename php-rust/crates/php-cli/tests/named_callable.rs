@@ -281,3 +281,44 @@ C
 [d4]"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// The root of the fourteenth pre-pin review: a hole on a function of the prelude (it stands for an internal one) is
+/// located at the call, with the callee in the trace; and a hole reached through a host function (`call_user_func_array`,
+/// reflection) or with a by-reference parameter keeps the callee's line and frame.
+#[test]
+fn the_fourteenth_review_root_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;$n++;try{$r=$f();echo "#$n ok ",json_encode($r),"\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage()," L",$e->getLine()," T",count($e->getTrace()),"\n";}}
+t(fn()=>(new ArrayObject([1]))->offsetSet(value:5));
+t(fn()=>(new SplObjectStorage)->attach(info:1));
+t(fn()=>(new DateTime('2020-01-01'))->setDate(month:2,day:3));
+t(fn()=>hash_file(filename:'x'));
+t(function(){$f='hash_init';return $f(...['flags'=>0]);});
+function f($a,$b,$c=0){return 1;}
+t(fn()=>f(c:1,a:1));
+t(fn()=>call_user_func_array('f',['c'=>1,'a'=>1]));
+t(fn()=>(new ReflectionFunction('f'))->invokeArgs(['c'=>1,'a'=>1]));
+function uf(&$a,$b,$c=0){$a=5;return [$a,$b,$c];}
+t(function(){$x=1;return uf(c:1,a:$x);});
+t(function(){$x=1;$g='uf';return $g(...['c'=>1,'a'=>&$x]);});
+t(function(){$x=1;return uf(a:$x,b:2);});"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ArgumentCountError: ArrayObject::offsetSet(): Argument #1 ($key) not passed L2 T3
+#2 ArgumentCountError: SplObjectStorage::attach(): Argument #1 ($object) not passed L3 T3
+#3 ArgumentCountError: DateTime::setDate(): Argument #1 ($year) not passed L4 T3
+#4 ArgumentCountError: hash_file(): Argument #1 ($algo) not passed L5 T3
+#5 ArgumentCountError: hash_init(): Argument #1 ($algo) not passed L6 T3
+#6 ArgumentCountError: f(): Argument #2 ($b) not passed L7 T3
+#7 ArgumentCountError: f(): Argument #2 ($b) not passed L7 T3
+#8 ArgumentCountError: f(): Argument #2 ($b) not passed L7 T4
+#9 ArgumentCountError: uf(): Argument #2 ($b) not passed L11 T3
+#10 ArgumentCountError: uf(): Argument #2 ($b) not passed L11 T3
+#11 ok [5,2,0]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

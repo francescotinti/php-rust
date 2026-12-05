@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>imagecolorallocatealpha(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolorallocatealpha',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolorallocatealpha';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorallocatealpha(image:1,green:1));
+t(fn()=>call_user_func_array('imagecolorallocatealpha',['image'=>1,'green'=>1]));
+t(function(){$n='imagecolorallocatealpha';return $n(...['image'=>1,'green'=>1]);});
+t(fn()=>imagecolorclosest(blue:1));
+t(fn()=>call_user_func_array('imagecolorclosest',['blue'=>1]));
+t(function(){$n='imagecolorclosest';return $n(...['blue'=>1]);});
+t(fn()=>imagecolorclosest(image:1));
+t(fn()=>call_user_func_array('imagecolorclosest',['image'=>1]));
+t(function(){$n='imagecolorclosest';return $n(...['image'=>1]);});
+t(fn()=>imagecolorclosest(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolorclosest',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolorclosest';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorclosest(image:1,green:1));
+t(fn()=>call_user_func_array('imagecolorclosest',['image'=>1,'green'=>1]));
+t(function(){$n='imagecolorclosest';return $n(...['image'=>1,'green'=>1]);});
+t(fn()=>imagecolorclosestalpha(alpha:1));
+t(fn()=>call_user_func_array('imagecolorclosestalpha',['alpha'=>1]));
+t(function(){$n='imagecolorclosestalpha';return $n(...['alpha'=>1]);});
+t(fn()=>imagecolorclosestalpha(image:1));
+t(fn()=>call_user_func_array('imagecolorclosestalpha',['image'=>1]));
+t(function(){$n='imagecolorclosestalpha';return $n(...['image'=>1]);});
+t(fn()=>imagecolorclosestalpha(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolorclosestalpha',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolorclosestalpha';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolorclosestalpha(image:1,green:1));
+t(fn()=>call_user_func_array('imagecolorclosestalpha',['image'=>1,'green'=>1]));
+t(function(){$n='imagecolorclosestalpha';return $n(...['image'=>1,'green'=>1]);});
+t(fn()=>imagecolorexact(blue:1));
+t(fn()=>call_user_func_array('imagecolorexact',['blue'=>1]));
+t(function(){$n='imagecolorexact';return $n(...['blue'=>1]);});
+t(fn()=>imagecolorexact(image:1));
+t(fn()=>call_user_func_array('imagecolorexact',['image'=>1]));
+t(function(){$n='imagecolorexact';return $n(...['image'=>1]);});

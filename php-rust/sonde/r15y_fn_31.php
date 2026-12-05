@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>gmp_legendre(num2:1));
+t(fn()=>call_user_func_array('gmp_legendre',['num2'=>1]));
+t(function(){$n='gmp_legendre';return $n(...['num2'=>1]);});
+t(fn()=>gmp_legendre(num1:1));
+t(fn()=>call_user_func_array('gmp_legendre',['num1'=>1]));
+t(function(){$n='gmp_legendre';return $n(...['num1'=>1]);});
+t(fn()=>gmp_legendre(num1:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_legendre',['num1'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_legendre';return $n(...['num1'=>1,'zzz_unknown'=>1]);});
+t(fn()=>gmp_and(num2:1));
+t(fn()=>call_user_func_array('gmp_and',['num2'=>1]));
+t(function(){$n='gmp_and';return $n(...['num2'=>1]);});
+t(fn()=>gmp_and(num1:1));
+t(fn()=>call_user_func_array('gmp_and',['num1'=>1]));
+t(function(){$n='gmp_and';return $n(...['num1'=>1]);});
+t(fn()=>gmp_and(num1:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_and',['num1'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_and';return $n(...['num1'=>1,'zzz_unknown'=>1]);});
+t(fn()=>gmp_or(num2:1));
+t(fn()=>call_user_func_array('gmp_or',['num2'=>1]));
+t(function(){$n='gmp_or';return $n(...['num2'=>1]);});
+t(fn()=>gmp_or(num1:1));
+t(fn()=>call_user_func_array('gmp_or',['num1'=>1]));
+t(function(){$n='gmp_or';return $n(...['num1'=>1]);});
+t(fn()=>gmp_or(num1:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_or',['num1'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_or';return $n(...['num1'=>1,'zzz_unknown'=>1]);});
+t(fn()=>gmp_xor(num2:1));
+t(fn()=>call_user_func_array('gmp_xor',['num2'=>1]));
+t(function(){$n='gmp_xor';return $n(...['num2'=>1]);});
+t(fn()=>gmp_xor(num1:1));
+t(fn()=>call_user_func_array('gmp_xor',['num1'=>1]));
+t(function(){$n='gmp_xor';return $n(...['num1'=>1]);});
+t(fn()=>gmp_xor(num1:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('gmp_xor',['num1'=>1,'zzz_unknown'=>1]));
+t(function(){$n='gmp_xor';return $n(...['num1'=>1,'zzz_unknown'=>1]);});

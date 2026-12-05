@@ -468,8 +468,35 @@ fn surplus_arg(frame: &mut Frame<'_>, a: Zval) {
 #[cold]
 #[inline(never)]
 fn park_hole(frame: &mut Frame<'_>, display_name: &str, i: usize, hw: usize) {
-    let msg = format!("{display_name}(): Argument #{} (${}) not passed", i + 1, String::from_utf8_lossy(&frame.func.param_names[i]));
+    let msg = hole_msg(display_name, i, frame.func);
     (frame.ext_mut().named_hole, frame.argc) = (Some((hw as u32, msg.into())), 0);
+}
+
+thread_local! {
+    /// S-195: set while a DYNAMIC named call (`call_user_func_array`, a spread on a callable value) binds its arguments.
+    pub(super) static NAMED_DYN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f`, the binding of a dynamic named call, under [`NAMED_DYN`].
+pub(super) fn dyn_named<R>(f: impl FnOnce() -> R) -> R {
+    NAMED_DYN.set(true);
+    let r = f();
+    NAMED_DYN.set(false);
+    r
+}
+
+#[cold]
+#[inline(never)]
+fn value_at_by_ref(callee: &Func, frame: &Frame<'_>, fixed: usize) -> bool {
+    let plain = |z: &Zval| !matches!(z, Zval::Undef | Zval::Ref(_));
+    callee.param_by_ref.iter().take(fixed).enumerate().any(|(j, &r)| r && plain(&frame.slots[j]))
+        || callee.variadic_slot.is_some_and(|v| callee.param_by_ref.get(v as usize).copied().unwrap_or(false) && matches!(&frame.slots[v as usize], Zval::Array(a) if a.iter().any(|(_, z)| plain(z))))
+}
+
+#[cold]
+#[inline(never)]
+fn hole_msg(display_name: &str, i: usize, callee: &Func) -> String {
+    format!("{display_name}(): Argument #{} (${}) not passed", i + 1, String::from_utf8_lossy(&callee.param_names[i]))
 }
 
 pub(super) fn build_named_frame<'m>(
@@ -534,10 +561,19 @@ pub(super) fn build_named_frame<'m>(
     }
     // Every required (default-less, non-variadic) parameter must be bound.
     frame.argc = hw as u32; // a trailing gap is left to the body's `CheckArity`: "Too few arguments"
-    for (i, &required) in callee.param_required.iter().enumerate().take(hw) {
+    // The first required parameter left unbound. A hole (below the highest bound position) is parked for the body's
+    // `CheckArity`: Zend raises it inside the callee. A trailing gap is left to the body's "Too few arguments". Two
+    // refusals stay HERE, at the call, as before S-195: the trailing gap of a prelude function (it stands for an internal
+    // one), and any of the two when a plain value sits on a by-reference parameter — BUG(port): Zend refuses that value
+    // itself at the call ("could not be passed by reference"); that refusal is missing on every pin. A dynamic call
+    // (`NAMED_DYN`) is not refused by Zend: it warns or binds a copy, and the callee speaks.
+    let dynamic = NAMED_DYN.replace(false); // consumed here: a call made by the callee's body never sees it
+    for (i, &required) in callee.param_required.iter().enumerate() {
         if required && matches!(frame.slots[i], Zval::Undef) {
-            // Zend raises it inside the callee (line and trace are the function's): parked for the body's `CheckArity`.
-            park_hole(&mut frame, display_name, i, hw);
+            if (i >= hw && callee.file.as_ref() == b"prelude") || (!dynamic && value_at_by_ref(callee, &frame, fixed)) {
+                return Err(PhpError::ArgumentCountError(hole_msg(display_name, i, callee)));
+            }
+            if i < hw { park_hole(&mut frame, display_name, i, hw); }
             break;
         }
     }

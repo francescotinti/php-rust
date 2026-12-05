@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>date_interval_format(object:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('date_interval_format',['object'=>1,'zzz_unknown'=>1]));
+t(function(){$n='date_interval_format';return $n(...['object'=>1,'zzz_unknown'=>1]);});
+t(fn()=>simplexml_import_dom(class_name:1));
+t(fn()=>call_user_func_array('simplexml_import_dom',['class_name'=>1]));
+t(function(){$n='simplexml_import_dom';return $n(...['class_name'=>1]);});
+t(fn()=>simplexml_import_dom(node:1));
+t(fn()=>call_user_func_array('simplexml_import_dom',['node'=>1]));
+t(function(){$n='simplexml_import_dom';return $n(...['node'=>1]);});
+t(fn()=>simplexml_import_dom(node:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('simplexml_import_dom',['node'=>1,'zzz_unknown'=>1]));
+t(function(){$n='simplexml_import_dom';return $n(...['node'=>1,'zzz_unknown'=>1]);});
+t(fn()=>xml_parser_set_option(value:1));
+t(fn()=>call_user_func_array('xml_parser_set_option',['value'=>1]));
+t(function(){$n='xml_parser_set_option';return $n(...['value'=>1]);});
+t(fn()=>xml_parser_set_option(parser:1));
+t(fn()=>call_user_func_array('xml_parser_set_option',['parser'=>1]));
+t(function(){$n='xml_parser_set_option';return $n(...['parser'=>1]);});
+t(fn()=>xml_parser_set_option(parser:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('xml_parser_set_option',['parser'=>1,'zzz_unknown'=>1]));
+t(function(){$n='xml_parser_set_option';return $n(...['parser'=>1,'zzz_unknown'=>1]);});
+t(fn()=>xml_parser_set_option(parser:1,value:1));
+t(fn()=>call_user_func_array('xml_parser_set_option',['parser'=>1,'value'=>1]));
+t(function(){$n='xml_parser_set_option';return $n(...['parser'=>1,'value'=>1]);});
+t(fn()=>xml_parser_get_option(option:1));
+t(fn()=>call_user_func_array('xml_parser_get_option',['option'=>1]));
+t(function(){$n='xml_parser_get_option';return $n(...['option'=>1]);});
+t(fn()=>xml_parser_get_option(parser:1));
+t(fn()=>call_user_func_array('xml_parser_get_option',['parser'=>1]));
+t(function(){$n='xml_parser_get_option';return $n(...['parser'=>1]);});
+t(fn()=>xml_parser_get_option(parser:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('xml_parser_get_option',['parser'=>1,'zzz_unknown'=>1]));
+t(function(){$n='xml_parser_get_option';return $n(...['parser'=>1,'zzz_unknown'=>1]);});
+t(fn()=>xml_set_object(object:1));
+t(fn()=>call_user_func_array('xml_set_object',['object'=>1]));
+t(function(){$n='xml_set_object';return $n(...['object'=>1]);});

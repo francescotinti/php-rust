@@ -1,0 +1,38 @@
+<?php
+function t(callable $f){static $n=0;$n++;$w=[];set_error_handler(function($no,$s)use(&$w){$w[]=$s;return true;});try{$f();echo "#$n ok\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",$e->getMessage(),"\n#{$n}L ",$e->getLine(),"\n#{$n}F ",basename($e->getFile()),"\n";}restore_error_handler();foreach($w as $i=>$s)echo "#{$n}W$i $s\n";}
+t(fn()=>imagecreatetruecolor(height:1));
+t(fn()=>call_user_func_array('imagecreatetruecolor',['height'=>1]));
+t(function(){$n='imagecreatetruecolor';return $n(...['height'=>1]);});
+t(fn()=>imagecreatetruecolor(width:1));
+t(fn()=>call_user_func_array('imagecreatetruecolor',['width'=>1]));
+t(function(){$n='imagecreatetruecolor';return $n(...['width'=>1]);});
+t(fn()=>imagecreatetruecolor(width:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecreatetruecolor',['width'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecreatetruecolor';return $n(...['width'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagecolortransparent(color:1));
+t(fn()=>call_user_func_array('imagecolortransparent',['color'=>1]));
+t(function(){$n='imagecolortransparent';return $n(...['color'=>1]);});
+t(fn()=>imagecolortransparent(image:1));
+t(fn()=>call_user_func_array('imagecolortransparent',['image'=>1]));
+t(function(){$n='imagecolortransparent';return $n(...['image'=>1]);});
+t(fn()=>imagecolortransparent(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagecolortransparent',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagecolortransparent';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imagealphablending(enable:1));
+t(fn()=>call_user_func_array('imagealphablending',['enable'=>1]));
+t(function(){$n='imagealphablending';return $n(...['enable'=>1]);});
+t(fn()=>imagealphablending(image:1));
+t(fn()=>call_user_func_array('imagealphablending',['image'=>1]));
+t(function(){$n='imagealphablending';return $n(...['image'=>1]);});
+t(fn()=>imagealphablending(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imagealphablending',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imagealphablending';return $n(...['image'=>1,'zzz_unknown'=>1]);});
+t(fn()=>imageinterlace(enable:1));
+t(fn()=>call_user_func_array('imageinterlace',['enable'=>1]));
+t(function(){$n='imageinterlace';return $n(...['enable'=>1]);});
+t(fn()=>imageinterlace(image:1));
+t(fn()=>call_user_func_array('imageinterlace',['image'=>1]));
+t(function(){$n='imageinterlace';return $n(...['image'=>1]);});
+t(fn()=>imageinterlace(image:1,zzz_unknown:1));
+t(fn()=>call_user_func_array('imageinterlace',['image'=>1,'zzz_unknown'=>1]));
+t(function(){$n='imageinterlace';return $n(...['image'=>1,'zzz_unknown'=>1]);});
