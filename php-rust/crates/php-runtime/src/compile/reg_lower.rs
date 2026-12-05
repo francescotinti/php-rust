@@ -143,7 +143,7 @@ fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
         | Op::ConcatN { .. } | Op::Echo { .. }
         | Op::Print { .. } | Op::Stringify { .. } | Op::ArrayInit { .. }
         | Op::ArrayPush { .. } | Op::ArrayInsert { .. }
-        | Op::ArrayAppendSpread { .. } | Op::CallArgs { .. } | Op::FetchDim { .. }
+        | Op::ArrayAppendSpread { .. } | Op::ArgsSpread | Op::CallArgs { .. } | Op::FetchDim { .. }
         | Op::CoalesceFetchDim { .. } | Op::AssignPath { .. }
         | Op::AssignOpPath { .. } | Op::IncDecPath { .. } | Op::IssetPath { .. }
         | Op::EmptyPath { .. } | Op::UnsetPath { .. } | Op::Call { .. }
@@ -396,7 +396,7 @@ fn bin_op_of(op: &Op) -> Option<BinOp> {
         | Op::ConcatN { .. } | Op::JumpIfNotNull { .. } | Op::JumpIfNull { .. }
         | Op::Echo { .. } | Op::Print { .. } | Op::Stringify { .. }
         | Op::ArrayInit { .. } | Op::ArrayPush { .. } | Op::ArrayInsert { .. }
-        | Op::ArrayAppendSpread { .. } | Op::CallArgs { .. } | Op::FetchDim { .. }
+        | Op::ArrayAppendSpread { .. } | Op::ArgsSpread | Op::CallArgs { .. } | Op::FetchDim { .. }
         | Op::CoalesceFetchDim { .. } | Op::AssignPath { .. }
         | Op::AssignOpPath { .. } | Op::IncDecPath { .. } | Op::IssetPath { .. }
         | Op::EmptyPath { .. } | Op::UnsetPath { .. } | Op::Call { .. }

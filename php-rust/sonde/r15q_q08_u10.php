@@ -1,0 +1,1 @@
+<?php function f($a,$b){} function g(){try{f(b:1);}finally{echo "fin\n";}} g(); echo "no\n";

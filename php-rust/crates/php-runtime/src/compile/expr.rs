@@ -1457,12 +1457,9 @@ impl<'a> super::FnCompiler<'a> {
                 _ => return false, // unknown name or overwrite
             }
         }
-        for p in &fd.params {
-            if p.default.is_none() && !filled[p.slot as usize] {
-                return false;
-            }
-        }
-        true
+        // S-195: required up to the last default-less parameter (an optional one before it has no usable default).
+        let nreq = fd.params.iter().rposition(|p| p.default.is_none()).map_or(0, |i| i + 1);
+        filled[..nreq].iter().all(|&f| f)
     }
 
     /// Compile a spread function call `f(comp…, name: v, …)` (PAR): push one value
@@ -1571,12 +1568,9 @@ impl<'a> super::FnCompiler<'a> {
             }
         }
         // Every required (default-less) parameter must be supplied.
-        for p in &fd.params {
-            if p.default.is_none() && slots[p.slot as usize].is_none() {
-                return Err(CompileError::Unsupported(
-                    "named call missing a required argument".into(),
-                ));
-            }
+        let nreq = fd.params.iter().rposition(|p| p.default.is_none()).map_or(0, |i| i + 1);
+        if slots[..nreq].iter().any(|s| s.is_none()) {
+            return Err(CompileError::Unsupported("named call missing a required argument".into()));
         }
         // Emit in slot order; a gap pushes `Undef` for the default prologue.
         for s in slots {
@@ -1684,7 +1678,7 @@ impl<'a> super::FnCompiler<'a> {
             match &a.kind {
                 ExprKind::Spread(src) => {
                     self.expr(src)?;
-                    self.emit(Op::ArrayAppendSpread);
+                    self.emit(Op::ArgsSpread);
                 }
                 // A plain-variable component rides as a REFERENCE (SEND_VAR_EX,
                 // like `push_dyn_args`): the callee isn't known here, so a by-ref

@@ -109,7 +109,7 @@ pub fn op_index(op: &Op) -> usize {
         Op::ArrayInit => 55,
         Op::ArrayPush => 56,
         Op::ArrayInsert => 57,
-        Op::ArrayAppendSpread => 58,
+        Op::ArrayAppendSpread | Op::ArgsSpread => 58,
         Op::CallArgs { .. } => 59,
         Op::FetchDim => 60,
         Op::CoalesceFetchDim => 61,

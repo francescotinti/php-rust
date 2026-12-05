@@ -1,0 +1,1 @@
+<?php function f(int $a,&$b,$c){} echo "s\n"; @call_user_func_array('f',['a'=>'zz','b'=>1]); echo "no\n";

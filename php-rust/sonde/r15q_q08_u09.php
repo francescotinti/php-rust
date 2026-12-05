@@ -1,0 +1,1 @@
+<?php function f($a,$b){} set_exception_handler(function($e){echo get_class($e),"|",$e->getMessage(),"|",$e->getLine(),"\n";}); call_user_func_array('f',['b'=>1]); echo "no\n";

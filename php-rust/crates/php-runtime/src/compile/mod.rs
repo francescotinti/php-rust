@@ -899,9 +899,10 @@ impl<'a> FnCompiler<'a> {
     fn param_prologue(&mut self, params: &[Param]) -> R<()> {
         // Arity guard (PAR): a required param is a non-variadic one with no
         // default. "exactly" when there are no optional/variadic params at all.
-        let required = params.iter().filter(|p| p.default.is_none() && !p.variadic).count() as u32;
+        // S-195: an optional parameter declared before a required one is required too (Zend's required_num_args).
+        let required = params.iter().rposition(|p| p.default.is_none() && !p.variadic).map_or(0, |i| i + 1) as u32;
         if required > 0 {
-            let exactly = !params.iter().any(|p| p.default.is_some() || p.variadic);
+            let exactly = required as usize == params.len();
             self.emit(Op::CheckArity { required, exactly });
         }
         for p in params {

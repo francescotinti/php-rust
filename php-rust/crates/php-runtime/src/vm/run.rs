@@ -2500,15 +2500,12 @@ impl<'m> super::Vm<'m> {
                     }
                     self.frames[top].stack.push(arr);
                 }
-                Op::ArrayAppendSpread => {
+                Op::ArrayAppendSpread | Op::ArgsSpread => {
                     let src = self.frames[top].stack.pop().expect("ArrayAppendSpread source");
-                    // Collect the (int-key → append, string-key → insert) pairs to
-                    // merge. A generator is driven to completion (its keys are
-                    // re-yielded verbatim, so honour them like an array's).
+                    // Collect the (int-key → append, string-key → insert) pairs to merge. A generator is driven to completion (its keys are re-yielded verbatim).
+                    let (args, mut named_here) = (matches!(op, Op::ArgsSpread), false); // S-195: call arguments refuse a positional after a named one of the SAME unpacking
                     let pairs: Vec<(Key, Zval)> = match src.deref_clone() {
-                        Zval::Array(s) => {
-                            s.iter().map(|(k, v)| (k.clone(), v.deref_clone())).collect()
-                        }
+                        Zval::Array(s) => s.iter().map(|(k, v)| (k.clone(), v.deref_clone())).collect(),
                         Zval::Generator(rc) => {
                             let mut out = Vec::new();
                             self.ensure_started(&rc)?;
@@ -2538,8 +2535,10 @@ impl<'m> super::Vm<'m> {
                         let dest = Rc::make_mut(rc);
                         for (k, v) in pairs {
                             if matches!(k, Key::Int(_)) {
+                                if named_here { return Err(super::calls::pos_after_named()); }
                                 let _ = dest.append(v);
                             } else {
+                                named_here = args;
                                 dest.insert(k, v);
                             }
                         }

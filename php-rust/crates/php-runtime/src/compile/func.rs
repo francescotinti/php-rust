@@ -120,10 +120,10 @@ pub(super) fn compile_body(
             .iter()
             .map(|p| slot_names[p.slot as usize].clone())
             .collect(),
-        param_required: params
-            .iter()
-            .map(|p| p.default.is_none() && !p.variadic)
-            .collect(),
+        param_required: {
+            let n = params.iter().rposition(|p| p.default.is_none() && !p.variadic).map_or(0, |i| i + 1); // S-195: up to the last default-less one
+            (0..params.len()).map(|i| i < n).collect()
+        },
         param_by_ref: params.iter().map(|p| p.by_ref).collect(),
         param_hints: params.iter().map(|p| p.hint.clone()).collect(),
         has_hints: params.iter().any(|p| p.hint.is_some()),
@@ -285,11 +285,10 @@ pub(super) fn stub_func(fd: &FnDecl, err: &CompileError) -> Func {
             .iter()
             .map(|p| fd.slots[p.slot as usize].clone())
             .collect(),
-        param_required: fd
-            .params
-            .iter()
-            .map(|p| p.default.is_none() && !p.variadic)
-            .collect(),
+        param_required: {
+            let n = fd.params.iter().rposition(|p| p.default.is_none() && !p.variadic).map_or(0, |i| i + 1);
+            (0..fd.params.len()).map(|i| i < n).collect()
+        },
         param_by_ref: fd.params.iter().map(|p| p.by_ref).collect(),
         param_hints: fd.params.iter().map(|p| p.hint.clone()).collect(),
         has_hints: fd.params.iter().any(|p| p.hint.is_some()),

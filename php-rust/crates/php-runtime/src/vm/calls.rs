@@ -298,6 +298,13 @@ pub(super) fn split_args_from_array_value(v: Zval) -> (Vec<Zval>, Vec<(Box<[u8]>
     }
 }
 
+/// `Op::ArgsSpread`: an integer key after a string key inside ONE unpacking.
+#[cold]
+#[inline(never)]
+pub(super) fn pos_after_named() -> PhpError {
+    PhpError::Error("Cannot use positional argument after named argument during unpacking".to_string())
+}
+
 /// Pack call arguments into a 0-indexed list array — the second argument handed
 /// to `__call` / `__callStatic` (OOP-3a), mirroring the tree-walker's `pack_args`.
 pub(super) fn pack_args(args: Vec<Zval>) -> Zval {

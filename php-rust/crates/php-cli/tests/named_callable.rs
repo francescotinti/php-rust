@@ -322,3 +322,58 @@ t(function(){$x=1;return uf(a:$x,b:2);});"##;
 #11 ok [5,2,0]"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// S-195, reviewer round 15: a trailing gap parked for a by-reference value is un-parked by a dynamic call WITH the
+/// argument checks it skipped; an optional parameter before a required one is required; a positional after a named
+/// argument inside one unpacking is refused on every call shape (a later spread stays positional, an array literal legal).
+#[test]
+fn the_fifteenth_review_roots_stay_cured() {
+    let script = r##"error_reporting(E_ALL&~E_DEPRECATED);
+function t(callable $f){static $n=0;$n++;try{$r=$f();echo "#$n ok ",json_encode($r),"\n";}catch(\Throwable $e){echo "#$n ",get_class($e),": ",preg_replace('/ in .*? on line \d+/','',$e->getMessage()),"\n";}}
+function r3(int $a,&$b,$c){return [$a,$b,$c];}
+t(fn()=>@call_user_func_array('r3',['a'=>'z','b'=>1]));
+t(function(){$f='r3';return @$f(...['a'=>'z','b'=>1]);});
+t(fn()=>@call_user_func_array('r3',['a'=>1,'b'=>1]));
+function o1($a=1,$b){return [$a,$b];}
+function o3($a,$b=2,$c){return [$a,$b,$c];}
+class O{function m($a=1,$b){return [$a,$b];}}
+t(fn()=>o1(a:5));
+t(fn()=>o1(5));
+t(fn()=>o1(b:5));
+t(fn()=>o1(5,6));
+t(fn()=>o3(...['a'=>5,'b'=>1]));
+t(fn()=>(new O)->m(a:1));
+t(fn()=>(new ReflectionFunction('o1'))->getNumberOfRequiredParameters());
+class SW{static function s(...$r){return $r;} function m(...$r){return $r;}}
+t(fn()=>SW::s(...['x'=>1,2]));
+t(fn()=>(new SW)->m(...['x'=>1,2]));
+t(function(){$g='SW::s';return $g(...['x'=>1,2]);});
+t(fn()=>SW::s(...[1,'x'=>2]));
+t(fn()=>SW::s(...['x'=>1],...['y'=>2]));
+t(fn()=>[...['x'=>1,2]]);"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 TypeError: r3(): Argument #1 ($a) must be of type int, string given, called
+#2 TypeError: r3(): Argument #1 ($a) must be of type int, string given, called
+#3 ArgumentCountError: Too few arguments to function r3(), 2 passed and exactly 3 expected
+#4 ArgumentCountError: Too few arguments to function o1(), 1 passed and exactly 2 expected
+#5 ArgumentCountError: Too few arguments to function o1(), 1 passed and exactly 2 expected
+#6 ArgumentCountError: o1(): Argument #1 ($a) not passed
+#7 ok [5,6]
+#8 ArgumentCountError: Too few arguments to function o3(), 2 passed and exactly 3 expected
+#9 ArgumentCountError: Too few arguments to function O::m(), 1 passed and exactly 2 expected
+#10 ok 2
+#11 Error: Cannot use positional argument after named argument during unpacking
+#12 Error: Cannot use positional argument after named argument during unpacking
+#13 Error: Cannot use positional argument after named argument during unpacking
+#14 ok {"0":1,"x":2}
+#15 ok {"x":1,"y":2}
+#16 ok {"x":1,"0":2}"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

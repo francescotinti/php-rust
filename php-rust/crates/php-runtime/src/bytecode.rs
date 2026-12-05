@@ -788,7 +788,7 @@ pub enum Op {
     /// stack (PAR): integer keys are re-indexed (appended), string keys inserted
     /// (overwriting). `src` is an array; a generator is driven to completion. Used
     /// to build the runtime argument array for a spread call `f(...$src)`.
-    ArrayAppendSpread,
+    ArrayAppendSpread, ArgsSpread, // S-195 `ArgsSpread`: the same merge for a CALL's argument array, where an integer key after a string key of the same source is the Error "Cannot use positional argument after named argument during unpacking"
     /// `[argsArray] -> [ret]` — call user function `func` with arguments taken
     /// from a runtime array (PAR, `f(...$arr)`): the array's values are bound to
     /// the callee's parameters in order (string keys — named-via-spread — are not

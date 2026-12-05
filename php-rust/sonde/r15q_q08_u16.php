@@ -1,0 +1,1 @@
+<?php function f($a,$b){} register_shutdown_function(function(){echo "shut\n"; f(b:2);}); echo "s\n";

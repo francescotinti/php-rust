@@ -1,0 +1,1 @@
+<?php function f($a,&$b,$c){} echo "s\n"; f(c:1,b:5); echo "no\n";

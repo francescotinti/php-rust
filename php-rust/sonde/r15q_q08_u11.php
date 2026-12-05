@@ -1,0 +1,1 @@
+<?php function f($a,$b){yield 1;} echo "s\n"; foreach(f(b:1) as $v){} echo "no\n";

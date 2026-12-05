@@ -1,0 +1,1 @@
+<?php function f($a,&...$r){} echo "s\n"; @call_user_func_array('f',['k'=>5]); echo "no\n";

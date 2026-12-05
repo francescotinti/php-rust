@@ -58,8 +58,7 @@ impl<'m> Vm<'m> {
         let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
         let baseline = self.frames.len();
         let r = self.invoke_value_named(callee, args, named);
-        self.named_dyn_fixup(baseline);
-        r
+        r.and(self.named_dyn_fixup(baseline))
     }
 
     /// [`Self::invoke_value`] with named arguments.
@@ -232,18 +231,22 @@ impl<'m> Vm<'m> {
 
     /// After a DYNAMIC named call bound its arguments: the frame it entered (above `baseline`) loses the marks of a
     /// direct call's refusal — its hole speaks in the callee, its trailing gap is the body's "Too few arguments".
-    pub(super) fn named_dyn_fixup(&mut self, baseline: usize) {
-        if self.frames.len() <= baseline { return; }
+    pub(super) fn named_dyn_fixup(&mut self, baseline: usize) -> Result<(), PhpError> {
+        if self.frames.len() <= baseline { return Ok(()); }
         let f = self.frames.last_mut().expect("a frame above the baseline");
-        if !f.ext().is_some_and(|e| e.named_hole.as_ref().is_some_and(|h| h.0 & HOLE_AT_CALL != 0)) { return; }
+        if !f.ext().is_some_and(|e| e.named_hole.as_ref().is_some_and(|h| h.0 & HOLE_AT_CALL != 0)) { return Ok(()); }
         let hole = &mut f.ext_mut().named_hole;
         let bits = hole.as_ref().map_or(0, |h| h.0);
         if bits & HOLE_GAP != 0 {
             *hole = None;
             f.argc = bits & !(HOLE_AT_CALL | HOLE_GAP);
+            // The parked gap made `enter_callee` skip the argument checks: enter again, as an ordinary short call.
+            let frame = self.frames.pop().expect("the frame just entered");
+            return self.enter_callee(frame);
         } else if let Some(h) = hole.as_mut() {
             h.0 = bits & !HOLE_AT_CALL;
         }
+        Ok(())
     }
 
     /// A function name with named arguments: a user function binds by name; a
@@ -319,8 +322,7 @@ impl<'m> Vm<'m> {
         let target = if self.is_name_callable(name) || !self.is_name_callable(fallback) { name } else { fallback };
         let baseline = self.frames.len();
         let r = self.invoke_fn_named(target, args, named);
-        self.named_dyn_fixup(baseline);
-        r
+        r.and(self.named_dyn_fixup(baseline))
     }
 
     /// `call_user_func_array($callable, $args)`: integer keys are positional,
@@ -387,7 +389,7 @@ impl<'m> Vm<'m> {
         }
         let baseline = self.frames.len();
         let entered = self.invoke_value_named(callee, argv, named);
-        self.named_dyn_fixup(baseline);
+        let entered = entered.and(self.named_dyn_fixup(baseline));
         self.host_weak = false;
         entered?;
         if self.frames.len() == baseline {

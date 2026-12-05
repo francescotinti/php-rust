@@ -1,0 +1,1 @@
+<?php function f($a,$b){yield 1;} echo "s\n"; $g=call_user_func_array('f',['b'=>1]); echo "no\n";

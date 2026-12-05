@@ -355,7 +355,7 @@ fn effect(op: &Op, park_targets: &[usize]) -> Effect {
         Op::Alloc { .. }
         | Op::AllocDynamic { .. }
         | Op::AllocStatic { .. }
-        | Op::ArrayAppendSpread { .. }
+        | Op::ArrayAppendSpread { .. } | Op::ArgsSpread
         | Op::ArrayInit { .. }
         | Op::ArrayInsert { .. }
         | Op::ArrayPush { .. }
@@ -597,7 +597,7 @@ fn renounce(func: &Func) -> (bool, Bits) {
             Op::Alloc { .. }
             | Op::AllocDynamic { .. }
             | Op::AllocStatic { .. }
-            | Op::ArrayAppendSpread { .. }
+            | Op::ArrayAppendSpread { .. } | Op::ArgsSpread
             | Op::ArrayInit { .. }
             | Op::ArrayInsert { .. }
             | Op::ArrayPush { .. }

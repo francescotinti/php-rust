@@ -1,0 +1,1 @@
+<?php function f($a,$b){} $x=new Fiber(function(){f(b:1);}); echo "s\n"; $x->start(); echo "no\n";

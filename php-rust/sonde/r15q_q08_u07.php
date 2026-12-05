@@ -1,0 +1,1 @@
+<?php class C{function __construct($a,$b){} function __destruct(){echo "dtor\n";}} echo "s\n"; new C(b:1); echo "no\n";

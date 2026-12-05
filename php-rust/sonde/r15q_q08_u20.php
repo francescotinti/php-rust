@@ -1,0 +1,1 @@
+<?php function f($a,$b){} echo "s\n"; array_map(fn($x)=>f(b:$x),[1]); echo "no\n";

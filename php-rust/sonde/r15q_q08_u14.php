@@ -1,0 +1,1 @@
+<?php class C{static function s($a,$b){} function m($a,$b){}} echo "s\n"; (new C)->m(...['b'=>1]); echo "no\n";
