@@ -7,7 +7,7 @@
 //! named calls already use. With no string key every entry point falls back to
 //! the positional path it replaced, unchanged.
 
-use super::calls::{args_from_array_value, build_named_frame, POS_AFTER_NAMED};
+use super::calls::{args_from_array_value, build_named_frame, HOLE_AT_CALL, HOLE_GAP, POS_AFTER_NAMED};
 use super::*;
 
 /// Named arguments in source order.
@@ -56,7 +56,10 @@ impl<'m> Vm<'m> {
     pub(super) fn call_value_spread_named(&mut self, top: usize, argsval: Zval) -> Result<(), PhpError> {
         let (args, named) = split_spread_named(argsval);
         let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
-        super::calls::dyn_named(|| self.invoke_value_named(callee, args, named))
+        let baseline = self.frames.len();
+        let r = self.invoke_value_named(callee, args, named);
+        self.named_dyn_fixup(baseline);
+        r
     }
 
     /// [`Self::invoke_value`] with named arguments.
@@ -206,14 +209,40 @@ impl<'m> Vm<'m> {
     /// The parked "Argument #N not passed" of the frame at `top`, with its true argument count back for the trace.
     #[cold]
     pub(super) fn raise_named_hole(&mut self, top: usize) -> PhpError {
-        let (argc, msg) = self.frames[top].ext_mut().named_hole.take().expect("a frame with a parked hole");
-        self.frames[top].argc = argc;
+        let (bits, msg) = self.frames[top].ext_mut().named_hole.take().expect("a frame with a parked hole");
+        self.frames[top].argc = bits & !(HOLE_AT_CALL | HOLE_GAP);
+        let Some(cid) = self.class_index.get(&b"argumentcounterror"[..]).copied() else { return PhpError::ArgumentCountError(msg.into()) };
         // Made HERE, while the callee's frame is the top one (a call through a host function unwinds it before the error
         // reaches a `catch`). A function of the prelude stands for an internal one: Zend locates its error at the call.
-        let loc = (top > 0 && self.frames[top].func.file.as_ref() == b"prelude").then(|| self.diagnostic_site(0));
-        match self.class_index.get(&b"argumentcounterror"[..]).copied().map(|cid| self.synthesize_throwable_at(cid, &msg, loc)) {
-            Some(Ok(v)) => PhpError::Thrown(v),
-            _ => PhpError::ArgumentCountError(msg.into()),
+        // `HOLE_AT_CALL`: the refusal of the call itself, as before S-195 — the caller's line, no callee in the trace.
+        let made = if bits & HOLE_AT_CALL != 0 && top > 0 && top + 1 == self.frames.len() {
+            let callee = self.frames.pop().expect("the callee's frame");
+            let made = self.synthesize_throwable_at(cid, &msg, None);
+            self.frames.push(callee);
+            made
+        } else {
+            let loc = (top > 0 && self.frames[top].func.file.as_ref() == b"prelude").then(|| self.diagnostic_site(0));
+            self.synthesize_throwable_at(cid, &msg, loc)
+        };
+        match made {
+            Ok(v) => PhpError::Thrown(v),
+            Err(_) => PhpError::ArgumentCountError(msg.into()),
+        }
+    }
+
+    /// After a DYNAMIC named call bound its arguments: the frame it entered (above `baseline`) loses the marks of a
+    /// direct call's refusal — its hole speaks in the callee, its trailing gap is the body's "Too few arguments".
+    pub(super) fn named_dyn_fixup(&mut self, baseline: usize) {
+        if self.frames.len() <= baseline { return; }
+        let f = self.frames.last_mut().expect("a frame above the baseline");
+        if !f.ext().is_some_and(|e| e.named_hole.as_ref().is_some_and(|h| h.0 & HOLE_AT_CALL != 0)) { return; }
+        let hole = &mut f.ext_mut().named_hole;
+        let bits = hole.as_ref().map_or(0, |h| h.0);
+        if bits & HOLE_GAP != 0 {
+            *hole = None;
+            f.argc = bits & !(HOLE_AT_CALL | HOLE_GAP);
+        } else if let Some(h) = hole.as_mut() {
+            h.0 = bits & !HOLE_AT_CALL;
         }
     }
 
@@ -288,7 +317,10 @@ impl<'m> Vm<'m> {
             return self.invoke_named_fallback(name, fallback, args);
         }
         let target = if self.is_name_callable(name) || !self.is_name_callable(fallback) { name } else { fallback };
-        super::calls::dyn_named(|| self.invoke_fn_named(target, args, named))
+        let baseline = self.frames.len();
+        let r = self.invoke_fn_named(target, args, named);
+        self.named_dyn_fixup(baseline);
+        r
     }
 
     /// `call_user_func_array($callable, $args)`: integer keys are positional,
@@ -336,7 +368,8 @@ impl<'m> Vm<'m> {
         }
         // The same warning for a by-reference parameter reached by name.
         let by_ref_pack = self.callee_func(&callee).and_then(|f| f.variadic_slot.filter(|&v| f.param_by_ref.get(v as usize).copied().unwrap_or(false)));
-        if let Some((display, by_ref, names)) = self.callee_byref_sig(&callee) {
+        let any_by_ref = self.callee_func(&callee).is_none_or(|f| f.param_by_ref.iter().any(|&r| r)); // the signature is built only for a callee that has one
+        if let Some((display, by_ref, names)) = any_by_ref.then(|| self.callee_byref_sig(&callee)).flatten() {
             let line = self.cur_line(self.frames.len() - 1);
             for ((n, _), &r) in named.iter().zip(&named_is_ref) {
                 let Some(i) = names.iter().position(|p| p[..] == n[..]) else {
@@ -353,7 +386,8 @@ impl<'m> Vm<'m> {
             }
         }
         let baseline = self.frames.len();
-        let entered = super::calls::dyn_named(|| self.invoke_value_named(callee, argv, named));
+        let entered = self.invoke_value_named(callee, argv, named);
+        self.named_dyn_fixup(baseline);
         self.host_weak = false;
         entered?;
         if self.frames.len() == baseline {
