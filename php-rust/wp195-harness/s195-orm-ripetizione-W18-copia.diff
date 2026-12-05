@@ -1,0 +1,28 @@
+2,4c2,4
+< # s195-orm-ripetizione-W17.sh — S-195, criterion s195-criterio-promozione-c.md p.27: the ORM instruction count repeated on the SAME
+< # two arm binaries of chain W17 (no rebuild), mirrored order, up to 6 rounds, each after an idle-machine wait. Outcomes only in
+< # out/orm-ripetizione-W17.out / .rc / .done. Launch from this folder. Do not push while it runs. Generato con assistenza AI (Claude Fable 5.2).
+---
+> # s195-orm-ripetizione-W18.sh — S-195, criterion s195-criterio-promozione-c.md p.27-28; DECLARED COPY of s195-orm-ripetizione-W17.sh, only the chain name changes (manifest s195-orm-ripetizione-W18-copia.diff): the ORM instruction count repeated on the SAME
+> # two arm binaries of chain W18 (no rebuild), mirrored order, up to 6 rounds, each after an idle-machine wait. Outcomes only in
+> # out/orm-ripetizione-W18.out / .rc / .done. Launch from this folder. Do not push while it runs. Generato con assistenza AI (Claude Fable 5.2).
+8c8
+< V="$O/orm-ripetizione-W17.out"; mkdir -p "$O"; : > "$V"; rm -f "$O/orm-ripetizione-W17.rc" "$O/orm-ripetizione-W17.done"; RC=0
+---
+> V="$O/orm-ripetizione-W18.out"; mkdir -p "$O"; : > "$V"; rm -f "$O/orm-ripetizione-W18.rc" "$O/orm-ripetizione-W18.done"; RC=0
+12,13c12,13
+< echo "s195-orm-ripetizione-W17 $$" > "$LOCK"
+< echo "hash B $(shasum -a 256 "$T/phpr-s195W17-B" | cut -c1-16) A $(shasum -a 256 "$T/phpr-s195W17-A" | cut -c1-16) $(date '+%F %T')" >> "$V"
+---
+> echo "s195-orm-ripetizione-W18 $$" > "$LOCK"
+> echo "hash B $(shasum -a 256 "$T/phpr-s195W18-B" | cut -c1-16) A $(shasum -a 256 "$T/phpr-s195W18-A" | cut -c1-16) $(date '+%F %T')" >> "$V"
+21,22c21,22
+<   if [ $((n % 2)) = 1 ]; then arms="B=$T/phpr-s195W17-B A=$T/phpr-s195W17-A"; else arms="A=$T/phpr-s195W17-A B=$T/phpr-s195W17-B"; fi
+<   REPS=2 python3 "$W4/s194-orm-istruzioni.py" $arms > "$O/orm-ripetizione-W17-$n.log" 2>&1; r=$?
+---
+>   if [ $((n % 2)) = 1 ]; then arms="B=$T/phpr-s195W18-B A=$T/phpr-s195W18-A"; else arms="A=$T/phpr-s195W18-A B=$T/phpr-s195W18-B"; fi
+>   REPS=2 python3 "$W4/s194-orm-istruzioni.py" $arms > "$O/orm-ripetizione-W18-$n.log" 2>&1; r=$?
+26c26
+< echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/orm-ripetizione-W17.rc"; : > "$O/orm-ripetizione-W17.done"; exit "$RC"
+---
+> echo "esito rc=$RC $(date '+%F %T')" >> "$V"; echo "$RC" > "$O/orm-ripetizione-W18.rc"; : > "$O/orm-ripetizione-W18.done"; exit "$RC"

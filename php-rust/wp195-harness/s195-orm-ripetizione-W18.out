@@ -1,0 +1,38 @@
+hash B b76c4f8a57048f51 A abb48858f9a1bc43 2026-12-05 19:18:45
+giro 1 (B=/private/tmp/phpr-s195W18-B A=/private/tmp/phpr-s195W18-A) load=1.79: rc=0
+binario B = /private/tmp/phpr-s195W18-B sha b76c4f8a57048f51
+binario A = /private/tmp/phpr-s195W18-A sha abb48858f9a1bc43
+B          istruzioni   211.633 G (dispersione 0.35 %)  vs B  +0.00 %  cicli   60.901 G  user  27.73 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   211.396 G (dispersione 0.04 %)  vs B  -0.11 %  cicli   60.396 G  user  27.54 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 19:24:58
+giro 2 (A=/private/tmp/phpr-s195W18-A B=/private/tmp/phpr-s195W18-B) load=1.71: rc=0
+binario A = /private/tmp/phpr-s195W18-A sha abb48858f9a1bc43
+binario B = /private/tmp/phpr-s195W18-B sha b76c4f8a57048f51
+A          istruzioni   211.498 G (dispersione 0.09 %)  vs A  +0.00 %  cicli   60.397 G  user  27.53 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   211.267 G (dispersione 0.00 %)  vs A  -0.11 %  cicli   60.557 G  user  27.62 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 19:31:11
+giro 3 (B=/private/tmp/phpr-s195W18-B A=/private/tmp/phpr-s195W18-A) load=1.35: rc=0
+binario B = /private/tmp/phpr-s195W18-B sha b76c4f8a57048f51
+binario A = /private/tmp/phpr-s195W18-A sha abb48858f9a1bc43
+B          istruzioni   211.415 G (dispersione 0.12 %)  vs B  +0.00 %  cicli   61.035 G  user  27.80 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   211.659 G (dispersione 0.03 %)  vs B  +0.12 %  cicli   61.624 G  user  27.95 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 19:37:25
+giro 4 (A=/private/tmp/phpr-s195W18-A B=/private/tmp/phpr-s195W18-B) load=1.62: rc=0
+binario A = /private/tmp/phpr-s195W18-A sha abb48858f9a1bc43
+binario B = /private/tmp/phpr-s195W18-B sha b76c4f8a57048f51
+A          istruzioni   211.606 G (dispersione 0.01 %)  vs A  +0.00 %  cicli   60.736 G  user  27.62 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   211.661 G (dispersione 0.02 %)  vs A  +0.03 %  cicli   61.330 G  user  27.82 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 19:43:39
+giro 5 (B=/private/tmp/phpr-s195W18-B A=/private/tmp/phpr-s195W18-A) load=2.27: rc=0
+binario B = /private/tmp/phpr-s195W18-B sha b76c4f8a57048f51
+binario A = /private/tmp/phpr-s195W18-A sha abb48858f9a1bc43
+B          istruzioni   211.598 G (dispersione 0.03 %)  vs B  +0.00 %  cicli   61.507 G  user  27.90 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   211.746 G (dispersione 0.01 %)  vs B  +0.07 %  cicli   61.078 G  user  27.75 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 19:49:53
+giro 6 (A=/private/tmp/phpr-s195W18-A B=/private/tmp/phpr-s195W18-B) load=1.66: rc=0
+binario A = /private/tmp/phpr-s195W18-A sha abb48858f9a1bc43
+binario B = /private/tmp/phpr-s195W18-B sha b76c4f8a57048f51
+A          istruzioni   211.447 G (dispersione 0.05 %)  vs A  +0.00 %  cicli   60.618 G  user  27.60 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   211.284 G (dispersione 0.02 %)  vs A  -0.08 %  cicli   60.829 G  user  27.71 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 19:56:06
+esito rc=0 2026-12-05 19:56:06
