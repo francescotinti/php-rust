@@ -1,0 +1,35 @@
+coda CI vuota, lock preso 2026-12-05 06:34:10; Data libera 11G
+accettazione s195w16: rc=0
+build dev-release: rc=0
+catena S-190: rc=0 (wp190-harness/s190-c2-catena-s195w16.out)
+batteria cargo test --release: rc=0 (passati/falliti/ignorati 1804/0/2)
+esito rc=0 2026-12-05 06:52:40
+ORM giro B,A (costruiti dai commit): rc=0
+binario B = f9ccc80233944e644c8121a5120797f723fde34e sha b76c4f8a57048f51
+binario A = 3c9ca75300b0cd2c745439de4d4fb6a9094e5b34 sha 4c755d09e57dc5f6
+B          istruzioni   211.470 G (dispersione 0.02 %)  vs B  +0.00 %  cicli   61.312 G  user  27.95 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   211.507 G (dispersione 0.07 %)  vs B  +0.02 %  cicli   60.731 G  user  27.70 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 06:59:47
+hash B b76c4f8a57048f51 A 4c755d09e57dc5f6
+ORM giro A,B: rc=0
+binario A = /private/tmp/phpr-s195W16-A sha 4c755d09e57dc5f6
+binario B = /private/tmp/phpr-s195W16-B sha b76c4f8a57048f51
+A          istruzioni   211.471 G (dispersione 0.01 %)  vs A  +0.00 %  cicli   60.956 G  user  27.81 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+B          istruzioni   211.410 G (dispersione 0.05 %)  vs A  -0.03 %  cicli   60.949 G  user  27.80 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-05 07:02:01
+macchina ferma 2026-12-05 07:11:01 load=1.73
+WordPress giro W,B,A: rc=0
+binario A = /private/tmp/phpr-s195W16-A sha 4c755d09e57dc5f6
+W          istruzioni  3436.717 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1174.207 G  user 650.43 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+B          istruzioni  3436.440 G (dispersione 0.00 %)  vs W  -0.01 %  cicli 1169.851 G  user 648.26 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+A          istruzioni  3438.318 G (dispersione 0.00 %)  vs W  +0.05 %  cicli 1174.179 G  user 650.42 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-12-05 07:50:29
+WordPress giro W,A,B: rc=0
+binario B = /private/tmp/phpr-s195W16-B sha b76c4f8a57048f51
+W          istruzioni  3436.600 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1171.464 G  user 649.01 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+A          istruzioni  3440.502 G (dispersione 0.00 %)  vs W  +0.11 %  cicli 1171.317 G  user 648.94 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+B          istruzioni  3442.327 G (dispersione 0.00 %)  vs W  +0.17 %  cicli 1167.747 G  user 647.11 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-12-05 09:03:44
+esito rc=0 2026-12-05 09:03:44
