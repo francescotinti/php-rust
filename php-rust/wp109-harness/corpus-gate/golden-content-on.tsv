@@ -236,7 +236,7 @@ f92dcb2c5505fa42e37b8f8241f2609759a1c2f1268ef828666ff5b90b2d2c4c	/Volumes/Extrem
 1d0106563f2dcfb8c7da1caba89b6801cca272d42c844fe4afa94f1dea2c870d	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_001.phpt
 a67729cf779112e904b8874d6dac89e6e83d3a84ba079366169d3e9216440ae8	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_002.phpt
 5e9a2dc90b6448f7c6990a1a8b3021e4da2544f23ab3d0d14a9759bccccb8bd9	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_003.phpt
-1c60807de27bdb69c4e671c7625d4751d5ecd7fbbb1220a9d3c51b9eb36aa2f7	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_005.phpt
+00ea7a370bf09f7bf3c99b1217d78d34c65e987716c49a8daa3df6c8499f3ed7	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_005.phpt
 8f33ac97d00abcc5b30fc50dc43eaf50bd6c9ef2782ddec8e0c5b64c994ceb3a	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_009.phpt
 c41780b093b9794ec4fb06b7c0231a2d967114c3bb0c7406df1a1bd6010e1645	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_array_array_slice_type.phpt
 94bc1bcf12d930ce25587e66a843484ff8e83b24fc3aef95239d09a89955e55a	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_array_array_slice_type_strict.phpt
@@ -1075,7 +1075,7 @@ ba687625cf050b41413da6d1a6f25c4449044a13ac74e79cb479fdeb78e16248	/Volumes/Extrem
 f02db8e79ee36e653f146d36f5f445c4166cb04c7a689e5e5930d1520d4987a8	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/remove_predecessor_of_pi_node.phpt
 fd7cff17b5a793ffda4cb940deae52264089c7591ab73d547ac7131ffeec88f7	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/require_parse_exception.phpt
 4a70f07343742b01d807e4430190b61fea4f09fd2d830a3eb271db11cb6a0381	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/required_param_after_optional.phpt
-3cacadf548c07d067e4bf090f1eaa5af962ecd9cce1e2d2e81e8f80a3dd5a4fb	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/required_param_after_optional_named_args.phpt
+733937964c82e6eac4ae13bc5ab7e810fa0c9c8052228c58c325fd28d0b25da5	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/required_param_after_optional_named_args.phpt
 33becad6ec6bea656d295f74aef5cfccf4b173729d3c7502b7e88e04e416be7d	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/resource_key.phpt
 d89b657d77c422de77a3310a11a81a3189b2eb164839eb78ba3ea4214fda1bcb	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/restore_error_reporting.phpt
 90a2a0dd060d5a8d10d6eb0d3c2e2ccb08968224bc699f6355f1bdc8cf6a5fec	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/restrict_globals/invalid_assign_op.phpt
