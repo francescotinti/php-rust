@@ -262,6 +262,10 @@ impl<'m> Vm<'m> {
                 for v in &partial {
                     self.gc_note(v);
                 }
+                while self.frames[top].iters.len() > r.iters as usize {
+                    let it = self.frames[top].iters.pop().expect("iter");
+                    self.gc_note_iter(&it);
+                }
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats
                 // the yield-from expression as having thrown. Stale state here

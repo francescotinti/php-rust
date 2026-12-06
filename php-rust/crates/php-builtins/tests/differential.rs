@@ -85,6 +85,12 @@ const CORPUS: &[&str] = &[
     // json scanner errors (CTRL_CHAR at EOF/control byte, UTF16 lone surrogate);
     // JSON_THROW_ON_ERROR: exception code = error, global error state untouched
     r#"foreach (['"x', "[\"a\x1f", '"\ud800A"', '["\udc00"', '"a\u00', '[1,]'] as $s) { json_decode($s); echo json_last_error(), json_last_error_msg(), var_export(json_validate($s), true), json_last_error(), '|'; } try { json_decode('"x', flags: JSON_THROW_ON_ERROR); } catch (JsonException $e) { echo $e->getCode(), json_last_error(); } try { json_encode(NAN, JSON_THROW_ON_ERROR); } catch (JsonException $e) { echo $e->getCode(), json_last_error(); }"#,
+    // BP_VAR_IS down nullsafe chains; isset/empty($this) outside object context
+    r#"echo $u?->a ?? 'n', $u?->a->b ?? 'n', $u->a['k']->c ?? 'n'; var_dump(isset($u?->a), empty($u?->a)); function q() { return isset($this); } class A { static function s() { return [isset($this), empty($this)]; } function i() { return isset($this); } } var_dump(q(), A::s(), (new A)->i(), (static fn() => isset($this))());"#,
+    // UnhandledMatchError is catchable as itself
+    r#"try { echo match ('x') { 1 => 'a' }; } catch (UnhandledMatchError $e) { echo get_class($e), $e->getMessage(); }"#,
+    // foreach rewinds a generator: closed/advanced ones throw; a caught exception frees inner iterators
+    r#"function g() { yield 1; yield 2; } $x = g(); foreach ($x as $v) echo $v; try { foreach ($x as $v) echo $v; } catch (Exception $e) { echo $e->getMessage(); } $x = g(); $x->next(); try { foreach ($x as $v) echo $v; } catch (Exception $e) { echo $e->getMessage(); } foreach ([1, 2] as $a) { try { foreach (g() as $b) throw new Exception; } catch (Exception $e) { echo 'c'; } echo $a; }"#,
     // /x keeps whitespace and # inside a class literal (Blade @foreach scan)
     r#"preg_match_all('/\B@(\w+)([ \t]*)(\( ( [\S\s]*? ) \))?/x', "@foreach (\$a as \$b) @if(\$c)", $m); echo json_encode($m); preg_match_all('/[# ]+/x', 'a #b', $m); echo json_encode($m);"#,
     // named groups + numbered/relative subroutine calls (Blade component tags)

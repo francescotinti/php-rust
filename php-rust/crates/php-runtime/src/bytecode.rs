@@ -1805,6 +1805,7 @@ pub struct ExcRegion {
     pub end: Addr,
     pub target: Addr,
     pub is_finally: bool,
+    pub iters: u32, // foreach iterators open at the try; deeper ones freed on catch (FE_FREE)
 }
 
 /// The root of a mixed property/index write path ([`Op::FieldAssign`] &c.): a

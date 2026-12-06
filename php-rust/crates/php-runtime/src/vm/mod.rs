@@ -25973,8 +25973,13 @@ mod tests {
         let out = run_module(&module, &Registry::default());
         match out.fatal {
             Some(PhpError::Error(m)) => assert_eq!(m, "Unhandled match case 5"),
+            Some(PhpError::Thrown(_)) => {}
             other => panic!("expected UnhandledMatchError, got {other:?}"),
         }
+        assert_eq!(
+            vm_stdout(b"<?php try { echo match ('x') { 1 => 'a' }; } catch (UnhandledMatchError $e) { echo get_class($e), ': ', $e->getMessage(); }"),
+            b"UnhandledMatchError: Unhandled match case 'x'"
+        );
         // A class with __toString auto-implements Stringable.
         assert_eq!(
             vm_stdout(b"<?php class A { function __toString():string { return 'x'; } } class B {} echo ((new A) instanceof Stringable)?'1':'0', ((new B) instanceof Stringable)?'1':'0';"),

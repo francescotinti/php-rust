@@ -3261,7 +3261,16 @@ impl<'m> super::Vm<'m> {
                         if was_primed {
                             self.resume_generator(&rc, Zval::Null)?;
                         } else {
+                            // foreach = get_iterator + rewind (zend_generators.c):
+                            // a finished generator can't be traversed, one moved
+                            // past its first yield can't be rewound.
+                            if matches!(rc.borrow().status, GenStatus::Done) {
+                                return Err(self.gen_exception("Cannot traverse an already closed generator"));
+                            }
                             self.ensure_started(&rc)?;
+                            if rc.borrow().advanced {
+                                return Err(self.gen_exception("Cannot rewind a generator that was already run"));
+                            }
                         }
                         let (k, v, done) = {
                             let gs = rc.borrow();
@@ -6935,10 +6944,12 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::MatchError(slot) => {
                     let subj = read_slot(&self.frames[top].slots[*slot as usize]);
-                    return Err(PhpError::Error(format!(
-                        "Unhandled match case {}",
-                        match_case_repr(&subj)
-                    )));
+                    let msg = format!("Unhandled match case {}", match_case_repr(&subj));
+                    // A real UnhandledMatchError, so `catch (UnhandledMatchError)` sees it.
+                    if let Some(cid) = self.class_index.get(&b"unhandledmatcherror"[..]).copied() {
+                        return Err(PhpError::Thrown(self.synthesize_throwable(cid, &msg)?));
+                    }
+                    return Err(PhpError::Error(msg));
                 }
                 Op::Sweep { main } => {
                     scn!(Sweep: op);

@@ -45,6 +45,7 @@ impl<'a> super::FnCompiler<'a> {
         // can tell an outside-the-body target from an inside-the-body one.
         let outer_scope_len = self.scope_path.len();
         let start = self.here();
+        let iters = self.loops.iter().filter(|l| l.has_iter).count() as u32;
         if has_finally {
             // Route control transfers in the body/catches through this finally.
             self.finally_scopes.push(FinallyScope { sites: Vec::new(), loop_depth: self.loops.len() });
@@ -54,7 +55,7 @@ impl<'a> super::FnCompiler<'a> {
         let after_body = self.emit(Op::Jump(Addr::MAX)); // normal completion → finally / after
         let catch_addr = self.here();
         if !catches.is_empty() {
-            self.exc_regions.push(ExcRegion { start, end: body_end, target: catch_addr, is_finally: false });
+            self.exc_regions.push(ExcRegion { start, end: body_end, target: catch_addr, is_finally: false, iters });
         }
         // Catch dispatch: one `CatchMatch` per clause (body forward-referenced),
         // then `Rethrow` if none matched.
@@ -102,6 +103,7 @@ impl<'a> super::FnCompiler<'a> {
                 end: finally_entry,
                 target: finally_entry,
                 is_finally: true,
+                iters,
             });
             // Record the protected range for `goto`-through-finally routing (EXC-2b).
             self.goto_finally_meta.push((start..finally_entry, finally_entry, outer_scope_len));
