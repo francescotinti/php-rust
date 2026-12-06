@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use super::*;
 mod cmp_fast;
+mod slot_load;
 
 // S-102 punto 4 (A-BA-103-1): hook compatti del census pila operandi —
 // `scn!(Sito: op)` conta una esecuzione dell'arm, `scn!(Sito: Prim = n)`
@@ -356,28 +357,6 @@ impl<'m> super::Vm<'m> {
         let rhs = self.frames[top].stack.pop().expect("Binary rhs");
         let lhs = self.frames[top].stack.pop().expect("Binary lhs");
         self.binary_value_ab(b, lhs, rhs)
-    }
-
-    /// Owned slot read with the semantics of the `LoadVar` the lowering pass
-    /// folded away (WP-44 v3, re-armed S-97.1): queue the PHP 8 "Undefined
-    /// variable" warning on `Undef` — the pass folds a slot only after
-    /// proving the slot's name equals the LoadVar's name const, so the
-    /// message is byte-identical — and deref-clone a Ref. The name resolves
-    /// seed-aware (`unit_slot_name`): a linked `{main}` cedes its
-    /// `slot_names` table to the VM seed prefix (WP-65) AFTER the pass ran,
-    /// and the seed prefix is byte-identical to the ceded table by contract.
-    fn reg_load_slot(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
-        let i = slot as usize;
-        if matches!(self.frames[top].slots[i], Zval::Undef) {
-            let msg = format!(
-                "Undefined variable ${}",
-                String::from_utf8_lossy(
-                    super::unit_slot_name(&self.seed_globals, f, i).unwrap_or(b"")
-                )
-            );
-            self.diags.push(Diag::Warning(msg));
-        }
-        read_slot(&self.frames[top].slots[i])
     }
 
     /// Sink a fused result into a slot, replicating `Op::StoreSlot` in full:
@@ -997,14 +976,16 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if raw & crate::bytecode::PropIc::RO != 0 { self.ro_mark_slot(o, slot); } // S-194 P4
-                    let wr = match super::field_plain::write_slot(o, slot, value.clone()) { Ok(old) => old, Err(v) => self.write_stale_slot(&target, name, cur, v)? }; // S-194 P3
+                    // A discarded result (`PropSetPop`) moves the value into the slot instead of cloning it.
+                    let (to_write, kept) = if DISCARD { (value, None) } else { (value.clone(), Some(value)) };
+                    let wr = match super::field_plain::write_slot(o, slot, to_write) { Ok(old) => old, Err(v) => self.write_stale_slot(&target, name, cur, v)? }; // S-194 P3
                     if let Some(old) = wr {
                         #[cfg(feature = "zval-census")]
                         super::zvalcensus::note_gcnote_site_propset_old();
                         self.gc_note(&old);
                         dcn!(PropSet: &old); // il vecchio valore muore qui
                     }
-                    if !DISCARD {
+                    if let Some(value) = kept {
                         scn!(PropSet: Push = 1);
                         self.frames[top].stack.push(value);
                     }

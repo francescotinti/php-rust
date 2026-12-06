@@ -1891,6 +1891,7 @@ name = "php-cli"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "libmimalloc-sys",
  "log",
  "mimalloc",
  "php-builtins",
