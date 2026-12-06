@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through;
+mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
 mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
@@ -854,7 +854,7 @@ pub fn vm_new<'m>(
         tidy_docs: HashMap::default(),
         next_tidy: 1,
         stream_chunk_sizes: HashMap::default(),
-        seed_aliases: Vec::new(), seed_index: Default::default(), seed_reg: Default::default(),
+        seed_aliases: Vec::new(), seed_index: Default::default(), seed_reg: Default::default(), seed_fp: Default::default(),
         prelude_fns: Vec::new(),
         umask: 0o22,
         dom_docs: HashMap::default(),
@@ -3661,7 +3661,7 @@ pub struct Vm<'m> {
     /// `class_alias` entries as `(alias, original)` names, threaded into every
     /// later unit's lowering so `extends AliasName` resolves to the original
     /// class decl (index-only: no clone, mangling/identity preserved).
-    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>, seed_index: seed_index::SeedIndexCache, seed_reg: std::cell::RefCell<seed_index::SeedReg>,
+    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>, seed_index: seed_index::SeedIndexCache, seed_reg: std::cell::RefCell<seed_index::SeedReg>, seed_fp: std::cell::RefCell<seed_fp::SeedFp>,
     /// The main module's compiled prelude functions (leading indices of
     /// `main.functions`, one per prelude `FnDecl`), shared into every seeded
     /// unit compile (WP-20): an include/eval unit `Rc`-reuses these bodies
@@ -7190,12 +7190,10 @@ impl<'m> Vm<'m> {
         // global SLOT INDICES by position (and trait bodies by key), and
         // runtime code can mint fresh global slots (`global $x`, `$GLOBALS`)
         // in request-dependent order — same count, different layout.
-        for (k, _) in &self.seed_traits {
-            k.hash(&mut h);
-        }
-        for g in &self.seed_globals {
-            g.hash(&mut h);
-        }
+        // Running digests of both append-only lists (vm/seed_fp.rs).
+        let d = self.seed_fp.borrow_mut().digests(&self.seed_traits, &self.seed_globals);
+        debug_assert_eq!(d, seed_fp::digests_full(&self.seed_traits, &self.seed_globals), "seed_fp drift");
+        (self.seed_traits.len(), d.0, self.seed_globals.len(), d.1).hash(&mut h);
         self.classes.len().hash(&mut h);
         self.statics.len().hash(&mut h);
         self.linked_functions.len().hash(&mut h);
