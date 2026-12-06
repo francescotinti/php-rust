@@ -492,3 +492,57 @@ t(fn()=>probe(function(){$g='K::s';return $g(...['b'=>1]);}));"##;
 #8 "sum=1 n=2""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 18 (S-195): named arguments collected into the variadic pack stay in the trace's args when no
+/// positional reaches the pack (and never show in `func_get_args`); found next to it by the differential fuzz: a typed
+/// pack behind a missing required parameter is not converted before "Too few arguments".
+#[test]
+fn the_eighteenth_review_root_stays_cured() {
+    let script = r##"function bt(){$f=debug_backtrace()[1];return implode(',',array_map('json_encode',$f['args'])).'|'.count($f['args']);}
+function v1(...$r){return bt();}
+function v2($a,...$r){return bt();}
+function v3(...$r){throw new Exception('e');}
+class C{function m(...$r){return bt();} static function s(...$r){return bt();}}
+echo "#1 ",v1(...['k'=>1,'j'=>null]),"\n";
+echo "#2 ",v1(k:1),"\n";
+echo "#3 ",v1(5,k:1),"\n";
+echo "#4 ",v2(5,k:1),"\n";
+echo "#5 ",v2(a:5,k:1),"\n";
+echo "#6 ",call_user_func_array('v1',['k'=>1]),"\n";
+echo "#7 ",call_user_func_array('v1',[3,'k'=>1]),"\n";
+echo "#8 ",(new C)->m(k:1),"\n";
+echo "#9 ",C::s(...['k'=>1]),"\n";
+try{v3(k:1,j:2);}catch(Exception $e){echo "#10 ",implode(',',$e->getTrace()[0]['args']),"\n";}
+$f='v1';echo "#11 ",$f(...['k'=>1]),"\n";
+function v4(...$r){return func_num_args().'|'.count(func_get_args());}
+echo "#12 ",v4(k:1),v4(1,k:1),"\n";
+set_error_handler(function($n,$s){echo "[$s]";return true;});
+function g1($a,int ...$r){return 1;}
+function g2(int $a,$b,int ...$r){return 1;}
+foreach([fn()=>g1(z:2.5),fn()=>call_user_func_array('g1',['z'=>'1.5']),fn()=>g2(a:1,k:'y'),fn()=>g1(1,z:2.5)] as $i=>$f){try{echo "#g$i ",json_encode($f()),"\n";}catch(Throwable $e){echo "#g$i ",get_class($e),": ",preg_replace('/ in .*? on line \d+/','',$e->getMessage()),"\n";}}"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 1,null|2
+#2 1|1
+#3 5,1|2
+#4 5,1|2
+#5 5,1|2
+#6 1|1
+#7 3,1|2
+#8 1|1
+#9 1|1
+#10 1,2
+#11 1|1
+#12 0|01|1
+#g0 #g0 ArgumentCountError: Too few arguments to function g1(), 0 passed and exactly 1 expected
+#g1 #g1 ArgumentCountError: Too few arguments to function g1(), 0 passed and exactly 1 expected
+#g2 #g2 ArgumentCountError: Too few arguments to function g2(), 1 passed and exactly 2 expected
+#g3 [Implicit conversion from float 2.5 to int loses precision]1"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

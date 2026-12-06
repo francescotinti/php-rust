@@ -6975,7 +6975,7 @@ impl<'m> super::Vm<'m> {
             ));
         }
         let mut arr = PhpArray::new();
-        for v in self.current_frame_args(top) {
+        for v in self.current_frame_args(top, false) {
             let _ = arr.append(v);
         }
         Ok(Zval::Array(Rc::new(arr)))
@@ -7001,7 +7001,7 @@ impl<'m> super::Vm<'m> {
                 "func_get_arg(): Argument #1 ($position) must be less than the number of the arguments passed to the currently executed function".to_string(),
             ));
         }
-        let all = self.current_frame_args(top);
+        let all = self.current_frame_args(top, false);
         Ok(all[pos as usize].clone())
     }
     /// The `sprintf`/`printf` family (Session D2): resolve object arguments to their

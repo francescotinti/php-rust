@@ -10524,7 +10524,7 @@ impl<'m> Vm<'m> {
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(),
                 object,
-                args: if ignore_args { Vec::new() } else { self.current_frame_args(i) },
+                args: if ignore_args { Vec::new() } else { self.current_frame_args(i, true) },
                 is_eval: f.eval_origin().is_some(),
             });
         }
@@ -10719,7 +10719,7 @@ impl<'m> Vm<'m> {
     /// their slots (so a parameter reassigned in the body is reflected, matching
     /// PHP), while surplus arguments come from the variadic array (variadic callee)
     /// or the `extra_args` snapshot taken at bind time (non-variadic callee).
-    fn current_frame_args(&self, top: usize) -> Vec<Zval> {
+    fn current_frame_args(&self, top: usize, named: bool) -> Vec<Zval> {
         let frame = &self.frames[top];
         let a = frame.argc as usize;
         let p = frame.func.n_params as usize;
@@ -10740,9 +10740,9 @@ impl<'m> Vm<'m> {
                 for i in 0..a.min(v) {
                     out.push(frame.slots[i].deref_clone());
                 }
-                if a > v {
+                { // S-195: a trace (`named`) shows the pack's NAMED entries, also when no positional reached it; `func_get_args` never does
                     if let Zval::Array(arr) = &frame.slots[v] {
-                        for (_, e) in arr.iter() {
+                        for (_, e) in arr.iter().filter(|(k, _)| if matches!(k, Key::Str(_)) { named } else { a > v }) {
                             out.push(e.deref_clone());
                         }
                     }
@@ -13659,7 +13659,7 @@ impl<'m> Vm<'m> {
             }
             // PHP renders each frame's call arguments inline (`f(42, 'x')`),
             // scalars literal and strings quoted/truncated (`format_bt_arg`).
-            let frame_args = self.current_frame_args(k);
+            let frame_args = self.current_frame_args(k, true);
             // An include/require unit frame renders as its construct keyword
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {

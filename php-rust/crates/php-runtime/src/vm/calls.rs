@@ -337,6 +337,14 @@ fn byref_str_reads_int(referent: &Zval, hint: &TypeHint, diags: &mut php_types::
 
 pub(super) use crate::compile::DUP_NAME;
 
+/// S-195: a non-empty variadic pack behind a required parameter left unbound — the body's "Too few arguments" comes
+/// first (Zend checks the pack in RECV_VARIADIC, after every RECV), so the pack is neither checked nor converted.
+#[cold]
+#[inline(never)]
+fn pack_behind_gap(func: &Func, slots: &[Zval], v: usize) -> bool {
+    func.param_required.iter().take(v).enumerate().any(|(i, &r)| r && matches!(slots[i], Zval::Undef))
+}
+
 #[cold]
 #[inline(never)]
 fn dup_named(name: &[u8]) -> PhpError {
@@ -1011,6 +1019,7 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     fn check_byref_pack(&mut self, top: usize, func: &Func, v: usize, strict: bool, call_line: Line) -> Result<(), PhpError> {
         let Some(hint) = func.param_hints.get(v).and_then(|h| h.as_ref()) else { return Ok(()) };
+        if pack_behind_gap(func, &self.frames[top].slots, v) { return Ok(()); }
         let items: Vec<(Key, Zval)> = match &self.frames[top].slots[v] {
             Zval::Array(a) if a.len() > 0 => a.iter().map(|(k, x)| (k.clone(), x.clone())).collect(),
             _ => return Ok(()),
@@ -1702,7 +1711,7 @@ impl<'m> Vm<'m> {
                         }
                         _ => Vec::new(),
                     };
-                    if !items.is_empty() {
+                    if !items.is_empty() && !pack_behind_gap(func, &self.frames[top].slots, v) {
                         let mut coerced = PhpArray::new();
                         for (idx, (k, val)) in items.into_iter().enumerate() {
                             match self.coerce_or_check_hint(val, &hint, strict) {
