@@ -22,6 +22,7 @@ mod env;
 mod html;
 mod html_utf8;
 mod strip_allow;
+mod substr_arr;
 mod idn;
 mod file;
 mod realpath_cache;

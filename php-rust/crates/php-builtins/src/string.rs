@@ -1729,10 +1729,13 @@ pub fn stripslashes(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Str(PhpStr::new(out)))
 }
 
-/// `substr_replace($string, $replace, $start, $length = ∞)` (scalar form): splice
+/// `substr_replace($string, $replace, $start, $length = ∞)` (array forms: substr_arr): splice
 /// `$replace` into `$string` over the `[start, start+length)` window; negative
 /// start/length count from the end, `length = 0` inserts.
 pub fn substr_replace(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    if let Some(r) = crate::substr_arr::dispatch(args, ctx)? {
+        return Ok(r);
+    }
     let s = str_at(args, ctx, 0, "substr_replace", 3)?;
     let repl = str_at(args, ctx, 1, "substr_replace", 3)?;
     let len_i = s.len() as i64;
