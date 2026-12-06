@@ -1,0 +1,28 @@
+2,6c2,6
+< """s195-corpus-emenda-named.py — S-195, declared emend of the corpus gate for named arguments through runtime callables and
+< #[\\Deprecated] on user functions (forms nine to fourteen, tip 1ff83abe). DECLARED COPY of s195-corpus-emenda-self.py: only the two name
+< lists, the run directory (the local CI's corpus run of the tip, same code as the acceptance that follows), the output name and two
+< message strings change. Eleven frozen Zend failures pass now; thirteen more still fail with a different output (each checked against
+< the oracle: closer or equal, none further). Same asserts as the original; the caller replays the gate and commits only on rc=0.
+---
+> """s195-corpus-emenda-ventesima.py — S-195, declared emend of the corpus gate for the twentieth form (cures of reviewer round 16 and
+> of the differential fuzz, tip ba1c9ee8). DECLARED COPY of s195-corpus-emenda-named.py: only the two name lists, the run directory (the
+> local CI's corpus run of the tip), the output name and two message strings change. Two frozen Zend failures pass now; one more still
+> fails with a different output (type_checking_weak: 43 lines away from the oracle on s192, 41 now — closer). Same asserts as the
+> original; the caller replays the gate and commits only on rc=0.
+11,13c11,13
+< RUN = pathlib.Path("/Volumes/Extreme Pro/Claude/phpr-ci/out/1ff83abe11c0/corpus")
+< NOW = ["attributes/deprecated/functions/deprecated_handler_003.phpt","attributes/deprecated/functions/error_code_001.phpt","attributes/deprecated/functions/message_004.phpt","attributes/deprecated/functions/message_005.phpt","attributes/deprecated/functions/throwing_error_handler_002.phpt","attributes/deprecated/functions/throwing_error_handler_003.phpt","attributes/deprecated/message_001.phpt","attributes/deprecated/message_002.phpt","attributes/deprecated/message_003.phpt","attributes/deprecated/message_004.phpt","named_params/call_user_func_array.phpt"]
+< MOVED = ["attributes/delayed_target_validation/with_Deprecated.phpt","attributes/deprecated/functions/001.phpt","attributes/deprecated/functions/deprecated_handler_001.phpt","attributes/deprecated/functions/deprecated_handler_002.phpt","attributes/deprecated/functions/throwing_error_handler_001.phpt","attributes/deprecated/type_validation_001.phpt","attributes/deprecated/type_validation_002.phpt","attributes/deprecated/type_validation_003.phpt","attributes/deprecated/type_validation_004.phpt","attributes/nodiscard/008.phpt","constexpr/new_named_params.phpt","function_arguments/gh20435.phpt","named_params/variadic.phpt"]
+---
+> RUN = pathlib.Path("/Volumes/Extreme Pro/Claude/phpr-ci/out/ba1c9ee821af/corpus")
+> NOW = ["call_user_functions/call_user_func_by_ref.phpt","constexpr/new_named_params.phpt"]
+> MOVED = ["type_declarations/union_types/type_checking_weak.phpt"]
+24c24
+< out = ["S-195, emenda dichiarata del corpus-gate (argomenti con nome via callable a run-time e `#[\\Deprecated]`; zero pass->fail)"]
+---
+> out = ["S-195, emenda dichiarata del corpus-gate (ventesima forma: cure del giro 16 e del fuzz; zero pass->fail)"]
+44c44
+< (P / "wp195-harness/s195-corpus-emenda-named.out").write_text("\n".join(out) + "\n")
+---
+> (P / "wp195-harness/s195-corpus-emenda-ventesima.out").write_text("\n".join(out) + "\n")

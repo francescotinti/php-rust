@@ -240,7 +240,6 @@ a67729cf779112e904b8874d6dac89e6e83d3a84ba079366169d3e9216440ae8	/Volumes/Extrem
 8f33ac97d00abcc5b30fc50dc43eaf50bd6c9ef2782ddec8e0c5b64c994ceb3a	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_009.phpt
 c41780b093b9794ec4fb06b7c0231a2d967114c3bb0c7406df1a1bd6010e1645	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_array_array_slice_type.phpt
 94bc1bcf12d930ce25587e66a843484ff8e83b24fc3aef95239d09a89955e55a	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_array_array_slice_type_strict.phpt
-edae1d285f4698a1d29b24e09bbb3cb692d90cf0e8d1fc130a43a175638b26a3	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_by_ref.phpt
 cbf57d6b05d8f56cdf2b9426973d7bcd9e884116c4b4f8f22df82b9a5c81132c	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/callable_param_exception_leak.phpt
 17c1023cf671014c1968acfdbe4fa7a51cbba7136d229df5f6d56c1229a7b7f8	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/callable_self_parent_static_deprecation.phpt
 ed59502a3f0cb51c95962da31957abb4792a4dda2968f174ad05161fdc4b6810	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/class_alias/bug62343.phpt
@@ -352,7 +351,6 @@ fc0acc6a6a4d1c7d6dd421eafb2bdd0b379cb061df84310d7086d21e1addf840	/Volumes/Extrem
 d38b5ca786d2b1f643e13c71065665c7e929e5c26c1a17a9da5706eb7e017727	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/gh7771_2.phpt
 419bba438d011180dd55b7c3cb999af767133dc8abd3042661d7c5072f7157ab	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/gh7771_3.phpt
 d42285573f02ed602d763bb62350504fab622a36ea895ef96bd65e36a21c3416	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/new.phpt
-5a44c82864787858e8e3dc761a1e5a700052a6a26f6065596e681cbdb593294c	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/new_named_params.phpt
 55c94d38c3461cccce30539e4b027336ebd4f99e6bda55e5e3ee4b833c560974	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/new_self_parent.phpt
 285cc40575b07933b9afa124f8f6de1d0be922131dd46efc8aea975167fa8472	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/ctor_promotion/ctor_promotion_by_ref.phpt
 330457cff5d54c2e83b226eada10a35c8f7bbaf6b383498bbb47dcc7dd37ea72	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/dead_array_type_inference.phpt
@@ -1317,7 +1315,7 @@ a94058647468e40f386a6c4c96505fc2604f6729964e6e2683eb46cccc951897	/Volumes/Extrem
 a2fc5e7bde12816a972d5f2496bf19dedf782ded2b66b1a1f72250a917a7f394	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/legal_default_values.phpt
 217972398081793f3c98a917273c83f42e98b8c8b7fc6e92e5a8d91bacbfdefa	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/prop_ref_assign.phpt
 68317fdc6863ad283af88f1736f8f191476cec5ff4ab752fbfd113807323254b	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/type_checking_strict.phpt
-0f8e83903836ee4e8895f18dff480f4784e15c925bf360839f37de229f39166e	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/type_checking_weak.phpt
+90145742f37667fc2dbbc6d240861bac943e3f81e49943e6fe4ed7504aafb67e	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/union_types/type_checking_weak.phpt
 fca804952115ccc1cb7bfa4b56b806bb697fcdf30a3d0990022289600b762d22	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/variance/class_order_autoload2.phpt
 b9be43450cb0127479692ad7d638132b1d57cb0425ed605fc487beaa877f549e	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/variance/class_order_autoload3.phpt
 37cf527e924aa68510676846aaa4237eedcbd089856465591bdb1266cd81bb2f	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/type_declarations/variance/class_order_autoload4.phpt

@@ -240,7 +240,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_009.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_array_array_slice_type.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_array_array_slice_type_strict.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/call_user_functions/call_user_func_by_ref.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/callable_param_exception_leak.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/callable_self_parent_static_deprecation.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/class_alias/bug62343.phpt
@@ -352,7 +351,6 @@
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/gh7771_2.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/gh7771_3.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/new.phpt
-/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/new_named_params.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/constexpr/new_self_parent.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/ctor_promotion/ctor_promotion_by_ref.phpt
 /Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/dead_array_type_inference.phpt
