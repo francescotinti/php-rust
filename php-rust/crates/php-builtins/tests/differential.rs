@@ -63,6 +63,10 @@ const CORPUS: &[&str] = &[
     r#"$f = new SplTempFileObject(); $f->fwrite("a\nb\n\nc\n"); foreach ([0, 2, 3, 9] as $s) { $f->seek($s); echo $f->key(), json_encode($f->current()), json_encode($f->valid()); } $f->rewind(); echo json_encode($f->fgets()), $f->key(); $f->next(); echo $f->key(), json_encode((string) $f);"#,
     // READ_CSV records spanning lines, SKIP_EMPTY, stored CSV control
     r#"$f = new SplTempFileObject(); $f->fwrite("a,\"b\nc\"\n1;2\n\nx\n"); foreach ([8, 8 | 1 | 4, 8 | 2 | 4] as $fl) { $f->setFlags($fl); foreach ($f as $k => $r) { echo $k, json_encode($r); } echo '|'; } $f->setCsvControl(';', '"', ''); $f->setFlags(0); $f->rewind(); echo json_encode($f->fgetcsv()), json_encode($f->fgetcsv());"#,
+    // /x keeps whitespace and # inside a class literal (Blade @foreach scan)
+    r#"preg_match_all('/\B@(\w+)([ \t]*)(\( ( [\S\s]*? ) \))?/x', "@foreach (\$a as \$b) @if(\$c)", $m); echo json_encode($m); preg_match_all('/[# ]+/x', 'a #b', $m); echo json_encode($m);"#,
+    // named groups + numbered/relative subroutine calls (Blade component tags)
+    r#"var_dump(preg_match('/(?<n>a)(\((?:(?>[^()]+)|(?-1))*\))(x)?/', 'a(b(c)d)', $m)); echo json_encode($m); var_dump(preg_match('/(?<n>a)(\((?:[^()]|(?2))*\))/', 'a(())', $m)); echo json_encode($m);"#,
 ];
 
 fn oracle_path() -> Option<String> {

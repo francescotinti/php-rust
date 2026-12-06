@@ -11,6 +11,8 @@
 
 use regex::RegexBuilder;
 mod clamp;
+mod syntax;
+use syntax::{opens_capture, parse_call, x_class_literals};
 use clamp::{asciify_class_escapes, clamp_negated_classes};
 use std::rc::Rc;
 
@@ -902,6 +904,11 @@ pub fn compile(pattern: &[u8]) -> Option<Engine> {
     // expression-language Lexer broke on it), and slicing the subject would
     // blind lookbehinds. Instead the compiled engine is wrapped in
     // [`Engine::Anchored`], whose searches filter on `match.start == offset`.
+    // PCRE `/x` keeps whitespace and `#` inside a class literal; the Rust engines strip them.
+    let body: std::borrow::Cow<str> = match flags.contains(&b'x').then(|| x_class_literals(&body)).flatten() {
+        Some(rw) => std::borrow::Cow::Owned(rw),
+        None => body,
+    };
     let anchored = flags.contains(&b'A');
     let wrap = |e: Engine| {
         let e = if anchored { Engine::Anchored(Box::new(e)) } else { e };
@@ -1495,13 +1502,26 @@ fn demix_numbered_backrefs(body: &str) -> Option<String> {
         }
         (n1 <= n_groups).then_some((n1, 2))
     };
-    // First sweep marks the targets so pass C can name their groups.
+    // First sweep marks the targets so pass C can name their groups (numbered
+    // backrefs and numbered/relative subroutine calls alike).
     let mut any_ref = false;
     {
         let mut in_class = false;
+        let mut opened = 0usize;
         let mut i = 0;
         while i < b.len() {
             let c = b[i];
+            if c == b'(' && !in_class {
+                if let Some((n, w)) = parse_call(b, i, opened, n_groups) {
+                    targets[n] = true;
+                    any_ref = true;
+                    i += w;
+                    continue;
+                }
+                if opens_capture(b, i) {
+                    opened += 1;
+                }
+            }
             if c == b'\\' && i + 1 < b.len() {
                 if !in_class {
                     if let Some((n, w)) = parse_ref(i) {
@@ -1568,6 +1588,19 @@ fn demix_numbered_backrefs(body: &str) -> Option<String> {
                 out.push(b'[');
             }
             b'(' => {
+                if let Some((n, w)) = parse_call(b, i, group_no, n_groups) {
+                    out.extend_from_slice(b"(?&");
+                    match &group_names[n] {
+                        Some(name) => out.extend_from_slice(name.as_bytes()),
+                        None => {
+                            out.extend_from_slice(SYN_BACKREF_PREFIX.as_bytes());
+                            out.extend_from_slice(n.to_string().as_bytes());
+                        }
+                    }
+                    out.push(b')');
+                    i += w;
+                    continue;
+                }
                 if b.get(i + 1) == Some(&b'?') {
                     // Count named groups (pass A logic) but emit unchanged.
                     match (b.get(i + 2), b.get(i + 3)) {
@@ -1579,7 +1612,10 @@ fn demix_numbered_backrefs(body: &str) -> Option<String> {
                     out.push(b'(');
                 } else {
                     group_no += 1;
-                    if targets[group_no] && group_names[group_no].is_none() {
+                    // Every unnamed group gets a (hidden) synthetic name, not just the
+                    // targets: with named groups present oniguruma stops numbering plain
+                    // ones, which would drop them from $matches.
+                    if group_names[group_no].is_none() {
                         out.extend_from_slice(b"(?<");
                         out.extend_from_slice(SYN_BACKREF_PREFIX.as_bytes());
                         out.extend_from_slice(group_no.to_string().as_bytes());
