@@ -2987,17 +2987,35 @@ impl<'m> super::Vm<'m> {
                     // Spread `$f(...$a)`: the arguments are the values of a runtime
                     // array (the callee sits beneath it), expanded in order.
                     let argsval = self.frames[top].stack.pop().expect("CallValueArgs array");
-                    let args = args_from_array_value(argsval);
                     let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
-                    self.invoke_value(callee, args)?;
+                    // String keys bind as named arguments for a function named
+                    // by a string (PHP 8.1); other callees keep the plain path.
+                    match callee.deref_clone() {
+                        Zval::Str(s) => {
+                            let (args, named) = split_args_from_array_value(argsval);
+                            self.invoke_named_with_names(s.as_bytes(), args, named)?;
+                        }
+                        _ => {
+                            let args = args_from_array_value(argsval);
+                            self.invoke_value(callee, args)?;
+                        }
+                    }
                 }
                 Op::CallNsFallbackArgs { name, fallback } => {
                     // Spread on the two-step namespaced lookup: arguments from a
                     // runtime array, resolution deferred like `CallNsFallback`.
                     let argsval =
                         self.frames[top].stack.pop().expect("CallNsFallbackArgs array");
-                    let args = args_from_array_value(argsval);
-                    self.invoke_named_fallback(&name, &fallback, args)?;
+                    let (args, named) = split_args_from_array_value(argsval);
+                    if named.is_empty() {
+                        self.invoke_named_fallback(&name, &fallback, args)?;
+                    } else if self.is_name_callable(&name) {
+                        self.invoke_named_with_names(&name, args, named)?;
+                    } else if self.is_name_callable(&fallback) {
+                        self.invoke_named_with_names(&fallback, args, named)?;
+                    } else {
+                        return Err(undefined_builtin(&name));
+                    }
                 }
                 Op::Throw => {
                     let v = self.frames[top].stack.pop().expect("throw operand");

@@ -1026,7 +1026,41 @@ impl<'a> super::FnCompiler<'a> {
                     return self.call(name, fallback, &combined, &[]);
                 }
             }
-            return Err(CompileError::Unsupported("builtin call with named arguments".into()));
+            // Not a builtin at all: a user function declared in another unit
+            // (Laravel's `rescue(..., report: false)` from Composer `files`).
+            // Defer resolution and named binding to run time through the args
+            // array (string keys = names), like the unknown-function spread path.
+            let known_builtin = self.ctx.registry.get(bname).is_some()
+                || crate::vm::host_builtin_out_param(bname).is_some()
+                || crate::vm::host_builtin_canonical(bname).is_some()
+                || crate::vm::host_builtin_scanf(bname).is_some()
+                || crate::vm::host_builtin_ref_first(bname).is_some();
+            if !known_builtin {
+                if let Some(fb) = fallback {
+                    self.build_args_array_named(args, named)?;
+                    self.emit(Op::CallNsFallbackArgs { name: name.into(), fallback: fb.into() });
+                } else {
+                    let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+                    self.emit(Op::PushConst(k));
+                    self.build_args_array_named(args, named)?;
+                    self.emit(Op::CallValueArgs);
+                }
+                return Ok(());
+            }
+            // A named-argument shape the compile-time reordering cannot
+            // express (a hole needing the builtin's default): fail at RUN time
+            // when the call executes, not the whole function at compile time
+            // — Laravel's Console Kernel has `stream_socket_client(..., timeout: 2)`
+            // on a cloud-only path. The pushed null keeps the stack balanced.
+            let msg = format!(
+                "VM: {}() with these named arguments is not supported yet",
+                String::from_utf8_lossy(bname)
+            );
+            let k = self.konst(Const::Str(php_types::PhpStr::new(msg.into_bytes())));
+            self.emit(Op::Fatal(k));
+            let null = self.konst(Const::Null);
+            self.emit(Op::PushConst(null));
+            return Ok(());
         }
         // Host builtins with a by-reference *output* parameter (`preg_match`'s
         // `&$matches` at index 2): checked BEFORE the plain host table because a

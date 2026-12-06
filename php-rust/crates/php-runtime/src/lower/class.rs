@@ -88,8 +88,8 @@ impl<'f> Lowerer<'f> {
             Some(t) => *t,
             None => {
                 return Err(LowerError::UndefinedClass {
-                    // `key` is already the FQN (S-72.6) — lowercase, which
-                    // the composer classmap/case-insensitive FS tolerates.
+                    // `key` is already the FQN (S-72.6), lowercased. Nested
+                    // `use` sites pre-check and report the declared case.
                     name: Box::from(key),
                     kind: MissingSym::Trait,
                     line: 0,
@@ -151,7 +151,18 @@ impl<'f> Lowerer<'f> {
         // Resolve any nested traits before flattening their members in.
         for u in &uses {
             for tn in u.trait_names.iter() {
-                let nk = self.resolve_class(tn).to_ascii_lowercase();
+                let fqn = self.resolve_class(tn);
+                let nk = fqn.to_ascii_lowercase();
+                // Unknown nested trait: surface it with its declared case so the
+                // autoload retry hands the autoloader `N\Trait`, not `n\trait`
+                // (Composer's classmap and PSR-4 paths are case-sensitive).
+                if !self.traits.contains_key(&nk) && !asts.contains_key(&nk) {
+                    return Err(LowerError::UndefinedClass {
+                        name: fqn,
+                        kind: MissingSym::Trait,
+                        line,
+                    });
+                }
                 self.resolve_trait(&nk, asts, in_progress)?;
             }
         }

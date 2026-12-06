@@ -1299,6 +1299,38 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// [`invoke_named`] with run-time **named** arguments (string keys of an
+    /// args array — `f(...$a)` or a call to a function from another unit with
+    /// `name: value` arguments). A user function binds through
+    /// [`build_named_frame`]; with no named arguments this is `invoke_named`.
+    /// Builtins reached this way take no named arguments (out of slice): the
+    /// first name is reported as unknown.
+    pub(super) fn invoke_named_with_names(
+        &mut self,
+        name: &[u8],
+        args: Vec<Zval>,
+        named: Vec<(Box<[u8]>, Zval)>,
+    ) -> Result<(), PhpError> {
+        if named.is_empty() {
+            return self.invoke_named(name, args);
+        }
+        let bare = name.strip_prefix(b"\\").unwrap_or(name);
+        let target = match self.module.find_fn_ci(bare) {
+            Some(idx) => Some((self.module, idx)),
+            None => self.linked_functions.get(LcKey::new(bare).as_slice()).copied(),
+        };
+        match target {
+            Some((fmod, idx)) => {
+                let callee = &fmod.functions[idx];
+                let display = String::from_utf8_lossy(&callee.name).into_owned();
+                let frame = build_named_frame(callee, fmod, &display, args, named)?;
+                self.enter_callee(frame)
+            }
+            None if self.is_name_callable(name) => Err(unknown_named_param(&named)),
+            None => self.invoke_named(name, args),
+        }
+    }
+
     /// Dispatch an unqualified namespaced call by name, performing PHP's two-step
     /// lookup: try the namespaced `name` first, then the global `fallback`. A
     /// namespaced function defined in another compilation unit (autoloaded /

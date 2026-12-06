@@ -1204,6 +1204,15 @@ impl<'f> Lowerer<'f> {
                     }
                     ClassRef::SelfClass | ClassRef::Static => match self.cur_class.clone() {
                         Some(c) => Expr { line, kind: ExprKind::Str(c.to_vec().into()) },
+                        // Inside a trait the class is the consumer, known only at
+                        // run time: `self::class` / `static::class` resolve it.
+                        None if self.cur_trait.is_some() => Expr {
+                            line,
+                            kind: ExprKind::ClassConst {
+                                class,
+                                name: Box::from(&b"class"[..]),
+                            },
+                        },
                         None => {
                             return Err(LowerError::Unsupported {
                                 what: "dynamic first-class callable",

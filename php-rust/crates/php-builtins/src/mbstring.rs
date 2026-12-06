@@ -6,7 +6,7 @@
 //! (see `diary/NEXT-mbstring.md`, D-MB1). See the design pass for scope.
 
 use php_runtime::Ctx;
-use php_types::{convert, PhpArray, PhpError, PhpStr, Zval, ZStr};
+use php_types::{convert, Key, PhpArray, PhpError, PhpStr, Zval, ZStr};
 
 /// Fetch the first (`$string`) argument, string-coerced. A missing argument is
 /// the shared arity `Error`.
@@ -1812,6 +1812,35 @@ fn parse_enc_list(v: &Zval, ctx: &mut Ctx) -> Vec<Vec<u8>> {
 /// `$string` from `$from_encoding` (UTF-8 by default, or detected from a
 /// list/comma string) to `$to_encoding`.
 pub fn mb_convert_encoding(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    // `array|string $string`: an array converts recursively — string values
+    // and string keys transcoded, other scalars kept (Symfony Console's
+    // `splitStringByWidth` returns `mb_convert_encoding($lines, …)`).
+    if let Some(Zval::Array(arr)) = args.first().map(|a| a.deref_clone()) {
+        let mut out = PhpArray::new();
+        for (k, v) in arr.iter() {
+            let key = match k {
+                Key::Str(ref ks) => {
+                    let mut sub = args.to_vec();
+                    sub[0] = Zval::Str(ks.clone());
+                    match mb_convert_encoding(&sub, ctx)? {
+                        Zval::Str(c) => Key::Str(c),
+                        _ => k.clone(),
+                    }
+                }
+                other => other.clone(),
+            };
+            let val = match v.deref_clone() {
+                inner @ (Zval::Str(_) | Zval::Array(_)) => {
+                    let mut sub = args.to_vec();
+                    sub[0] = inner;
+                    mb_convert_encoding(&sub, ctx)?
+                }
+                other => other,
+            };
+            out.insert(key, val);
+        }
+        return Ok(Zval::Array(std::rc::Rc::new(out)));
+    }
     let s = arg_str(args, "mb_convert_encoding", ctx)?;
     let to_raw = convert::to_zstr(
         args.get(1).ok_or_else(|| {

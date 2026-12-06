@@ -450,8 +450,7 @@ impl<'a> super::FnCompiler<'a> {
     /// object-property write `$o->p = rhs` / `$this->p = rhs` (OOP-1). Mixed
     /// property+index chains (`$o->a[$k] = …`) remain out of slice.
     pub(super) fn assign_place(&mut self, place: &Place, rhs: &Expr) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_place(p, rhs));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -505,8 +504,7 @@ impl<'a> super::FnCompiler<'a> {
     /// object/array path to `FieldUnset`, a plain array element to `UnsetPath`, and
     /// an indexed static property is read-modify-written through a temp.
     pub(super) fn unset_place(&mut self, place: &Place) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.unset_place(p));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -765,8 +763,7 @@ impl<'a> super::FnCompiler<'a> {
     /// op leaves its result for the next, so the composition works for both magic
     /// and declared properties.
     pub(super) fn assign_coalesce_place(&mut self, place: &Place, rhs: &Expr) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_coalesce_place(p, rhs));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -939,8 +936,7 @@ impl<'a> super::FnCompiler<'a> {
 
     /// Compile a compound element write `$a[…][k] op= rhs`.
     pub(super) fn assign_op_place(&mut self, op: crate::hir::BinOp, place: &Place, rhs: &Expr) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_op_place(op, p, rhs));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -1005,8 +1001,7 @@ impl<'a> super::FnCompiler<'a> {
 
     /// Compile `++`/`--` on an array element `$a[…][k]`.
     pub(super) fn incdec_place(&mut self, place: &Place, inc: bool, pre: bool) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.incdec_place(p, inc, pre));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -1078,8 +1073,7 @@ impl<'a> super::FnCompiler<'a> {
     /// object/array path via `FieldIsset`, a plain array element via `IssetPath`,
     /// and an indexed static property via a read-only temp.
     pub(super) fn isset_one(&mut self, place: &Place) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.isset_one(p));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -1108,8 +1102,7 @@ impl<'a> super::FnCompiler<'a> {
     /// (`empty` is `!isset || !truthy(value)`), so an unset magic property never
     /// warns or calls `__get`; other places use the array `EmptyPath`.
     pub(super) fn empty(&mut self, place: &Place) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.empty(p));
         }
         if let PlaceBase::ClassConst { class, name } = &place.base {
@@ -1181,5 +1174,21 @@ impl<'a> super::FnCompiler<'a> {
             }
         }
         Ok((nkeys, append))
+    }
+}
+
+/// The expression a place is rooted in when it must be materialised into a
+/// temp first: a call/`new` result (`PlaceBase::Value`), or `$this` under an
+/// index step — `$this['k'] = v` is an ArrayAccess write through the object
+/// handle (Laravel's `Application::detectEnvironment`), the same as on any
+/// local holding the object.
+fn value_root(place: &Place) -> Option<Expr> {
+    match &place.base {
+        PlaceBase::Value(e) => Some((**e).clone()),
+        PlaceBase::This => match place.steps.first() {
+            Some(PlaceStep::Index(k)) => Some(Expr { line: k.line, kind: ExprKind::This }),
+            _ => None,
+        },
+        _ => None,
     }
 }
