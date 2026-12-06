@@ -18050,10 +18050,20 @@ fn field_prop_step(
 /// also runs the authoritative full scan and reports any collectable object the
 /// candidate buffer failed to surface (an un-hooked reference-drop site). Off in
 /// normal runs (the candidate buffer alone drives the sweep). Read once.
+#[inline(always)]
 fn gc_verify_enabled() -> bool {
-    use std::sync::OnceLock;
-    static V: OnceLock<bool> = OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("PHPR_GC_VERIFY").is_some())
+    use std::sync::atomic::{AtomicU8, Ordering};
+    // 0 = unread, 1 = off, 2 = on: one relaxed load per sweep (the OnceLock
+    // probe cost ~14 instructions on every statement sweep).
+    static V: AtomicU8 = AtomicU8::new(0);
+    match V.load(Ordering::Relaxed) {
+        0 => {
+            let on = std::env::var_os("PHPR_GC_VERIFY").is_some();
+            V.store(1 + on as u8, Ordering::Relaxed);
+            on
+        }
+        v => v == 2,
+    }
 }
 
 /// Write `v` into a local cell. A reference slot writes *through* its shared

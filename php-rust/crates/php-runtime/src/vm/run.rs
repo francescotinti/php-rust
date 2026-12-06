@@ -2267,7 +2267,6 @@ impl<'m> super::Vm<'m> {
                 Op::IncDecSlotJmp { slot, inc, addr } => {
                     // S-107 lotto: il trigramma IncDecSlot;Pop;Jump del
                     // back-edge di loop — incremento poi salto incondizionato.
-                    self.incdec_slot_discard(top, *slot, *inc)?;
                     // S-174 leva «Sweep-in-op» braccio C = «back-edge fuso» (criterio
                     // wp174-harness/s174-criterio.md p.2): se la meta del salto è il
                     // CmpJmpSC di testa del loop e il suo fast path è in dominio (const
@@ -2276,11 +2275,12 @@ impl<'m> super::Vm<'m> {
                     // all'op che lo segue): un dispatch in meno per iterazione. Ogni miss
                     // ⇒ `ip = addr`, il CmpJmpSC gira come oggi (corpo esatto compreso).
                     // Spento sotto op-census (il CmpJmpSC resta contato dal suo handler).
-                    let a = *addr as usize;
-                    self.frames[top].ip = a;
-                    // S-194 A3: the same for a `CmpJmpSS` head (limit in a variable).
+                    // S-194 A3: the same for a `CmpJmpSS` head (limit in a variable),
+                    // on one frame borrow (`incdec_backedge`, cmp_fast.rs).
                     #[cfg(not(feature = "op-census"))]
-                    self.backedge_cmp(top, func, a);
+                    self.incdec_backedge(top, func, *slot, *inc, *addr as usize)?;
+                    #[cfg(feature = "op-census")]
+                    { self.incdec_slot_discard(top, *slot, *inc)?; self.frames[top].ip = *addr as usize; }
                 }
                 Op::CmpJmpSS { op, l, r, addr, when } => {
                     if self.cmp_jmp_ss(top, func, *op, *l, *r)? == *when {
