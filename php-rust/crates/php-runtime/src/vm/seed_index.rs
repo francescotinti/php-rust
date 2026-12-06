@@ -26,11 +26,30 @@ pub(super) struct SeedIndexCache {
     cond_map: Rc<FxHashMap<Vec<u8>, usize>>,
     pub(super) cond_dirty: bool,
     cond_far: bool,
+    /// `seed_traits` as a map (later entries win, as the per-unit collect did).
+    traits: crate::lower::TraitBase,
+    seen_traits: usize,
     /// Keys newly registered in `class_index` since the last refresh.
     pub(super) decl_log: Vec<Vec<u8>>,
 }
 
 impl<'m> Vm<'m> {
+    /// The seed's trait map a seeded lowering starts from (`seed_traits` only appends).
+    pub(super) fn seed_trait_base(&mut self) -> crate::lower::TraitBase {
+        let c = &mut self.seed_index;
+        if c.seen_traits > self.seed_traits.len() {
+            (c.traits, c.seen_traits) = (Default::default(), 0);
+        }
+        if c.seen_traits < self.seed_traits.len() {
+            let m = Rc::make_mut(&mut c.traits);
+            for (k, t) in &self.seed_traits[c.seen_traits..] {
+                m.insert(k.clone(), Rc::clone(t));
+            }
+            c.seen_traits = self.seed_traits.len();
+        }
+        c.traits.clone()
+    }
+
     /// The class index a seeded lowering of the next unit starts from (same content as the
     /// per-unit build of `lower_parsed_impl` under `SeedNames::Declared`).
     pub(super) fn seed_class_index(&mut self) -> ClassIndex {

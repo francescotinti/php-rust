@@ -26,7 +26,7 @@ use mago_syntax::ast::{
     Use, UseItems, UseType, Variable,
 };
 use mago_syntax::parser::parse_file;
-mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, ClassIndex, ParsedUnit, SeedNames};
+mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, ClassIndex, ParsedUnit, SeedNames, TraitBase, TraitTable};
 
 use crate::hir::{
     BinOp, Capture, ClassDecl, ExprKind, FnDecl, HintKind, Line, LoweredTrait, MethodDecl, Param,
@@ -352,7 +352,8 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
             low.classes = sclasses.to_vec();
             low.seed_class_len = sclasses.len();
             low.seed_conditional = seed_conditional.clone();
-            match declared { SeedNames::Index(ix) => low.class_index = ix, SeedNames::Declared(declared) => { // vm/seed_index.rs keeps it
+            let mut trait_base = None;
+            match declared { SeedNames::Index(ix, tb) => (low.class_index, trait_base) = (ix, Some(tb)), SeedNames::Declared(declared) => { // vm/seed_index.rs keeps it
             let mut ci: HashMap<Vec<u8>, usize> = HashMap::with_capacity_and_hasher(sclasses.len(), Default::default());
             for (i, cd) in sclasses.iter().enumerate() {
                 // WP-70 S-70.2: a seed entry is eagerly resolvable only if its
@@ -389,7 +390,7 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
             // Seeded from another unit: already `external` (hir::seed_trait — its
             // closures aren't in this unit's table, so flatten re-appends and
             // shifts them); shared, not deep-copied.
-            low.traits = straits.iter().map(|(k, t)| (k.clone(), std::rc::Rc::clone(t))).collect();
+            low.traits = TraitTable::new(trait_base.unwrap_or_else(|| std::rc::Rc::new(straits.iter().map(|(k, t)| (k.clone(), std::rc::Rc::clone(t))).collect())));
             let (pfunctions, pfn_index, pstatic) = prelude_functions();
             low.functions = pfunctions;
             low.fn_index = pfn_index;
@@ -399,7 +400,6 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
             low.static_count = sstatic.max(pstatic);
         }
     }
-    let seeded_trait_keys: HashSet<Vec<u8>> = low.traits.keys().cloned().collect();
     // Hoist function declarations first, so a call may textually precede its
     // definition (PHP's function hoisting). Bodies are lowered here; the main
     // pass below skips the declaration statements (they are no-ops). Each hoist
@@ -465,12 +465,7 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
         classes: low.classes,
         // Carry only the traits *this* unit declared (not the seeded ones), so the
         // VM can accumulate them into its cross-unit trait image.
-        traits: low
-            .traits
-            .into_iter()
-            .filter(|(k, _)| !seeded_trait_keys.contains(k))
-            .map(|(k, t)| (k, std::rc::Rc::unwrap_or_clone(t)))
-            .collect(),
+        traits: low.traits.into_own().map(|(k, t)| (k, std::rc::Rc::unwrap_or_clone(t))).collect(),
         const_attributes: low.const_attributes,
         deferred: low.deferred,
         used_conditional_seed: low.used_conditional_seed.get(),
@@ -1134,7 +1129,7 @@ struct Lowerer<'f> {
     /// Lowerer — traits are not types and never enter `Program.classes`. Each
     /// entry is fully resolved (nested `use` already flattened), so a consuming
     /// class copies the members verbatim into its own [`ClassDecl`] (D-21.1/2/8).
-    traits: HashMap<Vec<u8>, std::rc::Rc<LoweredTrait>>,
+    traits: TraitTable,
     /// Lexical scope for the magic constants `__CLASS__` / `__FUNCTION__` /
     /// `__METHOD__` / `__TRAIT__` (step 49). PHP resolves these at compile time
     /// from the *defining* scope, so we substitute them to string literals while
@@ -1274,7 +1269,7 @@ impl<'f> Lowerer<'f> {
             seed_class_len: 0,
             seed_conditional: Default::default(),
             used_conditional_seed: std::cell::Cell::new(false),
-            traits: HashMap::default(),
+            traits: TraitTable::default(),
             cur_class: None,
             cur_function: None,
             cur_trait: None,

@@ -37,6 +37,7 @@ pub fn lower_parsed_seeded(
     seed_globals: &[Box<[u8]>],
     seed_aliases: &[(Vec<u8>, Vec<u8>)],
     index: ClassIndex,
+    traits: TraitBase,
     seed_conditional: &rustc_hash::FxHashSet<Vec<u8>>,
     defer: DeferPolicy,
 ) -> Result<Program, LowerError> {
@@ -44,7 +45,7 @@ pub fn lower_parsed_seeded(
         name,
         unit.file,
         unit.program,
-        Some((seed_classes, seed_static, seed_traits, seed_globals, seed_aliases, SeedNames::Index(index), seed_conditional)),
+        Some((seed_classes, seed_static, seed_traits, seed_globals, seed_aliases, SeedNames::Index(index, traits), seed_conditional)),
         defer,
         #[cfg(feature = "mem-census")]
         (true, std::time::Instant::now()),
@@ -56,7 +57,41 @@ pub fn lower_parsed_seeded(
 /// class), or handed over prebuilt by the VM's incremental index (`vm/seed_index.rs`).
 pub enum SeedNames<'a> {
     Declared(&'a dyn Fn(&[u8]) -> Option<usize>),
-    Index(ClassIndex),
+    Index(ClassIndex, TraitBase),
+}
+
+pub type TraitBase = Rc<FxHashMap<Vec<u8>, Rc<LoweredTrait>>>;
+
+/// The lowerer's trait table: the seed's traits (shared, read-only) under this unit's own.
+#[derive(Default)]
+pub struct TraitTable {
+    base: TraitBase,
+    own: FxHashMap<Vec<u8>, Rc<LoweredTrait>>,
+}
+
+impl TraitTable {
+    pub fn new(base: TraitBase) -> Self {
+        TraitTable { base, own: FxHashMap::default() }
+    }
+    pub fn get(&self, k: &[u8]) -> Option<&Rc<LoweredTrait>> {
+        self.own.get(k).or_else(|| self.base.get(k))
+    }
+    pub fn contains_key(&self, k: &[u8]) -> bool {
+        self.get(k).is_some()
+    }
+    pub fn insert(&mut self, k: Vec<u8>, v: Rc<LoweredTrait>) {
+        self.own.insert(k, v);
+    }
+    /// Only ever called for a key this unit just inserted (a conditional trait detaching).
+    pub fn remove(&mut self, k: &[u8]) -> Option<Rc<LoweredTrait>> {
+        debug_assert!(!self.base.contains_key(k));
+        self.own.remove(k)
+    }
+    /// The traits this unit declared (not the seeded ones).
+    pub fn into_own(self) -> impl Iterator<Item = (Vec<u8>, Rc<LoweredTrait>)> {
+        let base = self.base;
+        self.own.into_iter().filter(move |(k, _)| !base.contains_key(k))
+    }
 }
 
 /// The lowerer's case-folded class-name index: a shared, read-only base under

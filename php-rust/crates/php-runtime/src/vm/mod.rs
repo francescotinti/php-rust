@@ -6815,7 +6815,7 @@ impl<'m> Vm<'m> {
         let (arena, ufile) = (bumpalo::Bump::new(), crate::unit_file(name, src));
         let parsed = crate::parse_unit(&arena, &ufile); // once: an autoload retry only re-lowers
         loop {
-            let index = self.seed_class_index();
+            let (index, traits) = (self.seed_class_index(), self.seed_trait_base());
             match crate::lower_parsed_seeded(
                 name,
                 &parsed,
@@ -6827,6 +6827,7 @@ impl<'m> Vm<'m> {
                 // S-70.2: eagerly resolvable = runtime-declared (Zend's early
                 // binding consults the class table, never a compile registry).
                 index,
+                traits,
                 &self.seed_conditional,
                 crate::DeferPolicy::All,
             ) {
@@ -6952,7 +6953,7 @@ impl<'m> Vm<'m> {
         let ufile = crate::unit_file(&file, &snippet);
         let parsed = crate::parse_unit(&arena, &ufile);
         let program = loop {
-            let index = self.seed_class_index();
+            let (index, traits) = (self.seed_class_index(), self.seed_trait_base());
             match crate::lower_parsed_seeded(
                 &file,
                 &parsed,
@@ -6965,6 +6966,7 @@ impl<'m> Vm<'m> {
                 // class table (+ spl_autoload below, in Zend's order) — never
                 // the conditional registry of the lowering (phantom family).
                 index,
+                traits,
                 &self.seed_conditional,
                 crate::DeferPolicy::No,
             ) {
