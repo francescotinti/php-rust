@@ -11471,8 +11471,7 @@ impl<'m> Vm<'m> {
         // A closure carries a module-local `fn_idx` plus the `module_id` of the
         // unit that defined it, so it stays callable after control leaves that
         // module (e.g. a closure made in an `include`/`eval` unit and invoked
-        // later). Resolve the body against its *defining* module, not the running
-        // one.
+        // later). Resolve the body against its *defining* module, not the running one.
         let m = self.modules.get(cl.module_id).copied().unwrap_or(self.module);
         let Some(callee) = m.closures.get(cl.fn_idx) else {
             return Err(PhpError::Error(
@@ -14973,6 +14972,7 @@ host_builtins! {
     b"__reflect_static_props" => vm.ho_reflect_static_props(args),
     b"__reflect_static_vars" => vm.ho_reflect_static_vars(args),
     b"__reflect_closure_bind" => vm.ho_reflect_closure_bind(args),
+    b"__reflect_method_closure" => vm.ho_reflect_method_closure(args),
     b"__reflect_closure_uses" => vm.ho_reflect_closure_uses(args),
     b"__reflect_static_prop_set" => vm.ho_reflect_static_prop_set(args),
     b"__zip_open" => vm.ho_zip_open(args),

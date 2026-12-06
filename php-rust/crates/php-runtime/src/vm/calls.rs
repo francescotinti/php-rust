@@ -956,17 +956,10 @@ impl<'m> Vm<'m> {
         new_scope: Option<Option<usize>>,
     ) -> Zval {
         let id = self.next_id();
-        // Rebinding also moves `static::`: a bound object's class wins, else
-        // an explicit new scope, else the closure's original LSB.
-        let lsb = match &bound_this {
-            Some(Zval::Object(o)) => Some(o.borrow().class_id as usize),
-            // S-195: the closure of a method left without an object is called for its scope again.
-            _ if cl.named.is_some() && cl.scope.is_some() => cl.scope,
-            _ => match new_scope {
-                Some(s) => s.or(cl.lsb),
-                None => cl.lsb,
-            },
-        };
+        // S-195, as Zend: `static::` is the bound object's class, else the scope (new or kept). An unscoped closure given
+        // an object is in the dummy scope `Closure` (here: no scope, a called class) and stays there when the scope is kept.
+        let scope = new_scope.unwrap_or(cl.scope);
+        let lsb = bound_this.as_ref().and_then(object_class_id).or(scope).or(cl.lsb.filter(|_| new_scope.is_none() && cl.scope.is_none()));
         Zval::Closure(Rc::new(Closure {
             fn_idx: cl.fn_idx,
             captures: cl.captures.clone(),
@@ -975,7 +968,7 @@ impl<'m> Vm<'m> {
             id,
             info: Rc::clone(&cl.info),
             module_id: cl.module_id,
-            scope: new_scope.unwrap_or(cl.scope),
+            scope,
             is_static: cl.is_static,
             lsb,
             walk: Default::default(),
@@ -990,6 +983,7 @@ impl<'m> Vm<'m> {
         match v.map(|v| v.deref_clone()) {
             None => None,
             Some(Zval::Str(s)) if s.as_bytes().eq_ignore_ascii_case(b"static") => None,
+            Some(Zval::Str(s)) if s.as_bytes().eq_ignore_ascii_case(b"closure") => Some(Some(usize::MAX)), // refused by `reject_static_bind`
             Some(Zval::Null) => Some(None),
             Some(Zval::Object(o)) => Some(Some(o.borrow().class_id as usize)),
             Some(Zval::Str(s)) => {
@@ -1014,6 +1008,8 @@ impl<'m> Vm<'m> {
             format!("Cannot bind method {}() to object of class {}", String::from_utf8_lossy(n.as_bytes()), String::from_utf8_lossy(&self.classes[oc].name))
         } else if of_method.is_some() && new_this.is_none() && !cl.is_static {
             "Cannot unbind $this of method".to_string()
+        } else if let Some(s) = new_scope.flatten().filter(|&s| s == usize::MAX || (Some(s) != cl.scope && &self.classes[s].file[..] == b"prelude")) {
+            format!("Cannot bind closure to scope of internal class {}", self.classes.get(s).map_or("Closure".into(), |c| String::from_utf8_lossy(&c.name)))
         } else if of_method.is_some() && new_scope.is_some_and(|s| s != cl.scope) {
             "Cannot rebind scope of closure created from method".to_string()
         } else {
@@ -1216,7 +1212,7 @@ impl<'m> Vm<'m> {
             let (caller_class, explicit) = (self.frames[self.frames.len() - 1].class, !method.contains(&0));
             // `self::m(...)` / `static::m(...)` (an `s` after the NUL) forward the called class of the frame.
             let fwd = self.frames[self.frames.len() - 1].static_class.filter(|_| method.ends_with(b"\0s"));
-            let ctx_for = |all: u8| if method.ends_with(b"\0v") { 0 } else { all }; // a callable value (`$x(...)`) takes no `$this` of the frame
+            let ctx_for = |all: u8| if method.ends_with(b"\0v") { 0 } else if explicit { all } else { 2 }; // a callable value (`$x(...)`) takes no `$this` of the frame
             if explicit && args.len() != 1 {
                 return Err(PhpError::ArgumentCountError(format!("Closure::fromCallable() expects exactly 1 argument, {} given", args.len())));
             }

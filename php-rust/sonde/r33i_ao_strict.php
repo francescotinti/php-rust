@@ -1,0 +1,21 @@
+<?php declare(strict_types=1);
+set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function cc($f) { $r = new ReflectionFunction($f); return ($r->getClosureCalledClass()?->name ?? 'null') . '/' . ($r->getClosureScopeClass()?->name ?? 'null') . '/' . ($r->getClosureThis() ? get_class($r->getClosureThis()) : 'null') . '/' . json_encode($r->isStatic()); }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+
+class F { public float|string $fs = 'a'; public float|null $fn = null; public self|float $sf = 1.5; public float|array $fa = []; public int|float $if = 1; public ?float $nf = null; public float|bool $fb = false; public static float|string $sfs = 'x';
+  function __construct(public float|string $p = 5, public readonly float|string $ro = 7) {} function set($n, $v) { $this->$n = $v; return $this->$n; } }
+function pf(float|string $a) { return $a; } function pd(float|string $a = 3) { return $a; } function rf($v): float|string { return $v; } function vf(float|string ...$a) { return $a; } function rr(float|string &$a) { return $a; }
+$f = new F(5.0, 7.0); $i = 0;
+foreach (['fs', 'fn', 'sf', 'fa', 'if', 'nf', 'fb'] as $n) { foreach ([1, 1.5, '2', true, null, PHP_INT_MAX] as $v) { t(++$i, function () use ($f, $n, $v) { $r = $f->set($n, $v); return gettype($r) . ':' . json_encode($r); }); } }
+t(100, fn() => var_export(pf(1), true)); t(101, fn() => var_export(pd(), true)); t(102, fn() => var_export(rf(1), true)); t(103, fn() => var_export(vf(1, 2), true)); t(104, function () { $x = 1; return var_export(rr($x), true) . var_export($x, true); });
+t(105, fn() => var_export((new F)->p, true) . var_export((new F(2, 3))->ro, true)); t(106, function () { F::$sfs = 4; return var_export(F::$sfs, true); }); t(107, function () use ($f) { $f->fs = 1; $f->fs += 1; return var_export($f->fs, true); });
+t(108, function () use ($f) { $f->fs = 1; $f->fs++; return var_export($f->fs, true); }); t(109, function () use ($f) { $r = &$f->fs; $r = 3; return var_export($f->fs, true); }); t(110, function () use ($f) { [$f->fs, $f->nf] = [1, 2]; return var_export([$f->fs, $f->nf], true); });
+t(111, function () use ($f) { foreach ([7] as $f->fs) {} return var_export($f->fs, true); }); t(112, fn() => var_export(call_user_func('pf', 3), true)); t(113, fn() => var_export(call_user_func_array('pf', ['a' => 3]), true)); t(114, fn() => var_export(array_map('pf', [3]), true));
+t(115, fn() => var_export(unserialize(serialize(new F(1, 2))), true)); t(116, function () { $o = new F(1.0, 1.0); $c = clone $o; $c->fs = 9; return var_export($c->fs, true); });
+t(120, fn() => count(new ArrayObject([1, 2], 0))); t(121, fn() => count(new ArrayObject([1, 2], '1'))); t(122, fn() => count(new ArrayObject([1, 2], 1.0))); t(123, fn() => count(new ArrayObject([1], 0, 'ArrayIterator'))); t(124, fn() => count(new ArrayObject([1], 0, 5)));
+class AO extends ArrayObject { function __construct($x) { parent::__construct($x, ArrayObject::ARRAY_AS_PROPS, 'ArrayIterator'); } } class AO2 extends ArrayObject {} class AI extends ArrayIterator {}
+t(125, fn() => (new AO(['a' => 1]))->a); t(126, fn() => count(new AO2(['a' => 1], 2, AI::class))); t(127, fn() => get_class((new AO2([1], 0, AI::class))->getIterator())); t(128, fn() => (new AO2(flags: 2, array: ['q' => 1]))->q); t(129, fn() => new AO2(iteratorClass: 'stdClass'));
+t(130, fn() => unserialize(serialize(new AO(['a' => 1])))->a); t(131, fn() => (clone new AO(['a' => 2]))->a); t(132, fn() => (new ReflectionClass('AO2'))->newInstanceArgs([[1, 2], 0])->count()); t(133, fn() => (new ReflectionClass('AO2'))->newInstanceWithoutConstructor()->count());
+t(134, fn() => (new AO2(new ArrayObject([1, 2, 3])))->count()); t(135, fn() => (new AO2(new stdClass))->count()); t(136, fn() => (new AO2((object)['a' => 1]))->getArrayCopy()); t(137, fn() => (new AO2([3, 1]))->exchangeArray([9])); t(138, fn() => (new AO2([1], NAN))->getFlags());
+t(139, fn() => (new AO2([1], 1e100))->getFlags()); t(140, fn() => (new AO2(...['array' => [1], 'flags' => 1]))->getFlags()); t(141, fn() => new AO2(1)); t(142, fn() => new AO2([], [])); t(143, fn() => new AO2([], 0, null)); t(144, fn() => iterator_to_array(new AO2(['x' => 1, 2])));

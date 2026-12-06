@@ -2174,20 +2174,16 @@ impl<'m> super::Vm<'m> {
         let v = match args.into_iter().next() {
             Some(a) => a.deref_clone(),
             None => {
-                let top = self.frames.len() - 1;
-                match self.frames[top].class {
-                    Some(c) => {
-                        // S-195: the SCOPE's class (not the object's), with or without `$this`.
-                        self.diags.push(Diag::Deprecated("Calling get_class() without arguments is deprecated".to_string()));
-                        return Ok(Zval::Str(PhpStr::new(self.classes[c].name.to_vec())));
-                    }
-                    None => {
-                        return Err(PhpError::Error(
-                            "get_class() without arguments must be called from within a class"
-                                .to_string(),
-                        ))
-                    }
-                }
+                // S-195: the SCOPE's class (not the object's), with or without `$this`; an unscoped closure bound to an
+                // object (no scope, a called class) runs in Zend's dummy scope `Closure`.
+                let f = &self.frames[self.frames.len() - 1];
+                let name = match f.class {
+                    Some(c) => self.classes[c].name.to_vec(),
+                    None if f.this.is_some() || f.static_class.is_some() => b"Closure".to_vec(),
+                    None => return Err(PhpError::Error("get_class() without arguments must be called from within a class".to_string())),
+                };
+                self.diags.push(Diag::Deprecated("Calling get_class() without arguments is deprecated".to_string()));
+                return Ok(Zval::Str(PhpStr::new(name)));
             }
         };
         match &v {

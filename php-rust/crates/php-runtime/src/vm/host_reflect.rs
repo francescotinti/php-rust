@@ -341,12 +341,22 @@ impl<'m> super::Vm<'m> {
         let _ = out.append(cl.bound_this.clone().unwrap_or(Zval::Null));
         let scope = match cl.scope {
             Some(cid) => Zval::Str(PhpStr::new(self.classes[cid].name.to_vec())),
+            None if cl.lsb.is_some() => Zval::Str(PhpStr::new(b"Closure".to_vec())), // Zend's dummy scope
             None => Zval::Null,
         };
         let _ = out.append(scope);
         let _ = out.append(Zval::Bool(cl.is_static));
         let _ = out.append(cl.lsb.map_or(Zval::Null, |c| Zval::Str(PhpStr::new(self.classes[c].name.to_vec())))); // the called class
         Ok(Zval::Array(Rc::new(out)))
+    }
+    /// `__reflect_method_closure($object|$class, $declaringClass, $name)`: `ReflectionMethod::getClosure` — the method's
+    /// closure made from the declaring class's scope (reflection bypasses visibility).
+    pub(super) fn ho_reflect_method_closure(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let mut it = args.into_iter().map(|v| v.deref_clone());
+        let (Some(target), Some(Zval::Str(class)), Some(Zval::Str(name))) = (it.next(), it.next(), it.next()) else { return Ok(Zval::Null) };
+        let scope = self.class_index.get(&class.as_bytes().to_ascii_lowercase()[..]).copied();
+        self.make_method_closure(&target, name.as_bytes(), scope, (true, 0, None))
+            .map_err(|e| e.unwrap_or_else(|| PhpError::Error("Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string())))
     }
     /// `__reflect_closure_uses($closure)`: the closure's captured variables
     /// (`use (...)`, plus an arrow function's auto-captures) as a `name => value`

@@ -178,3 +178,117 @@ t('top1', fn()=>cc([new K,'sm'](...))); t('top2', fn()=>cc((new K)->sm(...)));"#
 #top2 "K""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 33 (S-195): `m1_get_class_dummy_scope` — Zend's dummy scope, the called class after a rebind, a callable value and the magic receivers.
+#[test]
+fn the_thirty_third_review_get_class_dummy_scope_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function cc($f) { $r = new ReflectionFunction($f); return ($r->getClosureCalledClass()?->name ?? 'null') . '/' . ($r->getClosureScopeClass()?->name ?? 'null') . '/' . ($r->getClosureThis() ? get_class($r->getClosureThis()) : 'null') . '/' . json_encode($r->isStatic()); }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+
+class K {}
+$k = new K;
+t('a', fn() => Closure::bind(fn() => get_class(), $k)());
+t('b', fn() => (function () { return get_class(); })->bindTo($k)());
+t('c', fn() => Closure::bind(fn() => (static fn() => get_class())(), $k)());
+t('d', fn() => Closure::bind(fn() => eval('return get_class();'), $k)());
+t('e', fn() => (function () { return get_class(); })->bindTo(new stdClass)());
+t('f', fn() => Closure::bind(function () { yield get_class(); }, $k)()->current());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#a [E8192:Calling get_class() without arguments is deprecated]"Closure"
+#b [E8192:Calling get_class() without arguments is deprecated]"Closure"
+#c [E8192:Calling get_class() without arguments is deprecated]"Closure"
+#d [E8192:Calling get_class() without arguments is deprecated]"Closure"
+#e [E8192:Calling get_class() without arguments is deprecated]"Closure"
+#f [E8192:Calling get_class() without arguments is deprecated]"Closure""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 33 (S-195): `m2_called_class_after_unbind` — Zend's dummy scope, the called class after a rebind, a callable value and the magic receivers.
+#[test]
+fn the_thirty_third_review_called_class_after_unbind_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function cc($f) { $r = new ReflectionFunction($f); return ($r->getClosureCalledClass()?->name ?? 'null') . '/' . ($r->getClosureScopeClass()?->name ?? 'null') . '/' . ($r->getClosureThis() ? get_class($r->getClosureThis()) : 'null') . '/' . json_encode($r->isStatic()); }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+
+class P { static function mk() { return fn() => 1; } function imk() { return function () { return 1; }; } static function smk() { return static function () { return 1; }; } }
+class K extends P {}
+t('a', fn() => (new ReflectionFunction(K::mk()->bindTo(null)))->getClosureCalledClass()->name);
+t('b', fn() => (new ReflectionFunction((new K)->imk()->bindTo(null)))->getClosureCalledClass()->name);
+t('c', fn() => (new ReflectionFunction(K::smk()->bindTo(null, 'static')))->getClosureCalledClass()->name);
+t('d', fn() => (new ReflectionFunction(Closure::bind(K::mk(), null)))->getClosureCalledClass()->name);
+t('e', fn() => (new ReflectionFunction((new K)->imk()->bindTo(new P)->bindTo(null)))->getClosureCalledClass()->name);"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#a "P"
+#b "P"
+#c "P"
+#d "P"
+#e "P""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 33 (S-195): `m3_value_fcc_private_trampoline` — Zend's dummy scope, the called class after a rebind, a callable value and the magic receivers.
+#[test]
+fn the_thirty_third_review_value_fcc_private_trampoline_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function cc($f) { $r = new ReflectionFunction($f); return ($r->getClosureCalledClass()?->name ?? 'null') . '/' . ($r->getClosureScopeClass()?->name ?? 'null') . '/' . ($r->getClosureThis() ? get_class($r->getClosureThis()) : 'null') . '/' . json_encode($r->isStatic()); }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+
+class P { private function pv() { return 'pv'; } function __call($n, $a) { return "call:$n"; } static function __callStatic($n, $a) { return "cs:$n"; } }
+class K extends P { function a() { $v = ['P', 'pv']; return $v(...)(); } function b() { $v = 'K::pv'; return $v(...)(); } function c() { return ['P', 'pv'](...)(); } function d() { return 'P::pv'(...)(); } }
+t('a', fn() => (new K)->a()); t('b', fn() => (new K)->b()); t('c', fn() => (new K)->c()); t('d', fn() => (new K)->d());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#a Error: Non-static method P::pv() cannot be called statically
+#b Error: Non-static method P::pv() cannot be called statically
+#c Error: Non-static method P::pv() cannot be called statically
+#d "call:pv""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 33 (S-195): `m4_reflmethod_getclosure_private` — Zend's dummy scope, the called class after a rebind, a callable value and the magic receivers.
+#[test]
+fn the_thirty_third_review_reflmethod_getclosure_private_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function cc($f) { $r = new ReflectionFunction($f); return ($r->getClosureCalledClass()?->name ?? 'null') . '/' . ($r->getClosureScopeClass()?->name ?? 'null') . '/' . ($r->getClosureThis() ? get_class($r->getClosureThis()) : 'null') . '/' . json_encode($r->isStatic()); }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+
+class P { private function pv($a) { return "pv$a"; } function __call($n, $a) { return "call:$n"; } }
+class Q { private function pv($a) { return "pv$a"; } }
+class K extends P {}
+t('a', fn() => (new ReflectionMethod('P', 'pv'))->getClosure(new K)(1));
+t('b', fn() => (new ReflectionMethod('P', 'pv'))->getClosure(new P)(1));
+t('c', fn() => (new ReflectionMethod('Q', 'pv'))->getClosure(new Q)(1));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#a "pv1"
+#b "pv1"
+#c "pv1""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

@@ -1157,9 +1157,10 @@ impl<'f> Lowerer<'f> {
                     // that is already a Closure passes through unchanged).
                     other => {
                         let val = self.lower_expr(other)?;
+                        let lit = matches!(val.kind, ExprKind::Str(_)); // a literal `'C::m'(...)` is compiled as `C::m(...)`
                         return Ok(ExprKind::StaticCall {
                             class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                            method: Box::from(&b"fromCallable\0v"[..]), // S-195: `v`: a callable VALUE takes no `$this` of the frame
+                            method: Box::from(if lit { &b"fromCallable\0"[..] } else { &b"fromCallable\0v"[..] }), // S-195: `v`: a callable VALUE takes no `$this` of the frame
                             args: vec![val],
                             named: vec![],
                         });
