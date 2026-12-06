@@ -2690,7 +2690,7 @@ impl FrameFlags {
     const INIT_PROPS: u8 = 1 << 4;
     const CLONE_INIT: u8 = 1 << 5;
     const IN_DESTRUCTOR: u8 = 1 << 6;
-
+    const PACK_NAMED: u8 = 1 << 7; // S-195: the CALL put a name into the variadic pack (set by `build_named_frame`)
     #[inline]
     fn get(self, mask: u8) -> bool {
         self.0 & mask != 0
@@ -2700,7 +2700,7 @@ impl FrameFlags {
     /// instead of four masked reads (WP-53, Fase 2.1).
     #[inline]
     fn bits(self) -> u8 {
-        self.0
+        self.0 & !Self::PACK_NAMED
     }
 
     #[inline]
@@ -10740,11 +10740,10 @@ impl<'m> Vm<'m> {
                 for i in 0..a.min(v) {
                     out.push(frame.slots[i].deref_clone());
                 }
-                // S-195: the names the CALL put into the pack (`calls::pack_name`): a trace shows them even when no positional reached the pack, `func_get_args` never; anything else in the live pack is read as before, only when `a > v`.
-                let names: &[Zval] = frame.ext().map_or(&[], |e| &e.extra_args);
-                let is_name = |k: &Key| matches!(k, Key::Str(s) if names.iter().any(|n| matches!(n, Zval::Str(t) if t.as_bytes() == s.as_bytes())));
+                // S-195: the names the CALL put into the pack (flag `PACK_NAMED`): a trace shows them even when no positional reached the pack, `func_get_args` never; anything else in the live pack is read as before, only when `a > v`.
+                let call_names = frame.flags.get(FrameFlags::PACK_NAMED);
                 if let Zval::Array(arr) = &frame.slots[v] {
-                    for (_, e) in arr.iter().filter(|(k, _)| if a > v { named || !is_name(k) } else { named && is_name(k) }) {
+                    for (_, e) in arr.iter().filter(|(k, _)| { let s = call_names && matches!(k, Key::Str(_)); if a > v { named || !s } else { named && s } }) {
                         out.push(e.deref_clone());
                     }
                 }

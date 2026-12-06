@@ -271,8 +271,12 @@ pub(super) fn stub_func(fd: &FnDecl, err: &CompileError) -> Func {
         name: fd.name.clone(),
         file: fd.file.clone(),
         doc: fd.doc.clone(),
-        ops: vec![Op::Fatal(0)],
-        lines: vec![fd.line],
+        // S-195: the arity guard first, as in a compiled body: a named hole parked by the binder is raised by it.
+        ops: match fd.params.iter().rposition(|p| p.default.is_none() && !p.variadic).map_or(0, |i| i + 1) as u32 {
+            0 => vec![Op::Fatal(0)],
+            required => vec![Op::CheckArity { required, exactly: required as usize == fd.params.iter().filter(|p| !p.variadic).count() }, Op::Fatal(0)],
+        },
+        lines: vec![fd.line, fd.line],
         consts: vec![Const::Str(php_types::PhpStr::new(msg.into_bytes()))],
         static_vars: Vec::new(),
         slot_names: fd.slots.to_vec().into_boxed_slice(),

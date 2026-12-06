@@ -584,3 +584,57 @@ foreach([fn()=>n1(...['y'=>[],'b'=>'5','z'=>'x','a'=>'1.5']),fn()=>call_user_fun
 #n3 #n3 TypeError: n2(): Argument #3 must be of type string, array given, called"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 20 (S-195): a positional that reaches the variadic pack after names stays ahead of them (a callee
+/// that forwards its pack was refused), and a named hole on a function whose body is a compile stub is still raised
+/// as the hole.
+#[test]
+fn the_twentieth_review_roots_stay_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function g(...$r){return count($r);}
+function m(...$r){return g(...$r);}
+function mc(...$r){return call_user_func_array('g',$r);}
+t(function(){$f='m';return $f(...['p'=>2],...[1,2]);});
+t(function(){$f='mc';return $f(...['p'=>2],...[1,2]);});
+t(function(){$f=function(...$r){return g(...$r);};return $f(...['p'=>2],...[1]);});
+t(function(){$f='g';return $f(...['p'=>2],...[1,2]);});
+t(function(){$f=function(...$r){return json_encode($r);};return $f(...['p'=>2,'q'=>3],...[1,2]);});
+function f1($a,&...$r){return 1;}
+function f2(&$x){return 1;}
+function m1($a,$b){return f1(...['p'=>2],...[1]);}
+function m2($a,$b){return f1(...[1,2]);}
+function m3($a,$b){$v=[1];return f2(...$v);}
+class K{function m($a,$b,...$r){return f1(...['p'=>2],...$r);} static function s($a,$b){return f1(...[1]);}}
+t(fn()=>m1(b:1));
+t(fn()=>m2(b:1));
+t(fn()=>m3(b:1));
+t(fn()=>(new K)->m(b:1));
+t(fn()=>(new K)->m(...['b'=>1]));
+t(fn()=>K::s(b:1));
+t(fn()=>call_user_func_array('m1',['b'=>1]));
+t(fn()=>m1(1));
+t(fn()=>m1());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok 3
+#2 ok 3
+#3 ok 2
+#4 ok 3
+#5 ok "{\"0\":1,\"1\":2,\"p\":2,\"q\":3}"
+#6 ArgumentCountError: m1(): Argument #1 ($a) not passed
+#7 ArgumentCountError: m2(): Argument #1 ($a) not passed
+#8 ArgumentCountError: m3(): Argument #1 ($a) not passed
+#9 ArgumentCountError: K::m(): Argument #1 ($a) not passed
+#10 ArgumentCountError: K::m(): Argument #1 ($a) not passed
+#11 ArgumentCountError: K::s(): Argument #1 ($a) not passed
+#12 ArgumentCountError: m1(): Argument #1 ($a) not passed
+#13 ArgumentCountError: Too few arguments to function m1(), 1 passed in Command line code on line 23 and exactly 2 expected
+#14 ArgumentCountError: Too few arguments to function m1(), 0 passed in Command line code on line 24 and exactly 2 expected"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

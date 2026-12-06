@@ -350,7 +350,20 @@ fn pack_behind_gap(func: &Func, slots: &[Zval], v: usize) -> bool {
 #[cold]
 #[inline(never)]
 fn pack_arg_pos(k: &Key, idx: usize, done: &PhpArray) -> usize {
-    if matches!(k, Key::Int(_)) { idx } else { done.iter().filter(|(k, _)| matches!(k, Key::Int(_))).count() }
+    if matches!(k, Key::Int(_)) { idx } else { done.iter().take(idx).filter(|(k, _)| matches!(k, Key::Int(_))).count() }
+}
+
+/// S-195: a positional that reaches the pack after names (`$f(...['p' => 2], ...[1])`): Zend keeps the positional
+/// entries of the pack ahead of the named ones.
+#[cold]
+#[inline(never)]
+fn pack_pos_after_named(pack: &mut PhpArray, val: Zval) {
+    let names: Vec<(Key, Zval)> = pack.iter().filter(|(k, _)| matches!(k, Key::Str(_))).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut out = PhpArray::new();
+    for (_, v) in pack.iter().filter(|(k, _)| matches!(k, Key::Int(_))) { let _ = out.append(v.clone()); }
+    let _ = out.append(val);
+    for (k, v) in names { out.insert(k, v); }
+    *pack = out;
 }
 
 #[cold]
@@ -533,15 +546,6 @@ fn surplus_arg(frame: &mut Frame<'_>, a: Zval) {
     frame.ext_mut().extra_args.push(decay_arg(a));
 }
 
-/// S-195: a name the call puts into the variadic pack, recorded for the trace's args (Zend's extra named params live
-/// apart from the local variable: a key the body later writes into the pack is not an argument). `extra_args` is
-/// otherwise unused on a variadic callee.
-#[cold]
-#[inline(never)]
-fn pack_name(frame: &mut Frame<'_>, name: &[u8]) {
-    frame.ext_mut().extra_args.push(Zval::Str(PhpStr::new(name.to_vec())));
-}
-
 #[cold]
 #[inline(never)]
 fn park_hole(frame: &mut Frame<'_>, display_name: &str, i: usize, hw: usize) {
@@ -626,7 +630,7 @@ pub(super) fn build_named_frame<'m>(
     // Named args target a fixed parameter by name, or collect into the variadic.
     for (name, val) in named {
         if &name[..] == POS_AFTER_NAMED {
-            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { let _ = variadic.append(own(vs, val)); } else { surplus_arg(&mut frame, val); }
+            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { pack_pos_after_named(&mut variadic, own(vs, val)); } else { surplus_arg(&mut frame, val); }
             hw += 1;
             continue;
         }
@@ -640,7 +644,7 @@ pub(super) fn build_named_frame<'m>(
             Some(j) => (frame.slots[j], hw) = (own(j, val), hw.max(j + 1)),
             None if has_variadic => {
                 let before = variadic.len(); // S-195: a name collected twice does not grow the pack
-                pack_name(&mut frame, &name);
+                frame.flags.set(FrameFlags::PACK_NAMED, true);
                 variadic.insert(Key::Str(PhpStr::new(name.to_vec())), own(vs, val));
                 if variadic.len() == before { return Err(dup_named(&name)); }
             }
@@ -1037,29 +1041,28 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     fn check_byref_pack(&mut self, top: usize, func: &Func, v: usize, strict: bool, call_line: Line) -> Result<(), PhpError> {
         let Some(hint) = func.param_hints.get(v).and_then(|h| h.as_ref()) else { return Ok(()) };
-        if pack_behind_gap(func, &self.frames[top].slots, v) { return Ok(()); }
-        let items: Vec<(Key, Zval)> = match &self.frames[top].slots[v] {
-            Zval::Array(a) if a.len() > 0 => a.iter().map(|(k, x)| (k.clone(), x.clone())).collect(),
+        let arr = match &self.frames[top].slots[v] {
+            Zval::Array(a) if a.len() > 0 => Rc::clone(a),
             _ => return Ok(()),
         };
-        let mut out = PhpArray::new();
-        for (idx, (k, val)) in items.into_iter().enumerate() {
-            let cell = match &val { Zval::Ref(c) => Some(Rc::clone(c)), _ => None };
-            let cur = match &cell { Some(c) => c.borrow().clone(), None => val };
+        if (self.frames[top].argc as usize) < v && pack_behind_gap(func, &self.frames[top].slots, v) { return Ok(()); }
+        let mut out: Option<PhpArray> = None; // rebuilt only when a plain value sits in the pack
+        for (idx, (k, val)) in arr.iter().enumerate() {
+            let cell = match val { Zval::Ref(c) => Some(Rc::clone(c)), _ => None };
+            let cur = match &cell { Some(c) => c.borrow().clone(), None => val.clone() };
             let c = match self.coerce_or_check_hint(cur, hint, strict) {
                 Ok(c) => c,
-                Err(given) => return Err(self.arg_type_error(func, v + pack_arg_pos(&k, idx, &out) + 1, None, hint, &given, call_line)),
+                Err(given) => return Err(self.arg_type_error(func, v + pack_arg_pos(&k, idx, &arr) + 1, None, hint, &given, call_line)),
             };
-            let Some(cell) = cell else { out.insert(k, c); continue };
+            let Some(cell) = cell else { out.get_or_insert_with(|| (*arr).clone()).insert(k.clone(), c); continue };
             // A referent some typed property may hold takes the converted value only if it fits that property as it is;
             // otherwise it is left alone, as before the cure (Zend refuses the argument: BUG(port)).
             let fits = self.typed_refs.is_empty()
                 || std::mem::discriminant(&*cell.borrow()) == std::mem::discriminant(&c)
                 || matches!(self.typed_ref_assign(&cell, c.clone(), strict), Ok(v) if std::mem::discriminant(&v) == std::mem::discriminant(&c));
             if fits { *cell.borrow_mut() = c; }
-            out.insert(k, Zval::Ref(cell));
         }
-        self.frames[top].slots[v] = Zval::Array(Rc::new(out));
+        if let Some(out) = out { self.frames[top].slots[v] = Zval::Array(Rc::new(out)); }
         Ok(())
     }
 
@@ -1729,7 +1732,7 @@ impl<'m> Vm<'m> {
                         }
                         _ => Vec::new(),
                     };
-                    if !items.is_empty() && !pack_behind_gap(func, &self.frames[top].slots, v) {
+                    if !items.is_empty() && !((self.frames[top].argc as usize) < v && pack_behind_gap(func, &self.frames[top].slots, v)) {
                         let mut coerced = PhpArray::new();
                         for (idx, (k, val)) in items.into_iter().enumerate() {
                             match self.coerce_or_check_hint(val, &hint, strict) {
