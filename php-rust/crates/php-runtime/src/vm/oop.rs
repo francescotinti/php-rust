@@ -1462,6 +1462,7 @@ impl<'m> Vm<'m> {
                 Some((cdefc, cmidx)) => {
                     let cf = &self.classes[cdefc].methods[cmidx].func;
                     let set_deref = deref && cf.by_ref && !cf.is_generator;
+                    named_call::magic_named_check(&named)?;
                     self.push_magic_call_named(cdefc, cmidx, Some(this), cid, method, positional, named);
                     if set_deref {
                         self.frames

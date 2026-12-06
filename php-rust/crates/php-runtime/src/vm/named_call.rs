@@ -7,7 +7,7 @@
 //! named calls already use. With no string key every entry point falls back to
 //! the positional path it replaced, unchanged.
 
-use super::calls::{args_from_array_value, build_named_frame, HOLE_AT_CALL, HOLE_GAP, POS_AFTER_NAMED};
+use super::calls::{args_from_array_value, build_named_frame, dup_named, pos_after_named, DUP_NAME, HOLE_AT_CALL, HOLE_GAP, POS_AFTER_NAMED, POS_ORDER};
 use super::*;
 
 /// Named arguments in source order.
@@ -40,7 +40,7 @@ fn split_spread_named(v: Zval) -> (Vec<Zval>, Named) {
                 match k {
                     Key::Int(_) if named.is_empty() => pos.push(v.deref_clone()),
                     Key::Int(_) => named.push((POS_AFTER_NAMED.into(), v.deref_clone())),
-                    Key::Str(s) => named.push((super::calls::cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v.deref_clone())),
+                    Key::Str(s) => named.push((cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v.deref_clone())),
                 }
             }
             (pos, named)
@@ -194,7 +194,7 @@ impl<'m> Vm<'m> {
     fn prelude_unknown_name(&self, callee: &Zval, named: &Named) -> bool {
         self.callee_func(callee).is_some_and(|f| {
             let fixed = f.variadic_slot.map_or(f.n_params as usize, |s| s as usize);
-            f.file.as_ref() == b"prelude" && named.iter().any(|(n, _)| &n[..] != POS_AFTER_NAMED && !f.param_names[..fixed].iter().any(|pn| pn[..] == n[..]))
+            f.file.as_ref() == b"prelude" && named.iter().any(|(n, _)| &n[..] != POS_AFTER_NAMED && &n[..] != POS_ORDER && !f.param_names[..fixed].iter().any(|pn| pn[..] == n[..]))
         })
     }
 
@@ -281,6 +281,7 @@ impl<'m> Vm<'m> {
         // in array order (the behaviour before S-195): the table of
         // `compile::builtin_param_names` is partial (trailing and by-ref
         // parameters are missing), so it is trusted to reorder, not to refuse.
+        magic_named_check(&named)?; // S-195: a builtin too refuses a name given twice and a misplaced positional
         let mut slots: Vec<Option<Zval>> = args.iter().cloned().map(Some).collect();
         let mut known = crate::compile::builtin_param_names(name);
         for (n, v) in &named {
@@ -319,6 +320,7 @@ impl<'m> Vm<'m> {
         let magic: &[u8] = if this.is_some() { b"__call" } else { b"__callStatic" };
         match resolve_method_runtime(&self.classes, cid, magic) {
             Some((defc, midx)) => {
+                magic_named_check(&named)?;
                 self.push_magic_call_named(defc, midx, this, cid, method, args, named);
                 Ok(())
             }
@@ -413,4 +415,53 @@ impl<'m> Vm<'m> {
         }
         self.drive_to_return(baseline)
     }
+}
+
+/// `Op::ArgsSpread` found an integer key after a string key inside ONE unpacking: leave [`POS_ORDER`] in the array.
+#[cold]
+#[inline(never)]
+pub(super) fn spread_order(dest: &mut PhpArray) {
+    dest.insert(Key::Str(PhpStr::new(POS_ORDER.to_vec())), Zval::Null);
+}
+
+/// What `__call` / `__callStatic` refuse of the named arguments they would receive, in argument order.
+#[cold]
+#[inline(never)]
+pub(super) fn magic_named_check(named: &[(Box<[u8]>, Zval)]) -> Result<(), PhpError> {
+    for (i, (n, _)) in named.iter().enumerate() {
+        if &n[..] == POS_ORDER { return Err(pos_after_named()); }
+        if &n[..] != POS_AFTER_NAMED && named[..i].iter().any(|(p, _)| p == n) { return Err(dup_named(n)); }
+    }
+    Ok(())
+}
+
+/// S-195: the key a run-time argument array keeps a name under when a later spread gives it again (the compiler's
+/// mark, `DUP_NAME`): the binder then sees the name twice and refuses it as Zend does.
+#[cold]
+#[inline(never)]
+pub(super) fn spread_name(dest: &mut PhpArray, k: Key, v: Zval) {
+    let k = match &k {
+        Key::Str(s) if dest.contains_key(&k) => Key::Str(PhpStr::new([s.as_bytes(), DUP_NAME, dest.len().to_string().as_bytes()].concat())),
+        _ => k,
+    };
+    dest.insert(k, v);
+}
+
+/// A name as written: without the mark of a name given twice (`DUP_NAME`) the argument array keyed it with.
+pub(super) fn cut_dup(b: &[u8]) -> &[u8] {
+    if !b.contains(&0) { return b; }
+    &b[..b.windows(DUP_NAME.len()).rposition(|w| w == DUP_NAME).unwrap_or(b.len())] // the LAST mark: a user key may hold NUL bytes
+}
+
+/// S-195: a positional that reaches the pack after names (`$f(...['p' => 2], ...[1])`): Zend keeps the positional
+/// entries of the pack ahead of the named ones.
+#[cold]
+#[inline(never)]
+pub(super) fn pack_pos_after_named(pack: &mut PhpArray, val: Zval) {
+    let names: Vec<(Key, Zval)> = pack.iter().filter(|(k, _)| matches!(k, Key::Str(_))).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut out = PhpArray::new();
+    for (_, v) in pack.iter().filter(|(k, _)| matches!(k, Key::Int(_))) { let _ = out.append(v.clone()); }
+    let _ = out.append(val);
+    for (k, v) in names { out.insert(k, v); }
+    *pack = out;
 }

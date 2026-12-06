@@ -2535,11 +2535,11 @@ impl<'m> super::Vm<'m> {
                         let dest = Rc::make_mut(rc);
                         for (k, v) in pairs {
                             if matches!(k, Key::Int(_)) {
-                                if named_here { return Err(super::calls::pos_after_named()); }
+                                if named_here { super::named_call::spread_order(dest); break; }
                                 let _ = dest.append(v);
                             } else {
                                 named_here = args;
-                                if args { super::calls::spread_name(dest, k, v) } else { dest.insert(k, v); }
+                                if args { super::named_call::spread_name(dest, k, v) } else { dest.insert(k, v); }
                             }
                         }
                     }
@@ -3824,7 +3824,8 @@ impl<'m> super::Vm<'m> {
                             for (k, v) in self.spread_pairs(val)? {
                                 match k {
                                     Key::Int(_) if here => {
-                                        return Err(PhpError::Error("Cannot use positional argument after named argument during unpacking".to_string()));
+                                        named.push((super::calls::POS_ORDER.into(), Zval::Null)); // S-195: the binder raises it, after the names before it
+                                        break;
                                     }
                                     Key::Int(_) if seen_named => named.push((super::calls::POS_AFTER_NAMED.into(), v)),
                                     Key::Int(_) => positional.push(v),

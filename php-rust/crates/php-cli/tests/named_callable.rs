@@ -817,3 +817,253 @@ t(fn()=>f(...['b'=>4],...[1,'zz'=>2]));"##;
 #10 fga [9,4,1]"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 22 (S-195): a user key that is one NUL byte is a name like any other, not the binder's mark of a
+/// positional after names.
+#[test]
+fn the_twenty_second_review_nul_key_root_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){global $W;$W[]=preg_replace('/, called in.*/','',$s);return true;});
+function t(callable $f){static $n=0;global $W;$W=[];$n++;try{$r=$f();$s="ok ".json_encode($r);}catch(\Throwable $e){$s=get_class($e).": ".preg_replace('/, called in.*/','',$e->getMessage())." @".$e->getLine();}echo "#$n $s",$W?" W=".json_encode($W):"","\n";}
+function f($a=1,$b=2){return [$a,$b];}
+function v($a=1,...$r){return [$a,$r];}
+class C{public $p; function __construct($a=1,$b=2){$this->p=[$a,$b];} function m($a=1,$b=2){return [$a,$b];} static function s($a=1,$b=2){return [$a,$b];} function v($a=1,...$r){return [$a,$r];} static function sv($a=1,...$r){return [$a,$r];}
+ function __invoke($a=1,$b=2){return [$a,$b];}}
+class M{function __call($n,$x){return [$n,$x];} static function __callStatic($n,$x){return [$n,$x];}}
+$o=new C;$mm='m';$cc='C';$ff='f';$cl=function($a=1,$b=2){return [$a,$b];};$fc=f(...);$M=new M;
+t(fn()=>v(...["\0"=>5]));
+t(fn()=>$o->v(...["\0"=>5]));
+t(fn()=>C::sv(...["\0"=>5]));
+t(fn()=>$M->zz(...["\0"=>5]));
+t(fn()=>M::zz(...["\0"=>5]));
+t(fn()=>v(...[7,"\0"=>5]));
+t(fn()=>$o->v(...[7,"\0"=>5]));
+t(fn()=>C::sv(...[7,"\0"=>5]));
+t(fn()=>$M->zz(...[7,"\0"=>5]));
+t(fn()=>M::zz(...[7,"\0"=>5]));
+t(fn()=>v(...["b"=>7,"\0"=>5]));
+t(fn()=>$o->v(...["b"=>7,"\0"=>5]));
+t(fn()=>C::sv(...["b"=>7,"\0"=>5]));
+t(fn()=>$M->zz(...["b"=>7,"\0"=>5]));
+t(fn()=>M::zz(...["b"=>7,"\0"=>5]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok [1,{"\u0000":5}]
+#2 ok [1,{"\u0000":5}]
+#3 ok [1,{"\u0000":5}]
+#4 ok ["zz",{"\u0000":5}]
+#5 ok ["zz",{"\u0000":5}]
+#6 ok [7,{"\u0000":5}]
+#7 ok [7,{"\u0000":5}]
+#8 ok [7,{"\u0000":5}]
+#9 ok ["zz",{"0":7,"\u0000":5}]
+#10 ok ["zz",{"0":7,"\u0000":5}]
+#11 ok [1,{"b":7,"\u0000":5}]
+#12 ok [1,{"b":7,"\u0000":5}]
+#13 ok [1,{"b":7,"\u0000":5}]
+#14 ok ["zz",{"b":7,"\u0000":5}]
+#15 ok ["zz",{"b":7,"\u0000":5}]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 22 (S-195): the order error of an unpacking is raised by the binder, after the names before it
+/// (an unknown or overwriting name comes first).
+#[test]
+fn the_twenty_second_review_order_root_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){global $W;$W[]=preg_replace('/, called in.*/','',$s);return true;});
+function t(callable $f){static $n=0;global $W;$W=[];$n++;try{$r=$f();$s="ok ".json_encode($r);}catch(\Throwable $e){$s=get_class($e).": ".preg_replace('/, called in.*/','',$e->getMessage())." @".$e->getLine();}echo "#$n $s",$W?" W=".json_encode($W):"","\n";}
+function f($a=1,$b=2){return [$a,$b];}
+function v($a=1,...$r){return [$a,$r];}
+class C{public $p; function __construct($a=1,$b=2){$this->p=[$a,$b];} function m($a=1,$b=2){return [$a,$b];} static function s($a=1,$b=2){return [$a,$b];} function v($a=1,...$r){return [$a,$r];} static function sv($a=1,...$r){return [$a,$r];}
+ function __invoke($a=1,$b=2){return [$a,$b];}}
+class M{function __call($n,$x){return [$n,$x];} static function __callStatic($n,$x){return [$n,$x];}}
+$o=new C;$mm='m';$cc='C';$ff='f';$cl=function($a=1,$b=2){return [$a,$b];};$fc=f(...);$M=new M;
+t(fn()=>f(...['zz'=>1,5]));
+t(fn()=>$ff(...['zz'=>1,5]));
+t(fn()=>$cl(...['zz'=>1,5]));
+t(fn()=>$fc(...['zz'=>1,5]));
+t(fn()=>$o->m(...['zz'=>1,5]));
+t(fn()=>C::s(...['zz'=>1,5]));
+t(fn()=>$o->$mm(...['zz'=>1,5]));
+t(fn()=>$cc::s(...['zz'=>1,5]));
+t(fn()=>(new C(...['zz'=>1,5]))->p);
+t(fn()=>(new $cc(...['zz'=>1,5]))->p);
+t(fn()=>$o(...['zz'=>1,5]));
+t(fn()=>v(...['zz'=>1,5]));
+t(fn()=>$o->v(...['zz'=>1,5]));
+t(fn()=>C::sv(...['zz'=>1,5]));
+t(fn()=>M::zz(...['zz'=>1,5]));
+t(fn()=>f(...[3,'a'=>4,5]));
+t(fn()=>$ff(...[3,'a'=>4,5]));
+t(fn()=>$cl(...[3,'a'=>4,5]));
+t(fn()=>$fc(...[3,'a'=>4,5]));
+t(fn()=>$o->m(...[3,'a'=>4,5]));
+t(fn()=>C::s(...[3,'a'=>4,5]));
+t(fn()=>$o->$mm(...[3,'a'=>4,5]));
+t(fn()=>$cc::s(...[3,'a'=>4,5]));
+t(fn()=>(new C(...[3,'a'=>4,5]))->p);
+t(fn()=>(new $cc(...[3,'a'=>4,5]))->p);
+t(fn()=>$o(...[3,'a'=>4,5]));
+t(fn()=>v(...[3,'a'=>4,5]));
+t(fn()=>$o->v(...[3,'a'=>4,5]));
+t(fn()=>C::sv(...[3,'a'=>4,5]));
+t(fn()=>M::zz(...[3,'a'=>4,5]));
+t(fn()=>f(...[3],...['a'=>4,5]));
+t(fn()=>$ff(...[3],...['a'=>4,5]));
+t(fn()=>$cl(...[3],...['a'=>4,5]));
+t(fn()=>$fc(...[3],...['a'=>4,5]));
+t(fn()=>$o->m(...[3],...['a'=>4,5]));
+t(fn()=>C::s(...[3],...['a'=>4,5]));
+t(fn()=>$o->$mm(...[3],...['a'=>4,5]));
+t(fn()=>$cc::s(...[3],...['a'=>4,5]));
+t(fn()=>(new C(...[3],...['a'=>4,5]))->p);
+t(fn()=>(new $cc(...[3],...['a'=>4,5]))->p);
+t(fn()=>$o(...[3],...['a'=>4,5]));
+t(fn()=>v(...[3],...['a'=>4,5]));
+t(fn()=>$o->v(...[3],...['a'=>4,5]));
+t(fn()=>C::sv(...[3],...['a'=>4,5]));
+t(fn()=>M::zz(...[3],...['a'=>4,5]));
+t(fn()=>f(...['b'=>1],...['b'=>4,5]));
+t(fn()=>$ff(...['b'=>1],...['b'=>4,5]));
+t(fn()=>$cl(...['b'=>1],...['b'=>4,5]));
+t(fn()=>$fc(...['b'=>1],...['b'=>4,5]));
+t(fn()=>$o->m(...['b'=>1],...['b'=>4,5]));
+t(fn()=>C::s(...['b'=>1],...['b'=>4,5]));
+t(fn()=>$o->$mm(...['b'=>1],...['b'=>4,5]));
+t(fn()=>$cc::s(...['b'=>1],...['b'=>4,5]));
+t(fn()=>(new C(...['b'=>1],...['b'=>4,5]))->p);
+t(fn()=>(new $cc(...['b'=>1],...['b'=>4,5]))->p);
+t(fn()=>$o(...['b'=>1],...['b'=>4,5]));
+t(fn()=>v(...['b'=>1],...['b'=>4,5]));
+t(fn()=>$o->v(...['b'=>1],...['b'=>4,5]));
+t(fn()=>C::sv(...['b'=>1],...['b'=>4,5]));
+t(fn()=>M::zz(...['b'=>1],...['b'=>4,5]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Unknown named parameter $zz @9
+#2 Error: Unknown named parameter $zz @10
+#3 Error: Unknown named parameter $zz @11
+#4 Error: Unknown named parameter $zz @12
+#5 Error: Unknown named parameter $zz @13
+#6 Error: Unknown named parameter $zz @14
+#7 Error: Unknown named parameter $zz @15
+#8 Error: Unknown named parameter $zz @16
+#9 Error: Unknown named parameter $zz @17
+#10 Error: Unknown named parameter $zz @18
+#11 Error: Unknown named parameter $zz @19
+#12 Error: Cannot use positional argument after named argument during unpacking @20
+#13 Error: Cannot use positional argument after named argument during unpacking @21
+#14 Error: Cannot use positional argument after named argument during unpacking @22
+#15 Error: Cannot use positional argument after named argument during unpacking @23
+#16 Error: Named parameter $a overwrites previous argument @24
+#17 Error: Named parameter $a overwrites previous argument @25
+#18 Error: Named parameter $a overwrites previous argument @26
+#19 Error: Named parameter $a overwrites previous argument @27
+#20 Error: Named parameter $a overwrites previous argument @28
+#21 Error: Named parameter $a overwrites previous argument @29
+#22 Error: Named parameter $a overwrites previous argument @30
+#23 Error: Named parameter $a overwrites previous argument @31
+#24 Error: Named parameter $a overwrites previous argument @32
+#25 Error: Named parameter $a overwrites previous argument @33
+#26 Error: Named parameter $a overwrites previous argument @34
+#27 Error: Named parameter $a overwrites previous argument @35
+#28 Error: Named parameter $a overwrites previous argument @36
+#29 Error: Named parameter $a overwrites previous argument @37
+#30 Error: Cannot use positional argument after named argument during unpacking @38
+#31 Error: Named parameter $a overwrites previous argument @39
+#32 Error: Named parameter $a overwrites previous argument @40
+#33 Error: Named parameter $a overwrites previous argument @41
+#34 Error: Named parameter $a overwrites previous argument @42
+#35 Error: Named parameter $a overwrites previous argument @43
+#36 Error: Named parameter $a overwrites previous argument @44
+#37 Error: Named parameter $a overwrites previous argument @45
+#38 Error: Named parameter $a overwrites previous argument @46
+#39 Error: Named parameter $a overwrites previous argument @47
+#40 Error: Named parameter $a overwrites previous argument @48
+#41 Error: Named parameter $a overwrites previous argument @49
+#42 Error: Named parameter $a overwrites previous argument @50
+#43 Error: Named parameter $a overwrites previous argument @51
+#44 Error: Named parameter $a overwrites previous argument @52
+#45 Error: Cannot use positional argument after named argument during unpacking @53
+#46 Error: Named parameter $b overwrites previous argument @54
+#47 Error: Named parameter $b overwrites previous argument @55
+#48 Error: Named parameter $b overwrites previous argument @56
+#49 Error: Named parameter $b overwrites previous argument @57
+#50 Error: Named parameter $b overwrites previous argument @58
+#51 Error: Named parameter $b overwrites previous argument @59
+#52 Error: Named parameter $b overwrites previous argument @60
+#53 Error: Named parameter $b overwrites previous argument @61
+#54 Error: Named parameter $b overwrites previous argument @62
+#55 Error: Named parameter $b overwrites previous argument @63
+#56 Error: Named parameter $b overwrites previous argument @64
+#57 Error: Named parameter $b overwrites previous argument @65
+#58 Error: Named parameter $b overwrites previous argument @66
+#59 Error: Named parameter $b overwrites previous argument @67
+#60 Error: Named parameter $b overwrites previous argument @68"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 22 (S-195): a literal name after an unpacking that carries the same name is refused.
+#[test]
+fn the_twenty_second_review_literal_dup_root_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){global $W;$W[]=preg_replace('/, called in.*/','',$s);return true;});
+function t(callable $f){static $n=0;global $W;$W=[];$n++;try{$r=$f();$s="ok ".json_encode($r);}catch(\Throwable $e){$s=get_class($e).": ".preg_replace('/, called in.*/','',$e->getMessage())." @".$e->getLine();}echo "#$n $s",$W?" W=".json_encode($W):"","\n";}
+function f($a=1,$b=2){return [$a,$b];}
+function v($a=1,...$r){return [$a,$r];}
+class C{public $p; function __construct($a=1,$b=2){$this->p=[$a,$b];} function m($a=1,$b=2){return [$a,$b];} static function s($a=1,$b=2){return [$a,$b];} function v($a=1,...$r){return [$a,$r];} static function sv($a=1,...$r){return [$a,$r];}
+ function __invoke($a=1,$b=2){return [$a,$b];}}
+class M{function __call($n,$x){return [$n,$x];} static function __callStatic($n,$x){return [$n,$x];}}
+$o=new C;$mm='m';$cc='C';$ff='f';$cl=function($a=1,$b=2){return [$a,$b];};$fc=f(...);$M=new M;
+t(fn()=>f(...['b'=>1],...[2,3],b: 4));
+t(fn()=>C::s(...['b'=>1],...[2,3],b: 4));
+t(fn()=>$cc::s(...['b'=>1],...[2,3],b: 4));
+t(fn()=>(new C(...['b'=>1],...[2,3],b: 4))->p);
+t(fn()=>(new $cc(...['b'=>1],...[2,3],b: 4))->p);
+t(fn()=>v(...['b'=>1],...[2,3],b: 4));
+t(fn()=>C::sv(...['b'=>1],...[2,3],b: 4));
+t(fn()=>M::zz(...['b'=>1],...[2,3],b: 4));
+t(fn()=>f(...['a'=>1],...[2,3],a: 4));
+t(fn()=>C::s(...['a'=>1],...[2,3],a: 4));
+t(fn()=>$cc::s(...['a'=>1],...[2,3],a: 4));
+t(fn()=>(new C(...['a'=>1],...[2,3],a: 4))->p);
+t(fn()=>(new $cc(...['a'=>1],...[2,3],a: 4))->p);
+t(fn()=>v(...['a'=>1],...[2,3],a: 4));
+t(fn()=>C::sv(...['a'=>1],...[2,3],a: 4));
+t(fn()=>M::zz(...['a'=>1],...[2,3],a: 4));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Named parameter $b overwrites previous argument @9
+#2 Error: Named parameter $b overwrites previous argument @10
+#3 Error: Named parameter $b overwrites previous argument @11
+#4 Error: Named parameter $b overwrites previous argument @12
+#5 Error: Named parameter $b overwrites previous argument @13
+#6 Error: Named parameter $b overwrites previous argument @14
+#7 Error: Named parameter $b overwrites previous argument @15
+#8 Error: Named parameter $b overwrites previous argument @16
+#9 Error: Named parameter $a overwrites previous argument @17
+#10 Error: Named parameter $a overwrites previous argument @18
+#11 Error: Named parameter $a overwrites previous argument @19
+#12 Error: Named parameter $a overwrites previous argument @20
+#13 Error: Named parameter $a overwrites previous argument @21
+#14 Error: Named parameter $a overwrites previous argument @22
+#15 Error: Named parameter $a overwrites previous argument @23
+#16 Error: Named parameter $a overwrites previous argument @24"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

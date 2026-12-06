@@ -291,7 +291,7 @@ pub(super) fn split_args_from_array_value(v: Zval) -> (Vec<Zval>, Vec<(Box<[u8]>
                     Key::Int(_) if named.is_empty() => positional.push(v),
                     Key::Int(_) => named.push((POS_AFTER_NAMED.into(), v)), // S-195: a later spread's positional, as `split_spread`
                     Key::Str(s) => {
-                        named.push((cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v))
+                        named.push((super::named_call::cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v))
                     }
                 }
             }
@@ -352,43 +352,13 @@ fn pack_arg_pos(k: &Key, idx: usize, done: &PhpArray) -> usize {
     if matches!(k, Key::Int(_)) { idx } else { done.iter().take(idx).filter(|(k, _)| matches!(k, Key::Int(_))).count() }
 }
 
-/// S-195: a positional that reaches the pack after names (`$f(...['p' => 2], ...[1])`): Zend keeps the positional
-/// entries of the pack ahead of the named ones.
 #[cold]
 #[inline(never)]
-pub(super) fn pack_pos_after_named(pack: &mut PhpArray, val: Zval) {
-    let names: Vec<(Key, Zval)> = pack.iter().filter(|(k, _)| matches!(k, Key::Str(_))).map(|(k, v)| (k.clone(), v.clone())).collect();
-    let mut out = PhpArray::new();
-    for (_, v) in pack.iter().filter(|(k, _)| matches!(k, Key::Int(_))) { let _ = out.append(v.clone()); }
-    let _ = out.append(val);
-    for (k, v) in names { out.insert(k, v); }
-    *pack = out;
-}
-
-/// A name as written: without the mark of a name given twice (`DUP_NAME`) the argument array keyed it with.
-pub(super) fn cut_dup(b: &[u8]) -> &[u8] {
-    &b[..b.iter().position(|&c| c == 0).filter(|&p| b[p..].starts_with(DUP_NAME)).unwrap_or(b.len())]
-}
-
-/// S-195: the key a run-time argument array keeps a name under when a later spread gives it again (the compiler's
-/// mark, `DUP_NAME`): the binder then sees the name twice and refuses it as Zend does.
-#[cold]
-#[inline(never)]
-pub(super) fn spread_name(dest: &mut PhpArray, k: Key, v: Zval) {
-    let k = match &k {
-        Key::Str(s) if dest.contains_key(&k) => Key::Str(PhpStr::new([s.as_bytes(), DUP_NAME, dest.len().to_string().as_bytes()].concat())),
-        _ => k,
-    };
-    dest.insert(k, v);
-}
-
-#[cold]
-#[inline(never)]
-fn dup_named(name: &[u8]) -> PhpError {
+pub(super) fn dup_named(name: &[u8]) -> PhpError {
     PhpError::Error(format!("Named parameter ${} overwrites previous argument", String::from_utf8_lossy(name)))
 }
 
-/// `Op::ArgsSpread`: an integer key after a string key inside ONE unpacking.
+/// An integer key after a string key inside ONE unpacking.
 #[cold]
 #[inline(never)]
 pub(super) fn pos_after_named() -> PhpError {
@@ -554,7 +524,10 @@ pub(super) fn unknown_named_param(named: &[(Box<[u8]>, Zval)]) -> PhpError {
 /// The "name" of a positional argument that FOLLOWS a named one (a later spread:
 /// `$f(...['a' => 1], ...[2])`): Zend sends it to the position after the highest
 /// one bound so far. Never a parameter name.
-pub(super) const POS_AFTER_NAMED: &[u8] = b"\0";
+pub(super) const POS_AFTER_NAMED: &[u8] = b"\0\0phpr:pos\0";
+/// S-195: where one unpacking put a positional after a name. The error is the binder's to raise, in argument order:
+/// an earlier name it refuses (unknown, overwriting) comes first, as in Zend.
+pub(super) const POS_ORDER: &[u8] = b"\0\0phpr:ord\0";
 
 #[cold]
 #[inline(never)]
@@ -645,8 +618,9 @@ pub(super) fn build_named_frame<'m>(
     }
     // Named args target a fixed parameter by name, or collect into the variadic.
     for (name, val) in named {
-        if &name[..] == POS_AFTER_NAMED {
-            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { pack_pos_after_named(&mut variadic, own(vs, val)); } else { surplus_arg(&mut frame, val); }
+        if name.first() == Some(&0) && &name[..] == POS_ORDER { return Err(pos_after_named()); }
+        if name.first() == Some(&0) && &name[..] == POS_AFTER_NAMED {
+            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { super::named_call::pack_pos_after_named(&mut variadic, own(vs, val)); } else { surplus_arg(&mut frame, val); }
             hw += 1;
             continue;
         }

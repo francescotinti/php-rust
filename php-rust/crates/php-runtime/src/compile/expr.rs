@@ -2062,9 +2062,14 @@ impl<'a> super::FnCompiler<'a> {
             // raises "overwrites".
             let key = if named[..i].iter().any(|(n, _)| n == name) { [&name[..], super::DUP_NAME, i.to_string().as_bytes()].concat().into_boxed_slice() } else { name.clone() };
             let k = self.konst(Const::Str(php_types::PhpStr::new(key)));
+            // S-195: after an unpacking the array may already hold the name: it enters as a one-name unpacking, which
+            // marks the repeat the same way (`calls::spread_name`).
+            let after_spread = args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_)));
+            if after_spread { self.emit(Op::ArrayInit); }
             self.emit(Op::PushConst(k));
             self.expr(e)?;
             self.emit(Op::ArrayInsert);
+            if after_spread { self.emit(Op::ArgsSpread); }
         }
         Ok(())
     }

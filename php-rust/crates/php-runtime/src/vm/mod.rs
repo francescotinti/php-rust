@@ -11607,7 +11607,7 @@ impl<'m> Vm<'m> {
                 let _ = arr.append(a);
             }
             for (name, val) in named {
-                if &name[..] == calls::POS_AFTER_NAMED { calls::pack_pos_after_named(&mut arr, val); continue; }
+                if &name[..] == calls::POS_AFTER_NAMED { named_call::pack_pos_after_named(&mut arr, val); continue; }
                 arr.insert(Key::Str(PhpStr::new(name.to_vec())), val);
             }
             frame.slots[1] = Zval::Array(Rc::new(arr));
@@ -12080,9 +12080,9 @@ impl<'m> Vm<'m> {
                     .and_then(|(tv, oc)| {
                         resolve_method_runtime(&self.classes, oc, b"__call").map(|(d, m)| (tv, oc, d, m))
                     });
-                // `__call`/`__callStatic($name, $args)` gets a value array — decay
-                // references pushed by a dynamic call (SEND_VAR_EX); named values
-                // ride string-keyed alongside.
+                // `__call`/`__callStatic($name, $args)` gets a value array — decay references pushed by a dynamic
+                // call (SEND_VAR_EX); named values ride string-keyed alongside.
+                if !named.is_empty() && (via_call.is_some() || resolve_method_runtime(&self.classes, start, b"__callStatic").is_some()) { named_call::magic_named_check(&named)?; }
                 if let Some((tv, oc, cdefc, cmidx)) = via_call {
                     self.push_magic_call_named(cdefc, cmidx, Some(tv), oc, method, decay_args(args), named);
                 } else if let Some((cdefc, cmidx)) =
