@@ -5582,7 +5582,7 @@ impl<'m> super::Vm<'m> {
                     return Ok((Zval::Bool(false), empty_pipes));
                 };
                 use std::os::unix::ffi::OsStrExt;
-                command = std::process::Command::new(std::ffi::OsStr::from_bytes(first));
+                command = super::proc_env::program_command(first, super::proc_env::env_given(&args));
                 for a in &argv[1..] {
                     command.arg(std::ffi::OsStr::from_bytes(a));
                 }
@@ -5661,20 +5661,7 @@ impl<'m> super::Vm<'m> {
             command.current_dir(std::ffi::OsStr::from_bytes(cwd.as_bytes()));
         }
         if let Some(Zval::Array(env)) = args.get(4).map(|v| v.deref_clone()) {
-            // PHP: a non-null $env_vars REPLACES the environment.
-            command.env_clear();
-            for (k, v) in env.iter() {
-                let key = match k {
-                    Key::Str(s) => s.as_bytes().to_vec(),
-                    Key::Int(i) => i.to_string().into_bytes(),
-                };
-                let val = convert::to_zstr_cast(&v.deref_clone(), &mut self.diags);
-                use std::os::unix::ffi::OsStrExt;
-                command.env(
-                    std::ffi::OsStr::from_bytes(&key),
-                    std::ffi::OsStr::from_bytes(val.as_bytes()),
-                );
-            }
+            super::proc_env::apply_env(&mut command, &env, &mut self.diags);
         }
         let mut child = match command.spawn() {
             Ok(c) => c,

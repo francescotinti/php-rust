@@ -1737,7 +1737,7 @@ impl<'f> Lowerer<'f> {
                 defining_class: None,
                 closure_shift: 0,
                 attributes,
-                line,
+                line: self.line_of(method.function.span()), // Zend: the `function` keyword line
                 end_line: self.line_of_end(method.span()),
             },
         })
@@ -1801,7 +1801,7 @@ impl<'f> Lowerer<'f> {
             defining_class: None,
                 closure_shift: 0,
             attributes,
-            line,
+            line: self.line_of(func.function.span()), // Zend: the `function` keyword line
             end_line: self.line_of_end(func.span()),
         })
     }
@@ -1995,6 +1995,7 @@ impl<'f> Lowerer<'f> {
         let attributes = self.lower_attributes(&closure.attribute_lists, line)?;
         let fn_idx =
             self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
+        self.closures[fn_idx].end_line = self.line_of_end(closure.span());
         Ok(ExprKind::Closure {
             fn_idx,
             captures,
@@ -2068,9 +2069,7 @@ impl<'f> Lowerer<'f> {
                 closure_shift: 0,
             attributes,
             line,
-            // A closure/arrow's end line is not tracked; fall back to the op-line
-            // span in the descriptor.
-            end_line: 0,
+            end_line: 0, // the callers set it from the closure/arrow span
         });
         idx
     }
@@ -2168,6 +2167,7 @@ impl<'f> Lowerer<'f> {
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let fn_idx =
             self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, Vec::new(), line);
+        self.closures[fn_idx].end_line = self.line_of_end(af.span());
         // An arrow function is never `static` here (see comment above), so it
         // binds `$this` like an ordinary closure (step 19-6).
         Ok(ExprKind::Closure {

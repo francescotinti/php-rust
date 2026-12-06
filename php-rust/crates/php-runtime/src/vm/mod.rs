@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -9233,7 +9233,9 @@ impl<'m> Vm<'m> {
             d.insert(Key::Str(PhpStr::new(b"startLine".to_vec())), Zval::Bool(false));
             d.insert(Key::Str(PhpStr::new(b"endLine".to_vec())), Zval::Bool(false));
         } else {
-            let start = func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line);
+            let op_start = func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line);
+            // Starts on the `function`/`fn` keyword line, not the first statement.
+            let start = if func.line > 0 { func.line.min(op_start) } else { op_start };
             // The true closing-brace line when tracked (set from the FnDecl span);
             // otherwise the op-line span's max (imprecise for a body whose last op
             // is not on the closing-brace line).
