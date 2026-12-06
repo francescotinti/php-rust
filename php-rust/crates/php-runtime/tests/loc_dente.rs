@@ -98,7 +98,7 @@ fn nessun_sorgente_rs_oltre_cap() {
         ("php-builtins/src/string.rs", 2865, "builtins stringhe"),
         ("php-builtins/src/file.rs", 2758, "builtins file"),
         ("php-runtime/src/compile/expr.rs", 2610, "compile expr; +20 DICHIARATI Laravel artisan 2026-12-06 (named args a funzione di altra unità a run time + Fatal a run time per builtin non riordinabile)"),
-        ("php-builtins/src/date.rs", 2458, "builtins date"),
+        ("php-builtins/src/date.rs", 2459, "builtins date; +1 DICHIARATO 2026-12-07 (DateInterval::format %f/%F)"),
         ("php-runtime/src/bytecode.rs", 2307, "bytecode; +1 DICHIARATO 2026-12-07 (ExcRegion::iters: catch libera gli iteratori foreach abbandonati)"),
         ("php-runtime/src/preg.rs", 2290, "preg"),
         ("php-types/src/memcensus.rs", 2268, "strumentazione census"),

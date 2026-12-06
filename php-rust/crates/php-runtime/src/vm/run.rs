@@ -2370,6 +2370,8 @@ impl<'m> super::Vm<'m> {
                     // export_wp's `(int) $item->post_id`).
                     let r = if matches!(k, CastKind::Object) {
                         self.object_cast(a)?
+                    } else if let Some(view) = if matches!(k, CastKind::Array) { self.date_view(&a.deref_clone())? } else { None } {
+                        Zval::Array(view) // a date object's get_properties_for view
                     } else if matches!(k, CastKind::Int | CastKind::Float)
                         && deref_object(&a).is_some_and(|o| {
                             self.class_index.get(&b"simplexmlelement"[..]).is_some_and(|&t| {

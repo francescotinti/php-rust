@@ -81,7 +81,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -8114,6 +8114,35 @@ impl<'m> Vm<'m> {
                         return self.alloc_object(std_cid);
                     }
                 }
+                // A date object (not itself JsonSerializable) encodes its
+                // get_properties_for view: public props, then date fields.
+                if !self.jsonserializable_id.is_some_and(|j| self.instance_of(cid, j)) {
+                    if let Some(view) = self.date_view(&v)? {
+                        let Some(&std_cid) = self.class_index.get(&b"stdclass"[..]) else { return Ok(v) };
+                        let mut props = Props::new();
+                        for (k, val) in view.iter() {
+                            match k {
+                                Key::Int(i) => props.set(i.to_string().as_bytes(), val.deref_clone()),
+                                Key::Str(s) if s.as_bytes().first() != Some(&0) => props.set(s.as_bytes(), val.deref_clone()),
+                                Key::Str(_) => {}
+                            }
+                        }
+                        // An id-0 carrier (never printed, takes no handle): PHP
+                        // allocates no object here, so ids must not drift.
+                        let carrier = Object {
+                            class_id: std_cid as u32,
+                            class_name: PhpStr::new(b"stdClass".to_vec()),
+                            props,
+                            id: 0,
+                            info: Rc::new(php_types::ObjectInfo::default()),
+                            rare: None,
+                            lazy: None,
+                            proxy_instance: None,
+                            gc: php_types::GcMark::new(),
+                        };
+                        return self.json_normalize(Zval::Object(Rc::new(RefCell::new(carrier))), partial, visiting);
+                    }
+                }
                 if self.jsonserializable_id.is_some_and(|j| self.instance_of(cid, j)) {
                     // A jsonSerialize() that returns the SAME object (directly or
                     // deeper) is encoded by its plain public properties — NOT by
@@ -10212,6 +10241,9 @@ impl<'m> Vm<'m> {
                     }
                     if opaque_keys {
                         sb.info = Rc::new(php_types::ObjectInfo::opaque());
+                        // A fresh table: the class layout would put declared
+                        // names first, reordering the __serialize payload.
+                        sb.props = Props::new();
                     }
                 }
                 let out = Zval::Object(synth.clone());
@@ -14923,6 +14955,8 @@ host_builtins! {
     b"__highlight" => vm.ho_highlight(args),
     b"__unset_var" => vm.ho_unset_var(args),
     b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args),
+    b"__date_props" => vm.ho_date_props(args),
+    b"__date_props_set" => vm.ho_date_props_set(args),
     b"__static_prop_quiet" => vm.ho_static_prop_quiet(args),
     b"token_name" => vm.ho_token_name(args),
     b"array_map" => vm.ho_array_map(args),

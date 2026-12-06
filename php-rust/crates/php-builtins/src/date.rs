@@ -1676,6 +1676,7 @@ pub fn __interval_format(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
             b'i' => push(&mut out, format!("{i}")),
             b'S' => push(&mut out, format!("{s:02}")),
             b's' => push(&mut out, format!("{s}")),
+            b'F' | b'f' => { let us = match b.props.get(b"f") { Some(Zval::Double(f)) => (f * 1e6).round() as i64, Some(Zval::Long(n)) => n * 1_000_000, _ => 0 }; push(&mut out, if spec == b'F' { format!("{us:06}") } else { format!("{us}") }) } // µs of `f`
             b'a' => match days {
                 Some(n) => push(&mut out, format!("{n}")),
                 None => out.extend_from_slice(b"(unknown)"),
