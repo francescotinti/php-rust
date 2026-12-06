@@ -13,7 +13,7 @@ use crate::bytecode::Op;
 use crate::hir::BinOp;
 use php_types::Zval;
 
-pub const N_OPS: usize = 206;
+pub const N_OPS: usize = 207;
 
 pub const OP_NAMES: [&str; N_OPS] = [
     "PushConst", "Pop", "Dup", "LoadSlot", "LoadVar", "PushUndef", "StoreSlot", "Swap",
@@ -47,7 +47,7 @@ pub const OP_NAMES: [&str; N_OPS] = [
     "BinaryAdd",
     "PropDimGetConst",
     "Strlen", "Count", "CallNsBuiltin", "PushRefArg",
-    "FetchDimSS", "FetchDimSC",
+    "FetchDimSS", "FetchDimSC", "PropSetRecvPop",
 ];
 
 pub fn op_index(op: &Op) -> usize {
@@ -280,6 +280,7 @@ pub fn op_index(op: &Op) -> usize {
         Op::PushRefArg(..) => 203, // S-194 p.17
         Op::FetchDimSS { .. } => 204,
         Op::FetchDimSC { .. } => 205,
+        Op::PropSetRecvPop { .. } => 206,
     }
 }
 
@@ -1017,9 +1018,9 @@ mod tests {
         // «niente istruzioni nuove») chiudono ora la tabella, in coda: ogni
         // distanza dal fondo cresce di 2; pacchetto N: `CallNsBuiltin` in coda, +1
         // (il `- 3` esplicito qui sotto). S-194 p.17: `PushRefArg` in coda, +1 (ora `- 4`).
-        assert_eq!((OP_NAMES[N_OPS - 6], OP_NAMES[N_OPS - 5], OP_NAMES[N_OPS - 4], OP_NAMES[N_OPS - 3]), ("Strlen", "Count", "CallNsBuiltin", "PushRefArg"));
-        assert_eq!((OP_NAMES[N_OPS - 2], OP_NAMES[N_OPS - 1]), ("FetchDimSS", "FetchDimSC"));
-        assert_eq!(op_index(&Op::ConcatAssignSlot(0)), N_OPS - 6 - 23);
+        assert_eq!((OP_NAMES[N_OPS - 7], OP_NAMES[N_OPS - 6], OP_NAMES[N_OPS - 5], OP_NAMES[N_OPS - 4]), ("Strlen", "Count", "CallNsBuiltin", "PushRefArg"));
+        assert_eq!((OP_NAMES[N_OPS - 3], OP_NAMES[N_OPS - 2], OP_NAMES[N_OPS - 1]), ("FetchDimSS", "FetchDimSC", "PropSetRecvPop"));
+        assert_eq!(op_index(&Op::ConcatAssignSlot(0)), N_OPS - 7 - 23);
         assert_eq!(
             op_index(&Op::CmpJmpSC {
                 op: crate::hir::BinOp::Lt,
@@ -1028,33 +1029,33 @@ mod tests {
                 addr: 0,
                 when: true
             }),
-            N_OPS - 6 - 16
+            N_OPS - 7 - 16
         );
-        assert_eq!(OP_NAMES[N_OPS - 6 - 16], "CmpJmpSC");
+        assert_eq!(OP_NAMES[N_OPS - 7 - 16], "CmpJmpSC");
         assert_eq!(
             op_index(&Op::BinarySTDst { op: crate::hir::BinOp::Add, l: 0, dst: 0 }),
-            N_OPS - 6 - 15
+            N_OPS - 7 - 15
         );
-        assert_eq!(OP_NAMES[N_OPS - 6 - 15], "BinarySTDst");
+        assert_eq!(OP_NAMES[N_OPS - 7 - 15], "BinarySTDst");
         assert_eq!(
             op_index(&Op::BinaryTC { op: crate::hir::BinOp::Add, cidx: 0 }),
-            N_OPS - 6 - 14
+            N_OPS - 7 - 14
         );
-        assert_eq!(OP_NAMES[N_OPS - 6 - 14], "BinaryTC");
+        assert_eq!(OP_NAMES[N_OPS - 7 - 14], "BinaryTC");
         assert_eq!(
             op_index(&Op::IncDecSlotJmp { slot: 0, inc: true, addr: 0 }),
-            N_OPS - 6 - 11
+            N_OPS - 7 - 11
         );
-        assert_eq!(OP_NAMES[N_OPS - 6 - 11], "IncDecSlotJmp");
-        assert_eq!(op_index(&Op::StringifySlot { slot: 0 }), N_OPS - 6 - 8);
-        assert_eq!(OP_NAMES[N_OPS - 6 - 8], "StringifySlot");
-        assert_eq!(op_index(&Op::LoadVarPushConst { slot: 0, cidx: 0 }), N_OPS - 6 - 4);
-        assert_eq!(OP_NAMES[N_OPS - 6 - 4], "LoadVarPushConst");
-        assert_eq!(op_index(&Op::ConcatNConst { n: 0, cidx: 0 }), N_OPS - 6 - 3);
-        assert_eq!(OP_NAMES[N_OPS - 6 - 3], "ConcatNConst");
-        assert_eq!(op_index(&Op::BinaryAdd), N_OPS - 6 - 2);
-        assert_eq!(OP_NAMES[N_OPS - 6 - 2], "BinaryAdd");
-        assert_eq!(OP_NAMES[N_OPS - 6 - 1], "PropDimGetConst");
+        assert_eq!(OP_NAMES[N_OPS - 7 - 11], "IncDecSlotJmp");
+        assert_eq!(op_index(&Op::StringifySlot { slot: 0 }), N_OPS - 7 - 8);
+        assert_eq!(OP_NAMES[N_OPS - 7 - 8], "StringifySlot");
+        assert_eq!(op_index(&Op::LoadVarPushConst { slot: 0, cidx: 0 }), N_OPS - 7 - 4);
+        assert_eq!(OP_NAMES[N_OPS - 7 - 4], "LoadVarPushConst");
+        assert_eq!(op_index(&Op::ConcatNConst { n: 0, cidx: 0 }), N_OPS - 7 - 3);
+        assert_eq!(OP_NAMES[N_OPS - 7 - 3], "ConcatNConst");
+        assert_eq!(op_index(&Op::BinaryAdd), N_OPS - 7 - 2);
+        assert_eq!(OP_NAMES[N_OPS - 7 - 2], "BinaryAdd");
+        assert_eq!(OP_NAMES[N_OPS - 7 - 1], "PropDimGetConst");
     }
 
     #[test]

@@ -701,7 +701,7 @@ pub enum Op {
     /// not pushed (the Pop discarded it). Every other effect — hooks,
     /// `__set`, typed/readonly enforcement, gc_note on the displaced value
     /// — is the PropSet arm's own code (const-generic DISCARD entry).
-    PropSetPop { name: Rc<[u8]>, ic: PropIc },
+    PropSetPop { name: Rc<[u8]>, ic: PropIc }, PropSetRecvPop { recv: u16, val: u16, cst: bool, name: Rc<[u8]>, ic: PropIc }, // Recv: fused `LoadSlot(recv); LoadVar(val) | PushConst(val); PropSetPop` (vm/run/dim_fast.rs)
     /// `[] -> [string]` — fused `LoadVar(slot); Stringify` (str/arr key
     /// interpolation): LoadVar warning parity, then the exact Stringify
     /// entry (shared method — `__toString` frames included).

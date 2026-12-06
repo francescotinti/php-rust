@@ -2519,6 +2519,12 @@ impl<'m> super::Vm<'m> {
                 // `$a[$k]` / `$a['k']` fused (run/dim_fast.rs).
                 Op::FetchDimSS { base, key } => self.fetch_dim_slot(top, func, *base, Ok(*key))?,
                 Op::FetchDimSC { base, cidx } => self.fetch_dim_slot(top, func, *base, Err(*cidx))?,
+                Op::PropSetRecvPop { recv, val, cst, name, ic } => {
+                    // LoadSlot(recv) (silent), then LoadVar (warning parity) or the const, then PropSetPop.
+                    let obj = read_slot(&self.frames[top].slots[*recv as usize]);
+                    let value = if *cst { func.consts[*val as usize].to_zval() } else { self.reg_load_slot(top, func, *val) };
+                    self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                }
                 Op::FetchDimList => {
                     #[cfg(feature = "census-time")]
                     let _ct = super::census_time::scope(super::census_time::Class::Arr);

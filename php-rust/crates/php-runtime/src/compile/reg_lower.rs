@@ -139,7 +139,7 @@ fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
         | Op::PropSetPop { .. } | Op::StringifySlot { .. }
         | Op::PropGetSlotRecv { .. } | Op::BinaryTCPropSetPop { .. }
         | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. }
-        | Op::FetchDimSS { .. } | Op::FetchDimSC { .. }
+        | Op::FetchDimSS { .. } | Op::FetchDimSC { .. } | Op::PropSetRecvPop { .. }
         | Op::ConcatNConst { .. }
         | Op::ConcatN { .. } | Op::Echo { .. }
         | Op::Print { .. } | Op::Stringify { .. } | Op::ArrayInit { .. }
@@ -392,7 +392,7 @@ fn bin_op_of(op: &Op) -> Option<BinOp> {
         | Op::PropGetSlot { .. } | Op::PropSetPop { .. } | Op::StringifySlot { .. }
         | Op::PropGetSlotRecv { .. } | Op::BinaryTCPropSetPop { .. }
         | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. }
-        | Op::FetchDimSS { .. } | Op::FetchDimSC { .. }
+        | Op::FetchDimSS { .. } | Op::FetchDimSC { .. } | Op::PropSetRecvPop { .. }
         | Op::ConcatNConst { .. }
         | Op::CmpJmpSS { .. } | Op::CmpJmpSC { .. }
         | Op::ConcatN { .. } | Op::JumpIfNotNull { .. } | Op::JumpIfNull { .. }
@@ -667,6 +667,13 @@ fn fuse_window(f: &Func, blocked: &[bool], i: usize) -> (Op, usize) {
             // testa RMW del giudice prop (`$o->c = $o->c …`): push silente
             // del ricevitore + la finestra W3 intera. La sospensione
             // hook/__get resta nell'ULTIMO helper del handler.
+            // `$o->p = $v;` / `$o->p = const;`: [LoadSlot(recv), LoadVar | PushConst, PropSet, Pop].
+            if let (Op::PropSet { name, ic }, true) = (&f.ops[i + 2], free(i + 3) && matches!(f.ops.get(i + 3), Some(Op::Pop))) {
+                let v = fold_slot(f, i + 1).map(|s| (s, false)).or_else(|| fold_const(f, i + 1).map(|c| (c, true)));
+                if let Some((val, cst)) = v {
+                    return (Op::PropSetRecvPop { recv: *l as u16, val, cst, name: name.clone(), ic: ic.clone() }, 4);
+                }
+            }
             if let Some(slot) = fold_slot(f, i + 1) {
                 if let Op::PropGet { name, ic } = &f.ops[i + 2] {
                     return (
@@ -1037,6 +1044,7 @@ echo g(1), ($h)(2), C::K;"#;
                 | Op::LoadVarPushConst { .. }
                 | Op::FetchDimSS { .. }
                 | Op::FetchDimSC { .. }
+                | Op::PropSetRecvPop { .. }
                 // S-109 lotto-3: e questa.
                 | Op::ConcatNConst { .. }
         )

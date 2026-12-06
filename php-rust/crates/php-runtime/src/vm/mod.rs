@@ -2720,6 +2720,7 @@ impl<'m> Frame<'m> {
     /// Build a frame reusing recycled backing buffers (WP-30 frame arena).
     /// Both buffers must be EMPTY (length 0); their capacity is reused, which
     /// is the whole point — `slots` is the one mandatory per-call allocation.
+    #[inline(always)]
     fn with_buffers(
         func: &'m Func,
         module: &'m Module,
