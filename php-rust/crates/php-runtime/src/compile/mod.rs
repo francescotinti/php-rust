@@ -1596,17 +1596,17 @@ impl<'a> FnCompiler<'a> {
                 self.expr(index)?;
                 self.emit(Op::CoalesceFetchDim);
             }
-            ExprKind::PropGetDyn { object, name, nullsafe } if !nullsafe => {
-                self.expr(object)?;
+            ExprKind::PropGetDyn { object, name, .. } => {
+                self.coalesce_load(object)?; // BP_VAR_IS all the way down
                 self.expr(name)?;
                 self.emit(Op::PropGetDynamicSilent);
             }
-            ExprKind::PropGet { object, name, nullsafe } if !nullsafe => {
+            ExprKind::PropGet { object, name, .. } => {
                 // `$o->p[k] ?? d`: an unset `$o->p` must yield null silently (no
                 // "Undefined property" warning, and `__get` runs only when
                 // `__isset` says the property exists) — same gate the top-level
                 // `$o->p ?? d` uses.
-                self.expr(object)?; // [obj]
+                self.coalesce_load(object)?; // [obj]
                 self.emit(Op::Dup); // [obj, obj]
                 // Fetch gate (BP_VAR_IS): `__get` without `__isset` serves the
                 // base (`WP_Block->attributes['k'] ?? d`).

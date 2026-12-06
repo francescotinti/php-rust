@@ -364,8 +364,8 @@ impl<'a> super::FnCompiler<'a> {
                 // `$o->p ?? d`: a property is read isset-aware — `__isset` decides
                 // and `__get` runs only when set, so an unset magic property never
                 // warns or calls `__get`. Other operands (Var/Index) read silently.
-                if let ExprKind::PropGet { object, name, nullsafe } = &a.kind {
-                    if !nullsafe {
+                if let ExprKind::PropGet { object, name, .. } = &a.kind { // `?->` too: null fails the gate
+                    {
                         self.coalesce_load(object)?; // [obj] — silent: `$x->a->b ?? d`
                         self.emit(Op::Dup); // [obj, obj]
                         // Fetch gate, not plain isset: `__get` without `__isset`

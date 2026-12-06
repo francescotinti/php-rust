@@ -99,7 +99,7 @@ fn nessun_sorgente_rs_oltre_cap() {
         ("php-builtins/src/file.rs", 2758, "builtins file"),
         ("php-runtime/src/compile/expr.rs", 2610, "compile expr; +20 DICHIARATI Laravel artisan 2026-12-06 (named args a funzione di altra unità a run time + Fatal a run time per builtin non riordinabile)"),
         ("php-builtins/src/date.rs", 2458, "builtins date"),
-        ("php-runtime/src/bytecode.rs", 2306, "bytecode"),
+        ("php-runtime/src/bytecode.rs", 2307, "bytecode; +1 DICHIARATO 2026-12-07 (ExcRegion::iters: catch libera gli iteratori foreach abbandonati)"),
         ("php-runtime/src/preg.rs", 2290, "preg"),
         ("php-types/src/memcensus.rs", 2268, "strumentazione census"),
         ("php-runtime/src/lower/class.rs", 2179, "lowering classi; +11 DICHIARATI Laravel artisan 2026-12-06 (trait annidato non caricato: nome col case dichiarato per l autoload)"),
@@ -107,7 +107,7 @@ fn nessun_sorgente_rs_oltre_cap() {
         ("php-runtime/src/lsp_check.rs", 2094, "lsp check"),
         ("php-builtins/src/fileinfo.rs", 2083, "builtins fileinfo"),
         ("php-server/src/worker_pool.rs", 2074, "server worker pool"),
-        ("php-runtime/src/lower/expr.rs", 2038, "lowering expr; +9 DICHIARATI Laravel artisan 2026-12-06 (self::m(...)/static::m(...) dentro un trait)"),
+        ("php-runtime/src/lower/expr.rs", 2039, "lowering expr; +9 DICHIARATI Laravel artisan 2026-12-06 (self::m(...)/static::m(...) dentro un trait); +1 DICHIARATO 2026-12-07 (isset/empty($this) e ?-> in posizione quiet)"),
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut files = Vec::new();

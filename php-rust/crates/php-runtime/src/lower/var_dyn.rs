@@ -30,6 +30,15 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
+        if is_bare_this(e) {
+            let kind = ExprKind::Call {
+                name: b"__var_dyn_quiet".to_vec().into(),
+                fallback: None,
+                args: vec![Expr { line, kind: ExprKind::Str((&b"this"[..]).into()) }],
+                named: Vec::new(),
+            };
+            return Ok(Some(Expr { line, kind }));
+        }
         let Expression::Variable(var @ (Variable::Nested(_) | Variable::Indirect(_))) = e else {
             return Ok(None);
         };
@@ -51,4 +60,9 @@ impl<'f> Lowerer<'f> {
             None => self.lower_expr(e),
         }
     }
+}
+
+/// A bare `$this` (BP_VAR_IS reads of it go through `__var_dyn_quiet('this')`).
+pub(super) fn is_bare_this(e: &Expression) -> bool {
+    matches!(e, Expression::Variable(Variable::Direct(d)) if d.name == b"$this")
 }

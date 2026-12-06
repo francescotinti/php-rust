@@ -520,13 +520,11 @@ impl<'f> Lowerer<'f> {
                     Ok(place) => ExprKind::Empty(place),
                     Err(_) => {
                         // `empty(f()['k'])` on a value-access ⟺ `!(f()['k'] ?? null)`
-                        // (missing / null / falsy → empty), evaluating the base once
-                        // via the coalesce path. Any other expression (PHP 5.5+:
-                        // `empty(trim($s))`) is simply `!expr` — it always "exists",
-                        // so only falsiness is tested.
+                        // (missing/null/falsy → empty; base evaluated once). Any other
+                        // expression (`empty(trim($s))`) is `!expr`: only falsiness.
                         let is_value_access = matches!(
                             em.value,
-                            Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
+                            Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_))
                         );
                         let val = self.quiet_or_expr(em.value, line)?;
                         let operand = if is_value_access {
@@ -1434,8 +1432,8 @@ impl<'f> Lowerer<'f> {
             Err(e) => {
                 let is_value_access = matches!(
                     v,
-                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::StaticProperty(_)) | Expression::Variable(Variable::Nested(_) | Variable::Indirect(_))
-                );
+                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_)) | Expression::Variable(Variable::Nested(_) | Variable::Indirect(_))
+                ) || super::var_dyn::is_bare_this(v);
                 if !is_value_access {
                     return Err(e);
                 }
@@ -1456,6 +1454,9 @@ impl<'f> Lowerer<'f> {
         e: &Expression,
         line: Line,
     ) -> Result<Place, LowerError> {
+        if super::var_dyn::is_bare_this(e) { // `isset($this)`: quiet value path (var_dyn.rs)
+            return Err(LowerError::Unsupported { what: "isset($this)", line });
+        }
         if let Expression::Access(Access::StaticProperty(sp)) = e {
             // Only the same-hierarchy keywords guarantee a fatal-free read.
             if matches!(
