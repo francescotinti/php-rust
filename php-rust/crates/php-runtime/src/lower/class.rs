@@ -1810,6 +1810,11 @@ impl<'f> Lowerer<'f> {
             MagicConstant::Line(_) => ExprKind::Int(line as i64),
             MagicConstant::File(_) => s(&self.prog_name),
             MagicConstant::Directory(_) => s(&dirname(&self.prog_name)),
+            // In a trait method `__CLASS__` is the USING class (§3.36): the
+            // bodies are lowered once, so resolve it at run time like `self::class`.
+            MagicConstant::Class(_) if self.cur_class.is_none() && self.cur_trait.is_some() && self.cur_function.is_some() => {
+                ExprKind::ClassConst { class: ClassRef::SelfClass, name: Box::from(&b"class"[..]) }
+            }
             MagicConstant::Class(_) => s(cls),
             MagicConstant::Function(_) => s(func),
             // PHP: `Class::method` inside a method, the bare function name inside
@@ -1825,7 +1830,10 @@ impl<'f> Lowerer<'f> {
                     v.extend_from_slice(func);
                     ExprKind::Str(v.into_boxed_slice())
                 }
-                (Some(_), None) => s(func),
+                (Some(_), None) => match &self.cur_trait {
+                    Some(t) => ExprKind::Str([&t[..], b"::", func].concat().into()), // `T::m`
+                    None => s(func),
+                },
             },
             MagicConstant::Trait(_) => s(self.cur_trait.as_deref().unwrap_or(b"")),
             // `__NAMESPACE__` is the current namespace name without separators
@@ -2005,12 +2013,9 @@ impl<'f> Lowerer<'f> {
         let scope: Vec<u8> = match &self.cur_function {
             Some(f) if f.starts_with(b"{") => f.to_vec(),
             Some(f) => {
-                let mut v = match &self.cur_class {
-                    Some(c) => {
-                        let mut v = c.to_vec();
-                        v.extend_from_slice(b"::");
-                        v
-                    }
+                // In a trait method the prefix is the trait (`T::m()`), like __METHOD__.
+                let mut v = match self.cur_class.as_ref().or(self.cur_trait.as_ref()) {
+                    Some(c) => [&c[..], b"::"].concat(),
                     None => Vec::new(),
                 };
                 v.extend_from_slice(f);

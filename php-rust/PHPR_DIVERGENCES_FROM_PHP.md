@@ -1192,7 +1192,12 @@ prima di «E1:», phpr ora al primo Ret dentro il catch — `getMessage()` — i
 nota GC al punto di morte dell'operando (pop dei temp oggetto nei FetchProp/MethodCall su temporaneo, unwind): da
 cercare per NOME nel fail-set congelato prima di toccare il loop caldo.
 
-### 3.36 `__CLASS__` e `__METHOD__` dentro i metodi di TRAIT (trovata S-187, 2026-11-02, a margine del PR #4)
+### 3.36 (CURATA 2026-12-07) `__CLASS__` e `__METHOD__` dentro i metodi di TRAIT (trovata S-187, 2026-11-02, a margine del PR #4)
+
+Cura (branch perf-2): nei metodi di trait `__CLASS__` si lowera come `self::class`
+(risolto a runtime sulla classe usante), `__METHOD__` e il nome delle closure
+portano il prefisso del trait (`T::m`, `{closure:T::m():N}`). Resta il caso
+limite di una funzione libera dichiarata dentro un metodo di trait.
 
 In PHP le costanti magiche dentro un metodo di trait sono legate alla classe
 USANTE a tempo di binding: `__CLASS__` vale il nome della classe (o enum) che fa
