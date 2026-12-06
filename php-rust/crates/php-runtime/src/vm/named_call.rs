@@ -99,7 +99,7 @@ impl<'m> Vm<'m> {
                         return self.invoke_fn_named(&nb.to_vec(), args, named);
                     };
                     // A method closure is pre-authorized: no visibility check.
-                    let method = nb[pos + 2..].to_vec();
+                    let method = [&b"\0\0"[..cl.fn_idx.min(2)], &nb[pos + 2..]].concat();
                     let this = cl.bound_this.clone().filter(|t| matches!(t, Zval::Object(_)));
                     let cid = match &this {
                         Some(t) => object_class_id(t).expect("bound method object"),
@@ -173,6 +173,7 @@ impl<'m> Vm<'m> {
                 self.callee_func(&inner)
             }
             Zval::Closure(cl) => match &cl.named {
+                Some(_) if cl.fn_idx > 0 => None, // a trampoline (S-195)
                 Some(name) => by_name(name.as_bytes(), cl.bound_this.as_ref().and_then(object_class_id)),
                 None => self.modules.get(cl.module_id).copied().unwrap_or(self.module).closures.get(cl.fn_idx),
             },
@@ -322,7 +323,10 @@ impl<'m> Vm<'m> {
         match resolve_method_runtime(&self.classes, cid, magic) {
             Some((defc, midx)) => {
                 magic_named_check(&named)?;
-                self.push_magic_call_named(defc, midx, this, cid, method, args, named);
+                if let (true, Some((n, _))) = (method.starts_with(b"\0\0"), named.first()) {
+                    return Err(PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(n))));
+                }
+                self.push_magic_call_named(defc, midx, this, cid, tramp_name(method), args, named);
                 Ok(())
             }
             None => Err(undefined_method(&self.classes, cid, method)),
@@ -509,4 +513,21 @@ impl<'m> Vm<'m> {
         }
         Ok(val)
     }
+}
+
+/// S-195: the lexical class the lowering of `static::m(...)` adds as a third element of the callable array, behind a
+/// NUL byte. `Closure::fromCallable` falls back to it when the method of the late-static class is not visible from
+/// the creating scope (a private method redeclared below): the closure then wraps the lexical class's, as before.
+#[cold]
+#[inline(never)]
+pub(super) fn fcc_lexical(elems: &[Zval]) -> Option<Zval> {
+    match elems {
+        [_, _, Zval::Str(s)] if s.as_bytes().first() == Some(&0) => Some(Zval::Str(PhpStr::new(s.as_bytes()[1..].to_vec()))),
+        _ => None,
+    }
+}
+
+/// The method name of a trampoline closure without the NUL bytes `make_method_closure` put before it.
+pub(super) fn tramp_name(method: &[u8]) -> &[u8] {
+    &method[method.iter().take_while(|&&b| b == 0).count()..]
 }

@@ -1246,3 +1246,116 @@ t(fn()=>count(new ArrayObject(true)));"##;
 #9 TypeError: ArrayObject::__construct(): Argument #1 ($array) must be of type array, true given"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 27 (S-195): `static::m(...)` wraps the method of the late-static class, so the names of a
+/// spread bind on the parameters of the override.
+#[test]
+fn the_twenty_seventh_review_lsb_fcc_root_stays_cured() {
+    let script = r##"// static::m(...) loses late static binding (declared debt, same on s192): the first-class callable is B::m, not D::m.
+// s192 handed a named unpacking to it BY POSITION (no error; a constant result even equals the oracle's);
+// the candidate binds the names on the wrong callee and raises an error the oracle does not raise.
+function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+class B{
+ static function m($a=1){return 1;}
+ static function w($a=1){return [static::class,__FUNCTION__,func_get_args()];}
+ static function v($a=1,int ...$r){return 1;}
+ function i($a=1){return 1;}
+ static function viaM(array $args){$f=static::m(...);return $f(...$args);}
+ static function viaW(array $args){$f=static::w(...);return $f(...$args);}
+ static function viaV(array $args){$f=static::v(...);return $f(...$args);}
+ static function cufaM(array $args){return call_user_func_array(static::m(...),$args);}
+ function viaI(array $args){$f=static::i(...);return $f(...$args);}
+}
+class D extends B{
+ static function m($x=1,$y=2){return 1;}
+ static function w($x=1,$y=2){return [static::class,__FUNCTION__,func_get_args()];}
+ static function v($x=1,$y=2,...$r){return 1;}
+ function i($x=1,$y=2){return 1;}
+}
+t(fn()=>D::viaM(['y'=>5]));
+t(fn()=>D::viaM(['x'=>5]));
+t(fn()=>D::viaV(['y'=>'s']));
+t(fn()=>D::cufaM(['y'=>5]));
+t(fn()=>(new D)->viaI(['y'=>5]));
+t(fn()=>D::viaW(['y'=>5]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok 1
+#2 ok 1
+#3 ok 1
+#4 ok 1
+#5 ok 1
+#6 ok ["D","w",[1,5]]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// S-195, own matrix of round 27: a method hidden from the creating scope falls to `__call` / `__callStatic`; the
+/// trampoline of a written-out `Closure::fromCallable` refuses names, the one of the `f(...)` syntax takes them.
+#[test]
+fn the_twenty_seventh_review_trampoline_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "$l: ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+class G { private function j($q=1){return 'G::j';} private static function s($q=1){return 'G::s';} function __call($n,$a){return ['__call',$n,$a];} static function __callStatic($n,$a){return ['__callStatic',$n,$a];}
+  static function in(){ return [static::zz(...), self::zz(...), G::zz(...)]; } }
+$g=new G; $A=['q'=>1];
+t('fc inst hidden', fn()=>(Closure::fromCallable([$g,'j']))(...$A));
+t('fc inst missing', fn()=>(Closure::fromCallable([$g,'nope']))(...$A));
+t('fc static hidden', fn()=>(Closure::fromCallable('G::s'))(...$A));
+t('fc static hidden arr', fn()=>(Closure::fromCallable(['G','s']))(...$A));
+t('fc static missing', fn()=>(Closure::fromCallable('G::nope'))(...$A));
+t('fcc inst hidden', fn()=>($g->j(...))(...$A));
+t('fcc inst missing', fn()=>($g->nope(...))(...$A));
+t('fcc static hidden', fn()=>(G::s(...))(...$A));
+t('fcc static missing', fn()=>(G::nope(...))(...$A));
+foreach(G::in() as $i=>$f) t("in $i", fn()=>$f(...$A));
+t('cufa inst hidden', fn()=>call_user_func_array([$g,'j'],$A));
+t('cufa fc', fn()=>call_user_func_array(Closure::fromCallable([$g,'j']),$A));
+t('pos fc', fn()=>(Closure::fromCallable([$g,'j']))(1,2));
+t('pos fc static', fn()=>(Closure::fromCallable('G::s'))(1,2));
+t('fc dyn value', fn()=>([$g,'j'](...))(...$A));
+t('fc str value', fn()=>('G::s'(...))(...$A));
+$h=[$g,'nope']; t('var fcc', fn()=>($h(...))(...$A));
+t('cufa fcc', fn()=>call_user_func_array($g->j(...),$A));
+t('refl', fn()=>(new ReflectionFunction(Closure::fromCallable([$g,'j'])))->getName());
+t('refl fcc', fn()=>(new ReflectionFunction($g->j(...)))->getName());
+t('is_callable name', function() use($g){ is_callable(Closure::fromCallable([$g,'j']), false, $n); return $n; });
+t('array_map', fn()=>array_map(Closure::fromCallable([$g,'j']), [1,2]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"fc inst hidden: Error: Unknown named parameter $q
+fc inst missing: Error: Unknown named parameter $q
+fc static hidden: Error: Unknown named parameter $q
+fc static hidden arr: Error: Unknown named parameter $q
+fc static missing: Error: Unknown named parameter $q
+fcc inst hidden: ["__call","j",{"q":1}]
+fcc inst missing: ["__call","nope",{"q":1}]
+fcc static hidden: ["__callStatic","s",{"q":1}]
+fcc static missing: ["__callStatic","nope",{"q":1}]
+in 0: ["__callStatic","zz",{"q":1}]
+in 1: ["__callStatic","zz",{"q":1}]
+in 2: ["__callStatic","zz",{"q":1}]
+cufa inst hidden: ["__call","j",{"q":1}]
+cufa fc: Error: Unknown named parameter $q
+pos fc: ["__call","j",[1,2]]
+pos fc static: ["__callStatic","s",[1,2]]
+fc dyn value: ["__call","j",{"q":1}]
+fc str value: ["__callStatic","s",{"q":1}]
+var fcc: ["__call","nope",{"q":1}]
+cufa fcc: ["__call","j",{"q":1}]
+refl: "j"
+refl fcc: "j"
+is_callable name: "G::j"
+array_map: [["__call","j",[1]],["__call","j",[2]]]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
