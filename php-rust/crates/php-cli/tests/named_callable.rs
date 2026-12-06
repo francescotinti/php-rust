@@ -1576,3 +1576,252 @@ foreach(['pm','sm','im','fpm'] as $w){
 #12 Warning: Cannot bind method K::pm() to object of class X, this will be an error in PHP 9 | ok null"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 30 (S-195): `m1_self_in_rebound_closure_bindto` — the creation rules of a method closure made outside the named class.
+#[test]
+fn the_thirtieth_review_self_in_rebound_closure_bindto_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){ echo "[E$no:$s] "; return true; });
+$n=0;
+function t(callable $f){global $n;$n++;echo "#$n ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function st($f){ $r=new ReflectionFunction($f); $o=$r->getClosureThis(); return [$r->isStatic(),$r->getClosureScopeClass()?->getName(),is_object($o)?get_class($o):null,$r->getName()]; }
+function b($g){ return $g===null?'NULL':$g(2); }
+class P{ public function um($a=0){return ['P::um',get_class($this),$a];} protected function om($a=0){return ['P::om',get_class($this),$a];}
+ function __call($n,$a){return ['P::call',get_class($this),$n,$a];} }
+class K extends P{}
+class C extends K{ protected function om($a=0){return ['C::om',get_class($this),$a];}
+ function mk($k){ return function() use($k){ switch($k){ case 'om': return self::om(...); case 'um': return self::um(...); case 'nope': return self::nope(...);} }; } }
+class X{ public function um($a=0){return ['X::um',get_class($this),$a];} function __call($n,$a){return ['X::call',get_class($this),$n,$a];} }
+function mk($k,$o,$s){ $f=Closure::bind((new C)->mk($k),$o,$s); return $f(); }
+t(fn()=>b(mk('om',new C,'K')->bindTo(new K,'P')));
+t(fn()=>b(mk('om',new C,'K')->bindTo(new K)));
+t(fn()=>b(mk('om',new K,'P')->bindTo(new K,'P')));
+t(fn()=>b(mk('nope',new K,'P')->bindTo(new K,'P')));
+t(fn()=>b(mk('nope',new K,'P')->bindTo(new K)));
+t(fn()=>b(mk('nope',new K,'P')->bindTo(new C)));
+t(fn()=>b(mk('um',new X,'X')->bindTo(new X)));
+t(fn()=>b(mk('nope',new X,'X')->bindTo(new X)));
+t(fn()=>b(mk('um',new K,'P')->bindTo(new K,'P')));
+t(fn()=>b(mk('um',new K,'P')->bindTo(new K)));
+t(fn()=>mk('um',new K,'P')->call(new K,3));
+t(fn()=>mk('om',new C,'K')->call(new K,3));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ["P::om","K",2]
+#2 ["P::om","K",2]
+#3 ["P::om","K",2]
+#4 ["P::call","K","nope",[2]]
+#5 ["P::call","K","nope",[2]]
+#6 ["P::call","C","nope",[2]]
+#7 ["X::um","X",2]
+#8 ["X::call","X","nope",[2]]
+#9 ["P::um","K",2]
+#10 ["P::um","K",2]
+#11 [E2:Cannot rebind scope of closure created from method, this will be an error in PHP 9] null
+#12 [E2:Cannot rebind scope of closure created from method, this will be an error in PHP 9] null"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 30 (S-195): `m2_sibling_protected_falls_to_callstatic` — the creation rules of a method closure made outside the named class.
+#[test]
+fn the_thirtieth_review_sibling_protected_falls_to_callstatic_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){ echo "[E$no:$s] "; return true; });
+$n=0;
+function t(callable $f){global $n;$n++;echo "#$n ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function st($f){ $r=new ReflectionFunction($f); $o=$r->getClosureThis(); return [$r->isStatic(),$r->getClosureScopeClass()?->getName(),is_object($o)?get_class($o):null,$r->getName()]; }
+function b($g){ return $g===null?'NULL':$g(2); }
+class P{ protected function om($a=0){return ['P::om',get_class($this),$a];}
+ static function __callStatic($n,$a){return ['P::callStatic',static::class,$n,$a];} }
+class C extends P{ protected function om($a=0){return ['C::om',get_class($this),$a];} }
+class S extends P{
+ function i($k){ switch($k){ case 1: return C::om(...); case 2: return Closure::fromCallable(['C','om']); case 3: return Closure::fromCallable('C::om'); } }
+ static function s($k){ switch($k){ case 1: return C::om(...); case 2: return Closure::fromCallable(['C','om']); case 3: return Closure::fromCallable('C::om'); } }
+}
+t(fn()=>st((new S)->i(1)));
+t(fn()=>(new S)->i(1)(1));
+t(fn()=>st((new S)->i(2)));
+t(fn()=>(new S)->i(2)(1));
+t(fn()=>st((new S)->i(3)));
+t(fn()=>(new S)->i(3)(1));
+t(fn()=>st(S::s(1)));
+t(fn()=>S::s(1)(1));
+t(fn()=>S::s(2)(1));
+t(fn()=>S::s(3)(1));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Non-static method C::om() cannot be called statically
+#2 Error: Non-static method C::om() cannot be called statically
+#3 TypeError: Failed to create closure from callable: non-static method C::om() cannot be called statically
+#4 TypeError: Failed to create closure from callable: non-static method C::om() cannot be called statically
+#5 TypeError: Failed to create closure from callable: non-static method C::om() cannot be called statically
+#6 TypeError: Failed to create closure from callable: non-static method C::om() cannot be called statically
+#7 Error: Non-static method C::om() cannot be called statically
+#8 Error: Non-static method C::om() cannot be called statically
+#9 TypeError: Failed to create closure from callable: non-static method C::om() cannot be called statically
+#10 TypeError: Failed to create closure from callable: non-static method C::om() cannot be called statically"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 30 (S-195): `m3_static_private_redeclared_instance_ctx` — the creation rules of a method closure made outside the named class.
+#[test]
+fn the_thirtieth_review_static_private_redeclared_instance_ctx_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){ echo "[E$no:$s] "; return true; });
+$n=0;
+function t(callable $f){global $n;$n++;echo "#$n ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function st($f){ $r=new ReflectionFunction($f); $o=$r->getClosureThis(); return [$r->isStatic(),$r->getClosureScopeClass()?->getName(),is_object($o)?get_class($o):null,$r->getName()]; }
+function b($g){ return $g===null?'NULL':$g(2); }
+class P{ private function pm($a=0){return ['P::pm',get_class($this),$a];}
+ function i(){ return static::pm(...); } function c(){ return (function(){ return static::pm(...); })(); } function a(){ return (fn()=>static::pm(...))(); } }
+class K extends P{ private function pm($a=0){return ['K::pm',get_class($this),$a];} }
+t(fn()=>(new K)->i()(1));
+t(fn()=>(new K)->c()(1));
+t(fn()=>(new K)->a()(1));
+t(fn()=>(new P)->i()(1));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Call to private method K::pm() from scope P
+#2 Error: Call to private method K::pm() from scope P
+#3 Error: Call to private method K::pm() from scope P
+#4 ["P::pm","P",1]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 30 (S-195): `m4_static_private_in_closure_bound_to_scope` — the creation rules of a method closure made outside the named class.
+#[test]
+fn the_thirtieth_review_static_private_in_closure_bound_to_scope_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){ echo "[E$no:$s] "; return true; });
+$n=0;
+function t(callable $f){global $n;$n++;echo "#$n ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function st($f){ $r=new ReflectionFunction($f); $o=$r->getClosureThis(); return [$r->isStatic(),$r->getClosureScopeClass()?->getName(),is_object($o)?get_class($o):null,$r->getName()]; }
+function b($g){ return $g===null?'NULL':$g(2); }
+class P{ function mk(){ return function(){ return static::pm(...); }; } function mk2(){ return function(){ return self::pm(...); }; } 
+ static function __callStatic($n,$a){return ['P::callStatic',static::class,$n,$a];} }
+class Q{ function mk(){ return function(){ return static::pm(...); }; } }
+class X{ private function pm($a=0){return ['X::pm',get_class($this),$a];} }
+t(fn()=>st(Closure::bind((new Q)->mk(),null,'X')()));
+t(fn()=>Closure::bind((new Q)->mk(),null,'X')()->bindTo(new X)(2));
+t(fn()=>st(Closure::bind((new P)->mk(),null,'X')()));
+t(fn()=>st(Closure::bind((new P)->mk2(),null,'X')()));
+t(fn()=>Closure::bind((new P)->mk2(),null,'X')()(1));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Non-static method X::pm() cannot be called statically
+#2 Error: Non-static method X::pm() cannot be called statically
+#3 Error: Non-static method X::pm() cannot be called statically
+#4 Error: Non-static method X::pm() cannot be called statically
+#5 Error: Non-static method X::pm() cannot be called statically"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 30 (S-195): `m5_trampoline_scope_named_parent_own_call` — the creation rules of a method closure made outside the named class.
+#[test]
+fn the_thirtieth_review_trampoline_scope_named_parent_own_call_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){ echo "[E$no:$s] "; return true; });
+$n=0;
+function t(callable $f){global $n;$n++;echo "#$n ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function st($f){ $r=new ReflectionFunction($f); $o=$r->getClosureThis(); return [$r->isStatic(),$r->getClosureScopeClass()?->getName(),is_object($o)?get_class($o):null,$r->getName()]; }
+function b($g){ return $g===null?'NULL':$g(2); }
+class P{ private function pm($a=0){return ['P::pm',get_class($this),$a];} function __call($n,$a){return ['P::call',get_class($this),$n,$a];} }
+class K extends P{ function __call($n,$a){return ['K::call',get_class($this),$n,$a];} function i(){ return P::pm(...); } }
+t(fn()=>st((new K)->i()));
+t(fn()=>(new K)->i()(1));
+t(fn()=>b((new K)->i()->bindTo(new K,'P')));
+t(fn()=>b((new K)->i()->bindTo(new K,'K')));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [false,"K","K","pm"]
+#2 ["K::call","K","pm",[1]]
+#3 [E2:Cannot rebind scope of closure created from method, this will be an error in PHP 9] "NULL"
+#4 ["K::call","K","pm",[2]]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 30 (S-195): `m6_static_frame_called_on_instance` — the creation rules of a method closure made outside the named class.
+#[test]
+fn the_thirtieth_review_static_frame_called_on_instance_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){ echo "[E$no:$s] "; return true; });
+$n=0;
+function t(callable $f){global $n;$n++;echo "#$n ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function st($f){ $r=new ReflectionFunction($f); $o=$r->getClosureThis(); return [$r->isStatic(),$r->getClosureScopeClass()?->getName(),is_object($o)?get_class($o):null,$r->getName()]; }
+function b($g){ return $g===null?'NULL':$g(2); }
+class P{ public function um($a=0){return ['P::um',get_class($this),$a];}
+ static function stat($k){ switch($k){ case 1: return static::um(...); case 2: return self::um(...); case 3: return P::um(...); case 4: return Closure::fromCallable(['P','um']); } }
+ function viaThis($k){ return $this->stat($k); } function viaSelf($k){ return self::stat($k); } }
+t(fn()=>(new P)->viaThis(1)(1));
+t(fn()=>(new P)->viaThis(2)(1));
+t(fn()=>(new P)->viaThis(3)(1));
+t(fn()=>(new P)->viaThis(4)(1));
+t(fn()=>(new P)->viaSelf(1)(1));
+t(fn()=>st((new P)->viaSelf(3)));
+t(fn()=>P::stat(1)(1));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Non-static method P::um() cannot be called statically
+#2 Error: Non-static method P::um() cannot be called statically
+#3 Error: Non-static method P::um() cannot be called statically
+#4 TypeError: Failed to create closure from callable: non-static method P::um() cannot be called statically
+#5 Error: Non-static method P::um() cannot be called statically
+#6 Error: Non-static method P::um() cannot be called statically
+#7 Error: Non-static method P::um() cannot be called statically"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 30 (S-195): `m7_static_abstract_instance_method_no_object` — the creation rules of a method closure made outside the named class.
+#[test]
+fn the_thirtieth_review_static_abstract_instance_method_no_object_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){ echo "[E$no:$s] "; return true; });
+$n=0;
+function t(callable $f){global $n;$n++;echo "#$n ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function st($f){ $r=new ReflectionFunction($f); $o=$r->getClosureThis(); return [$r->isStatic(),$r->getClosureScopeClass()?->getName(),is_object($o)?get_class($o):null,$r->getName()]; }
+function b($g){ return $g===null?'NULL':$g(2); }
+abstract class A{ abstract function am($a=0); static function sg(){ return static::am(...); } }
+class B extends A{ function am($a=0){return ['B::am',$a];} }
+t(fn()=>st(B::sg()));
+t(fn()=>b(B::sg()->bindTo(new B)));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Non-static method B::am() cannot be called statically
+#2 Error: Non-static method B::am() cannot be called statically"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

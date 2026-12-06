@@ -1209,13 +1209,13 @@ impl<'m> Vm<'m> {
                 )),
             }
         } else if method.split(|&b| b == 0).next().is_some_and(|m| m.eq_ignore_ascii_case(b"fromCallable")) {
-            // S-195: the lowering of `f(...)` puts a NUL after the name (no name in the source has one), then, for
-            // `static::m(...)`, the lexical class: the fallback when the late-static class's method is not visible.
-            let lex = method.iter().position(|&b| b == 0).map(|p| &method[p + 1..]);
+            // S-195: the lowering of `f(...)` puts a NUL after the name (no name in the source has one).
             // The scope creating the closure, governing the accessibility of a
             // private/protected method callable — checked once here; the resulting
             // closure is then invocable from anywhere (D-18.10 / PHP semantics).
-            let (caller_class, explicit) = (self.frames[self.frames.len() - 1].class, lex.is_none());
+            let (caller_class, explicit) = (self.frames[self.frames.len() - 1].class, !method.contains(&0));
+            // `self::m(...)` / `static::m(...)` (an `s` after the NUL) forward the called class of the frame.
+            let fwd = self.frames[self.frames.len() - 1].static_class.filter(|_| method.ends_with(b"\0s"));
             if explicit && args.len() != 1 {
                 return Err(PhpError::ArgumentCountError(format!("Closure::fromCallable() expects exactly 1 argument, {} given", args.len())));
             }
@@ -1233,7 +1233,7 @@ impl<'m> Vm<'m> {
                     if let Some(pos) = b.windows(2).position(|w| w == b"::") {
                         let cls = Zval::Str(PhpStr::new(b[..pos].to_vec()));
                         let m = b[pos + 2..].to_vec();
-                        return self.make_method_closure(&cls, &m, caller_class, (explicit, false)).ok_or_else(nc); // a string takes no `$this`
+                        return self.make_method_closure(&cls, &m, caller_class, (explicit, false, None)).map_err(|e| e.unwrap_or_else(nc));
                     }
                     // A function-name string becomes a named (first-class-callable)
                     // closure, like `Op::MakeFcc`.
@@ -1267,18 +1267,14 @@ impl<'m> Vm<'m> {
                 // (ControllerEvent's `$controller(...)` on an invokable
                 // controller lowers to `fromCallable($controller)`).
                 Some(v @ Zval::Object(_)) => {
-                    self.make_method_closure(&v, b"__invoke", caller_class, (explicit, true)).ok_or_else(nc)
+                    self.make_method_closure(&v, b"__invoke", caller_class, (explicit, true, None)).map_err(|e| e.unwrap_or_else(nc))
                 }
                 // `[$object, 'method']` (instance) or `['Class', 'method']` (static).
                 Some(Zval::Array(a)) => {
                     let elems: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
-                    let lex = lex.filter(|l| !l.is_empty()).map(|l| Zval::Str(PhpStr::new(l.to_vec())));
                     if elems.len() == 2 {
                         if let Zval::Str(m) = &elems[1] {
-                            if let Some(c) = self.make_method_closure(&elems[0], m.as_bytes(), caller_class, (explicit, true)).or_else(|| lex.as_ref().and_then(|l| self.make_method_closure(l, m.as_bytes(), caller_class, (explicit, true))))
-                            {
-                                return Ok(c);
-                            }
+                            return self.make_method_closure(&elems[0], m.as_bytes(), caller_class, (explicit, true, fwd)).map_err(|e| e.unwrap_or_else(nc));
                         }
                     }
                     Err(nc())
@@ -1291,82 +1287,6 @@ impl<'m> Vm<'m> {
                 String::from_utf8_lossy(method)
             )))
         }
-    }
-
-    /// Build a `Closure` from a *method* callable — `[$obj, 'm']` (instance) or
-    /// `['Class', 'm']` / `"Class::m"` (static) — as `Closure::fromCallable`
-    /// accepts. Returns `None` (surfaced as the "not callable" error) when the
-    /// class or method is unknown or the method is not accessible from
-    /// `caller_class`; PHP checks accessibility once, at creation. The closure
-    /// carries `Class::method` in `named` — its `::` marks a method callable for
-    /// [`Self::invoke_value`], since a function name never contains `::` — and, for
-    /// an instance callable, the bound object in `bound_this`.
-    fn make_method_closure(
-        &mut self,
-        target: &Zval,
-        method: &[u8],
-        caller_class: Option<usize>, (explicit, in_ctx): (bool, bool),
-    ) -> Option<Zval> {
-        let (cid, mut bound): (usize, Option<Zval>) = match target {
-            Zval::Object(o) => (o.borrow().class_id as usize, Some(target.clone())),
-            Zval::Str(s) => {
-                let b = s.as_bytes();
-                let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
-                (self.class_index.get(&lc[..]).copied()?, None)
-            }
-            _ => return None,
-        };
-        // S-195: on an object, a private method of the creating scope comes before the one the object's class shows.
-        let own = caller_class.filter(|&cc| bound.is_some() && cc != cid && super::oop::class_is_a(&self.classes, cid, cc)).and_then(|cc| {
-            resolve_method_runtime(&self.classes, cc, method).filter(|&(d, i)| d == cc && matches!(self.classes[d].methods[i].visibility, Visibility::Private))
-        });
-        // S-195: a callable naming the class, made where `$this` is an instance of it, is made on `$this` (as Zend's is_callable).
-        let ctx = self.frames.last().and_then(|f| f.this.clone()).filter(|_| !explicit || caller_class.is_some_and(|cc| super::oop::class_is_a(&self.classes, cc, cid))) // written out: the scope too
-            .filter(|t| in_ctx && bound.is_none() && object_class_id(t).is_some_and(|oc| super::oop::class_is_a(&self.classes, oc, cid)));
-        let mut tramp = 0; // S-195: a method not visible from the creating scope falls to the magic receiver too
-        let (scope, shown, params) = match own.or_else(|| resolve_method_runtime(&self.classes, cid, method)) {
-            Some((defc, midx)) if visible_from(&self.classes, caller_class, self.classes[defc].methods[midx].visibility, defc) => {
-                bound = if self.classes[defc].methods[midx].is_static { None } else { bound.or(ctx) }; // a static method keeps no object
-                (defc, defc, super::closure_params(&self.classes[defc].methods[midx].func))
-            }
-            // No such method, but the class has the magic receiver: PHP builds a
-            // *trampoline* closure (0 params, no file/line) that dispatches
-            // `__call`/`__callStatic` at call time (`enter_authorized_method`).
-            // Scope/called-class are both the callable's class.
-            _ => {
-                if resolve_method_runtime(&self.classes, cid, b"__call").is_some() { bound = bound.or(ctx); }
-                let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
-                let (mc, _) = resolve_method_runtime(&self.classes, cid, magic)?;
-                tramp = if explicit { 2 } else { 1 };
-                (mc, mc, Vec::new()) // the scope of a trampoline is the class declaring the magic receiver
-            }
-        };
-        // S-195: static (takes no instance, `bindTo` warns) when made without an object: a static method, a `__callStatic` trampoline.
-        let is_static = bound.is_none() && (tramp > 0 || resolve_method_runtime(&self.classes, scope, method).is_some_and(|(d, i)| self.classes[d].methods[i].is_static));
-        let mut disp = self.classes[shown].name.to_vec(); // the declaring class (of the magic receiver, for a trampoline)
-        disp.extend_from_slice(b"::");
-        disp.extend_from_slice(method);
-        let ns = PhpStr::new(disp);
-        let info = Rc::new(ClosureInfo {
-            kind: ClosureRender::Function(ns.clone()),
-            params,
-        });
-        let id = self.next_id();
-        // `fn_idx` (free in a named closure) marks the trampoline: 1 from the `f(...)` syntax, 2 when `fromCallable` was written
-        // out (it refuses names). The call resolves the method on `scope` and runs it for `lsb` (`enter_method_as`).
-        Some(Zval::Closure(Rc::new(Closure {
-            fn_idx: tramp,
-            captures: Vec::new(),
-            named: Some(ns),
-            is_static,
-            bound_this: bound,
-            id,
-            info,
-            module_id: 0,
-            scope: Some(scope),
-            lsb: Some(cid),
-            walk: Default::default(),
-        })))
     }
 
     /// Enter a method a `Closure::fromCallable` closure was pre-authorized to call,
@@ -1410,7 +1330,7 @@ impl<'m> Vm<'m> {
             // `($method, $args)` — same packing as the regular magic-call path.
             None => {
                 let magic: &[u8] = if this.is_some() { b"__call" } else { b"__callStatic" };
-                if let Some((defc, midx)) = resolve_method_runtime(&self.classes, cid, magic) {
+                if let Some((defc, midx)) = resolve_method_runtime(&self.classes, if via.1 > 0 { via.0 } else { cid }, magic) { // a trampoline keeps its receiver
                     // A magic route takes every argument by value: R-fetch any
                     // deferred place argument before packing.
                     if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {

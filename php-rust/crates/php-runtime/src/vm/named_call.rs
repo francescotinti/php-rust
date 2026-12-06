@@ -309,6 +309,112 @@ impl<'m> Vm<'m> {
         self.invoke_named(written, args)
     }
 
+    /// Build a `Closure` from a *method* callable — `[$obj, 'm']` (instance) or
+    /// `['Class', 'm']` / `"Class::m"` (static) — as `Closure::fromCallable`
+    /// accepts. Returns `None` (surfaced as the "not callable" error) when the
+    /// class or method is unknown or the method is not accessible from
+    /// `caller_class`; PHP checks accessibility once, at creation. The closure
+    /// carries `Class::method` in `named` — its `::` marks a method callable for
+    /// [`Self::invoke_value`], since a function name never contains `::` — and, for
+    /// an instance callable, the bound object in `bound_this`.
+    pub(super) fn make_method_closure(
+        &mut self,
+        target: &Zval,
+        method: &[u8],
+        caller_class: Option<usize>, (explicit, in_ctx, fwd): (bool, bool, Option<usize>),
+    ) -> Result<Zval, Option<PhpError>> {
+        let (cid, mut bound): (usize, Option<Zval>) = match target {
+            Zval::Object(o) => (o.borrow().class_id as usize, Some(target.clone())),
+            Zval::Str(s) => {
+                let b = s.as_bytes();
+                let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
+                (self.class_index.get(&lc[..]).copied().ok_or(None)?, None)
+            }
+            _ => return Err(None),
+        };
+        // S-195: on an object, a private method of the creating scope comes before the one the object's class shows.
+        let own = caller_class.filter(|&cc| bound.is_some() && cc != cid && super::oop::class_is_a(&self.classes, cid, cc)).and_then(|cc| {
+            resolve_method_runtime(&self.classes, cc, method).filter(|&(d, i)| d == cc && matches!(self.classes[d].methods[i].visibility, Visibility::Private))
+        });
+        // S-195: a callable naming the class, made where `$this` is an instance of it, is made on `$this` (as Zend's is_callable):
+        // not in the frame of a static method (which here may still hold the object it was reached through), and for a
+        // written-out `fromCallable` only when the frame's scope descends from the named class too.
+        let ctx = self.frames.last().filter(|f| !f.class.is_some_and(|c| self.classes[c].methods.iter().any(|m| m.is_static && std::ptr::eq(&m.func, f.func))))
+            .and_then(|f| f.this.clone()).filter(|_| !explicit || caller_class.is_some_and(|cc| super::oop::class_is_a(&self.classes, cc, cid)))
+            .filter(|t| bound.is_none() && object_class_id(t).is_some_and(|oc| super::oop::class_is_a(&self.classes, oc, cid)));
+        // The refusals: the Error of the `f(...)` syntax, the TypeError of a written-out `fromCallable`.
+        let mn = String::from_utf8_lossy(method).into_owned();
+        let refuse = move |e: PhpError, written: String| Some(if explicit { PhpError::TypeError(format!("Failed to create closure from callable: {written}")) } else { e });
+        let named = String::from_utf8_lossy(&self.classes[cid].name).into_owned(); // the written-out form names the class as written
+        let non_static = |c: &[u8]| {
+            let c = String::from_utf8_lossy(c);
+            refuse(PhpError::Error(format!("Non-static method {c}::{mn}() cannot be called statically")), format!("non-static method {named}::{mn}() cannot be called statically"))
+        };
+        let found = own.or_else(|| resolve_method_runtime(&self.classes, cid, method));
+        let mut tramp = 0; // S-195: a method not visible from the creating scope falls to the magic receiver too
+        let (scope, shown, params) = match found.filter(|&(d, i)| super::oop::method_visible_from(&self.classes, caller_class, self.classes[d].methods[i].visibility, d, method)) {
+            Some((defc, midx)) => {
+                bound = if self.classes[defc].methods[midx].is_static { None } else { bound.or(ctx) }; // a static method keeps no object
+                if bound.is_none() && !self.classes[defc].methods[midx].is_static {
+                    return Err(non_static(&self.classes[defc].name));
+                }
+                (defc, defc, super::closure_params(&self.classes[defc].methods[midx].func))
+            }
+            // No such method (or none visible), but the class has the magic receiver: PHP builds a *trampoline* closure
+            // (0 params, no file/line) that dispatches `__call`/`__callStatic` at call time (`enter_method_as`).
+            None => {
+                let on_this = bound.is_some() || ctx.is_some();
+                if in_ctx && resolve_method_runtime(&self.classes, cid, b"__call").is_some() { bound = bound.or(ctx); } // a string takes no `$this` here
+                let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
+                // The syntax takes the receiver of the object's own class, a written-out `fromCallable` the named class's.
+                let on = bound.as_ref().and_then(object_class_id).filter(|_| !explicit).unwrap_or(cid);
+                match (resolve_method_runtime(&self.classes, on, magic), found) {
+                    (Some((mc, _)), _) => {
+                        tramp = if explicit { 2 } else { 1 };
+                        (mc, mc, Vec::new()) // the scope of a trampoline is the class declaring the magic receiver
+                    }
+                    (None, Some((d, i))) if explicit && !on_this && !self.classes[d].methods[i].is_static => return Err(non_static(&self.classes[d].name)),
+                    (None, Some((d, i))) => {
+                        let vis = self.classes[d].methods[i].visibility;
+                        let kind = if matches!(vis, Visibility::Private) { "private" } else { "protected" };
+                        let written = format!("cannot access {kind} method {}::{mn}()", String::from_utf8_lossy(&self.classes[d].name));
+                        return Err(refuse(super::oop::method_access_error(&self.classes, d, method, caller_class, vis), written));
+                    }
+                    (None, None) => {
+                        let written = format!("class {} does not have a method \"{mn}\"", String::from_utf8_lossy(&self.classes[cid].name));
+                        return Err(refuse(undefined_method(&self.classes, cid, method), written));
+                    }
+                }
+            }
+        };
+        // S-195: static (takes no instance, `bindTo` warns) when made without an object: a static method, a `__callStatic` trampoline.
+        let is_static = bound.is_none() && (tramp > 0 || resolve_method_runtime(&self.classes, scope, method).is_some_and(|(d, i)| self.classes[d].methods[i].is_static));
+        let mut disp = self.classes[shown].name.to_vec(); // the declaring class (of the magic receiver, for a trampoline)
+        disp.extend_from_slice(b"::");
+        disp.extend_from_slice(method);
+        let ns = PhpStr::new(disp);
+        let info = Rc::new(ClosureInfo {
+            kind: ClosureRender::Function(ns.clone()),
+            params,
+        });
+        let id = self.next_id();
+        // `fn_idx` (free in a named closure) marks the trampoline: 1 from the `f(...)` syntax, 2 when `fromCallable` was written
+        // out (it refuses names). The call resolves the method on `scope` and runs it for `lsb` (`enter_method_as`).
+        Ok(Zval::Closure(Rc::new(Closure {
+            fn_idx: tramp,
+            captures: Vec::new(),
+            named: Some(ns),
+            is_static,
+            bound_this: bound,
+            id,
+            info,
+            module_id: 0,
+            scope: Some(scope),
+            lsb: Some(fwd.filter(|&f| super::oop::class_is_a(&self.classes, f, cid)).unwrap_or(cid)),
+            walk: Default::default(),
+        })))
+    }
+
     /// [`Self::enter_method_as`] with named arguments.
     fn enter_authorized_named(&mut self, via: (usize, usize), cid: usize, this: Option<Zval>, method: &[u8], args: Vec<Zval>, named: Named) -> Result<(), PhpError> {
         if let Some((defc, midx)) = (via.1 == 0).then(|| resolve_method_runtime(&self.classes, via.0, method).or_else(|| resolve_method_runtime(&self.classes, cid, method))).flatten() {
@@ -321,7 +427,7 @@ impl<'m> Vm<'m> {
             return self.enter_callee(frame);
         }
         let magic: &[u8] = if this.is_some() { b"__call" } else { b"__callStatic" };
-        match resolve_method_runtime(&self.classes, cid, magic) {
+        match resolve_method_runtime(&self.classes, if via.1 > 0 { via.0 } else { cid }, magic) {
             Some((defc, midx)) => {
                 magic_named_check(&named)?;
                 if let (2, Some((n, _))) = (via.1, named.first()) {

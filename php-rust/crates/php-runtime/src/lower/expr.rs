@@ -1192,7 +1192,7 @@ impl<'f> Lowerer<'f> {
             }
             PartialApplication::StaticMethod(s) if s.argument_list.is_first_class_callable() => {
                 let class = self.class_ref_of(s.class, line)?;
-                let mut lexical: Vec<u8> = Vec::new(); // S-195: of `static::m(...)`, rides behind the NUL of the method name
+                let mark: &[u8] = if matches!(class, ClassRef::Static | ClassRef::SelfClass) { b"fromCallable\0s" } else { b"fromCallable\0" };
                 // `self::m(...)` / `static::m(...)`: the lexically enclosing
                 // class is known here (`static::` differs only under LSB
                 // inheritance of the *creation site*, which fromCallable's
@@ -1203,9 +1203,8 @@ impl<'f> Lowerer<'f> {
                     ClassRef::Named(cn) => {
                         Expr { line, kind: ExprKind::Str(cn.to_vec().into()) }
                     }
-                    ClassRef::Static if self.cur_class.is_some() => {
-                        lexical = self.cur_class.as_ref().map(|c| c.to_vec()).unwrap_or_default();
-                        Expr { line, kind: ExprKind::ClassConst { class: ClassRef::Static, name: Box::from(&b"class"[..]) } } }
+                    // S-195: the class is read at run time (the late-static class; the scope a closure was rebound to).
+                    c @ (ClassRef::Static | ClassRef::SelfClass) if self.cur_class.is_some() => Expr { line, kind: ExprKind::ClassConst { class: c, name: Box::from(&b"class"[..]) } },
                     ClassRef::SelfClass | ClassRef::Static => match self.cur_class.clone() {
                         Some(c) => Expr { line, kind: ExprKind::Str(c.to_vec().into()) },
                         None => {
@@ -1231,7 +1230,7 @@ impl<'f> Lowerer<'f> {
                 let arr = Expr { line, kind: ExprKind::Array(elems) };
                 Ok(ExprKind::StaticCall {
                     class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                    method: [&b"fromCallable\0"[..], &lexical[..]].concat().into(),
+                    method: Box::from(mark),
                     args: vec![arr],
                     named: vec![],
                 })
