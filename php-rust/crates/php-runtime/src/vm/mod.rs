@@ -8150,7 +8150,7 @@ impl<'m> Vm<'m> {
                     // exposing them (monolog wraps __PHP_Incomplete_Class this
                     // way and expects only the public marker to survive).
                     let storage = deref_object(&v)
-                        .and_then(|o| o.borrow().props.get(b"\0ArrayObject\0__storage").cloned())
+                        .and_then(|o| o.borrow().props.get(b"\0ArrayObject\0storage").cloned())
                         .map(|s| s.deref_clone());
                     visiting.push(addr);
                     let mut entries: Vec<(Vec<u8>, Zval)> = Vec::new();
@@ -18699,6 +18699,13 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
             Zval::Null | Zval::Undef => Zval::Array(Rc::new(PhpArray::new())),
             Zval::Object(o) => {
                 let ob = o.borrow();
+                // ArrayObject/ArrayIterator: spl_array's get_properties handler
+                // yields the backing storage (only they can own these slots).
+                for slot in [&b"\0ArrayObject\0storage"[..], b"\0ArrayIterator\0storage"] {
+                    if let Some(Zval::Array(s)) = ob.props.get(slot).map(|v| v.deref_clone()) {
+                        return Zval::Array(s);
+                    }
+                }
                 let mut arr = PhpArray::new();
                 for (key, val) in ob.props.iter() {
                     // An uninitialized typed property is absent from the cast.

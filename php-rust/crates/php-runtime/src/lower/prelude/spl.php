@@ -724,28 +724,41 @@ class SplObjectStorage implements Countable, Iterator, ArrayAccess {
     }
 }
 class ArrayIterator implements Iterator, ArrayAccess, Countable {
-    private $__storage = [];
+    private $storage = [];
     private $__keys = [];
     private $__pos = 0;
     public function __construct($array = []) {
-        $this->__storage = (array)$array;
-        $this->__keys = array_keys($this->__storage);
+        $this->storage = (array)$array;
+        $this->__keys = array_keys($this->storage);
     }
-    public function rewind() { $this->__keys = array_keys($this->__storage); $this->__pos = 0; }
+    // `__serialize` shape of spl_array.c: [flags, storage, members, iteratorClass]
+    // (members = the object's own properties; iteratorClass null = the default;
+    // flags are not modelled, so always 0).
+    public function __serialize(): array {
+        $m = get_object_vars($this);
+        unset($m['storage'], $m['__keys'], $m['__pos']);
+        return [0, $this->storage, $m, null];
+    }
+    public function __unserialize(array $data): void {
+        $this->storage = (array)($data[1] ?? []);
+        foreach ($data[2] ?? [] as $k => $v) { $this->$k = $v; }
+        $this->__keys = array_keys($this->storage);
+    }
+    public function rewind() { $this->__keys = array_keys($this->storage); $this->__pos = 0; }
     public function valid() { return $this->__pos < count($this->__keys); }
-    public function current() { return $this->__storage[$this->__keys[$this->__pos]]; }
+    public function current() { return $this->storage[$this->__keys[$this->__pos]]; }
     public function key() { return $this->__keys[$this->__pos]; }
     public function next() { $this->__pos++; }
-    public function offsetExists($key) { return isset($this->__storage[$key]); }
-    public function offsetGet($key) { return $this->__storage[$key] ?? null; }
+    public function offsetExists($key) { return isset($this->storage[$key]); }
+    public function offsetGet($key) { return $this->storage[$key] ?? null; }
     public function offsetSet($key, $value) {
-        if ($key === null) { $this->__storage[] = $value; }
-        else { $this->__storage[$key] = $value; }
+        if ($key === null) { $this->storage[] = $value; }
+        else { $this->storage[$key] = $value; }
     }
-    public function offsetUnset($key) { unset($this->__storage[$key]); }
-    public function count() { return count($this->__storage); }
-    public function getArrayCopy() { return $this->__storage; }
-    public function append($value) { $this->__storage[] = $value; }
+    public function offsetUnset($key) { unset($this->storage[$key]); }
+    public function count() { return count($this->storage); }
+    public function getArrayCopy() { return $this->storage; }
+    public function append($value) { $this->storage[] = $value; }
 }
 // `RecursiveArrayIterator`: ArrayIterator whose array/object elements are
 // recursable children (WpOrg\Requests walks header data through
@@ -763,19 +776,31 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
     }
 }
 class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
-    private $__storage = [];
-    public function __construct($array = []) { $this->__storage = (array)$array; }
-    public function getIterator() { return new ArrayIterator($this->__storage); }
-    public function offsetExists($key) { return isset($this->__storage[$key]); }
-    public function offsetGet($key) { return $this->__storage[$key] ?? null; }
-    public function offsetSet($key, $value) {
-        if ($key === null) { $this->__storage[] = $value; }
-        else { $this->__storage[$key] = $value; }
+    private $storage = [];
+    public function __construct($array = []) { $this->storage = (array)$array; }
+    // `__serialize` shape of spl_array.c: [flags, storage, members, iteratorClass]
+    // (members = the object's own properties; iteratorClass null = the default;
+    // flags are not modelled, so always 0).
+    public function __serialize(): array {
+        $m = get_object_vars($this);
+        unset($m['storage'], $m['__keys'], $m['__pos']);
+        return [0, $this->storage, $m, null];
     }
-    public function offsetUnset($key) { unset($this->__storage[$key]); }
-    public function count() { return count($this->__storage); }
-    public function getArrayCopy() { return $this->__storage; }
-    public function append($value) { $this->__storage[] = $value; }
+    public function __unserialize(array $data): void {
+        $this->storage = (array)($data[1] ?? []);
+        foreach ($data[2] ?? [] as $k => $v) { $this->$k = $v; }
+    }
+    public function getIterator() { return new ArrayIterator($this->storage); }
+    public function offsetExists($key) { return isset($this->storage[$key]); }
+    public function offsetGet($key) { return $this->storage[$key] ?? null; }
+    public function offsetSet($key, $value) {
+        if ($key === null) { $this->storage[] = $value; }
+        else { $this->storage[$key] = $value; }
+    }
+    public function offsetUnset($key) { unset($this->storage[$key]); }
+    public function count() { return count($this->storage); }
+    public function getArrayCopy() { return $this->storage; }
+    public function append($value) { $this->storage[] = $value; }
 }
 // `IteratorIterator` wraps any Traversable as a concrete `Iterator`, resolving an
 // `IteratorAggregate` to its inner iterator once at construction; protocol calls

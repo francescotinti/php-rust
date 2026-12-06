@@ -78,6 +78,8 @@ const CORPUS: &[&str] = &[
     // nested writes through ArrayAccess builtins (Laravel's WeakMap caches)
     r#"$m = new WeakMap; $o = new stdClass; $m[$o] = []; $m[$o]['k'][] = 1; $m[$o]['k'][] = 2; echo json_encode($m[$o]);"#,
     r#"$a = new ArrayObject(['x' => []]); $a['x']['y'] = 3; unset($a['x']['y']); $a['x']['z'] = 4; echo json_encode($a->getArrayCopy());"#,
+    // spl_array __serialize shape [flags, storage, members, iteratorClass]; (array) = storage
+    r#"class M extends ArrayObject { public $x = 5; } $m = new M([3]); $m->x = 6; $s = serialize($m); $u = unserialize($s); echo serialize(new ArrayObject([1, 'k' => 'v'])), serialize(new ArrayIterator([1])), $s, $u->x, count($u), json_encode($u->getArrayCopy()), json_encode((array) $u); foreach (unserialize(serialize(new ArrayIterator([7, 8]))) as $k => $v) echo $k, $v;"#,
     // /x keeps whitespace and # inside a class literal (Blade @foreach scan)
     r#"preg_match_all('/\B@(\w+)([ \t]*)(\( ( [\S\s]*? ) \))?/x', "@foreach (\$a as \$b) @if(\$c)", $m); echo json_encode($m); preg_match_all('/[# ]+/x', 'a #b', $m); echo json_encode($m);"#,
     // named groups + numbered/relative subroutine calls (Blade component tags)
