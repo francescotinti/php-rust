@@ -396,15 +396,15 @@ fn function_extra_arguments_are_ignored() {
 #[test]
 fn function_missing_required_argument_is_fatal() {
     let o = run_source(b"t.php", b"<?php function f($a) { return $a; } f();").expect("lowers");
-    match o.fatal {
-        // The VM raises `ArgumentCountError` (PHP's actual type, a TypeError
-        // subclass); the tree-walker raised a plain `Error` — the VM is correct.
-        Some(PhpError::ArgumentCountError(m)) => assert!(
-            m.contains("Too few arguments to function f()"),
-            "unexpected message: {m}"
-        ),
-        other => panic!("expected ArgumentCountError, got {other:?}"),
-    }
+    // The VM raises `ArgumentCountError` (PHP's actual type, a TypeError subclass). S-195: the object is made
+    // inside the callee's frame (so that a host caller keeps the callee's line), hence `Thrown`.
+    assert!(matches!(o.fatal, Some(PhpError::Thrown(_))), "fatal: {:?}", o.fatal);
+    let m = String::from_utf8_lossy(&o.rendered).into_owned();
+    assert!(
+        m.contains("Uncaught ArgumentCountError: Too few arguments to function f()"),
+        "unexpected message: {m}"
+    );
+    let _ = m;
 }
 
 #[test]
@@ -1283,14 +1283,14 @@ fn closure_too_few_arguments_is_fatal() {
         b"<?php $f = function($a, $b){ return $a + $b; }; $f(1);",
     )
     .expect("lowers");
-    match o.fatal {
-        // VM raises the correct `ArgumentCountError` (eval raised a plain `Error`).
-        Some(PhpError::ArgumentCountError(m)) => {
-            assert!(m.contains("Too few arguments"), "{m}");
-            assert!(m.contains("{closure"), "{m}");
-        }
-        other => panic!("expected ArgumentCountError, got {other:?}"),
+    // VM raises the correct `ArgumentCountError` (eval raised a plain `Error`); S-195: as a thrown object.
+    assert!(matches!(o.fatal, Some(PhpError::Thrown(_))), "fatal: {:?}", o.fatal);
+    let m = String::from_utf8_lossy(&o.rendered).into_owned();
+    {
+        assert!(m.contains("Uncaught ArgumentCountError: Too few arguments"), "{m}");
+        assert!(m.contains("{closure"), "{m}");
     }
+    let _ = m;
 }
 
 // --- step 18-2: arrow functions ---
