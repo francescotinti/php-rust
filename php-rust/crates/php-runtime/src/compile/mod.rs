@@ -257,7 +257,7 @@ fn compile_program_impl_mode(
     #[cfg(feature = "mem-census")]
     let map_t0 = std::time::Instant::now();
     let class_index = names::ClassNames::build(program, link.and_then(|l| l.seed_names));
-    let fn_ci = names::fn_ci_of(&program.functions);
+    let fn_ci = names::fn_ci_of(&program.functions, prelude);
     #[cfg(feature = "mem-census")]
     {
         // WP-64 E1-64 (B2/H5''): the transient eager map is the FIRST of the

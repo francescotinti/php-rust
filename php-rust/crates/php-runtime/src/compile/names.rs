@@ -42,10 +42,43 @@ impl<'a> ClassNames<'a> {
 /// `program.functions` up front, so call sites resolve through it instead of scanning every
 /// function (prelude included) per call, and then retained as the Module's `fn_ci` (compiled
 /// functions keep their declaration's name and index).
-pub(super) fn fn_ci_of(funcs: &[std::rc::Rc<crate::hir::FnDecl>]) -> Box<[(u64, u32)]> {
-    let mut v: Vec<(u64, u32)> = funcs.iter().enumerate().map(|(i, f)| (crate::bytecode::ci_hash(&f.name), i as u32)).collect();
-    v.sort_unstable();
-    v.into_boxed_slice()
+///
+/// A seeded unit's leading functions are the shared prelude (`prelude`, same names, same order):
+/// their sorted part is cached per prelude (held by its `Rc`s, checked element by element) and
+/// merged with the unit's own — the result is the full sort's, the pairs being distinct.
+pub(super) fn fn_ci_of(funcs: &[std::rc::Rc<crate::hir::FnDecl>], prelude: &[std::rc::Rc<crate::bytecode::Func>]) -> Box<[(u64, u32)]> {
+    let p = prelude.len();
+    let shared = p > 0 && funcs.len() >= p && funcs.iter().zip(prelude).all(|(d, f)| d.name[..] == f.name[..]);
+    let from = if shared { p } else { 0 };
+    let mut own: Vec<(u64, u32)> = funcs[from..].iter().enumerate().map(|(i, f)| (crate::bytecode::ci_hash(&f.name), (from + i) as u32)).collect();
+    own.sort_unstable();
+    if !shared {
+        return own.into_boxed_slice();
+    }
+    PRELUDE_FN_CI.with(|c| {
+        let mut c = c.borrow_mut();
+        let hit = c.as_ref().is_some_and(|(fs, _)| fs.len() == p && fs.iter().zip(prelude).all(|(a, b)| std::rc::Rc::ptr_eq(a, b)));
+        if !hit {
+            let mut v: Vec<(u64, u32)> = prelude.iter().enumerate().map(|(i, f)| (crate::bytecode::ci_hash(&f.name), i as u32)).collect();
+            v.sort_unstable();
+            *c = Some((prelude.to_vec(), v.into_boxed_slice()));
+        }
+        let base = &c.as_ref().unwrap().1;
+        let mut out = Vec::with_capacity(base.len() + own.len());
+        let (mut a, mut b) = (base.iter().peekable(), own.iter().peekable());
+        while let (Some(&&x), Some(&&y)) = (a.peek(), b.peek()) {
+            if x < y { out.push(x); a.next(); } else { out.push(y); b.next(); }
+        }
+        out.extend(a);
+        out.extend(b);
+        out.into_boxed_slice()
+    })
+}
+
+thread_local! {
+    /// The sorted `(ci_hash, index)` rows of one prelude function list, with that list.
+    #[allow(clippy::type_complexity)]
+    static PRELUDE_FN_CI: std::cell::RefCell<Option<(Vec<std::rc::Rc<crate::bytecode::Func>>, Box<[(u64, u32)]>)>> = const { std::cell::RefCell::new(None) };
 }
 
 /// First (lowest-index) hoisted function named `name`, ASCII case-insensitively — what the
