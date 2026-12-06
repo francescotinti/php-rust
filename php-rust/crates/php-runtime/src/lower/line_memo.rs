@@ -16,6 +16,12 @@ impl LineMemo {
         if start <= offset && offset < end {
             return line;
         }
+        // Source-order walk: the next line is the usual miss.
+        let next = file.lines.get(line as usize + 2).copied().unwrap_or(u32::MAX);
+        if end <= offset && offset < next && file.lines.get(line as usize + 1) == Some(&end) {
+            self.0.set((end, next, line + 1));
+            return line + 1;
+        }
         let line = file.line_number(offset);
         let start = file.lines.get(line as usize).copied().unwrap_or(0);
         let end = file.lines.get(line as usize + 1).copied().unwrap_or(u32::MAX);

@@ -2556,8 +2556,8 @@ impl<'m> super::Vm<'m> {
     fn first_arg_is_trait_name(&self, args: &[Zval]) -> bool {
         let Some(Zval::Str(s)) = args.first().map(|a| a.deref_clone()) else { return false };
         let raw = s.as_bytes();
-        let want = raw.strip_prefix(b"\\").unwrap_or(raw).to_ascii_lowercase();
-        self.seed_traits.iter().any(|(_, t)| t.name.to_ascii_lowercase() == want)
+        let want = raw.strip_prefix(b"\\").unwrap_or(raw);
+        self.seed_traits.iter().any(|(_, t)| t.name.eq_ignore_ascii_case(want))
     }
     /// `class_implements($object_or_class)` — every interface the class implements,
     /// transitively (its own and its ancestors', plus interfaces those interfaces
