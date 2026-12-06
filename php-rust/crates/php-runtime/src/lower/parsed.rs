@@ -64,12 +64,16 @@ pub enum SeedNames<'a> {
 #[derive(Clone, Default)]
 pub struct ClassIndex {
     base: Rc<FxHashMap<Vec<u8>, usize>>,
+    mid: Option<Rc<FxHashMap<Vec<u8>, usize>>>, // shared too, over `base` (disjoint keys)
     own: FxHashMap<Vec<u8>, Option<usize>>,
 }
 
 impl ClassIndex {
     pub fn new(base: Rc<FxHashMap<Vec<u8>, usize>>) -> Self {
-        ClassIndex { base, own: FxHashMap::default() }
+        ClassIndex { base, mid: None, own: FxHashMap::default() }
+    }
+    pub fn layered(base: Rc<FxHashMap<Vec<u8>, usize>>, mid: Rc<FxHashMap<Vec<u8>, usize>>) -> Self {
+        ClassIndex { base, mid: (!mid.is_empty()).then_some(mid), own: FxHashMap::default() }
     }
     pub fn from_map(m: FxHashMap<Vec<u8>, usize>) -> Self {
         Self::new(Rc::new(m))
@@ -77,7 +81,7 @@ impl ClassIndex {
     pub fn get(&self, k: &[u8]) -> Option<&usize> {
         match self.own.get(k) {
             Some(v) => v.as_ref(),
-            None => self.base.get(k),
+            None => self.mid.as_ref().and_then(|m| m.get(k)).or_else(|| self.base.get(k)),
         }
     }
     pub fn contains_key(&self, k: &[u8]) -> bool {
@@ -94,6 +98,7 @@ impl ClassIndex {
     /// Flattened (the prelude's cached image).
     pub fn into_map(self) -> FxHashMap<Vec<u8>, usize> {
         let mut m = Rc::unwrap_or_clone(self.base);
+        m.extend(self.mid.iter().flat_map(|x| x.iter()).map(|(k, v)| (k.clone(), *v)));
         for (k, v) in self.own {
             match v {
                 Some(v) => m.insert(k, v),

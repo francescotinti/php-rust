@@ -20,6 +20,12 @@ pub(super) struct SeedIndexCache {
     seen_seed: usize,
     seen_cond: usize,
     built: bool,
+    /// Conditional declared names → their bound seed index (the overlay above `map`), valid
+    /// unless `cond_dirty`; `cond_far` = some binding fell back past the seed's end, so seed
+    /// growth may move it.
+    cond_map: Rc<FxHashMap<Vec<u8>, usize>>,
+    pub(super) cond_dirty: bool,
+    cond_far: bool,
     /// Keys newly registered in `class_index` since the last refresh.
     pub(super) decl_log: Vec<Vec<u8>>,
 }
@@ -30,15 +36,25 @@ impl<'m> Vm<'m> {
     pub(super) fn seed_class_index(&mut self) -> ClassIndex {
         let c = &mut self.seed_index;
         let (seed, cond, decl) = (&self.seed_classes, &self.seed_conditional, &self.class_index);
-        if !c.built || c.seen_cond != cond.len() || c.seen_seed > seed.len() {
-            *c = SeedIndexCache { built: true, seen_cond: cond.len(), ..Default::default() };
+        if !c.built || c.seen_seed > seed.len() {
+            *c = SeedIndexCache { built: true, seen_cond: cond.len(), cond_dirty: true, ..Default::default() };
         }
         let map = Rc::make_mut(&mut c.map);
+        if c.seen_cond != cond.len() {
+            // The conditional set only grows: a newly conditional name leaves the plain map.
+            map.retain(|k, _| !cond.contains(k));
+            c.seen_cond = cond.len();
+            c.cond_dirty = true;
+        }
+        if seed.len() > c.seen_seed && c.cond_far {
+            c.cond_dirty = true;
+        }
         for (i, cd) in seed.iter().enumerate().skip(c.seen_seed) {
             let key = cd.name.to_ascii_lowercase();
             if c.first.contains_key(&key) {
                 continue;
             }
+            c.cond_dirty |= cond.contains(&key);
             c.first.insert(key.clone(), i);
             if !cond.contains(&key) && decl.contains_key(&key) {
                 map.insert(key, i);
@@ -52,12 +68,17 @@ impl<'m> Vm<'m> {
                 }
             }
         }
-        let mut ix = ClassIndex::new(c.map.clone());
-        for key in cond {
-            let (Some(&i), Some(&rid)) = (c.first.get(key), decl.get(key)) else { continue };
-            let idx = if rid < seed.len() && seed[rid].name.eq_ignore_ascii_case(key) { rid } else { i };
-            ix.insert(key.clone(), idx);
+        if c.cond_dirty {
+            let (mut m, mut far) = (FxHashMap::with_capacity_and_hasher(cond.len(), Default::default()), false);
+            for key in cond {
+                let (Some(&i), Some(&rid)) = (c.first.get(key), decl.get(key)) else { continue };
+                far |= rid >= seed.len();
+                let idx = if rid < seed.len() && seed[rid].name.eq_ignore_ascii_case(key) { rid } else { i };
+                m.insert(key.clone(), idx);
+            }
+            (c.cond_map, c.cond_far, c.cond_dirty) = (Rc::new(m), far, false);
         }
+        let mut ix = ClassIndex::layered(c.map.clone(), c.cond_map.clone());
         for (alias, orig) in &self.seed_aliases {
             if let Some(&i) = ix.get(&orig.to_ascii_lowercase()) {
                 let a = alias.to_ascii_lowercase();

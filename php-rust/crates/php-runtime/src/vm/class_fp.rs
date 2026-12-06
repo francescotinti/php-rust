@@ -28,6 +28,9 @@ impl<'m> Vm<'m> {
             self.seed_index.decl_log.push(key.clone());
         }
         self.seed_reg.get_mut().put(&key, cid);
+        if self.seed_conditional.contains(&key) {
+            self.seed_index.cond_dirty = true; // its seed binding may move (vm/seed_index.rs)
+        }
         self.class_index.insert(key, cid);
         self.class_index_fp ^= new;
     }
