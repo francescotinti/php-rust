@@ -621,7 +621,9 @@ impl<'m> super::Vm<'m> {
         }
         #[cfg(not(any(feature = "op-census", feature = "gc-census")))]
         {
-            matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
+            // gc_idle[1] implies gc_idle[0]: a busy GC answers with one load (a destructor
+            // frame then just runs its inert Sweep).
+            self.gc_idle[0] && matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
         }
     }
 
@@ -1588,6 +1590,8 @@ impl<'m> super::Vm<'m> {
                         dcn!(Pop: &v);
                         if let Err(v) = super::hot::drop_scalar(v) { self.gc_note(&v); } // S-194 B2; il valore scartato muore a fine scope
                     }
+                    // Expression statement tail `Pop; Sweep`: the Sweep's own predicate, after the note.
+                    if self.sweep_skip_next(top, func, ip + 1) { self.frames[top].ip = ip + 2; }
                 }
                 Op::Dup => {
                     let v = super::hot::clone_hot(self.frames[top].stack.last().expect("Dup on empty stack")); // S-194 B2
@@ -4430,7 +4434,7 @@ impl<'m> super::Vm<'m> {
                     // Stamp line/file/trace on a `new`-constructed Throwable, after
                     // its property-init thunk ran (which would otherwise clobber
                     // `trace`), leaving the object on the stack (EXC-3b/3c).
-                    let thr = matches!((self.frames[top].stack.last(), self.throwable_id), (Some(Zval::Object(o)), Some(t)) if self.instance_of(o.borrow().class_id as ClassId, t)); // S-194 N1: no handle clone for the common non-Throwable
+                    let thr = matches!((self.frames[top].stack.last(), self.throwable_id), (Some(Zval::Object(o)), Some(t)) if self.is_throwable_class(o.borrow().class_id as ClassId, t)); // S-194 N1: no handle clone for the common non-Throwable
                     if thr { let obj = self.frames[top].stack.last().cloned().expect("object"); self.stamp_throwable_location(&obj); }
                     
                 }
