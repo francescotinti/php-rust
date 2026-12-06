@@ -6940,10 +6940,14 @@ impl<'m> Vm<'m> {
         // after a "resolved" autoload is known to the VM but unresolvable by
         // the seeded lowerer — error out instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
+        // Parsed once: each autoload retry only re-lowers (parsing is pure).
+        let arena = bumpalo::Bump::new();
+        let ufile = crate::unit_file(&file, &snippet);
+        let parsed = crate::parse_unit(&arena, &ufile);
         let program = loop {
-            match crate::lower_source_seeded(
+            match crate::lower_parsed_seeded(
                 &file,
-                &snippet,
+                &parsed,
                 &self.seed_classes,
                 self.seed_static,
                 &self.seed_traits,

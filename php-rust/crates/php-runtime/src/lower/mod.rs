@@ -26,6 +26,7 @@ use mago_syntax::ast::{
     Use, UseItems, UseType, Variable,
 };
 use mago_syntax::parser::parse_file;
+mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, ParsedUnit};
 
 use crate::hir::{
     BinOp, Capture, ClassDecl, ExprKind, FnDecl, HintKind, Line, LoweredTrait, MethodDecl, Param,
@@ -225,9 +226,13 @@ fn lower_source_impl(
     let phase_seeded = seed.is_some();
     #[cfg(feature = "mem-census")]
     let phase_t0 = std::time::Instant::now();
-    let arena = Bump::new();
-    let file = File::ephemeral(Cow::Owned(name.to_vec()), Cow::Owned(source.to_vec()));
-    let program = parse_file(&arena, &file);
+    let (arena, file) = (Bump::new(), unit_file(name, source));
+    lower_parsed_impl(name, &file, parse_file(&arena, &file), seed, defer, #[cfg(feature = "mem-census")] (phase_seeded, phase_t0))
+}
+
+/// The lowering half of [`lower_source_impl`] (also `parsed::lower_parsed_seeded`).
+pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax::ast::Program<'_>, seed: Option<Seed<'_>>, defer: DeferPolicy,
+    #[cfg(feature = "mem-census")] (phase_seeded, phase_t0): (bool, std::time::Instant)) -> Result<Program, LowerError> {
     // Lexparse accumulates HERE (every seeded pass, retries included);
     // lowerhir accumulates on the happy path only — a lower that errors
     // mid-pass (autoload retry) loses its partial HIR tail, declared.
@@ -255,7 +260,7 @@ fn lower_source_impl(
         return Err(LowerError::Parse(msg));
     }
 
-    let mut low = Lowerer::new(&file, name);
+    let mut low = Lowerer::new(file, name);
     low.defer = match defer {
         DeferPolicy::All => DeferConf::All,
         DeferPolicy::No => DeferConf::No,
