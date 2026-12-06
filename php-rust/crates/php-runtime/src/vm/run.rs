@@ -359,23 +359,6 @@ impl<'m> super::Vm<'m> {
         self.binary_value_ab(b, lhs, rhs)
     }
 
-    /// Sink a fused result into a slot, replicating `Op::StoreSlot` in full:
-    /// typed-ref coercion guard, write-through via [`store_slot`], `gc_note`
-    /// on the overwritten value.
-    fn reg_store_slot(&mut self, top: usize, dst: u16, v: Zval) -> Result<(), PhpError> {
-        let i = dst as usize;
-        let mut v = v;
-        if !self.typed_refs.is_empty() {
-            if let Zval::Ref(cell) = &self.frames[top].slots[i] {
-                let cell = Rc::clone(cell);
-                let strict = self.frames[top].module.strict;
-                v = self.typed_ref_assign(&cell, v, strict)?;
-            }
-        }
-        let old = store_slot(&mut self.frames[top].slots[i], v);
-        self.gc_note(&old);
-        Ok(())
-    }
 
     /// S-171 L-SL1: corpo ESATTO di `Op::BinarySCSCDst` (S-108 lotto-2 W10 +
     /// S-112 H-A2b, INVARIATO) tenuto fuori linea — vi si arriva solo quando
@@ -2103,7 +2086,11 @@ impl<'m> super::Vm<'m> {
                     }
                     dcn!(BinaryDst: &lhs); // consumati da binary_value_ab
                     dcn!(BinaryDst: &rhs);
-                    let res = self.binary_value_ab(*b, lhs, rhs)?;
+                    // binary_fast in line (binary_value_ab's own first step, operands dropped the same way).
+                    let res = match binary_fast(*b, &lhs, &rhs) {
+                        Some(r) => r,
+                        None => self.binary_value_ab(*b, lhs, rhs)?,
+                    };
                     // il valore corrente del dst muore nello store
                     dcn!(BinaryDst: &self.frames[top].slots[*dst as usize]);
                     self.reg_store_slot(top, *dst, res)?;

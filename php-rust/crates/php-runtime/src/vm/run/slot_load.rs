@@ -1,5 +1,5 @@
-//! `reg_load_slot`: the owned slot read of folded `LoadVar`s, with an inline
-//! fast path (moved out of `run.rs`, line cap).
+//! `reg_load_slot` / `reg_store_slot`: the slot read and write of the fused
+//! register ops, each with an inline fast path (moved out of `run.rs`, line cap).
 
 use super::*;
 
@@ -38,5 +38,37 @@ impl<'m> Vm<'m> {
             self.diags.push(Diag::Warning(msg));
         }
         read_slot(&self.frames[top].slots[i])
+    }
+
+    /// Sink a fused result into a slot, replicating `Op::StoreSlot` in full:
+    /// typed-ref coercion guard, write-through via [`store_slot`], `gc_note`
+    /// on the overwritten value.
+    #[inline(always)]
+    pub(super) fn reg_store_slot(&mut self, top: usize, dst: u16, v: Zval) -> Result<(), PhpError> {
+        // A non-Ref slot is store_slot's plain replace (typed refs only live
+        // behind a Ref); a scalar old value needs no GC note (StoreSlot's shape).
+        let cell = &mut self.frames[top].slots[dst as usize];
+        if !matches!(cell, Zval::Ref(_)) {
+            let old = std::mem::replace(cell, v);
+            if let Err(old) = super::hot::drop_scalar(old) { self.gc_note(&old); }
+            return Ok(());
+        }
+        self.reg_store_slot_slow(top, dst, v)
+    }
+
+    #[inline(never)]
+    fn reg_store_slot_slow(&mut self, top: usize, dst: u16, v: Zval) -> Result<(), PhpError> {
+        let i = dst as usize;
+        let mut v = v;
+        if !self.typed_refs.is_empty() {
+            if let Zval::Ref(cell) = &self.frames[top].slots[i] {
+                let cell = Rc::clone(cell);
+                let strict = self.frames[top].module.strict;
+                v = self.typed_ref_assign(&cell, v, strict)?;
+            }
+        }
+        let old = store_slot(&mut self.frames[top].slots[i], v);
+        self.gc_note(&old);
+        Ok(())
     }
 }
