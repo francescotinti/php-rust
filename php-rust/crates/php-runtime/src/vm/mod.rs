@@ -11320,13 +11320,10 @@ impl<'m> Vm<'m> {
                                 return Ok(Zval::Str(s));
                             }
                         }
-                        let single = TypeHint {
-                            kind: HintKind::Scalar(want),
-                            nullable: hint.nullable,
-                        };
-                        if let Ok(c) =
-                            coerce_to_hint(value.clone(), &single, &mut self.diags, strict)
-                        {
+                        // S-195: `int|float` given a numeric string follows the string's own kind ("1.5" is the float 1.5, no truncation notice).
+                        if want == St::Int && matches!(v, Zval::Str(s) if calls::numeric_prefers_float(s.as_bytes())) && members.iter().any(|k| matches!(k, HintKind::Scalar(St::Float))) { continue; }
+                        let single = TypeHint { kind: HintKind::Scalar(want), nullable: hint.nullable };
+                        if let Ok(c) = coerce_to_hint(value.clone(), &single, &mut self.diags, strict) {
                             return Ok(c);
                         }
                     }

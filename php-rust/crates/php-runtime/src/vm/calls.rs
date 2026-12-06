@@ -289,13 +289,50 @@ pub(super) fn split_args_from_array_value(v: Zval) -> (Vec<Zval>, Vec<(Box<[u8]>
                 };
                 match k {
                     Key::Int(_) => positional.push(v),
-                    Key::Str(s) => named.push((s.as_bytes().to_vec().into_boxed_slice(), v)),
+                    Key::Str(s) => {
+                        let b = s.as_bytes(); // a NUL past the first byte: the compiler's mark of a name given twice
+                        let n = b.iter().position(|&c| c == 0).filter(|&p| p > 0).unwrap_or(b.len());
+                        named.push((b[..n].to_vec().into_boxed_slice(), v))
+                    }
                 }
             }
             (positional, named)
         }
         _ => (Vec::new(), Vec::new()),
     }
+}
+
+/// Whether a numeric string reads as a float rather than an integer (Zend's `is_numeric_string` kind of its numeric
+/// prefix): a fraction point or an exponent after the digits. Decides the member of an `int|float` union in weak mode.
+pub(super) fn numeric_prefers_float(s: &[u8]) -> bool {
+    let mut i = s.iter().position(|b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)).unwrap_or(s.len());
+    if matches!(s.get(i), Some(b'+' | b'-')) { i += 1; }
+    let digits = |from: usize| s[from..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let d1 = digits(i);
+    i += d1;
+    let mut seen = d1;
+    if s.get(i) == Some(&b'.') {
+        let d2 = digits(i + 1);
+        if d1 + d2 > 0 { return true; }
+        seen += d2;
+    }
+    if seen > 0 && matches!(s.get(i), Some(b'e' | b'E')) {
+        let j = i + 1 + usize::from(matches!(s.get(i + 1), Some(b'+' | b'-')));
+        return digits(j) > 0;
+    }
+    false
+}
+
+/// S-195: `int|float` reading a numeric string as a float ([`numeric_prefers_float`]) is for values passed by copy. Through
+/// a REFERENCE the parameter keeps the integer reading it had before the cure: the converted value is written back
+/// through the reference, which a typed property may hold (Zend refuses that argument; BUG(port), like the strict widening).
+#[cold]
+#[inline(never)]
+fn byref_str_reads_int(referent: &Zval, hint: &TypeHint, diags: &mut php_types::Diags, c: &mut Zval) {
+    let (HintKind::Union(ms), Zval::Str(s)) = (&hint.kind, referent) else { return };
+    if !numeric_prefers_float(s.as_bytes()) || !ms.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Int))) { return; }
+    let single = TypeHint { kind: HintKind::Scalar(ScalarType::Int), nullable: hint.nullable };
+    if let Ok(v) = crate::coerce::coerce_to_hint(Zval::Str(s.clone()), &single, diags, false) { *c = v; }
 }
 
 /// `Op::ArgsSpread`: an integer key after a string key inside ONE unpacking.
@@ -569,7 +606,9 @@ pub(super) fn build_named_frame<'m>(
             }
             Some(j) => (frame.slots[j], hw) = (own(j, val), hw.max(j + 1)),
             None if has_variadic => {
-                variadic.insert(Key::Str(PhpStr::new(name.to_vec())), own(vs, val));
+                let key = Key::Str(PhpStr::new(name.to_vec()));
+                if variadic.get(&key).is_some() { return Err(PhpError::Error(format!("Named parameter ${} overwrites previous argument", String::from_utf8_lossy(&name)))); }
+                variadic.insert(key, own(vs, val));
             }
             None => {
                 return Err(PhpError::Error(format!(
@@ -958,11 +997,39 @@ impl<'m> Vm<'m> {
     /// S-195: the hint check of a typed-property write. The strict union widening (int to float) is always UNDONE here —
     /// the property's storage may be a reference cell shared with another typed property, which this function cannot see —
     /// and the float it would have produced is stashed. Every `Err` leaving this function refreshes the stash.
+    /// S-195: a typed by-reference pack (`T &...$r`). Each element's referent is checked and the converted value written
+    /// through the reference; a plain value a dynamic call left there is checked like any other argument.
+    #[cold]
+    #[inline(never)]
+    fn check_byref_pack(&mut self, top: usize, func: &Func, v: usize, strict: bool, call_line: Line) -> Result<(), PhpError> {
+        let Some(hint) = func.param_hints.get(v).and_then(|h| h.as_ref()) else { return Ok(()) };
+        let items: Vec<(Key, Zval)> = match &self.frames[top].slots[v] {
+            Zval::Array(a) if a.len() > 0 => a.iter().map(|(k, x)| (k.clone(), x.clone())).collect(),
+            _ => return Ok(()),
+        };
+        let mut out = PhpArray::new();
+        for (idx, (k, val)) in items.into_iter().enumerate() {
+            let cell = match &val { Zval::Ref(c) => Some(Rc::clone(c)), _ => None };
+            let cur = match &cell { Some(c) => c.borrow().clone(), None => val };
+            let mut c = match self.coerce_or_check_hint(cur, hint, strict) {
+                Ok(c) => c,
+                Err(given) => return Err(self.arg_type_error(func, v + idx + 1, None, hint, &given, call_line)),
+            };
+            let Some(cell) = cell else { out.insert(k, c); continue };
+            if !strict && matches!(c, Zval::Double(_)) { byref_str_reads_int(&cell.borrow(), hint, &mut self.diags, &mut c); }
+            *cell.borrow_mut() = c;
+            out.insert(k, Zval::Ref(cell));
+        }
+        self.frames[top].slots[v] = Zval::Array(Rc::new(out));
+        Ok(())
+    }
+
     #[cold]
     #[inline(never)]
     fn byref_widen_error(&mut self, func: &Func, i: usize, hint: &TypeHint, call_line: Line) -> PhpError {
         self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), hint, "int", call_line)
     }
+
 
     #[inline(never)]
     pub(super) fn widen_long_strict(&mut self, value: Zval, nullable: bool) -> Result<Zval, String> {
@@ -1574,19 +1641,22 @@ impl<'m> Vm<'m> {
                 let by_ref = func.param_by_ref.get(i).copied().unwrap_or(false);
                 let val = match (&self.frames[top].slots[i], by_ref) {
                     (Zval::Ref(cell), true) => cell.borrow().clone(),
-                    (_, true) => continue,
-                    (v, false) => v.clone(),
+                    (Zval::ArgPlace(_), true) => continue,
+                    (v, _) => v.clone(), // S-195: a plain value a dynamic call left on a by-reference parameter is checked like any other
                 };
                 match self.coerce_or_check_hint(val, &hint, strict) {
                     // The frame stays pushed on the error path so the unwind's trace
                     // capture includes this call; unwind then pops it.
-                    Ok(c) if by_ref => {
+                    Ok(mut c) if by_ref => {
                         if let Zval::Ref(cell) = &self.frames[top].slots[i] {
                             // S-195: the strict union widening (int to float) is for values passed by copy; through a reference the argument is refused, as before the cure.
                             if strict && matches!(c, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) && matches!(&*cell.borrow(), Zval::Long(_)) {
                                 return Err(self.byref_widen_error(func, i, &hint, call_line)); // the condition of `undo_ref_widen`
                             }
+                            if !strict && matches!(c, Zval::Double(_)) { byref_str_reads_int(&cell.borrow(), &hint, &mut self.diags, &mut c); }
                             *cell.borrow_mut() = c;
+                        } else {
+                            self.frames[top].slots[i] = c;
                         }
                     }
                     Ok(c) => self.frames[top].slots[i] = c,
@@ -1640,6 +1710,8 @@ impl<'m> Vm<'m> {
                         self.frames[top].slots[v] = Zval::Array(Rc::new(coerced));
                     }
                 }
+            } else if func.param_hints.get(v).is_some_and(|h| h.is_some()) {
+                self.check_byref_pack(top, func, v, caller_strict, call_line)?;
             }
         }
         // A generator function materialises a `Generator` handle instead of running:

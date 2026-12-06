@@ -229,6 +229,19 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// `Op::CheckArity`'s "Too few arguments", made while the callee's frame is the top one like the hole above: through a
+    /// host function (`call_user_func_array`, a callback) it keeps the callee's line and frame.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn too_few(&mut self, msg: String) -> PhpError {
+        if self.frames.last().is_none_or(|f| f.func.file.as_ref() == b"prelude") { return PhpError::ArgumentCountError(msg); } // a prelude function stands for an internal one: located by the unwind, as before
+        let Some(cid) = self.class_index.get(&b"argumentcounterror"[..]).copied() else { return PhpError::ArgumentCountError(msg) };
+        match self.synthesize_throwable_at(cid, &msg, None) {
+            Ok(v) => PhpError::Thrown(v),
+            Err(_) => PhpError::ArgumentCountError(msg),
+        }
+    }
+
     /// After a DYNAMIC named call bound its arguments: the frame it entered (above `baseline`) loses the marks of a
     /// direct call's refusal — its hole speaks in the callee, its trailing gap is the body's "Too few arguments".
     pub(super) fn named_dyn_fixup(&mut self, baseline: usize) -> Result<(), PhpError> {
@@ -373,14 +386,17 @@ impl<'m> Vm<'m> {
         let any_by_ref = self.callee_func(&callee).is_none_or(|f| f.param_by_ref.iter().any(|&r| r)); // the signature is built only for a callee that has one
         if let Some((display, by_ref, names)) = any_by_ref.then(|| self.callee_byref_sig(&callee)).flatten() {
             let line = self.cur_line(self.frames.len() - 1);
+            let has_pack = self.callee_func(&callee).is_none_or(|f| f.variadic_slot.is_some());
             for ((n, _), &r) in named.iter().zip(&named_is_ref) {
                 let Some(i) = names.iter().position(|p| p[..] == n[..]) else {
                     // A name no parameter carries lands in the variadic pack: `&...$r` wants a reference too.
                     if let Some(v) = by_ref_pack.filter(|_| !r) {
                         self.raise_diagnostic(2, &format!("{display}(): Argument #{} must be passed by reference, value given", v + 1), line)?;
                     }
+                    if !has_pack { break; } // the binder's "Unknown named parameter": Zend warns in argument order and stops there
                     continue;
                 };
+                if i < argv.len() { break; } // the binder's "overwrites previous argument"
                 if by_ref.get(i).copied().unwrap_or(false) && !r {
                     let msg = format!("{display}(): Argument #{} (${}) must be passed by reference, value given", i + 1, String::from_utf8_lossy(n));
                     self.raise_diagnostic(2, &msg, line)?;

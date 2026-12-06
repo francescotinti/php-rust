@@ -377,3 +377,79 @@ t(fn()=>[...['x'=>1,2]]);"##;
 #16 ok {"x":1,"0":2}"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 16 (S-195) and the neighbours its own differential fuzz found: the by-reference warning of a named
+/// `call_user_func_array` (once per argument, before the binder's errors, also for a by-reference pack); a plain value
+/// left on a typed by-reference parameter is checked; `int|float` reads a numeric string as PHP does; "Too few" says
+/// exactly / at least by the variadic; a name given twice is "overwrites" on methods, static calls, `new` and the pack;
+/// a typed by-reference pack is checked and converted through the reference.
+#[test]
+fn the_sixteenth_review_roots_stay_cured() {
+    let script = r##"function t(callable $f){static $n=0;$n++;$GLOBALS['w']=[];try{$r=$f();echo "#$n ok ",json_encode($r);}catch(\Throwable $e){echo "#$n ",get_class($e),": ",preg_replace('/ in .*? on line \d+/','',$e->getMessage());}echo " [",implode("|",$GLOBALS['w']),"]\n";}
+set_error_handler(function($no,$s){$GLOBALS['w'][]=$s;return true;});
+function r2($a,&$b){return [$a,$b];}
+function rp($a,&...$p){return [$a,$p];}
+t(fn()=>call_user_func_array('r2',['a'=>1,'a'=>2,'b'=>3]));
+t(fn()=>call_user_func_array('r2',[1,'a'=>2,'b'=>3]));
+t(fn()=>call_user_func_array('r2',['a'=>1,'b'=>3,'z'=>4]));
+t(fn()=>call_user_func_array('rp',['a'=>1,'z'=>4]));
+function ti(int &$x){return $x;}
+t(fn()=>call_user_func_array('ti',['x'=>'abc']));
+t(fn()=>call_user_func_array('ti',['abc']));
+t(fn()=>call_user_func_array('ti',['x'=>'5']));
+t(function(){$f='ti';return $f(...['x'=>[]]);});
+function iv(int|float $x){return $x;}
+t(fn()=>iv('1.5'));
+t(fn()=>iv('15'));
+t(fn()=>iv('1e2'));
+function two($a,$b){return 1;}
+function vr($a,...$r){return 1;}
+function od($a,$b=1){return 1;}
+t(fn()=>call_user_func_array('two',['a'=>1]));
+t(fn()=>vr());
+t(fn()=>od());
+t(fn()=>two(1));
+class D{public $v;function __construct($a=1,$b=2,...$r){$this->v=[$a,$b,$r];}static function s($a=1,$b=2){return [$a,$b];}function m($a=1,$b=2,...$r){return [$a,$b,$r];}}
+t(fn()=>D::s(a:1,a:2));
+t(fn()=>D::s(1,2,b:3,a:4,a:5));
+t(fn()=>(new D(a:1,a:2))->v);
+t(fn()=>(new D)->m(z:1,z:2));
+t(fn()=>(new D)->m(a:1,z:1,y:2));
+function ps(string ...$r){return $r;}
+function pr(int &...$r){return $r;}
+t(fn()=>ps(1,z:2));
+t(function(){$a='5';$b='x';return pr($a,$b);});
+t(function(){$a='5';$r=pr($a);return [$r,$a];});"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok [2,3] [r2(): Argument #2 ($b) must be passed by reference, value given]
+#2 Error: Named parameter $a overwrites previous argument []
+#3 Error: Unknown named parameter $z [r2(): Argument #2 ($b) must be passed by reference, value given]
+#4 ok [1,{"z":4}] [rp(): Argument #2 must be passed by reference, value given]
+#5 TypeError: ti(): Argument #1 ($x) must be of type int, string given, called [ti(): Argument #1 ($x) must be passed by reference, value given]
+#6 TypeError: ti(): Argument #1 ($x) must be of type int, string given, called [ti(): Argument #1 ($x) must be passed by reference, value given]
+#7 ok 5 [ti(): Argument #1 ($x) must be passed by reference, value given]
+#8 TypeError: ti(): Argument #1 ($x) must be of type int, array given, called []
+#9 ok 1.5 []
+#10 ok 15 []
+#11 ok 100 []
+#12 ArgumentCountError: Too few arguments to function two(), 1 passed and exactly 2 expected []
+#13 ArgumentCountError: Too few arguments to function vr(), 0 passed and exactly 1 expected []
+#14 ArgumentCountError: Too few arguments to function od(), 0 passed and at least 1 expected []
+#15 ArgumentCountError: Too few arguments to function two(), 1 passed and exactly 2 expected []
+#16 Error: Named parameter $a overwrites previous argument []
+#17 Error: Named parameter $b overwrites previous argument []
+#18 Error: Named parameter $a overwrites previous argument []
+#19 Error: Named parameter $z overwrites previous argument []
+#20 ok [1,2,{"z":1,"y":2}] []
+#21 ok {"0":"1","z":"2"} []
+#22 TypeError: pr(): Argument #2 must be of type int, string given, called []
+#23 ok [[5],5] []"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

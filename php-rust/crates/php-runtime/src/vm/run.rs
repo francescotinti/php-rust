@@ -1917,7 +1917,7 @@ impl<'m> super::Vm<'m> {
                             "Too few arguments to function {name}(), {argc} passed in {} on line {line} and {qualifier} {required} expected",
                             String::from_utf8_lossy(&self.module.file)
                         );
-                        return Err(PhpError::ArgumentCountError(msg));
+                        return Err(self.too_few(msg));
                     }
                 }
                 Op::IncDecSlot { slot, inc, pre } => {

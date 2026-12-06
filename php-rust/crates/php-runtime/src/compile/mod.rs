@@ -902,7 +902,7 @@ impl<'a> FnCompiler<'a> {
         // S-195: an optional parameter declared before a required one is required too (Zend's required_num_args).
         let required = params.iter().rposition(|p| p.default.is_none() && !p.variadic).map_or(0, |i| i + 1) as u32;
         if required > 0 {
-            let exactly = required as usize == params.len();
+            let exactly = required as usize == params.iter().filter(|p| !p.variadic).count(); // Zend counts the variadic out: "exactly" when every fixed parameter is required
             self.emit(Op::CheckArity { required, exactly });
         }
         for p in params {

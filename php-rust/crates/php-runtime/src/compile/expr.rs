@@ -2056,8 +2056,11 @@ impl<'a> super::FnCompiler<'a> {
     /// decodes back into a named binding — see `split_args_from_array_value`).
     pub(super) fn build_args_array_named(&mut self, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
         self.build_args_array(args)?;
-        for (name, e) in named {
-            let k = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+        for (i, (name, e)) in named.iter().enumerate() {
+            // S-195: a name given twice keeps its own entry (the array would silently keep one value): the key carries a NUL
+            // and its index, `split_args_from_array_value` reads the name back and the binder raises "overwrites".
+            let key = if named[..i].iter().any(|(n, _)| n == name) { [&name[..], b"\0", i.to_string().as_bytes()].concat().into_boxed_slice() } else { name.clone() };
+            let k = self.konst(Const::Str(php_types::PhpStr::new(key)));
             self.emit(Op::PushConst(k));
             self.expr(e)?;
             self.emit(Op::ArrayInsert);
