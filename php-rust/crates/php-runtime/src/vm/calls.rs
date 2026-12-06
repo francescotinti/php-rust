@@ -999,7 +999,7 @@ impl<'m> Vm<'m> {
     /// with a non-null instance warns and yields `null` (step 19-6, PHP 8.x).
     /// S-195: the closure of a method (a name and a scope) follows Zend's rules too: its object stays an instance of the
     /// method's class, an instance method keeps an object, the scope stays (`new_scope` as [`Self::resolve_scope_arg`] gives it).
-    fn reject_static_bind(&mut self, cl: &Closure, new_this: &Option<Zval>, new_scope: Option<Option<usize>>) -> bool {
+    fn reject_static_bind(&mut self, cl: &Closure, new_this: &Option<Zval>, new_scope: Option<Option<usize>>) -> Result<bool, PhpError> {
         let of_method = cl.scope.filter(|_| cl.named.is_some());
         let foreign = of_method.and_then(|s| new_this.as_ref().and_then(object_class_id).filter(|&oc| !super::oop::class_is_a(&self.classes, oc, s)));
         let msg = if cl.is_static && new_this.is_some() {
@@ -1013,10 +1013,12 @@ impl<'m> Vm<'m> {
         } else if of_method.is_some() && new_scope.is_some_and(|s| s != cl.scope) {
             "Cannot rebind scope of closure created from method".to_string()
         } else {
-            return false;
+            return Ok(false);
         };
         self.diags.push(Diag::Warning(msg + ", this will be an error in PHP 9"));
-        true
+        let line = self.cur_line(self.frames.len() - 1);
+        self.flush_diags(line)?; // at once: a throwing handler is caught around the bind itself
+        Ok(true)
     }
 
     /// The callee whose signature decides SEND_VAR_EX for `$c->__invoke(...)`
@@ -1157,7 +1159,7 @@ impl<'m> Vm<'m> {
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
             let scope = self.resolve_scope_arg(it.next());
-            if self.reject_static_bind(cl, &new_this, scope) {
+            if self.reject_static_bind(cl, &new_this, scope)? {
                 return Ok(Zval::Null);
             }
             Ok(self.rebind_closure(cl, new_this, scope))
@@ -1167,7 +1169,7 @@ impl<'m> Vm<'m> {
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
             let scope = Some(new_this.as_ref().and_then(object_class_id));
-            if self.reject_static_bind(cl, &new_this, scope) {
+            if self.reject_static_bind(cl, &new_this, scope)? {
                 return Ok(Zval::Null);
             }
             let rest: Vec<Zval> = it.collect();
@@ -1195,7 +1197,7 @@ impl<'m> Vm<'m> {
             let scope = self.resolve_scope_arg(it.next());
             match target {
                 Some(Zval::Closure(cl)) => {
-                    if self.reject_static_bind(&cl, &new_this, scope) {
+                    if self.reject_static_bind(&cl, &new_this, scope)? {
                         return Ok(Zval::Null);
                     }
                     Ok(self.rebind_closure(&cl, new_this, scope))

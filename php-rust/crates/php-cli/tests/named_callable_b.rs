@@ -364,3 +364,39 @@ t(2, function () use ($mk) { $g = $mk()->bindTo(new MyAO([1, 2]), ArrayObject::c
 #2 "ArrayObject""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 35 (S-195): a bind refusal reaches a throwing handler inside the `try` around the bind; `getClosure` on a `\\Name`.
+#[test]
+fn the_thirty_fifth_review_bind_warning_at_once_and_backslash_name_stay_cured() {
+    let script = r##"function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+class A { function m() { return 'A.m'; } static function s() { return 'A.s'; } }
+class B extends A { }
+t(1, fn() => (new ReflectionMethod('\\A', 's'))->getClosure()());
+t(2, fn() => (new ReflectionMethod('\\A', 'm'))->getClosure(new B)());
+t(3, fn() => (new ReflectionMethod('\\B', 'm'))->getClosure(new stdClass));
+set_error_handler(function ($n, $s) { throw new ErrorException($s, 0, $n); });
+t(7, function () { $c = (new A)->m(...); try { $d = $c->bindTo(null); } catch (ErrorException $e) { return 'caught-in-place'; } return 'not caught'; });
+t(8, function () { try { $d = Closure::bind(fn() => 1, null, 'ArrayObject'); } catch (ErrorException $e) { return 'caught-in-place'; } return 'not caught'; });
+t(9, function () { $c = static fn() => 1; try { $d = $c->bindTo(new A); } catch (ErrorException $e) { return 'caught-in-place'; } return 'not caught'; });
+t(10, function () { $c = (new A)->m(...); try { $d = $c->bindTo(new B, 'B'); } catch (ErrorException $e) { return 'caught-in-place'; } return 'not caught'; });
+t(12, function () { $r = []; foreach ([new A, new B] as $o) { try { $r[] = Closure::bind($o->m(...), null, A::class) === null; } catch (ErrorException $e) { $r[] = 'c'; } } return $r; });
+t(14, function () { $c = static function () { return 1; }; try { $d = $c->bindTo(new A); } catch (ErrorException $e) { return 'caught-in-place'; } return 'not caught'; });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 "A.s"
+#2 "A.m"
+#3 ReflectionException: Given object is not an instance of the class this method was declared in
+#7 "caught-in-place"
+#8 "caught-in-place"
+#9 "caught-in-place"
+#10 "caught-in-place"
+#12 ["c","c"]
+#14 "caught-in-place""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

@@ -356,7 +356,8 @@ impl<'m> super::Vm<'m> {
         let (Some(obj), Some(Zval::Str(class)), Some(Zval::Str(name))) = (it.next(), it.next(), it.next()) else { return Ok(Zval::Null) };
         // The DECLARING class (the reflected class may only inherit the method); `false`: the object is not an instance of it.
         let nc = || PhpError::Error("Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string());
-        let Some(&cid) = self.class_index.get(&class.as_bytes().to_ascii_lowercase()[..]) else { return Ok(Zval::Null) };
+        let cb = class.as_bytes();
+        let Some(&cid) = self.class_index.get(&cb.strip_prefix(b"\\").unwrap_or(cb).to_ascii_lowercase()[..]) else { return Ok(Zval::Null) };
         let Some((d, i)) = resolve_method_runtime(&self.classes, cid, name.as_bytes()) else {
             // An abstract / interface method has no body here: the object's own method (Zend's closure answers null).
             let Some(oc) = object_class_id(&obj) else { return Ok(Zval::Null) };
