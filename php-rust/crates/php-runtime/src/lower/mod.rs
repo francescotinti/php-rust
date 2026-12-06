@@ -793,7 +793,7 @@ type LoweredPrelude = (
     Vec<std::rc::Rc<ClassDecl>>,
     HashMap<Vec<u8>, usize>,
     Vec<std::rc::Rc<FnDecl>>,
-    HashMap<Vec<u8>, usize>,
+    ClassIndex, // fn name index: shared base, cloned per unit without copying
     // The prelude's own `static $x` binding count: every unit's counter must
     // start past it, or a prelude static would alias (or overflow) user cells.
     usize,
@@ -890,7 +890,7 @@ mod main_chain_fp_tests {
 /// The prelude's *functions* only (table + name→index), for the seeded
 /// (`include`/`eval`) lowering path — it takes its classes from the seed image,
 /// so cloning the cached prelude classes there would be pure waste.
-fn prelude_functions() -> (Vec<std::rc::Rc<FnDecl>>, HashMap<Vec<u8>, usize>, usize) {
+fn prelude_functions() -> (Vec<std::rc::Rc<FnDecl>>, ClassIndex, usize) {
     PRELUDE_CACHE.with(|c| {
         let p = c.get_or_init(lower_prelude_uncached);
         (p.2.clone(), p.3.clone(), p.4)
@@ -1019,7 +1019,7 @@ fn lower_prelude_uncached() -> LoweredPrelude {
             arena.chunk_capacity()
         );
     }
-    (low.classes, low.class_index.into_map(), low.functions, low.fn_index, low.static_count)
+    (low.classes, low.class_index.into_map(), low.functions, ClassIndex::from_map(low.fn_index.into_map()), low.static_count)
 }
 
 /// A name→slot scope: the script globals, or one function's locals. Holds the
@@ -1075,7 +1075,7 @@ struct Lowerer<'f> {
     /// Hoisted top-level user functions and a name→index map (ASCII-lowercased,
     /// since PHP function names are case-insensitive).
     functions: Vec<std::rc::Rc<FnDecl>>,
-    fn_index: HashMap<Vec<u8>, usize>,
+    fn_index: ClassIndex,
     /// Indices into `functions` that are *conditional* declarations (registered at
     /// run time by `DeclareFn`, not resolvable by name eagerly).
     conditional_fns: rustc_hash::FxHashSet<usize>,
@@ -1258,7 +1258,7 @@ impl<'f> Lowerer<'f> {
             locals: None,
             after_closing_tag: false,
             functions: Vec::new(),
-            fn_index: HashMap::default(),
+            fn_index: ClassIndex::default(),
             conditional_fns: Default::default(),
             conditional_classes: Default::default(),
             hoisted_class_spans: HashSet::default(),
