@@ -6288,7 +6288,7 @@ impl<'m> Vm<'m> {
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
@@ -6430,7 +6430,9 @@ impl<'m> Vm<'m> {
         let mut k = 0usize; // retained (module.classes) cursor
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
         let sr = self.seed_reg_view();
-        for (i, cd) in program.classes.iter().enumerate() {
+        // The seed prefix (always elided, never the unit's own) remaps by the kept registration.
+        let start = self.seed_prefix_remap(&sr, program, seed_len, &mut prog_remap);
+        for (i, cd) in program.classes.iter().enumerate().skip(start) {
             let registered = match self.seed_reg_at(&sr, i, cd) {
                 Some(g) => g,
                 None => self.class_index.get(lc_name(&cd.name, &mut lb, &mut lh)).copied(),
@@ -6443,47 +6445,7 @@ impl<'m> Vm<'m> {
             let g = if let Some(existing) = registered {
                 existing
             } else if !retained {
-                // Unregistered seed entry: a still-undeclared conditional of an
-                // earlier unit — identity against the aligned runtime prefix
-                // (S2, load-bearing: accumulate_seed keeps ids aligned; see
-                // unit_class_remap's identity arm for the semantics).
-                if i < self.classes.len() && self.classes[i].name == cd.name {
-                    // WP-64 S-1 (Stogov): positive counter — S2 coverage is
-                    // provable only where this arm actually ran (KS-S6: a
-                    // gate citing S2 with hit==0 proves nothing by vacuity).
-                    uc_stat(|s| s.elide_align_hit += 1);
-                    uc_log("alignhit", &cd.name);
-                    i
-                } else {
-                    // Alignment broken: FATAL in every build (WP-64 H2'',
-                    // K-M5 matured — three full gates with miss==0). The
-                    // legacy path MATERIALIZES and appends the class when the
-                    // name-check fails; an elided module cannot, so falling
-                    // back to identity would bind the op to a slot of a
-                    // DIFFERENT name — a silently wrong execution, which
-                    // correct-or-absent forbids (worse than a crash).
-                    // KH64-3: any occurrence is a blocking bug.
-                    uc_stat(|s| s.elide_align_miss += 1);
-                    log::error!(
-                        target: "phpr::include",
-                        "stub-elision: seed/runtime prefix misaligned at id {i} ({})",
-                        String::from_utf8_lossy(&cd.name)
-                    );
-                    // B-65.2 exception: flush the buffered probe log BEFORE
-                    // dying (crash robustness beats window hygiene here).
-                    uc_log_flush();
-                    // WP-65 H-65.1: the class name rides in the panic itself —
-                    // the log::error above is visible only with a logger.
-                    panic!(
-                        "stub-elision: seed/runtime prefix misaligned at id {i} ({}) — runtime len={} holds ({})",
-                        String::from_utf8_lossy(&cd.name),
-                        self.classes.len(),
-                        self.classes
-                            .get(i)
-                            .map(|c| String::from_utf8_lossy(&c.name).into_owned())
-                            .unwrap_or_else(|| "<oltre la tabella>".into()),
-                    );
-                }
+                self.elide_identity(i, &cd.name)
             } else {
                 let id = self.classes.len() + new_locals.len();
                 new_locals.push(k);
@@ -7019,7 +6981,7 @@ impl<'m> Vm<'m> {
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
@@ -7155,11 +7117,13 @@ impl<'m> Vm<'m> {
     /// (its `Op::DeclareClass` may need the real thing); a seed conditional
     /// never registered (name absent from `class_index`) also compiles in full,
     /// preserving today's behaviour.
-    fn seed_stub_mask(&self, program: &Program) -> Vec<bool> {
+    /// Under elision (`elided` = the pre-delta seed length) the compile drops every entry below
+    /// it before reading the mask, so those are left `false` unexamined.
+    fn seed_stub_mask(&self, program: &Program, elided: usize) -> Vec<bool> {
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
         let sr = self.seed_reg_view(); // seed entries: kept registration, no hash per entry (vm/seed_index.rs)
         program.classes.iter().enumerate()
-            .map(|(i, cd)| !program.conditional_classes.contains(&i) && match self.seed_reg_at(&sr, i, cd) {
+            .map(|(i, cd)| i >= elided && !program.conditional_classes.contains(&i) && match self.seed_reg_at(&sr, i, cd) {
                 Some(g) => g.is_some(),
                 None => self.class_index.contains_key(lc_name(&cd.name, &mut lb, &mut lh)),
             })
@@ -7504,7 +7468,7 @@ impl<'m> Vm<'m> {
         // Classes the VM already links compile as inert stubs — drive_unit dedups
         // them by name anyway; fully recompiling the whole accumulated seed image
         // per included file is quadratic (PHPUnit's preload() = ~1200 requires).
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         #[cfg(feature = "mem-census")]

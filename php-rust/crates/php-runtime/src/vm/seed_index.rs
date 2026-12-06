@@ -117,6 +117,10 @@ impl<'m> Vm<'m> {
 #[derive(Default)]
 pub(super) struct SeedReg {
     reg: Vec<Option<ClassId>>,
+    /// `reg[i]` or `i` (the elided-remap value of a registered entry); `unreg` = the positions
+    /// still unregistered (their identity is checked per use).
+    remap: Vec<ClassId>,
+    unreg: std::collections::BTreeSet<usize>,
     by_name: FxHashMap<Vec<u8>, Vec<usize>>,
 }
 
@@ -126,6 +130,8 @@ impl SeedReg {
         if let Some(v) = self.by_name.get(key) {
             for &i in v {
                 self.reg[i] = Some(cid);
+                self.remap[i] = cid;
+                self.unreg.remove(&i);
             }
         }
     }
@@ -140,7 +146,12 @@ impl<'m> Vm<'m> {
             for cd in &self.seed_classes[r.reg.len()..] {
                 let key = cd.name.to_ascii_lowercase();
                 let i = r.reg.len();
-                r.reg.push(self.class_index.get(&key).copied());
+                let g = self.class_index.get(&key).copied();
+                r.reg.push(g);
+                r.remap.push(g.unwrap_or(i));
+                if g.is_none() {
+                    r.unreg.insert(i);
+                }
                 r.by_name.entry(key).or_default().push(i);
             }
         }
@@ -166,5 +177,68 @@ impl<'m> Vm<'m> {
         let n = c.seen_seed;
         let same = c.built && n > 0 && n <= seed_len && program.classes.get(n - 1).is_some_and(|cd| Rc::ptr_eq(cd, &self.seed_classes[n - 1]));
         same.then_some((&c.first, n))
+    }
+}
+
+impl<'m> Vm<'m> {
+    /// `unit_remap_elided`'s arm for an elided, unregistered seed entry `i` (named `name`).
+    pub(super) fn elide_identity(&self, i: usize, name: &[u8]) -> ClassId {
+        // Unregistered seed entry: a still-undeclared conditional of an
+        // earlier unit — identity against the aligned runtime prefix
+        // (S2, load-bearing: accumulate_seed keeps ids aligned; see
+        // unit_class_remap's identity arm for the semantics).
+        if i < self.classes.len() && self.classes[i].name[..] == *name {
+            // WP-64 S-1 (Stogov): positive counter — S2 coverage is
+            // provable only where this arm actually ran (KS-S6: a
+            // gate citing S2 with hit==0 proves nothing by vacuity).
+            uc_stat(|s| s.elide_align_hit += 1);
+            uc_log("alignhit", &name);
+            i
+        } else {
+            // Alignment broken: FATAL in every build (WP-64 H2'',
+            // K-M5 matured — three full gates with miss==0). The
+            // legacy path MATERIALIZES and appends the class when the
+            // name-check fails; an elided module cannot, so falling
+            // back to identity would bind the op to a slot of a
+            // DIFFERENT name — a silently wrong execution, which
+            // correct-or-absent forbids (worse than a crash).
+            // KH64-3: any occurrence is a blocking bug.
+            uc_stat(|s| s.elide_align_miss += 1);
+            log::error!(
+                target: "phpr::include",
+                "stub-elision: seed/runtime prefix misaligned at id {i} ({})",
+                String::from_utf8_lossy(&name)
+            );
+            // B-65.2 exception: flush the buffered probe log BEFORE
+            // dying (crash robustness beats window hygiene here).
+            uc_log_flush();
+            // WP-65 H-65.1: the class name rides in the panic itself —
+            // the log::error above is visible only with a logger.
+            panic!(
+                "stub-elision: seed/runtime prefix misaligned at id {i} ({}) — runtime len={} holds ({})",
+                String::from_utf8_lossy(&name),
+                self.classes.len(),
+                self.classes
+                    .get(i)
+                    .map(|c| String::from_utf8_lossy(&c.name).into_owned())
+                    .unwrap_or_else(|| "<oltre la tabella>".into()),
+            );
+        }
+    }
+
+    /// Fill `prog_remap` for `program.classes[..seed_len]` when that prefix is the seed itself
+    /// (what the per-entry loop computes: the registered id, else the checked identity);
+    /// returns how many entries it covered (0 = the caller walks everything).
+    pub(super) fn seed_prefix_remap(&self, sr: &SeedReg, program: &crate::hir::Program, seed_len: usize, out: &mut Vec<ClassId>) -> usize {
+        let n = seed_len;
+        let same = n > 0 && n <= sr.reg.len() && program.classes.len() >= n && Rc::ptr_eq(&program.classes[n - 1], &self.seed_classes[n - 1]);
+        if !same {
+            return 0;
+        }
+        out.extend_from_slice(&sr.remap[..n]);
+        for &i in sr.unreg.range(..n) {
+            out[i] = self.elide_identity(i, &self.seed_classes[i].name);
+        }
+        n
     }
 }
