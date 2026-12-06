@@ -982,9 +982,9 @@ fn compile_mode(pattern: &[u8], dollar_z: bool, hit: &std::cell::Cell<bool>) -> 
         }
     }
     // `/i` without `/u`: PCRE folds ASCII only (preg/ascii_fold.rs).
-    if flags.contains(&b'i') && !flags.contains(&b'u') {
+    if (flags.contains(&b'i') || ascii_fold::inline_i(&body)) && !flags.contains(&b'u') {
         let f = |c: u8| flags.contains(&c);
-        if let Some(r) = ascii_fold::ascii_fold(&body, f(b'm'), f(b's'), f(b'x'), f(b'U')).and_then(|p| RegexBuilder::new(&p).build().ok()) {
+        if let Some(r) = ascii_fold::ascii_fold(&body, f(b'i'), f(b'm'), f(b's'), f(b'x'), f(b'U')).and_then(|p| RegexBuilder::new(&p).build().ok()) {
             return Some(wrap(Engine::Regex(CachedRegex::new(r))));
         }
     }

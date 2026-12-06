@@ -9,12 +9,13 @@
 //! only, applied to a class before its negation). Its byte-level HIR maps
 //! 1:1 onto the Latin-1 char view (byte b ↔ char U+00b), so the HIR is
 //! rebuilt over chars and printed back (regex-syntax's printer round-trips)
-//! for a flag-free `RegexBuilder`.
+//! for a flag-free `RegexBuilder`. Also used for an inline `(?i…)` group
+//! without the `/i` flag ([`inline_i`]), which PCRE folds the same way.
 use regex_syntax::hir::{Class, ClassBytes, ClassUnicode, ClassUnicodeRange, Hir, HirKind};
 
 /// The PCRE-folded equivalent of the Latin-1-decoded `body`, or `None` when
 /// it does not parse in byte mode (the caller keeps its existing path).
-pub(super) fn ascii_fold(body: &str, multi_line: bool, dot_nl: bool, ws: bool, swap_greed: bool) -> Option<String> {
+pub(super) fn ascii_fold(body: &str, ci: bool, multi_line: bool, dot_nl: bool, ws: bool, swap_greed: bool) -> Option<String> {
     // High chars of the Latin-1 view become `\xHH`, i.e. their original byte.
     let mut src = String::with_capacity(body.len());
     for c in body.chars() {
@@ -29,7 +30,7 @@ pub(super) fn ascii_fold(body: &str, multi_line: bool, dot_nl: bool, ws: bool, s
     let hir = regex_syntax::ParserBuilder::new()
         .unicode(false)
         .utf8(false)
-        .case_insensitive(true)
+        .case_insensitive(ci)
         .multi_line(multi_line)
         .dot_matches_new_line(dot_nl)
         .ignore_whitespace(ws)
@@ -63,4 +64,11 @@ fn to_chars(h: &Hir) -> Hir {
         HirKind::Concat(subs) => Hir::concat(subs.iter().map(to_chars).collect()),
         HirKind::Alternation(subs) => Hir::alternation(subs.iter().map(to_chars).collect()),
     }
+}
+
+/// Whether `body` turns case-insensitivity on inline: `(?i)`, `(?mi:`, …
+pub(super) fn inline_i(body: &str) -> bool {
+    body.match_indices("(?").any(|(i, _)| {
+        body[i + 2..].bytes().take_while(|b| b.is_ascii_alphabetic() || *b == b'-').take_while(|b| *b != b'-').any(|b| b == b'i')
+    })
 }
