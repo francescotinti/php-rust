@@ -21,6 +21,7 @@ mod encoding;
 mod env;
 mod html;
 mod html_utf8;
+mod strip_allow;
 mod idn;
 mod file;
 mod realpath_cache;

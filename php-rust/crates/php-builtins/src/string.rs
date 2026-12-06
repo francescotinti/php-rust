@@ -2254,6 +2254,7 @@ fn is_c_space(b: u8) -> bool {
 /// tag is stripped regardless.
 pub fn strip_tags(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = str_at(args, ctx, 0, "strip_tags", 1)?;
+    let allow = crate::strip_allow::allowed_set(args.get(1), ctx.diags);
     let n = s.len();
     let mut out = Vec::with_capacity(n);
     let mut i = 0;
@@ -2284,8 +2285,7 @@ pub fn strip_tags(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             }
             // A normal tag (or a `<` at EOF): balance `<`-depth, track quotes.
             _ => {
-                let mut depth = 1usize;
-                let mut quote = 0u8;
+                let (mut depth, mut quote, start) = (1usize, 0u8, i);
                 i += 1;
                 while i < n && depth > 0 {
                     let c = s[i];
@@ -2303,6 +2303,7 @@ pub fn strip_tags(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
                     }
                     i += 1;
                 }
+                if allow.as_deref().is_some_and(|set| depth == 0 && crate::strip_allow::tag_allowed(&s[start..i], set)) { crate::strip_allow::emit_tag(&s[start..i], &mut out); }
             }
         }
     }
