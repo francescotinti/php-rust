@@ -14934,6 +14934,7 @@ host_builtins! {
     b"__highlight" => vm.ho_highlight(args),
     b"__unset_var" => vm.ho_unset_var(args),
     b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args),
+    b"__static_prop_quiet" => vm.ho_static_prop_quiet(args),
     b"token_name" => vm.ho_token_name(args),
     b"array_map" => vm.ho_array_map(args),
     b"array_filter" => vm.ho_array_filter(args),

@@ -1041,7 +1041,7 @@ impl<'f> Lowerer<'f> {
     /// forms added in step 48). `self`/`parent`/`static` and a bare identifier
     /// resolve statically; anything else (`$cls`, `$obj`, `Foo::CONST`, a call,
     /// …) becomes `ClassRef::Dynamic` and is resolved to a class at runtime.
-    fn class_ref_of(&mut self, class: &Expression, _line: Line) -> Result<ClassRef, LowerError> {
+    pub(super) fn class_ref_of(&mut self, class: &Expression, _line: Line) -> Result<ClassRef, LowerError> {
         match class {
             Expression::Self_(_) => Ok(ClassRef::SelfClass),
             Expression::Parent(_) => Ok(ClassRef::Parent),
@@ -1434,7 +1434,7 @@ impl<'f> Lowerer<'f> {
             Err(e) => {
                 let is_value_access = matches!(
                     v,
-                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_)) | Expression::Variable(Variable::Nested(_) | Variable::Indirect(_))
+                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::StaticProperty(_)) | Expression::Variable(Variable::Nested(_) | Variable::Indirect(_))
                 );
                 if !is_value_access {
                     return Err(e);

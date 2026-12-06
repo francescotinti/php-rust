@@ -1887,15 +1887,13 @@ impl<'m> super::Vm<'m> {
                         };
                         // The message reports the *call site* line (the caller's
                         // current op), recovered from the EXC-3b line table.
-                        let line = if self.frames.len() >= 2 {
-                            self.cur_line(self.frames.len() - 2)
-                        } else {
-                            self.cur_line(top)
-                        };
+                        let caller = if self.frames.len() >= 2 { self.frames.len() - 2 } else { top };
+                        let line = self.cur_line(caller);
                         let qualifier = if *exactly { "exactly" } else { "at least" };
+                        // …and the caller's FILE (an included unit's, not the main script's).
                         let msg = format!(
                             "Too few arguments to function {name}(), {argc} passed in {} on line {line} and {qualifier} {required} expected",
-                            String::from_utf8_lossy(&self.module.file)
+                            String::from_utf8_lossy(&self.frames[caller].module.file)
                         );
                         return Err(PhpError::ArgumentCountError(msg));
                     }

@@ -688,14 +688,17 @@ impl<'a> super::FnCompiler<'a> {
         steps: &[PlaceStep],
         core: impl FnOnce(&mut Self, &Place) -> R<()>,
     ) -> R<()> {
-        let runtime = self.is_runtime_class(class);
-        let target = match name {
-            SpName::Lit(_) if !runtime => Some(self.resolve_target(class)?.0),
-            _ => None,
+        // isset/empty are quiet: an undeclared or inaccessible property reads
+        // null instead of throwing (`isset(static::$factory)`, HasFactory).
+        let line = self.cur_line;
+        let cls = Expr { line, kind: ExprKind::ClassConst { class: class.clone(), name: b"class".to_vec().into() } };
+        let nm = match name {
+            SpName::Lit(n) => Expr { line, kind: ExprKind::Str(n.clone()) },
+            SpName::Dyn(e) => e.clone(),
         };
-        let name_slot = self.sp_name_slot(name)?;
+        let call = ExprKind::Call { name: b"__static_prop_quiet".to_vec().into(), fallback: None, args: vec![cls, nm], named: Vec::new() };
         let t = self.alloc_temp();
-        self.sp_get(class, target, name, name_slot)?;
+        self.expr(&Expr { line, kind: call })?;
         self.emit(Op::StoreSlot(t));
         let local = Place {
             base: PlaceBase::Local(t),
@@ -703,9 +706,6 @@ impl<'a> super::FnCompiler<'a> {
         };
         core(self, &local)?;
         self.free_temp(); // t
-        if name_slot.is_some() {
-            self.free_temp(); // dynamic-name temp
-        }
         Ok(())
     }
 

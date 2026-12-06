@@ -48,4 +48,46 @@ impl Vm<'_> {
         };
         Ok(if matches!(v, Zval::Undef) { Zval::Null } else { v })
     }
+
+    /// `__static_prop_quiet($class, $name)`: `Foo::$name` in isset/`??`/empty
+    /// position — the value, or null when the property is undeclared or not
+    /// visible from the calling scope. The class autoloads; an unknown class
+    /// is PHP's `Class "Foo" not found` Error. A non-constant
+    /// initialiser runs on first touch, as for any static read.
+    pub(super) fn ho_static_prop_quiet(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let mut arg = |i: usize| convert::to_zstr_cast(&args.get(i).map(|a| a.deref_clone()).unwrap_or(Zval::Null), &mut self.diags).as_bytes().to_vec();
+        let (cls, name) = (arg(0), arg(1));
+        let Some(cid) = self.resolve_class_autoload(&cls)? else {
+            return Err(PhpError::Error(format!("Class \"{}\" not found", String::from_utf8_lossy(&cls))));
+        };
+        let Some((decl, idx)) = super::oop::find_static_prop(&self.classes, cid, &name) else {
+            return Ok(Zval::Null);
+        };
+        let scope = self.frames.last().and_then(|f| f.class);
+        if !super::oop::visible_from(&self.classes, scope, self.classes[decl].static_props[idx].visibility, decl) {
+            return Ok(Zval::Null);
+        }
+        let key = (decl, name.clone());
+        if let Some(cell) = self.static_props.get(&key) {
+            return Ok(cell.borrow().deref_clone());
+        }
+        // First touch initialises the cell exactly as `ensure_static` does; a
+        // non-constant default runs its thunk to completion right here.
+        let decl_cc = self.classes[decl];
+        let cell = php_types::zcell(Zval::Null);
+        self.static_props.insert(key, Rc::clone(&cell));
+        let v = match &decl_cc.static_props[idx].init {
+            StaticInit::Const(c) => c.to_zval(),
+            StaticInit::Thunk(func) => {
+                let mut frame = Frame::new(func, self.class_mod(decl));
+                frame.class = Some(decl);
+                frame.static_class = Some(decl);
+                let baseline = self.frames.len();
+                self.frames.push(frame);
+                self.drive_to_return(baseline)?.deref_clone()
+            }
+        };
+        *cell.borrow_mut() = v.clone();
+        Ok(v)
+    }
 }
