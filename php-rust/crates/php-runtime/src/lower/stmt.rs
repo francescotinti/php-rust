@@ -37,6 +37,8 @@ impl<'f> Lowerer<'f> {
             Statement::OpeningTag(_) => return Ok(None),
 
             Statement::Inline(inline) => {
+                // Zend skips a leading `#!` line (entry script and includes); kept in the source so lines count from 2.
+                if inline.kind == mago_syntax::ast::InlineKind::Shebang { return Ok(None); }
                 let mut bytes: &[u8] = inline.value;
                 // `?>` consumes one trailing newline (Zend lexer rule). The
                 // flag covers a standalone `Statement::ClosingTag`; when `?>`

@@ -1880,6 +1880,7 @@ impl<'f> Lowerer<'f> {
                 // The open tag, `declare(...)`, and empty `;` statements may precede
                 // a namespace; anything else makes it no longer the first statement.
                 Statement::OpeningTag(_) | Statement::Declare(_) | Statement::Noop(_) => {}
+                Statement::Inline(i) if i.kind == mago_syntax::ast::InlineKind::Shebang => {}
                 _ => seen_other = true,
             }
         }

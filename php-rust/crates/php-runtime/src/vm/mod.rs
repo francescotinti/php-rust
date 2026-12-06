@@ -7413,14 +7413,8 @@ impl<'m> Vm<'m> {
         // attributed apart so `lower_ns` decomposes (read + lexparse + lowerhir).
         #[cfg(feature = "mem-census")]
         READ_NS.with(|c| c.set(c.get() + lower_t0.elapsed().as_nanos() as u64));
-        // The Zend lexer skips a leading `#!` line in *included* files too
-        // (oracle-verified on 8.5: `include` of a shebang script outputs no
-        // shebang) — Composer's vendor/bin proxies include the real tool
-        // binary, shebang and all.
-        if content.starts_with(b"#!") {
-            let end = content.iter().position(|&b| b == b'\n').map_or(content.len(), |p| p + 1);
-            content.drain(..end);
-        }
+        // A leading `#!` line (skipped by Zend in included files too) is dropped by the
+        // lowerer, keeping the line numbering (lower/stmt.rs, InlineShebang).
         // Mark loaded before running, so a `_once` re-entry during the file's own
         // execution (mutual includes) sees it and short-circuits.
         self.included_files.insert(key.clone());

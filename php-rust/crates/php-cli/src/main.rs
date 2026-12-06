@@ -199,10 +199,6 @@ fn main() -> ExitCode {
             eprintln!("usage: phpr [-d key=value]... <script.php>");
             return ExitCode::from(1);
         }
-        if source.starts_with(b"#!") {
-            let end = source.iter().position(|&b| b == b'\n').map_or(source.len(), |p| p + 1);
-            source.drain(..end);
-        }
         let argv_owned: Vec<Vec<u8>> = vec![b"-".to_vec()];
         return run(b"Standard input code", &source, argv_owned, ini_overrides);
     };
@@ -210,23 +206,18 @@ fn main() -> ExitCode {
     let mut argv_owned: Vec<Vec<u8>> = vec![path.as_os_str().as_bytes().to_vec()];
     argv_owned.extend(raw.map(|a| a.as_os_str().as_bytes().to_vec()));
 
-    let mut source = match std::fs::read(&path) {
+    let source = match std::fs::read(&path) {
         Ok(s) => s,
         Err(_) => {
             eprintln!("Could not open input file: {}", path.to_string_lossy());
             return ExitCode::from(1);
         }
     };
-    // PHP's CLI SAPI skips a `#!` shebang line of the *entry* script only
-    // (cli_seek_file_begin) — it is neither output nor a statement, so
-    // `namespace` right after it stays "the very first statement"
-    // (Composer's vendor/bin proxies rely on this). Known skew: PHP starts
-    // the lexer at line 2, so diagnostics in shebang scripts report one line
-    // lower here.
-    if source.starts_with(b"#!") {
-        let end = source.iter().position(|&b| b == b'\n').map_or(source.len(), |p| p + 1);
-        source.drain(..end);
-    }
+    // PHP's CLI SAPI skips a `#!` shebang line of the *entry* script only: it is
+    // neither output nor a statement (`namespace` after it stays "the very first
+    // statement", Composer's vendor/bin proxies). The line is kept in the source
+    // so diagnostics count from line 2 like PHP; the lowerer drops the
+    // `InlineShebang` statement (lower/stmt.rs).
 
     // PHP resolves the script's `__FILE__` (and getFile()/trace paths) to its
     // realpath — an absolute, symlink-resolved path — so canonicalize the invoked
