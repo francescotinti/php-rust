@@ -3695,7 +3695,7 @@ impl<'m> super::Vm<'m> {
                         cf.argc = n as u32;
                         for i in (0..n).rev() {
                             let a = caller[top].stack.pop().expect("call argument");
-                            cf.slots[i] = decay_arg(a);
+                            bind_arg(&mut cf.slots[i], a);
                         }
                         if matches!(callee.ops.first(), Some(Op::CheckArity { .. })) {
                             cf.ip = 1;
@@ -7035,7 +7035,7 @@ impl<'m> super::Vm<'m> {
             cf.argc = n as u32;
             for i in (0..n).rev() {
                 let a = caller[top].stack.pop().expect("MethodCall argument");
-                cf.slots[i] = decay_arg(a);
+                bind_arg(&mut cf.slots[i], a);
             }
             cf.this = Some(caller[top].stack.pop().expect("MethodCall receiver"));
             cf.class = Some(defc);
@@ -7081,7 +7081,7 @@ impl<'m> super::Vm<'m> {
         }
         for i in 0..n {
             let a = std::mem::replace(&mut frame.slots[i], Zval::Undef);
-            frame.slots[i] = decay_arg(a);
+            bind_arg(&mut frame.slots[i], a);
         }
         frame.this = Some(recv);
         frame.class = Some(defc);

@@ -310,6 +310,20 @@ pub(super) fn pack_args(args: Vec<Zval>) -> Zval {
 /// every plain-variable argument so an undefined variable materialises and a
 /// run-time by-reference parameter can bind; this un-aliases it wherever the
 /// destination is by-value.
+/// `*slot = decay_arg(a)` with the plain-value case in line (no call, no
+/// drop glue for the scalar `Undef` a fresh callee slot holds). Same order:
+/// the argument decays first, then the old slot value drops.
+#[inline(always)]
+pub(super) fn bind_arg(slot: &mut Zval, a: Zval) {
+    let v = match a {
+        Zval::Ref(_) | Zval::ArgPlace(_) => decay_arg(a),
+        other => other,
+    };
+    if let Err(old) = super::hot::drop_scalar(std::mem::replace(slot, v)) {
+        drop(old);
+    }
+}
+
 pub(super) fn decay_arg(a: Zval) -> Zval {
     match a {
         Zval::Ref(cell) => cell.borrow().clone(),
