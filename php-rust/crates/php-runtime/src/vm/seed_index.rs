@@ -69,3 +69,49 @@ impl<'m> Vm<'m> {
         ix
     }
 }
+
+/// Per seed entry, the id its (case-folded) name is registered under in `class_index` — what
+/// `seed_stub_mask` and `unit_remap_elided` looked up by hash for EVERY seed entry of EVERY
+/// unit. Kept in step by `class_index_put` (the index's only writer) and extended as the seed
+/// grows; consulted only for program entries that are the very seed `Rc` at that position.
+#[derive(Default)]
+pub(super) struct SeedReg {
+    reg: Vec<Option<ClassId>>,
+    by_name: FxHashMap<Vec<u8>, Vec<usize>>,
+}
+
+impl SeedReg {
+    /// `class_index_put` hook: `key` now maps to `cid`.
+    pub(super) fn put(&mut self, key: &[u8], cid: ClassId) {
+        if let Some(v) = self.by_name.get(key) {
+            for &i in v {
+                self.reg[i] = Some(cid);
+            }
+        }
+    }
+}
+
+impl<'m> Vm<'m> {
+    /// The registered id of `program.classes[i]`'s name when it is the seed's own entry `i`;
+    /// `None` = not answerable here (the caller looks the name up).
+    pub(super) fn seed_reg_view(&self) -> std::cell::Ref<'_, SeedReg> {
+        {
+            let mut r = self.seed_reg.borrow_mut();
+            for cd in &self.seed_classes[r.reg.len()..] {
+                let key = cd.name.to_ascii_lowercase();
+                let i = r.reg.len();
+                r.reg.push(self.class_index.get(&key).copied());
+                r.by_name.entry(key).or_default().push(i);
+            }
+        }
+        self.seed_reg.borrow()
+    }
+
+    #[inline]
+    pub(super) fn seed_reg_at(&self, r: &SeedReg, i: usize, cd: &Rc<crate::hir::ClassDecl>) -> Option<Option<ClassId>> {
+        match r.reg.get(i) {
+            Some(&g) if Rc::ptr_eq(cd, &self.seed_classes[i]) => Some(g),
+            _ => None,
+        }
+    }
+}

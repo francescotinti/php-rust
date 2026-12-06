@@ -27,6 +27,7 @@ impl<'m> Vm<'m> {
         } else {
             self.seed_index.decl_log.push(key.clone());
         }
+        self.seed_reg.get_mut().put(&key, cid);
         self.class_index.insert(key, cid);
         self.class_index_fp ^= new;
     }

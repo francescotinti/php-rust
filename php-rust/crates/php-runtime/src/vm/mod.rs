@@ -853,7 +853,7 @@ pub fn vm_new<'m>(
         tidy_docs: HashMap::default(),
         next_tidy: 1,
         stream_chunk_sizes: HashMap::default(),
-        seed_aliases: Vec::new(), seed_index: Default::default(),
+        seed_aliases: Vec::new(), seed_index: Default::default(), seed_reg: Default::default(),
         prelude_fns: Vec::new(),
         umask: 0o22,
         dom_docs: HashMap::default(),
@@ -3656,7 +3656,7 @@ pub struct Vm<'m> {
     /// `class_alias` entries as `(alias, original)` names, threaded into every
     /// later unit's lowering so `extends AliasName` resolves to the original
     /// class decl (index-only: no clone, mangling/identity preserved).
-    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>, seed_index: seed_index::SeedIndexCache,
+    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>, seed_index: seed_index::SeedIndexCache, seed_reg: std::cell::RefCell<seed_index::SeedReg>,
     /// The main module's compiled prelude functions (leading indices of
     /// `main.functions`, one per prelude `FnDecl`), shared into every seeded
     /// unit compile (WP-20): an include/eval unit `Rc`-reuses these bodies
@@ -6429,8 +6429,12 @@ impl<'m> Vm<'m> {
         let mut new_locals: Vec<usize> = Vec::new();
         let mut k = 0usize; // retained (module.classes) cursor
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
+        let sr = self.seed_reg_view();
         for (i, cd) in program.classes.iter().enumerate() {
-            let registered = self.class_index.get(lc_name(&cd.name, &mut lb, &mut lh)).copied();
+            let registered = match self.seed_reg_at(&sr, i, cd) {
+                Some(g) => g,
+                None => self.class_index.get(lc_name(&cd.name, &mut lb, &mut lh)).copied(),
+            };
             // Mirror of the compile-side predicate: the unit's own conditionals
             // and its genuinely-new names were materialized, everything else
             // (masked classes + whole seed prefix) was elided.
@@ -7151,8 +7155,12 @@ impl<'m> Vm<'m> {
     /// preserving today's behaviour.
     fn seed_stub_mask(&self, program: &Program) -> Vec<bool> {
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
+        let sr = self.seed_reg_view(); // seed entries: kept registration, no hash per entry (vm/seed_index.rs)
         program.classes.iter().enumerate()
-            .map(|(i, cd)| !program.conditional_classes.contains(&i) && self.class_index.contains_key(lc_name(&cd.name, &mut lb, &mut lh)))
+            .map(|(i, cd)| !program.conditional_classes.contains(&i) && match self.seed_reg_at(&sr, i, cd) {
+                Some(g) => g.is_some(),
+                None => self.class_index.contains_key(lc_name(&cd.name, &mut lb, &mut lh)),
+            })
             .collect()
     }
 
