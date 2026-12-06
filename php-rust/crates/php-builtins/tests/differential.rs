@@ -80,6 +80,11 @@ const CORPUS: &[&str] = &[
     r#"$a = new ArrayObject(['x' => []]); $a['x']['y'] = 3; unset($a['x']['y']); $a['x']['z'] = 4; echo json_encode($a->getArrayCopy());"#,
     // spl_array __serialize shape [flags, storage, members, iteratorClass]; (array) = storage
     r#"class M extends ArrayObject { public $x = 5; } $m = new M([3]); $m->x = 6; $s = serialize($m); $u = unserialize($s); echo serialize(new ArrayObject([1, 'k' => 'v'])), serialize(new ArrayIterator([1])), $s, $u->x, count($u), json_encode($u->getArrayCopy()), json_encode((array) $u); foreach (unserialize(serialize(new ArrayIterator([7, 8]))) as $k => $v) echo $k, $v;"#,
+    // substr_replace array forms: parallel replace/offset/length, exhausted defaults
+    r#"echo json_encode([substr_replace(['a' => 'abc', 'b' => 'defgh', 5], ['X', 'YY'], [1, -2], [0]), substr_replace('abc', ['Q', 'R'], 1, 1), substr_replace(['abc', 'de'], ['1'], 0, [-1, null])]); try { substr_replace('abc', 'x', 1, [1]); } catch (TypeError $e) { echo $e->getMessage(); }"#,
+    // json scanner errors (CTRL_CHAR at EOF/control byte, UTF16 lone surrogate);
+    // JSON_THROW_ON_ERROR: exception code = error, global error state untouched
+    r#"foreach (['"x', "[\"a\x1f", '"\ud800A"', '["\udc00"', '"a\u00', '[1,]'] as $s) { json_decode($s); echo json_last_error(), json_last_error_msg(), var_export(json_validate($s), true), json_last_error(), '|'; } try { json_decode('"x', flags: JSON_THROW_ON_ERROR); } catch (JsonException $e) { echo $e->getCode(), json_last_error(); } try { json_encode(NAN, JSON_THROW_ON_ERROR); } catch (JsonException $e) { echo $e->getCode(), json_last_error(); }"#,
     // /x keeps whitespace and # inside a class literal (Blade @foreach scan)
     r#"preg_match_all('/\B@(\w+)([ \t]*)(\( ( [\S\s]*? ) \))?/x', "@foreach (\$a as \$b) @if(\$c)", $m); echo json_encode($m); preg_match_all('/[# ]+/x', 'a #b', $m); echo json_encode($m);"#,
     // named groups + numbered/relative subroutine calls (Blade component tags)

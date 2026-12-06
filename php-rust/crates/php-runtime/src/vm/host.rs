@@ -824,8 +824,7 @@ impl<'m> super::Vm<'m> {
                 self.json_last_error = 0; // JSON_ERROR_NONE
                 return self.vm_json_to_zval(&j, assoc);
             }
-            Err(crate::json::JsonError::Depth) => (1, "Maximum stack depth exceeded"),
-            Err(crate::json::JsonError::Syntax) => (4, "Syntax error"),
+            Err(e) => e.code_msg(),
         };
         self.json_last_error = err_code;
         if flags & 4_194_304 != 0 {
@@ -897,12 +896,8 @@ impl<'m> super::Vm<'m> {
                 self.json_last_error = 0; // JSON_ERROR_NONE
                 Ok(Zval::Bool(true))
             }
-            Err(crate::json::JsonError::Depth) => {
-                self.json_last_error = 1; // JSON_ERROR_DEPTH
-                Ok(Zval::Bool(false))
-            }
-            Err(crate::json::JsonError::Syntax) => {
-                self.json_last_error = 4; // JSON_ERROR_SYNTAX
+            Err(e) => {
+                self.json_last_error = e.code_msg().0;
                 Ok(Zval::Bool(false))
             }
         }

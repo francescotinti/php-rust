@@ -81,7 +81,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -14925,7 +14925,7 @@ host_builtins! {
     b"call_user_func_array" => vm.ho_call_user_func_array(args),
     b"iterator_to_array" => vm.ho_iterator_to_array(args),
     b"iterator_count" => vm.ho_iterator_count(args),
-    b"json_encode" => vm.ho_json_encode(args),
+    b"json_encode" => vm.json_guarded(args, 1, Vm::ho_json_encode),
     b"is_callable" => vm.ho_is_callable(args),
     b"is_iterable" => vm.ho_is_iterable(args),
     b"filter_var" => vm.ho_filter_var(args),
@@ -15310,7 +15310,7 @@ host_builtins! {
     b"random_bytes" => vm.ho_random_bytes(args),
     b"debug_print_backtrace" => vm.ho_debug_print_backtrace(),
     b"preg_replace_callback" => vm.ho_preg_replace_callback(args),
-    b"json_decode" => vm.ho_json_decode(args),
+    b"json_decode" => vm.json_guarded(args, 3, Vm::ho_json_decode),
     b"json_validate" => vm.ho_json_validate(args),
     b"compact" => vm.ho_compact(args),
     b"extract" => vm.ho_extract(args),

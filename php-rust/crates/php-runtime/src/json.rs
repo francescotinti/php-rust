@@ -17,11 +17,28 @@ pub enum Json {
     Object(Vec<(Vec<u8>, Json)>),
 }
 
-/// Why a parse failed: a malformed document (`JSON_ERROR_SYNTAX`) versus nesting
-/// deeper than the requested limit (`JSON_ERROR_DEPTH`).
+/// Why a parse failed: a malformed document (`JSON_ERROR_SYNTAX`), nesting
+/// deeper than the requested limit (`JSON_ERROR_DEPTH`), or the scanner's string
+/// errors — an unescaped control byte or end of input inside a string
+/// (`JSON_ERROR_CTRL_CHAR`), a lone surrogate escape (`JSON_ERROR_UTF16`).
+#[derive(Clone, Copy)]
 pub enum JsonError {
     Syntax,
     Depth,
+    CtrlChar,
+    Utf16,
+}
+
+impl JsonError {
+    /// `json_last_error()` code and `json_last_error_msg()` text.
+    pub fn code_msg(self) -> (i64, &'static str) {
+        match self {
+            JsonError::Depth => (1, "Maximum stack depth exceeded"),
+            JsonError::CtrlChar => (3, "Control character error, possibly incorrectly encoded"),
+            JsonError::Syntax => (4, "Syntax error"),
+            JsonError::Utf16 => (10, "Single unpaired UTF-16 surrogate in unicode escape"),
+        }
+    }
 }
 
 /// Parse a complete JSON document. Returns `None` on any syntax error or
@@ -36,11 +53,14 @@ pub fn parse(input: &[u8]) -> Option<Json> {
 /// reaches `max_depth`, so a flat container needs `max_depth >= 2`. Distinguishes
 /// a depth overflow from a syntax error.
 pub fn parse_depth(input: &[u8], max_depth: u32) -> Result<Json, JsonError> {
-    let mut p = Parser { s: input, i: 0, depth: 0, max_depth, depth_exceeded: false };
+    let mut p = Parser { s: input, i: 0, depth: 0, max_depth, depth_exceeded: false, str_err: None };
     p.skip_ws();
     let value = p.value();
     if p.depth_exceeded {
         return Err(JsonError::Depth);
+    }
+    if let Some(e) = p.str_err {
+        return Err(e);
     }
     let v = value.ok_or(JsonError::Syntax)?;
     p.skip_ws();
@@ -60,6 +80,8 @@ struct Parser<'a> {
     /// aborts the parse with a depth error rather than a syntax error.
     max_depth: u32,
     depth_exceeded: bool,
+    /// A string-scanner error (CTRL_CHAR / UTF16) that aborted the parse.
+    str_err: Option<JsonError>,
 }
 
 impl Parser<'_> {
@@ -177,7 +199,10 @@ impl Parser<'_> {
         self.i += 1; // opening '"'
         let mut out = Vec::new();
         loop {
-            let c = self.peek()?;
+            let Some(c) = self.peek() else {
+                self.str_err = Some(JsonError::CtrlChar); // EOF inside a string
+                return None;
+            };
             self.i += 1;
             match c {
                 b'"' => return Some(out),
@@ -198,15 +223,18 @@ impl Parser<'_> {
                             let scalar = if (0xD800..=0xDBFF).contains(&cp) {
                                 // High surrogate: expect a following \uXXXX low surrogate.
                                 if !self.eat(b"\\u") {
+                                    self.str_err = Some(JsonError::Utf16);
                                     return None;
                                 }
                                 let lo = self.hex4()?;
                                 if !(0xDC00..=0xDFFF).contains(&lo) {
+                                    self.str_err = Some(JsonError::Utf16);
                                     return None;
                                 }
                                 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
                             } else if (0xDC00..=0xDFFF).contains(&cp) {
-                                return None; // lone low surrogate
+                                self.str_err = Some(JsonError::Utf16); // lone low surrogate
+                                return None;
                             } else {
                                 cp
                             };
@@ -218,7 +246,10 @@ impl Parser<'_> {
                     }
                 }
                 // Unescaped control characters are invalid in JSON strings.
-                0x00..=0x1F => return None,
+                0x00..=0x1F => {
+                    self.str_err = Some(JsonError::CtrlChar);
+                    return None;
+                }
                 other => out.push(other),
             }
         }
