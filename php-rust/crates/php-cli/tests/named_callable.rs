@@ -1209,3 +1209,40 @@ t(fn()=>count(new ArrayObject([1],0,'stdClass')));"##;
 #6 TypeError: ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, stdClass given"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 26 (S-195): `ArrayObject::__construct` refuses a wrong `$array` / `$flags` before it reads
+/// `$iteratorClass` (no `__toString`, no autoload for a call the first parameters already fail).
+#[test]
+fn the_twenty_sixth_review_ctor_order_root_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",is_object($r)?get_class($r):var_export($r,true),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function d(...$v){ob_start();foreach($v as $x){var_dump($x);}return preg_replace('/\s+/',' ',trim(ob_get_clean()));}
+class S2{public $n=0; function __toString(){ $this->n++; return 'ArrayIterator';}}
+spl_autoload_register(function($c){echo "[load $c]";});
+t(function(){$s=new S2;try{new ArrayObject([],'x',$s);}catch(Throwable $e){}return $s->n;});
+t(function(){$s=new S2;try{new ArrayObject('str',0,$s);}catch(Throwable $e){}return $s->n;});
+t(function(){try{new ArrayObject([],[],'LazyX');}catch(Throwable $e){}return 1;});
+t(function(){$s=new S2;try{new ArrayObject(5,0,$s);}catch(Throwable $e){}return $s->n;});
+t(fn()=>count(new ArrayObject('str')));
+t(fn()=>count(new ArrayObject([], 'x')));
+t(fn()=>count(new ArrayObject([], '5 apples')));
+t(fn()=>count(new ArrayObject([1], ' 5', 'ArrayIterator')));
+t(fn()=>count(new ArrayObject(true)));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok 0
+#2 ok 0
+#3 ok 1
+#4 ok 0
+#5 TypeError: ArrayObject::__construct(): Argument #1 ($array) must be of type array, string given
+#6 TypeError: ArrayObject::__construct(): Argument #2 ($flags) must be of type int, string given
+#7 TypeError: ArrayObject::__construct(): Argument #2 ($flags) must be of type int, string given
+#8 ok 1
+#9 TypeError: ArrayObject::__construct(): Argument #1 ($array) must be of type array, true given"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
