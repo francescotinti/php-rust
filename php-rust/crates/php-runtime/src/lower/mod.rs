@@ -466,7 +466,8 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
         classes: low.classes,
         // Carry only the traits *this* unit declared (not the seeded ones), so the
         // VM can accumulate them into its cross-unit trait image.
-        traits: low.traits.into_own().map(|(k, t)| (k, std::rc::Rc::unwrap_or_clone(t))).collect(),
+        // Marked `external` here, once (they only ever feed the seed image).
+        traits: low.traits.into_own().map(|(k, mut t)| { std::rc::Rc::make_mut(&mut t).external = true; (k, t) }).collect(),
         const_attributes: low.const_attributes,
         deferred: low.deferred,
         used_conditional_seed: low.used_conditional_seed.get(),

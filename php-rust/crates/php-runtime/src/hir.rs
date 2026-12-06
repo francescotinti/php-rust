@@ -86,7 +86,7 @@ pub struct Program {
     /// they are carried here so a later unit (an autoloaded file) can resolve a
     /// `use T` against a trait declared in an earlier unit (the trait analogue of
     /// `seed_classes`). Holds only this unit's *new* traits, not seeded ones.
-    pub traits: Vec<(Vec<u8>, LoweredTrait)>,
+    pub traits: Vec<(Vec<u8>, std::rc::Rc<LoweredTrait>)>,
     /// `#[Attr]` attributes on top-level `const` declarations, keyed by the
     /// constant's fully-qualified name — retained for
     /// `ReflectionConstant::getAttributes()`. Empty for the common case.
@@ -1374,8 +1374,9 @@ pub enum CastKind {
 /// A trait as it enters the VM's cross-unit seed image: shared (every later
 /// unit's lowering seeds from it with an `Rc` bump, not a deep copy) and
 /// marked `external` (its closures are not in the consuming unit's table).
-pub fn seed_trait(t: &LoweredTrait) -> std::rc::Rc<LoweredTrait> {
-    let mut t = t.clone();
-    t.external = true;
-    std::rc::Rc::new(t)
+/// `Program::traits` entries are already marked `external` (lower/mod.rs),
+/// so seeding is an `Rc` bump, not a deep copy of every method body.
+pub fn seed_trait(t: &std::rc::Rc<LoweredTrait>) -> std::rc::Rc<LoweredTrait> {
+    debug_assert!(t.external, "Program::traits entries are pre-marked external");
+    std::rc::Rc::clone(t)
 }
