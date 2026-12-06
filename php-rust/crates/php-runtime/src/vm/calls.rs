@@ -682,6 +682,9 @@ impl<'m> Vm<'m> {
         if let crate::bytecode::Const::Str(b) = &self.frames[top].func.consts[name as usize] {
             let msg = format!("Undefined variable ${}", String::from_utf8_lossy(b.as_bytes()));
             self.diags.push(Diag::Warning(msg));
+            // Stamped: the flush may come at a later statement (fused/register ops don't flush).
+            let (at, line) = (self.diags.len() - 1, self.cur_line(top));
+            self.mark_pending_diag_lines(at, line);
         }
     }
     #[cold]

@@ -36,6 +36,8 @@ impl<'m> Vm<'m> {
                 )
             );
             self.diags.push(Diag::Warning(msg));
+            let (at, line) = (self.diags.len() - 1, self.cur_line(top)); // the read's line, not the flush's
+            self.mark_pending_diag_lines(at, line);
         }
         read_slot(&self.frames[top].slots[i])
     }
