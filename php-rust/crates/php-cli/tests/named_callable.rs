@@ -546,3 +546,41 @@ foreach([fn()=>g1(z:2.5),fn()=>call_user_func_array('g1',['z'=>'1.5']),fn()=>g2(
 #g3 [Implicit conversion from float 2.5 to int loses precision]1"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 19 (S-195): a string key the BODY writes into its variadic pack is not an argument in the trace
+/// (only the names the call put there are); next to it, from the differential fuzz: a TypeError of a named pack entry
+/// reports Zend's argument number (one past the positional arguments, the same for every name).
+#[test]
+fn the_nineteenth_review_root_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",var_export($r,true),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function v1(...$r){$r['k']=5;return count(debug_backtrace()[0]['args']);}
+function v2($a,...$r){$r=['k'=>5];return json_encode(debug_backtrace()[0]['args']);}
+function v3(...$o){$o+=['pad'=>0];try{throw new Exception('e');}catch(Exception $e){return json_encode($e->getTrace()[0]['args']);}}
+class M{function m(...$r){$r=['s'=>1];return count(debug_backtrace()[0]['args']);}}
+t(fn()=>v1());
+t(fn()=>v2(1));
+t(fn()=>v3());
+t(fn()=>(new M)->m());
+t(fn()=>call_user_func_array('v1',[]));
+function n1($a,$b,array ...$r){return 1;}
+function n2($a,string ...$r){return 1;}
+foreach([fn()=>n1(...['y'=>[],'b'=>'5','z'=>'x','a'=>'1.5']),fn()=>call_user_func_array('n2',['z'=>false,'y'=>new ArrayObject([1]),'a'=>'q']),fn()=>n2(1,'s',[],k:'x'),fn()=>n2(1,'s',k:[])] as $i=>$f){try{echo "#n$i ",json_encode($f()),"\n";}catch(Throwable $e){echo "#n$i ",get_class($e),": ",preg_replace('/ in .*? on line \d+/','',$e->getMessage()),"\n";}}"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok 0
+#2 ok '[1]'
+#3 ok '[]'
+#4 ok 0
+#5 ok 0
+#n0 #n0 TypeError: n1(): Argument #3 must be of type array, string given, called
+#n1 #n1 TypeError: n2(): Argument #2 must be of type string, ArrayObject given, called
+#n2 #n2 TypeError: n2(): Argument #3 must be of type string, array given, called
+#n3 #n3 TypeError: n2(): Argument #3 must be of type string, array given, called"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

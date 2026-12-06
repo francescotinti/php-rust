@@ -345,6 +345,14 @@ fn pack_behind_gap(func: &Func, slots: &[Zval], v: usize) -> bool {
     func.param_required.iter().take(v).enumerate().any(|(i, &r)| r && matches!(slots[i], Zval::Undef))
 }
 
+/// S-195: the argument number a TypeError of the variadic pack reports. Zend numbers every NAMED entry of the pack alike,
+/// one past the positional arguments (`done` holds the entries already checked: the positional ones come first).
+#[cold]
+#[inline(never)]
+fn pack_arg_pos(k: &Key, idx: usize, done: &PhpArray) -> usize {
+    if matches!(k, Key::Int(_)) { idx } else { done.iter().filter(|(k, _)| matches!(k, Key::Int(_))).count() }
+}
+
 #[cold]
 #[inline(never)]
 fn dup_named(name: &[u8]) -> PhpError {
@@ -525,6 +533,15 @@ fn surplus_arg(frame: &mut Frame<'_>, a: Zval) {
     frame.ext_mut().extra_args.push(decay_arg(a));
 }
 
+/// S-195: a name the call puts into the variadic pack, recorded for the trace's args (Zend's extra named params live
+/// apart from the local variable: a key the body later writes into the pack is not an argument). `extra_args` is
+/// otherwise unused on a variadic callee.
+#[cold]
+#[inline(never)]
+fn pack_name(frame: &mut Frame<'_>, name: &[u8]) {
+    frame.ext_mut().extra_args.push(Zval::Str(PhpStr::new(name.to_vec())));
+}
+
 #[cold]
 #[inline(never)]
 fn park_hole(frame: &mut Frame<'_>, display_name: &str, i: usize, hw: usize) {
@@ -623,6 +640,7 @@ pub(super) fn build_named_frame<'m>(
             Some(j) => (frame.slots[j], hw) = (own(j, val), hw.max(j + 1)),
             None if has_variadic => {
                 let before = variadic.len(); // S-195: a name collected twice does not grow the pack
+                pack_name(&mut frame, &name);
                 variadic.insert(Key::Str(PhpStr::new(name.to_vec())), own(vs, val));
                 if variadic.len() == before { return Err(dup_named(&name)); }
             }
@@ -1030,7 +1048,7 @@ impl<'m> Vm<'m> {
             let cur = match &cell { Some(c) => c.borrow().clone(), None => val };
             let c = match self.coerce_or_check_hint(cur, hint, strict) {
                 Ok(c) => c,
-                Err(given) => return Err(self.arg_type_error(func, v + idx + 1, None, hint, &given, call_line)),
+                Err(given) => return Err(self.arg_type_error(func, v + pack_arg_pos(&k, idx, &out) + 1, None, hint, &given, call_line)),
             };
             let Some(cell) = cell else { out.insert(k, c); continue };
             // A referent some typed property may hold takes the converted value only if it fits that property as it is;
@@ -1719,7 +1737,7 @@ impl<'m> Vm<'m> {
                                 Err(given) => {
                                     return Err(self.arg_type_error(
                                         func,
-                                        v + idx + 1,
+                                        v + pack_arg_pos(&k, idx, &coerced) + 1,
                                         None,
                                         &hint,
                                         &given,

@@ -10740,18 +10740,18 @@ impl<'m> Vm<'m> {
                 for i in 0..a.min(v) {
                     out.push(frame.slots[i].deref_clone());
                 }
-                { // S-195: a trace (`named`) shows the pack's NAMED entries, also when no positional reached it; `func_get_args` never does
-                    if let Zval::Array(arr) = &frame.slots[v] {
-                        for (_, e) in arr.iter().filter(|(k, _)| if matches!(k, Key::Str(_)) { named } else { a > v }) {
-                            out.push(e.deref_clone());
-                        }
+                // S-195: the names the CALL put into the pack (`calls::pack_name`): a trace shows them even when no positional reached the pack, `func_get_args` never; anything else in the live pack is read as before, only when `a > v`.
+                let names: &[Zval] = frame.ext().map_or(&[], |e| &e.extra_args);
+                let is_name = |k: &Key| matches!(k, Key::Str(s) if names.iter().any(|n| matches!(n, Zval::Str(t) if t.as_bytes() == s.as_bytes())));
+                if let Zval::Array(arr) = &frame.slots[v] {
+                    for (_, e) in arr.iter().filter(|(k, _)| if a > v { named || !is_name(k) } else { named && is_name(k) }) {
+                        out.push(e.deref_clone());
                     }
                 }
             }
         }
         out.into_iter().map(|v| if matches!(v, Zval::Undef) { Zval::Null } else { v }).collect() // S-195: a named hole is NULL in a trace
     }
-
 
 
 
