@@ -290,8 +290,8 @@ pub(super) fn split_args_from_array_value(v: Zval) -> (Vec<Zval>, Vec<(Box<[u8]>
                 match k {
                     Key::Int(_) => positional.push(v),
                     Key::Str(s) => {
-                        let b = s.as_bytes(); // a NUL past the first byte: the compiler's mark of a name given twice
-                        let n = b.iter().position(|&c| c == 0).filter(|&p| p > 0).unwrap_or(b.len());
+                        let b = s.as_bytes(); // the compiler's mark of a name given twice
+                        let n = b.iter().position(|&c| c == 0).filter(|&p| b[p..].starts_with(DUP_NAME)).unwrap_or(b.len());
                         named.push((b[..n].to_vec().into_boxed_slice(), v))
                     }
                 }
@@ -334,6 +334,8 @@ fn byref_str_reads_int(referent: &Zval, hint: &TypeHint, diags: &mut php_types::
     let single = TypeHint { kind: HintKind::Scalar(ScalarType::Int), nullable: hint.nullable };
     if let Ok(v) = crate::coerce::coerce_to_hint(Zval::Str(s.clone()), &single, diags, false) { *c = v; }
 }
+
+pub(super) use crate::compile::DUP_NAME;
 
 /// `Op::ArgsSpread`: an integer key after a string key inside ONE unpacking.
 #[cold]

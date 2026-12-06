@@ -47,6 +47,10 @@ use class::*;
 pub(crate) use class::census_stub_entries;
 use func::*;
 
+/// S-195: in-band sentinel (like `vm::calls::POS_AFTER_NAMED`) appended, with an index, to the SECOND occurrence of a
+/// named argument in a run-time argument array, so that both occurrences reach the binder ("overwrites").
+pub(crate) const DUP_NAME: &[u8] = b"\0\0phpr:dup\0";
+
 /// A construct the proof-slice compiler does not yet lower. Carries the HIR
 /// variant name so the coverage gap is legible (mirrors `lower::LowerError`).
 #[derive(Debug, Clone, PartialEq)]
