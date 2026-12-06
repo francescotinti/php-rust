@@ -250,7 +250,8 @@ fn compile_program_impl_mode(
     // declaration of a name wins (PHP forbids redeclaration).
     #[cfg(feature = "mem-census")]
     let map_t0 = std::time::Instant::now();
-    let mut class_index: rustc_hash::FxHashMap<Vec<u8>, ClassId> = rustc_hash::FxHashMap::default();
+    let mut class_index: rustc_hash::FxHashMap<Vec<u8>, ClassId> =
+        rustc_hash::FxHashMap::with_capacity_and_hasher(program.classes.len(), Default::default()); // sized: no rehash per unit
     for (i, cd) in program.classes.iter().enumerate() {
         // A conditional declaration is not resolvable by name until its
         // `Op::DeclareClass` runs, so it stays out of the eager index (its

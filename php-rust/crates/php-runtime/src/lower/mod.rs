@@ -352,7 +352,7 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
             low.classes = sclasses.to_vec();
             low.seed_class_len = sclasses.len();
             low.seed_conditional = seed_conditional.clone();
-            let mut ci: HashMap<Vec<u8>, usize> = HashMap::default();
+            let mut ci: HashMap<Vec<u8>, usize> = HashMap::with_capacity_and_hasher(sclasses.len(), Default::default());
             for (i, cd) in sclasses.iter().enumerate() {
                 // WP-70 S-70.2: a seed entry is eagerly resolvable only if its
                 // name is DECLARED (runtime class table) — a conditional
