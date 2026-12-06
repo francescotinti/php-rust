@@ -1179,3 +1179,33 @@ t(fn()=>(new SplStack)->push(...['value'=>1],...[2]));"##;
 #7 ArgumentCountError: SplDoublyLinkedList::push() expects exactly 1 argument, 2 given"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 25 (S-195): `ArrayObject::__construct` reads `$iteratorClass` as a string (a Stringable object is a
+/// class name too) before checking it.
+#[test]
+fn the_twenty_fifth_review_iterator_class_root_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",is_object($r)?get_class($r):var_export($r,true),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+class S{function __toString(){return 'ArrayIterator';}}
+class A1 extends ArrayObject{}
+t(fn()=>count(new ArrayObject([1,2],0,new S)));
+t(fn()=>count(new A1([1,2],0,new S)));
+t(fn()=>count((new ReflectionClass('ArrayObject'))->newInstanceArgs([[1,2,3],0,new S])));
+t(fn()=>count(new ArrayObject([1,2],0,'ArrayIterator')));
+t(fn()=>count(new ArrayObject([1],0,0)));
+t(fn()=>count(new ArrayObject([1],0,'stdClass')));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok 2
+#2 ok 2
+#3 ok 3
+#4 ok 2
+#5 TypeError: ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, 0 given
+#6 TypeError: ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, stdClass given"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

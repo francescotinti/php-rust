@@ -655,7 +655,7 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
 }
 class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     private $__storage = [];
-    public function __construct($array = [], $flags = 0, $iteratorClass = 'ArrayIterator') { if (!is_string($iteratorClass) || !is_a($iteratorClass, 'ArrayIterator', true)) { throw new TypeError('ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, ' . (is_scalar($iteratorClass) ? (string)$iteratorClass : get_debug_type($iteratorClass)) . ' given'); } $this->__storage = (array)$array; }
+    public function __construct($array = [], $flags = 0, $iteratorClass = 'ArrayIterator') { $__ic = (is_scalar($iteratorClass) || $iteratorClass instanceof Stringable) ? (string)$iteratorClass : null; if ($__ic === null || !is_a($__ic, 'ArrayIterator', true)) { throw new TypeError('ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, ' . ($__ic ?? get_debug_type($iteratorClass)) . ' given'); } $this->__storage = (array)$array; }
     public function getIterator() { return new ArrayIterator($this->__storage); }
     public function offsetExists($key) { return isset($this->__storage[$key]); }
     public function offsetGet($key) { return $this->__storage[$key] ?? null; }
