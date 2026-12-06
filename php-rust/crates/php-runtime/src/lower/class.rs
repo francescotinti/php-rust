@@ -103,16 +103,7 @@ impl<'f> Lowerer<'f> {
                 line,
             });
         }
-        // Missing nested trait → surfaced BEFORE the member loop (the autoload retry re-lowers
-        // the unit; Carbon's `Date` uses ~20 traits); declared case: PSR-4 is case-sensitive.
-        for u in t.members.iter().filter_map(|m| if let ClassLikeMember::TraitUse(u) = m { Some(u) } else { None }) {
-            for tn in u.trait_names.iter() {
-                let fqn = self.resolve_class(tn);
-                if !self.traits.contains_key(&fqn.to_ascii_lowercase()) && !asts.contains_key(&fqn.to_ascii_lowercase()) {
-                    return Err(LowerError::UndefinedClass { name: fqn, kind: MissingSym::Trait, line });
-                }
-            }
-        }
+        self.check_used_traits(t.members.iter(), Some(asts), line)?; // before the member loop (used_traits.rs)
         // No late binding inside trait bodies: a trait's members are copied
         // verbatim into consumers — possibly in *other* units, where a deferred
         // declaration's index into this unit's `deferred` table would dangle
@@ -754,7 +745,7 @@ impl<'f> Lowerer<'f> {
         line: Line,
     ) -> Result<ClassDecl, LowerError>
     where
-        I: Iterator<Item = &'a ClassLikeMember<'a>>,
+        I: Iterator<Item = &'a ClassLikeMember<'a>> + Clone,
     {
         // Resolve `extends ParentName` to the parent's class id (registered in
         // pass 1 of `hoist_classes`, so forward references work, D-19.10).
@@ -825,6 +816,7 @@ impl<'f> Lowerer<'f> {
         // `__CLASS__`/`__METHOD__` in any method body resolve to this class name
         // (step 49). Restored after the member loop; an early error here aborts
         // the whole lowering, so the leak-on-error path is harmless.
+        self.check_used_traits(members.clone(), None, line)?; // before the member loop (used_traits.rs)
         let saved_cls = self.cur_class.replace(name.clone());
         for member in members {
             match member {

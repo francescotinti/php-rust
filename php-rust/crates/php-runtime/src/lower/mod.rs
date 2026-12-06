@@ -39,6 +39,7 @@ mod class;
 mod curl_consts;
 mod expr;
 mod var_dyn;
+mod used_traits;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]
