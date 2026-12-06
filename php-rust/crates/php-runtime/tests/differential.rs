@@ -116,6 +116,8 @@ const CORPUS: &[&str] = &[
     "$a = ['z' => 0]; echo empty($a['z']) ? 'e' : 'f';",
     "$a = [1, 2]; unset($a[0]); echo isset($a[0]) ? 'y' : 'n'; echo $a[1];",
     "$a = []; echo $a['missing'] ?? 'def';",
+    // Stringable subjects of preg_* convert via __toString
+    "class S { function __toString(): string { return 'abc'; } } echo preg_match('/b/', new S), preg_replace('/b/', 'x', new S), implode(',', preg_split('/b/', new S)), preg_quote(new S);",
 ];
 
 fn oracle_path() -> Option<String> {

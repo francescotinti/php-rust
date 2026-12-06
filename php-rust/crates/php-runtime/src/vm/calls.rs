@@ -148,6 +148,15 @@ pub(super) fn value_builtin_string_coerces(name: &[u8]) -> bool {
             | b"file"
             | b"stat"
             | b"lstat"
+            // mbstring / iconv: string (or encoding-list array) parameters only
+            // (Laravel: `(string) mb_convert_encoding($exception, 'UTF-8')`).
+            | b"mb_convert_encoding" | b"mb_check_encoding" | b"mb_detect_encoding" | b"mb_strlen"
+            | b"mb_substr" | b"mb_strcut" | b"mb_strtoupper" | b"mb_strtolower" | b"mb_convert_case"
+            | b"mb_ucfirst" | b"mb_lcfirst" | b"mb_strpos" | b"mb_strrpos" | b"mb_stripos" | b"mb_strripos"
+            | b"mb_strstr" | b"mb_stristr" | b"mb_strrchr" | b"mb_strrichr" | b"mb_substr_count"
+            | b"mb_str_split" | b"mb_strwidth" | b"mb_strimwidth" | b"mb_str_pad" | b"mb_trim"
+            | b"mb_ltrim" | b"mb_rtrim" | b"mb_scrub" | b"mb_ord"
+            | b"iconv" | b"iconv_strlen" | b"iconv_substr" | b"iconv_strpos" | b"iconv_strrpos"
     )
 }
 

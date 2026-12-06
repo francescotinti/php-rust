@@ -63,6 +63,9 @@ const CORPUS: &[&str] = &[
     r#"$f = new SplTempFileObject(); $f->fwrite("a\nb\n\nc\n"); foreach ([0, 2, 3, 9] as $s) { $f->seek($s); echo $f->key(), json_encode($f->current()), json_encode($f->valid()); } $f->rewind(); echo json_encode($f->fgets()), $f->key(); $f->next(); echo $f->key(), json_encode((string) $f);"#,
     // READ_CSV records spanning lines, SKIP_EMPTY, stored CSV control
     r#"$f = new SplTempFileObject(); $f->fwrite("a,\"b\nc\"\n1;2\n\nx\n"); foreach ([8, 8 | 1 | 4, 8 | 2 | 4] as $fl) { $f->setFlags($fl); foreach ($f as $k => $r) { echo $k, json_encode($r); } echo '|'; } $f->setCsvControl(';', '"', ''); $f->setFlags(0); $f->rewind(); echo json_encode($f->fgetcsv()), json_encode($f->fgetcsv());"#,
+    // nested writes through ArrayAccess builtins (Laravel's WeakMap caches)
+    r#"$m = new WeakMap; $o = new stdClass; $m[$o] = []; $m[$o]['k'][] = 1; $m[$o]['k'][] = 2; echo json_encode($m[$o]);"#,
+    r#"$a = new ArrayObject(['x' => []]); $a['x']['y'] = 3; unset($a['x']['y']); $a['x']['z'] = 4; echo json_encode($a->getArrayCopy());"#,
     // /x keeps whitespace and # inside a class literal (Blade @foreach scan)
     r#"preg_match_all('/\B@(\w+)([ \t]*)(\( ( [\S\s]*? ) \))?/x', "@foreach (\$a as \$b) @if(\$c)", $m); echo json_encode($m); preg_match_all('/[# ]+/x', 'a #b', $m); echo json_encode($m);"#,
     // named groups + numbered/relative subroutine calls (Blade component tags)

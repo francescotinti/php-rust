@@ -1368,16 +1368,10 @@ impl<'m> Vm<'m> {
                     result = if pre { new } else { old };
                 }
                 super::PathAa::Descend { obj, key, rest, last } => {
-                    let cname = deref_object(&obj)
-                        .and_then(|o| {
-                            o.try_borrow().ok().map(|b| {
-                                String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                            })
-                        })
-                        .unwrap_or_default();
-                    let mut val =
-                        self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let cname = super::aa_through::aa_class_name(&obj);
+                    let mut val = self.call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?.deref_clone();
+                    let through = !matches!(val, Zval::Object(_)) && super::aa_through::writes_through(&cname);
+                    if !matches!(val, Zval::Object(_)) && !through {
                         // Writing through a by-value offsetGet result mutates a
                         // temporary — PHP's notice, and no write happens.
                         self.diags.push(Diag::Notice(format!(
@@ -1452,6 +1446,7 @@ impl<'m> Vm<'m> {
                             };
                         }
                     }
+                    if through { self.call_method_sync(obj, b"offsetSet", vec![key, val])?; }
                     pending = aa2;
                 }
             }
@@ -2078,15 +2073,10 @@ impl<'m> Vm<'m> {
                     self.call_method_sync(obj, b"offsetSet", vec![key.unwrap_or(Zval::Null), value])?;
                 }
                 AaOp::Descend(AaDescend { obj, key, rest, keys, value }) => {
-                    let cname = deref_object(&obj)
-                        .and_then(|o| {
-                            o.try_borrow().ok().map(|b| {
-                                String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                            })
-                        })
-                        .unwrap_or_default();
-                    let mut val = self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let cname = super::aa_through::aa_class_name(&obj);
+                    let mut val = self.call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?.deref_clone();
+                    let through = !matches!(val, Zval::Object(_)) && super::aa_through::writes_through(&cname);
+                    if !matches!(val, Zval::Object(_)) && !through {
                         // Writing through a by-value offsetGet result mutates a
                         // temporary — PHP's notice, and no write happens.
                         self.diags.push(Diag::Notice(format!(
@@ -2101,6 +2091,7 @@ impl<'m> Vm<'m> {
                     for d in &dropped {
                         self.gc_note(d);
                     }
+                    if through { self.call_method_sync(obj, b"offsetSet", vec![key, val])?; }
                     pending = aa2;
                 }
             }
@@ -2135,16 +2126,10 @@ impl<'m> Vm<'m> {
                     self.call_method_sync(obj, b"offsetUnset", vec![key])?;
                 }
                 UnsetAa::Descend { obj, key, rest, keys } => {
-                    let cname = deref_object(&obj)
-                        .and_then(|o| {
-                            o.try_borrow().ok().map(|b| {
-                                String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                            })
-                        })
-                        .unwrap_or_default();
-                    let mut val =
-                        self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let cname = super::aa_through::aa_class_name(&obj);
+                    let mut val = self.call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?.deref_clone();
+                    let through = !matches!(val, Zval::Object(_)) && super::aa_through::writes_through(&cname);
+                    if !matches!(val, Zval::Object(_)) && !through {
                         // Unsetting through a by-value offsetGet result would
                         // mutate a temporary — Zend's notice, nothing removed.
                         self.diags.push(Diag::Notice(format!(
@@ -2158,6 +2143,7 @@ impl<'m> Vm<'m> {
                         FieldScope { classes: &self.classes, scope: self.frames[top].class };
                     let mut aa2 = None;
                     field_unset(&mut val, &rest, &mut keys.into_iter(), fs, &mut aa2)?;
+                    if through { self.call_method_sync(obj, b"offsetSet", vec![key, val])?; }
                     pending = aa2;
                 }
             }

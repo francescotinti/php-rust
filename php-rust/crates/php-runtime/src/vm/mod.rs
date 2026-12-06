@@ -80,7 +80,8 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through;
+mod preg_args; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -9865,6 +9866,8 @@ impl<'m> Vm<'m> {
         args: Vec<Zval>,
         _out_index: usize,
     ) -> Result<(Zval, Zval, Option<Zval>), PhpError> {
+        let mut args = args;
+        self.preg_coerce_stringables(name, &mut args)?;
         let (result, out) = match name {
             b"preg_match" => self.ho_preg_match(args)?,
             b"preg_match_all" => self.ho_preg_match_all(args)?,
@@ -14868,6 +14871,7 @@ macro_rules! host_builtins {
             /// restano corretti senza duplicare i corpi.
             fn dispatch_host_builtin(&mut self, $name: &[u8], $args: Vec<Zval>) -> Result<Zval, PhpError> {
                 let mut $args = $args;
+                self.preg_coerce_stringables($name, &mut $args)?;
                 if let Some(r) = self.dispatch_host_builtin_slice($name, &mut $args[..]) {
                     return r;
                 }
