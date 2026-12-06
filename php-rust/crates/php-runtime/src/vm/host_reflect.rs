@@ -353,10 +353,21 @@ impl<'m> super::Vm<'m> {
     /// closure made from the declaring class's scope (reflection bypasses visibility).
     pub(super) fn ho_reflect_method_closure(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let mut it = args.into_iter().map(|v| v.deref_clone());
-        let (Some(target), Some(Zval::Str(class)), Some(Zval::Str(name))) = (it.next(), it.next(), it.next()) else { return Ok(Zval::Null) };
-        let scope = self.class_index.get(&class.as_bytes().to_ascii_lowercase()[..]).copied();
-        self.make_method_closure(&target, name.as_bytes(), scope, (true, 0, None))
-            .map_err(|e| e.unwrap_or_else(|| PhpError::Error("Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string())))
+        let (Some(obj), Some(Zval::Str(class)), Some(Zval::Str(name))) = (it.next(), it.next(), it.next()) else { return Ok(Zval::Null) };
+        // The DECLARING class (the reflected class may only inherit the method); `false`: the object is not an instance of it.
+        let nc = || PhpError::Error("Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string());
+        let Some(&cid) = self.class_index.get(&class.as_bytes().to_ascii_lowercase()[..]) else { return Ok(Zval::Null) };
+        let Some((d, i)) = resolve_method_runtime(&self.classes, cid, name.as_bytes()) else {
+            // An abstract / interface method has no body here: the object's own method (Zend's closure answers null).
+            let Some(oc) = object_class_id(&obj) else { return Ok(Zval::Null) };
+            if !self.instance_of(oc, cid) { return Ok(Zval::Bool(false)); }
+            return self.make_method_closure(&obj, name.as_bytes(), Some(oc), (true, 0, None)).map_err(|e| e.unwrap_or_else(nc));
+        };
+        let target = if self.classes[d].methods[i].is_static { Zval::Str(PhpStr::new(self.classes[d].name.to_vec())) } else { obj };
+        if object_class_id(&target).is_some_and(|oc| !super::oop::class_is_a(&self.classes, oc, d)) {
+            return Ok(Zval::Bool(false));
+        }
+        self.make_method_closure(&target, name.as_bytes(), Some(d), (true, 3, None)).map_err(|e| e.unwrap_or_else(nc))
     }
     /// `__reflect_closure_uses($closure)`: the closure's captured variables
     /// (`use (...)`, plus an arrow function's auto-captures) as a `name => value`

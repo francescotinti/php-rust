@@ -1,0 +1,25 @@
+<?php
+set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function cc($f) { if (!$f instanceof Closure) return json_encode($f); $r = new ReflectionFunction($f); return ($r->getClosureCalledClass()?->name ?? 'null') . '/' . ($r->getClosureScopeClass()?->name ?? 'null') . '/' . ($r->getClosureThis() ? get_class($r->getClosureThis()) : 'null') . '/' . json_encode($r->isStatic()); }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+
+class Par { private $pp = 'pp'; protected $pq = 'pq'; public $pu = 'pu'; private static $ps = 'ps'; const PC = 'pc'; private const PPC = 'ppc'; private function pm() { return 'pm'; } protected function pr() { return 'pr'; } static function sm() { return 'sm/' . static::class; } private static function psm() { return 'psm'; } function __get($n) { return "get:$n"; } function __call($n, $a) { return "call:$n"; } static function __callStatic($n, $a) { return "cs:$n"; } private function __clone() { } }
+class Kid extends Par { private $kp = 'kp'; private static $ks = 'ks'; private function km() { return 'km'; } private function __construct() { } static function mk() { return new static; } }
+class Sing { private static $inst; private $v = 'sv'; private function __construct() { } }
+$bodies = [
+ 'priv' => 'return $this->kp;', 'ppriv' => 'return $this->pp;', 'prot' => 'return $this->pq;', 'pub' => 'return $this->pu;', 'km' => 'return $this->km();', 'pm' => 'return $this->pm();', 'pr' => 'return $this->pr();',
+ 'static::sm' => 'return static::sm();', 'self::sm' => 'return self::sm();', 'parent::sm' => 'return parent::sm();', 'static::ks' => 'return static::$ks;', 'self::ps' => 'return self::$ps;', 'static::PC' => 'return static::PC;', 'self::PPC' => 'return self::PPC;', 'static::psm' => 'return static::psm();', 'Kid::psm' => 'return Kid::psm();', 'Par::sm' => 'return Par::sm();',
+ 'new static' => 'return get_class(new static);', 'new self' => 'return get_class(new self);', 'new Kid' => 'return get_class(new Kid);', 'clone' => 'return get_class(clone $this);', 'gov' => 'return get_object_vars($this);', 'gcm' => 'return get_class_methods($this);', 'gcv' => 'return get_class_vars(get_class($this));', 'cast' => 'return count((array) $this);', 'foreach' => '$r = []; foreach ($this as $k => $v) $r[] = $k; return $r;',
+ 'isset' => 'return [isset($this->kp), isset($this->pp), isset($this->pq), isset($this->pu)];', 'ic' => 'return [is_callable([$this, "km"]), is_callable([$this, "pm"]), is_callable([$this, "pr"]), is_callable("static::sm"), is_callable([static::class, "psm"])];', 'me' => 'return [method_exists($this, "km"), property_exists($this, "kp")];',
+ 'instself' => 'return $this instanceof self;', 'inststatic' => 'return $this instanceof static;', 'gcc' => 'return get_called_class();', 'gpc' => 'return get_parent_class();', 'stclass' => 'return static::class;', 'bt' => '$b = debug_backtrace()[0]; return [$b["class"] ?? null, $b["type"] ?? null, $b["function"]];', 'ex' => '$t = (new Exception)->getTrace()[0]; return [$t["class"] ?? null, $t["type"] ?? null, $t["function"]];',
+ 'cuf' => 'return call_user_func([$this, "km"]);', 'cufst' => 'return call_user_func("static::sm");', 'cufarr' => 'return call_user_func([static::class, "sm"]);', 'fcc' => 'return $this->km(...)();', 'fccst' => 'return static::sm(...)();', 'fccstp' => 'return static::psm(...)();', 'fcarr' => 'return Closure::fromCallable([$this, "pm"])();', 'map' => 'return array_map([$this, "km"], [1]);', 'nested' => 'return (fn() => $this->kp . static::class)();', 'nestedst' => 'return (static fn() => static::$ks . static::class)();', 'gen' => 'foreach ((function () { yield $this->kp . static::class; })() as $v) return $v;',
+ 'unset' => 'unset($this->kp); return isset($this->kp);', 'write' => '$this->kp = 5; return $this->kp;', 'dyn' => '$n = "kp"; return $this->$n;', 'dynm' => '$n = "km"; return $this->$n();', 'stdyn' => '$n = "psm"; return static::$n();', 'const' => 'return constant("static::PC") . constant("self::PPC");',
+];
+$i = 0;
+foreach ($bodies as $bn => $body) {
+  $f = eval("return function () { $body };");
+  $sf = eval("return static function () { $body };");
+  $binds = ['dummy' => fn() => $f->bindTo(Kid::mk()), 'Kid' => fn() => $f->bindTo(Kid::mk(), Kid::class), 'Par' => fn() => $f->bindTo(Kid::mk(), Par::class), 'nullKid' => fn() => $f->bindTo(null, Kid::class), 'nullPar' => fn() => $sf->bindTo(null, Par::class), 'static' => fn() => $f->bindTo(Kid::mk(), 'static'), 'Kid>null' => fn() => $f->bindTo(Kid::mk(), Kid::class)->bindTo(null), 'dummy>Kid' => fn() => $f->bindTo(Kid::mk())->bindTo(Kid::mk(), Kid::class), 'Kid>obj' => fn() => $f->bindTo(null, Kid::class)->bindTo(Kid::mk()), 'Sing' => fn() => $f->bindTo(null, Sing::class), 'unbound' => fn() => $f];
+  foreach ($binds as $bd => $mk) t(++$i . "[$bn @$bd]", function () use ($mk) { $g = $mk(); return $g ? $g() : 'refused'; });
+  t(++$i . "[$bn call]", fn() => $f->call(Kid::mk()));
+}

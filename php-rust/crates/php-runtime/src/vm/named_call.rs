@@ -342,7 +342,7 @@ impl<'m> Vm<'m> {
         let ctx = self.frames.last().filter(|f| !f.class.is_some_and(|c| self.classes[c].methods.iter().any(|m| m.is_static && std::ptr::eq(&m.func, f.func))))
             .and_then(|f| f.this.clone()).filter(|_| !explicit || caller_class.is_some_and(|cc| super::oop::class_is_a(&self.classes, cc, cid)))
             .filter(|t| bound.is_none() && object_class_id(t).is_some_and(|oc| super::oop::class_is_a(&self.classes, oc, cid)));
-        let (in_obj, ctx) = (ctx.is_some(), ctx.filter(|_| ctx_for > 0)); // a callable VALUE sees the object only to choose the magic receiver
+        let (in_obj, ctx) = (ctx.is_some(), ctx.filter(|_| ctx_for == 1 || ctx_for == 2)); // a callable VALUE sees the object only to choose the magic receiver
         let ctx_cls = ctx.as_ref().and_then(object_class_id).filter(|_| explicit); // a written-out `fromCallable` runs for the object's class
         // The refusals: the Error of the `f(...)` syntax, the TypeError of a written-out `fromCallable`.
         let mn = String::from_utf8_lossy(method).into_owned();
@@ -352,7 +352,8 @@ impl<'m> Vm<'m> {
             let c = String::from_utf8_lossy(c);
             refuse(PhpError::Error(format!("Non-static method {c}::{mn}() cannot be called statically")), format!("non-static method {named}::{mn}() cannot be called statically"))
         };
-        let found = own.or_else(|| resolve_method_runtime(&self.classes, cid, method));
+        // `ctx_for` 3 (`ReflectionMethod::getClosure`): the method of the declaring class (`caller_class`), not the object's override.
+        let found = if ctx_for == 3 { caller_class.and_then(|d| resolve_method_runtime(&self.classes, d, method)) } else { own.or_else(|| resolve_method_runtime(&self.classes, cid, method)) };
         let mut tramp = 0; // S-195: a method not visible from the creating scope falls to the magic receiver too
         let (scope, shown, params) = match found.filter(|&(d, i)| super::oop::method_visible_from(&self.classes, caller_class, self.classes[d].methods[i].visibility, d, method)) {
             Some((defc, midx)) => {

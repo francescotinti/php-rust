@@ -1151,8 +1151,12 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     // A Closure bound to the method: a static method ignores $object, an instance
     // method binds it (8.0+ allows null for a static method).
     public function getClosure($object = null) {
-        // Made from the declaring class's scope: reflection bypasses visibility.
-        return __reflect_method_closure($this->isStatic() ? $this->class : $object, $this->class, $this->name);
+        if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::getClosure(): Argument #1 ($object) must be of type ?object, ' . get_debug_type($object) . ' given'); }
+        // Made from the declaring class's scope, on its own method: reflection bypasses visibility and overrides.
+        if ($object === null && !$this->isStatic()) { throw new ValueError('ReflectionMethod::getClosure(): Argument #1 ($object) cannot be null for non-static methods'); }
+        $c = __reflect_method_closure($object, $this->class, $this->name);
+        if ($c === false) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
+        return $c;
     }
     public function getAttributes($name = null, $flags = 0) {
         $hostName = ($flags & ReflectionAttribute::IS_INSTANCEOF) ? null : $name;

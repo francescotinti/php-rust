@@ -292,3 +292,75 @@ t('c', fn() => (new ReflectionMethod('Q', 'pv'))->getClosure(new Q)(1));"##;
 #c "pv1""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 34 (S-195): `m1_getclosure_overridden_bind` — `ReflectionMethod::getClosure` wraps the declaring class's own method and checks `$object`.
+#[test]
+fn the_thirty_fourth_review_getclosure_overridden_bind_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+class A { public function m() { return 'A.m/' . get_class($this); } }
+class B extends A { public function m() { return 'B.m'; } }
+$mk = fn() => (new ReflectionMethod('A', 'm'))->getClosure(new B);
+t(1, function () use ($mk) { $g = $mk()->bindTo(new A); return $g ? $g() : 'refused'; });
+t(2, function () use ($mk) { $g = $mk()->bindTo(new B, 'A'); return $g ? get_class($g) : 'refused'; });
+t(3, fn() => $mk()->call(new A));
+t(4, function () use ($mk) { $g = Closure::bind($mk(), new A, A::class); return $g ? $g() : 'refused'; });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 "A.m\/A"
+#2 "Closure"
+#3 "A.m\/A"
+#4 "A.m\/A""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 34 (S-195): `m2_getclosure_static_bad_object` — `ReflectionMethod::getClosure` wraps the declaring class's own method and checks `$object`.
+#[test]
+fn the_thirty_fourth_review_getclosure_static_bad_object_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+class P { private static function pvs() { return 'pvs'; } protected static function prs() { return 'prs'; } }
+t(1, fn() => (new ReflectionMethod('P', 'pvs'))->getClosure('P')());
+t(2, fn() => (new ReflectionMethod('P', 'prs'))->getClosure(5)());
+t(3, fn() => (new ReflectionMethod('P', 'pvs'))->getClosure([])());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 TypeError: ReflectionMethod::getClosure(): Argument #1 ($object) must be of type ?object, string given
+#2 TypeError: ReflectionMethod::getClosure(): Argument #1 ($object) must be of type ?object, int given
+#3 TypeError: ReflectionMethod::getClosure(): Argument #1 ($object) must be of type ?object, array given"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 34 (S-195): `m3_getclosure_internal_overridden_scope` — `ReflectionMethod::getClosure` wraps the declaring class's own method and checks `$object`.
+#[test]
+fn the_thirty_fourth_review_getclosure_internal_overridden_scope_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; });
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+class MyAO extends ArrayObject { function count(): int { return 99; } }
+$mk = fn() => (new ReflectionMethod('ArrayObject', 'count'))->getClosure(new MyAO([1]));
+t(1, function () use ($mk) { $g = $mk()->bindTo(new MyAO([1, 2]), 'ArrayObject'); return $g ? get_class($g) : 'refused'; });
+t(2, function () use ($mk) { $g = $mk()->bindTo(new MyAO([1, 2]), ArrayObject::class); return $g ? (new ReflectionFunction($g))->getClosureScopeClass()->name : 'refused'; });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 "Closure"
+#2 "ArrayObject""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
