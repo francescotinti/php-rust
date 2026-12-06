@@ -81,7 +81,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through;
-mod preg_args; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -9888,6 +9888,7 @@ impl<'m> Vm<'m> {
             b"getimagesize" => self.ho_getimagesize_out(args, false)?,
             b"getimagesizefromstring" => self.ho_getimagesize_out(args, true)?,
             b"getopt" => self.ho_getopt_out(args)?,
+            b"openssl_encrypt" => self.ho_openssl_encrypt_out(args)?,
             b"is_callable" => self.ho_is_callable_out(args)?,
             // Two out-params: (result, $output array, Some($result_code)).
             b"exec" => return self.ho_exec(args),
@@ -13598,8 +13599,12 @@ impl<'m> Vm<'m> {
             // tree-walker; absent for a free-function frame. The id is resolved in
             // the frame's own module (an eval'd/included frame may differ from the
             // currently executing `self.module`).
+            // Zend names the function's SCOPE (the declaring class: `A->g` for
+            // an inherited method called on a B), falling back to the
+            // receiver's class only for a scope-less bound closure.
             let class: Option<&[u8]> = frame
-                .static_class
+                .class
+                .or(frame.static_class)
                 .map(|cid| self.classes[cid].name.as_ref());
             let is_static = frame.this.is_none();
 
@@ -14925,6 +14930,9 @@ host_builtins! {
     b"defined" => vm.ho_defined(args),
     b"constant" => vm.ho_constant(args),
     b"token_get_all" => vm.ho_token_get_all(args),
+    b"__highlight" => vm.ho_highlight(args),
+    b"__unset_var" => vm.ho_unset_var(args),
+    b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args),
     b"token_name" => vm.ho_token_name(args),
     b"array_map" => vm.ho_array_map(args),
     b"array_filter" => vm.ho_array_filter(args),
@@ -15609,6 +15617,8 @@ pub(crate) const HOST_OUT: &[(&[u8], usize)] = &[
         // `&$rest_index` (#2, optional): index of the first non-option argv
         // entry. Calls without it take the plain host arm.
         (b"getopt", 2),
+        // `&$tag` (#5) receives the AEAD tag; calls without it keep the registry.
+        (b"openssl_encrypt", 5),
     ];
 
 /// The *second* by-reference out-param index of a host builtin, when it has two

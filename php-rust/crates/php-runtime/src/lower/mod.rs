@@ -38,6 +38,7 @@ mod stmt;
 mod class;
 mod curl_consts;
 mod expr;
+mod var_dyn;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2310,6 +2311,9 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"MB_ONIGURUMA_VERSION" => str_lit(b"6.9.9"),
         b"OPENSSL_VERSION_TEXT" => str_lit(b"OpenSSL 3.0.0 7 sep 2023"),
         b"OPENSSL_VERSION_NUMBER" => ExprKind::Int(0x3000_0000),
+        b"OPENSSL_RAW_DATA" => ExprKind::Int(1),
+        b"OPENSSL_ZERO_PADDING" => ExprKind::Int(2),
+        b"OPENSSL_DONT_ZERO_PAD_KEY" => ExprKind::Int(4),
         // Platform identity (macOS oracle, matching `DIRECTORY_SEPARATOR`).
         b"PHP_OS" => str_lit(b"Darwin"),
         b"PHP_OS_FAMILY" => str_lit(b"Darwin"),

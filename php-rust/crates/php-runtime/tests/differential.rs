@@ -116,6 +116,13 @@ const CORPUS: &[&str] = &[
     "$a = ['z' => 0]; echo empty($a['z']) ? 'e' : 'f';",
     "$a = [1, 2]; unset($a[0]); echo isset($a[0]) ? 'y' : 'n'; echo $a[1];",
     "$a = []; echo $a['missing'] ?? 'def';",
+    // variable variables: unset and quiet reads (Blade component prologue)
+    "function f() { $k = 'a-b'; $$k = $$k ?? 'd'; echo $$k, isset($$k) ? 'y' : 'n', empty(${'zz'}) ? 'e' : 'f'; unset($$k); echo isset(${'a-b'}) ? 'y' : 'n'; } f();",
+    "class D { function __destruct() { echo 'dtor'; } } function g() { $a = new D; $k = 'a'; echo 'pre'; unset($$k, $k); echo 'post'; } function h() { $n = 'a'; $a = 1; unset($$n); echo isset($a) ? 'y' : 'n'; } g(); h();",
+    // trace frames name the declaring class (scope), not the receiver's
+    "class A { function f() { return function () { throw new Exception('x'); }; } function g() { throw new Exception('y'); } } class B extends A {} try { ((new B)->f())(); } catch (Exception $e) { echo $e->getTrace()[0]['class']; } try { (new B)->g(); } catch (Exception $e) { echo $e->getTrace()[0]['class']; }",
+    // zend_highlight markup
+    "echo highlight_string(\"<?php\\n// c & <b>\\nclass A { const X = 1.5; function f(\\$x) { return \\\"a \\$x\\\" . 'q' . __LINE__; } } ?> tail\", true);",
     // Stringable subjects of preg_* convert via __toString
     "class S { function __toString(): string { return 'abc'; } } echo preg_match('/b/', new S), preg_replace('/b/', 'x', new S), implode(',', preg_split('/b/', new S)), preg_quote(new S);",
 ];

@@ -1340,6 +1340,17 @@ separato dopo la Parte B (leggere `timeout` del contesto, in difetto
 deve riportare 60; sonda bilaterale sull'oracle con server che accetta e tace;
 `file.rs` è al cap LOC ⇒ file nuovo).
 
+### 3.40 🟡 `openssl_*` simmetrico: solo la famiglia AES (trovata 2026-12-06, branch laravel-artisan, cookie cifrati di Laravel)
+
+phpr non linka OpenSSL. `openssl_encrypt`/`openssl_decrypt`/`openssl_cipher_iv_length`/
+`openssl_cipher_key_length` sono implementati in `php-builtins/src/openssl_cipher.rs` sui crate
+`aes` + `ghash` per AES-128/192/256 in ECB, CBC, CFB, CFB1, CFB8, OFB, CTR e GCM (byte-identici
+all'oracle, avvisi compresi: IV corto/lungo/vuoto, chiave corta con `OPENSSL_DONT_ZERO_PAD_KEY`,
+IV GCM di qualunque lunghezza, tag 1..16 byte). Ogni altro cifrario che OpenSSL 3 conosce (CCM, OCB,
+SIV, GCM-SIV, XTS, wrap, CBC-CTS, CBC-HMAC, ChaCha20, DES, Camellia, ARIA, SM4…) risponde
+«Unknown cipher algorithm». `openssl_get_cipher_methods` resta ASSENTE (una lista parziale
+mentirebbe). Repro: `openssl_cipher_iv_length('aes-128-ccm')` → 12 in php, `false` + warning in phpr.
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con

@@ -88,7 +88,7 @@ impl<'f> Lowerer<'f> {
                         kind: ExprKind::InstanceOf { expr, class },
                     });
                 }
-                let l = Box::new(self.lower_expr(b.lhs)?);
+                let l = Box::new(if matches!(b.operator, BinaryOperator::NullCoalesce(_)) { self.quiet_or_expr(b.lhs, line)? } else { self.lower_expr(b.lhs)? });
                 let r = Box::new(self.lower_expr(b.rhs)?);
                 match b.operator {
                     BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => ExprKind::And(l, r),
@@ -528,7 +528,7 @@ impl<'f> Lowerer<'f> {
                             em.value,
                             Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
                         );
-                        let val = self.lower_expr(em.value)?;
+                        let val = self.quiet_or_expr(em.value, line)?;
                         let operand = if is_value_access {
                             Expr {
                                 line,
@@ -1434,12 +1434,12 @@ impl<'f> Lowerer<'f> {
             Err(e) => {
                 let is_value_access = matches!(
                     v,
-                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
+                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_)) | Expression::Variable(Variable::Nested(_) | Variable::Indirect(_))
                 );
                 if !is_value_access {
                     return Err(e);
                 }
-                let val = self.lower_expr(v)?;
+                let val = self.quiet_or_expr(v, line)?;
                 let null = || Box::new(Expr { line, kind: ExprKind::Null });
                 let coalesce =
                     Expr { line, kind: ExprKind::Coalesce(Box::new(val), null()) };
