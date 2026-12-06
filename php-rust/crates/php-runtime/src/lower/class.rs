@@ -2157,12 +2157,12 @@ impl<'f> Lowerer<'f> {
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let fn_idx =
             self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, Vec::new(), line);
-        // An arrow function is never `static` here (see comment above), so it
-        // binds `$this` like an ordinary closure (step 19-6).
+        // S-195: a `static fn` does not bind `$this`, like a `static function`
+        // (a callable naming the class made inside it must not find an object).
         Ok(ExprKind::Closure {
             fn_idx,
             captures,
-            bind_this: true,
+            bind_this: af.r#static.is_none(),
         })
     }
 }

@@ -1825,3 +1825,85 @@ t(fn()=>b(B::sg()->bindTo(new B)));"##;
 #2 Error: Non-static method B::am() cannot be called statically"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 31 (S-195): `m2_static_arrow_fn_holds_this` — no `$this` of the frame where Zend has none.
+#[test]
+fn the_thirty_first_review_static_arrow_fn_holds_this_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "#$l ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+set_error_handler(function($n,$s){echo "[E$n:$s]";return true;});
+
+class P { function im(){return 'im:'.get_class($this);} function __call($n,$a){return "call:$n";} static function __callStatic($n,$a){return "cs:$n";}
+  function a(){ return (static fn()=>static::magic(...))(); }
+  function b(){ return (static fn()=>self::im(...))(); }
+  function c(){ return (static fn()=>P::im(...))(); }
+  function d(){ return (static fn()=>Closure::fromCallable([static::class,'im']))(); }
+  function e(){ return (static fn()=>Closure::fromCallable('P::magic'))(); }
+  function f(){ return (static function(){ return static::magic(...); })(); }
+  function g(){ return (static fn()=>fn()=>static::magic(...))()(); }
+  function h(){ return (static fn()=>P::magic())(); }
+  function i(){ return (static fn()=>static::magic())(); }
+  function j(){ return (static fn()=>call_user_func('P::magic'))(); }
+  function k(){ return (static fn()=>is_callable([static::class,'im']))(); } }
+foreach(range('a','k') as $i=>$m) t($i+1, function() use($m){ $r=(new P)->$m(); return $r instanceof Closure ? $r() : $r; });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 "cs:magic"
+#2 Error: Non-static method P::im() cannot be called statically
+#3 Error: Non-static method P::im() cannot be called statically
+#4 TypeError: Failed to create closure from callable: non-static method P::im() cannot be called statically
+#5 "cs:magic"
+#6 "cs:magic"
+#7 "cs:magic"
+#8 "cs:magic"
+#9 "cs:magic"
+#10 "cs:magic"
+#11 false"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 31 (S-195): `m3_named_parent_call_scope` — no `$this` of the frame where Zend has none.
+#[test]
+fn the_thirty_first_review_named_parent_call_scope_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "#$l ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+set_error_handler(function($n,$s){echo "[E$n:$s]";return true;});
+
+class P { function im(){return 'im:'.get_class($this);}
+  function tin($w){ return match($w){ 1=>Closure::fromCallable([static::class,'im']), 2=>Closure::fromCallable(static::class.'::im'), 3=>Closure::fromCallable(['K','im']), 4=>static::im(...), 5=>K::im(...) }; } }
+class K extends P { function pName($w){ return P::tin($w); } function par($w){ return parent::tin($w); } function slf($w){ return self::tin($w); } function ths($w){ return $this->tin($w); } }
+foreach(['pName','par','slf','ths'] as $m) foreach([1,2,3,4,5] as $w) t("$m$w", fn()=>(new K)->$m($w)());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#pName1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#pName2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#pName3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#pName4 "im:K"
+#pName5 "im:K"
+#par1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#par2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#par3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#par4 "im:K"
+#par5 "im:K"
+#slf1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#slf2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#slf3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#slf4 "im:K"
+#slf5 "im:K"
+#ths1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#ths2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#ths3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#ths4 "im:K"
+#ths5 "im:K""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

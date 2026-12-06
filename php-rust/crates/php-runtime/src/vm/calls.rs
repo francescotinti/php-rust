@@ -1216,6 +1216,7 @@ impl<'m> Vm<'m> {
             let (caller_class, explicit) = (self.frames[self.frames.len() - 1].class, !method.contains(&0));
             // `self::m(...)` / `static::m(...)` (an `s` after the NUL) forward the called class of the frame.
             let fwd = self.frames[self.frames.len() - 1].static_class.filter(|_| method.ends_with(b"\0s"));
+            let ctx_for = |all: u8| if method.ends_with(b"\0v") { 0 } else { all }; // a callable value (`$x(...)`) takes no `$this` of the frame
             if explicit && args.len() != 1 {
                 return Err(PhpError::ArgumentCountError(format!("Closure::fromCallable() expects exactly 1 argument, {} given", args.len())));
             }
@@ -1233,7 +1234,7 @@ impl<'m> Vm<'m> {
                     if let Some(pos) = b.windows(2).position(|w| w == b"::") {
                         let cls = Zval::Str(PhpStr::new(b[..pos].to_vec()));
                         let m = b[pos + 2..].to_vec();
-                        return self.make_method_closure(&cls, &m, caller_class, (explicit, false, None)).map_err(|e| e.unwrap_or_else(nc));
+                        return self.make_method_closure(&cls, &m, caller_class, (explicit, ctx_for(1), None)).map_err(|e| e.unwrap_or_else(nc));
                     }
                     // A function-name string becomes a named (first-class-callable)
                     // closure, like `Op::MakeFcc`.
@@ -1267,14 +1268,14 @@ impl<'m> Vm<'m> {
                 // (ControllerEvent's `$controller(...)` on an invokable
                 // controller lowers to `fromCallable($controller)`).
                 Some(v @ Zval::Object(_)) => {
-                    self.make_method_closure(&v, b"__invoke", caller_class, (explicit, true, None)).map_err(|e| e.unwrap_or_else(nc))
+                    self.make_method_closure(&v, b"__invoke", caller_class, (explicit, 0, None)).map_err(|e| e.unwrap_or_else(nc))
                 }
                 // `[$object, 'method']` (instance) or `['Class', 'method']` (static).
                 Some(Zval::Array(a)) => {
                     let elems: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
                     if elems.len() == 2 {
                         if let Zval::Str(m) = &elems[1] {
-                            return self.make_method_closure(&elems[0], m.as_bytes(), caller_class, (explicit, true, fwd)).map_err(|e| e.unwrap_or_else(nc));
+                            return self.make_method_closure(&elems[0], m.as_bytes(), caller_class, (explicit, ctx_for(2), fwd)).map_err(|e| e.unwrap_or_else(nc));
                         }
                     }
                     Err(nc())

@@ -321,7 +321,7 @@ impl<'m> Vm<'m> {
         &mut self,
         target: &Zval,
         method: &[u8],
-        caller_class: Option<usize>, (explicit, in_ctx, fwd): (bool, bool, Option<usize>),
+        caller_class: Option<usize>, (explicit, ctx_for, fwd): (bool, u8, Option<usize>), // `ctx_for`: 0 no `$this` of the frame, 1 not for a trampoline, 2 always
     ) -> Result<Zval, Option<PhpError>> {
         let (cid, mut bound): (usize, Option<Zval>) = match target {
             Zval::Object(o) => (o.borrow().class_id as usize, Some(target.clone())),
@@ -341,7 +341,7 @@ impl<'m> Vm<'m> {
         // written-out `fromCallable` only when the frame's scope descends from the named class too.
         let ctx = self.frames.last().filter(|f| !f.class.is_some_and(|c| self.classes[c].methods.iter().any(|m| m.is_static && std::ptr::eq(&m.func, f.func))))
             .and_then(|f| f.this.clone()).filter(|_| !explicit || caller_class.is_some_and(|cc| super::oop::class_is_a(&self.classes, cc, cid)))
-            .filter(|t| bound.is_none() && object_class_id(t).is_some_and(|oc| super::oop::class_is_a(&self.classes, oc, cid)));
+            .filter(|t| ctx_for > 0 && bound.is_none() && object_class_id(t).is_some_and(|oc| super::oop::class_is_a(&self.classes, oc, cid)));
         // The refusals: the Error of the `f(...)` syntax, the TypeError of a written-out `fromCallable`.
         let mn = String::from_utf8_lossy(method).into_owned();
         let refuse = move |e: PhpError, written: String| Some(if explicit { PhpError::TypeError(format!("Failed to create closure from callable: {written}")) } else { e });
@@ -364,7 +364,7 @@ impl<'m> Vm<'m> {
             // (0 params, no file/line) that dispatches `__call`/`__callStatic` at call time (`enter_method_as`).
             None => {
                 let on_this = bound.is_some() || ctx.is_some();
-                if in_ctx && resolve_method_runtime(&self.classes, cid, b"__call").is_some() { bound = bound.or(ctx); } // a string takes no `$this` here
+                if ctx_for == 2 && resolve_method_runtime(&self.classes, cid, b"__call").is_some() { bound = bound.or(ctx); } // a string takes no `$this` here
                 let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
                 // The syntax takes the receiver of the object's own class, a written-out `fromCallable` the named class's.
                 let on = bound.as_ref().and_then(object_class_id).filter(|_| !explicit).unwrap_or(cid);

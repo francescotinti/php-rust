@@ -1159,7 +1159,7 @@ impl<'f> Lowerer<'f> {
                         let val = self.lower_expr(other)?;
                         return Ok(ExprKind::StaticCall {
                             class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                            method: Box::from(&b"fromCallable\0"[..]),
+                            method: Box::from(&b"fromCallable\0v"[..]), // S-195: `v`: a callable VALUE takes no `$this` of the frame
                             args: vec![val],
                             named: vec![],
                         });

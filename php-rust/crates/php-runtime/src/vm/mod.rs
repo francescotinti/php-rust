@@ -12030,11 +12030,11 @@ impl<'m> Vm<'m> {
         };
         // `$this` is forwarded for a forwarding call, or for a named/dynamic call
         // to a class in the current object's hierarchy.
+        let mut obj_class = None; // S-195: an instance method reached by class name runs for the object's class
         let this = match &self.frames[top].this {
             Some(t) => {
-                let keep = forwarding
-                    || matches!(object_class_id(t), Some(ocid) if class_is_a(&self.classes, ocid, start));
-                if keep {
+                if forwarding || matches!(object_class_id(t), Some(ocid) if class_is_a(&self.classes, ocid, start)) {
+                    obj_class = object_class_id(t).filter(|_| !forwarding);
                     Some(t.clone())
                 } else {
                     None
@@ -12060,7 +12060,7 @@ impl<'m> Vm<'m> {
                 };
                 frame.this = this;
                 frame.class = Some(defc);
-                frame.static_class = Some(static_class);
+                frame.static_class = Some(match obj_class { Some(oc) if !self.classes[defc].methods[midx].is_static => oc, _ => static_class });
                 self.enter_callee(frame)?;
             }
             None => {
