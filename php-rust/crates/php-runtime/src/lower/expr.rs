@@ -1159,8 +1159,8 @@ impl<'f> Lowerer<'f> {
                         let val = self.lower_expr(other)?;
                         return Ok(ExprKind::StaticCall {
                             class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                            method: Box::from(&b"fromCallable"[..]),
-                            args: vec![val, Expr { line, kind: ExprKind::Bool(true) }],
+                            method: Box::from(&b"fromCallable\0"[..]),
+                            args: vec![val],
                             named: vec![],
                         });
                     }
@@ -1185,14 +1185,14 @@ impl<'f> Lowerer<'f> {
                 };
                 Ok(ExprKind::StaticCall {
                     class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                    method: Box::from(&b"fromCallable"[..]),
-                    args: vec![arr, Expr { line, kind: ExprKind::Bool(true) }], // S-195: the second argument marks the `f(...)` syntax
+                    method: Box::from(&b"fromCallable\0"[..]), // S-195: the NUL marks the `f(...)` syntax (no source name has one)
+                    args: vec![arr],
                     named: vec![],
                 })
             }
             PartialApplication::StaticMethod(s) if s.argument_list.is_first_class_callable() => {
                 let class = self.class_ref_of(s.class, line)?;
-                let mut lexical: Option<Vec<u8>> = None; // S-195: third element behind a NUL byte, see `named_call::fcc_lexical`
+                let mut lexical: Vec<u8> = Vec::new(); // S-195: of `static::m(...)`, rides behind the NUL of the method name
                 // `self::m(...)` / `static::m(...)`: the lexically enclosing
                 // class is known here (`static::` differs only under LSB
                 // inheritance of the *creation site*, which fromCallable's
@@ -1204,7 +1204,7 @@ impl<'f> Lowerer<'f> {
                         Expr { line, kind: ExprKind::Str(cn.to_vec().into()) }
                     }
                     ClassRef::Static if self.cur_class.is_some() => {
-                        lexical = self.cur_class.clone().map(|c| [&b"\0"[..], &c[..]].concat());
+                        lexical = self.cur_class.as_ref().map(|c| c.to_vec()).unwrap_or_default();
                         Expr { line, kind: ExprKind::ClassConst { class: ClassRef::Static, name: Box::from(&b"class"[..]) } } }
                     ClassRef::SelfClass | ClassRef::Static => match self.cur_class.clone() {
                         Some(c) => Expr { line, kind: ExprKind::Str(c.to_vec().into()) },
@@ -1227,13 +1227,12 @@ impl<'f> Lowerer<'f> {
                     MemberSel::Static(n) => Expr { line, kind: ExprKind::Str(n) },
                     MemberSel::Dynamic(e) => e,
                 };
-                let mut elems = vec![ArrayElem { key: None, value: class_elem, by_ref: false }, ArrayElem { key: None, value: name_expr, by_ref: false }];
-                if let Some(l) = lexical { elems.push(ArrayElem { key: None, value: Expr { line, kind: ExprKind::Str(l.into()) }, by_ref: false }); }
+                let elems = vec![ArrayElem { key: None, value: class_elem, by_ref: false }, ArrayElem { key: None, value: name_expr, by_ref: false }];
                 let arr = Expr { line, kind: ExprKind::Array(elems) };
                 Ok(ExprKind::StaticCall {
                     class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                    method: Box::from(&b"fromCallable"[..]),
-                    args: vec![arr, Expr { line, kind: ExprKind::Bool(true) }], // S-195: the second argument marks the `f(...)` syntax
+                    method: [&b"fromCallable\0"[..], &lexical[..]].concat().into(),
+                    args: vec![arr],
                     named: vec![],
                 })
             }

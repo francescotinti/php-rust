@@ -681,14 +681,14 @@ impl<'m> Vm<'m> {
                     // a pre-authorized method call — on the bound object for an instance
                     // callable, else statically on the named class.
                     if let Some(pos) = nb.windows(2).position(|w| w == b"::") {
-                        let m = [&b"\0\0"[..cl.fn_idx.min(2)], &nb[pos + 2..]].concat();
+                        let m = nb[pos + 2..].to_vec();
                         if let Some(this) = cl.bound_this.clone().filter(|t| matches!(t, Zval::Object(_))) {
                             let cid = object_class_id(&this).expect("bound method object");
-                            return self.enter_authorized_method(cid, Some(this), &m, args);
+                            return self.enter_method_as((cl.scope.unwrap_or(cid), cl.fn_idx), cid, Some(this), &m, args);
                         }
-                        let cls = Zval::Str(PhpStr::new(nb[..pos].to_vec()));
-                        let cid = self.resolve_dynamic_class(&cls)?;
-                        return self.enter_authorized_method(cid, None, &m, args);
+                        // S-195: the class the closure was made for (`lsb`), not the one its name shows (the declaring one).
+                        let cid = match cl.lsb { Some(c) => c, None => self.resolve_dynamic_class(&Zval::Str(PhpStr::new(nb[..pos].to_vec())))? };
+                        return self.enter_method_as((cl.scope.unwrap_or(cid), cl.fn_idx), cid, None, &m, args);
                     }
                     let name = nb.to_vec();
                     self.invoke_named(&name, args)
@@ -960,6 +960,8 @@ impl<'m> Vm<'m> {
         // an explicit new scope, else the closure's original LSB.
         let lsb = match &bound_this {
             Some(Zval::Object(o)) => Some(o.borrow().class_id as usize),
+            // S-195: the closure of a method left without an object is called for its scope again.
+            _ if cl.named.is_some() && cl.scope.is_some() => cl.scope,
             _ => match new_scope {
                 Some(s) => s.or(cl.lsb),
                 None => cl.lsb,
@@ -1001,16 +1003,17 @@ impl<'m> Vm<'m> {
 
     /// A static closure cannot take an instance `$this`; `bindTo`/`bind`/`call`
     /// with a non-null instance warns and yields `null` (step 19-6, PHP 8.x).
-    fn reject_static_bind(&mut self, cl: &Closure, new_this: &Option<Zval>) -> bool {
-        if cl.is_static && new_this.is_some() {
-            self.diags.push(Diag::Warning(
-                "Cannot bind an instance to a static closure, this will be an error in PHP 9"
-                    .to_string(),
-            ));
-            true
+    /// S-195: nor can the closure of a method change scope (`new_scope` as [`Self::resolve_scope_arg`] gives it).
+    fn reject_static_bind(&mut self, cl: &Closure, new_this: &Option<Zval>, new_scope: Option<Option<usize>>) -> bool {
+        let msg = if cl.is_static && new_this.is_some() {
+            "Cannot bind an instance to a static closure, this will be an error in PHP 9"
+        } else if cl.named.is_some() && cl.scope.is_some() && new_scope.is_some_and(|s| s != cl.scope) {
+            "Cannot rebind scope of closure created from method, this will be an error in PHP 9"
         } else {
-            false
-        }
+            return false;
+        };
+        self.diags.push(Diag::Warning(msg.to_string()));
+        true
     }
 
     /// The callee whose signature decides SEND_VAR_EX for `$c->__invoke(...)`
@@ -1151,7 +1154,7 @@ impl<'m> Vm<'m> {
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
             let scope = self.resolve_scope_arg(it.next());
-            if self.reject_static_bind(cl, &new_this) {
+            if self.reject_static_bind(cl, &new_this, scope) {
                 return Ok(Zval::Null);
             }
             Ok(self.rebind_closure(cl, new_this, scope))
@@ -1160,10 +1163,10 @@ impl<'m> Vm<'m> {
             // class of `$newThis`, then invokes (step 19-6).
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
-            if self.reject_static_bind(cl, &new_this) {
+            let scope = Some(new_this.as_ref().and_then(object_class_id));
+            if self.reject_static_bind(cl, &new_this, scope) {
                 return Ok(Zval::Null);
             }
-            let scope = Some(new_this.as_ref().and_then(object_class_id));
             let rest: Vec<Zval> = it.collect();
             let bound = self.rebind_closure(cl, new_this, scope);
             self.call_callable(bound, rest)
@@ -1189,7 +1192,7 @@ impl<'m> Vm<'m> {
             let scope = self.resolve_scope_arg(it.next());
             match target {
                 Some(Zval::Closure(cl)) => {
-                    if self.reject_static_bind(&cl, &new_this) {
+                    if self.reject_static_bind(&cl, &new_this, scope) {
                         return Ok(Zval::Null);
                     }
                     Ok(self.rebind_closure(&cl, new_this, scope))
@@ -1198,11 +1201,17 @@ impl<'m> Vm<'m> {
                     "Closure::bind(): Argument #1 ($closure) must be of type Closure".to_string(),
                 )),
             }
-        } else if method.eq_ignore_ascii_case(b"fromCallable") {
+        } else if method.split(|&b| b == 0).next().is_some_and(|m| m.eq_ignore_ascii_case(b"fromCallable")) {
+            // S-195: the lowering of `f(...)` puts a NUL after the name (no name in the source has one), then, for
+            // `static::m(...)`, the lexical class: the fallback when the late-static class's method is not visible.
+            let lex = method.iter().position(|&b| b == 0).map(|p| &method[p + 1..]);
             // The scope creating the closure, governing the accessibility of a
             // private/protected method callable — checked once here; the resulting
             // closure is then invocable from anywhere (D-18.10 / PHP semantics).
-            let (caller_class, explicit) = (self.frames[self.frames.len() - 1].class, args.len() < 2);
+            let (caller_class, explicit) = (self.frames[self.frames.len() - 1].class, lex.is_none());
+            if explicit && args.len() != 1 {
+                return Err(PhpError::ArgumentCountError(format!("Closure::fromCallable() expects exactly 1 argument, {} given", args.len())));
+            }
             let nc = || {
                 PhpError::Error(
                     "Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string(),
@@ -1256,8 +1265,8 @@ impl<'m> Vm<'m> {
                 // `[$object, 'method']` (instance) or `['Class', 'method']` (static).
                 Some(Zval::Array(a)) => {
                     let elems: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
-                    let lex = super::named_call::fcc_lexical(&elems); // S-195: `static::m(...)`, see there
-                    if elems.len() == 2 || lex.is_some() {
+                    let lex = lex.filter(|l| !l.is_empty()).map(|l| Zval::Str(PhpStr::new(l.to_vec())));
+                    if elems.len() == 2 {
                         if let Zval::Str(m) = &elems[1] {
                             if let Some(c) = self.make_method_closure(&elems[0], m.as_bytes(), caller_class, explicit).or_else(|| lex.as_ref().and_then(|l| self.make_method_closure(l, m.as_bytes(), caller_class, explicit)))
                             {
@@ -1300,23 +1309,29 @@ impl<'m> Vm<'m> {
             }
             _ => return None,
         };
+        // S-195: on an object, a private method of the creating scope comes before the one the object's class shows.
+        let own = caller_class.filter(|&cc| bound.is_some() && cc != cid && super::oop::class_is_a(&self.classes, cid, cc)).and_then(|cc| {
+            resolve_method_runtime(&self.classes, cc, method).filter(|&(d, i)| d == cc && matches!(self.classes[d].methods[i].visibility, Visibility::Private))
+        });
         let mut tramp = 0; // S-195: a method not visible from the creating scope falls to the magic receiver too
-        let (scope, params) = match resolve_method_runtime(&self.classes, cid, method) {
+        let mut is_static = bound.is_none(); // S-195: the closure of a static method takes no instance (`bindTo` warns)
+        let (scope, shown, params) = match own.or_else(|| resolve_method_runtime(&self.classes, cid, method)) {
             Some((defc, midx)) if visible_from(&self.classes, caller_class, self.classes[defc].methods[midx].visibility, defc) => {
-                (defc, super::closure_params(&self.classes[defc].methods[midx].func))
+                is_static &= self.classes[defc].methods[midx].is_static;
+                (defc, defc, super::closure_params(&self.classes[defc].methods[midx].func))
             }
             // No such method, but the class has the magic receiver: PHP builds a
             // *trampoline* closure (0 params, no file/line) that dispatches
             // `__call`/`__callStatic` at call time (`enter_authorized_method`).
             // Scope/called-class are both the callable's class.
-            found => {
+            _ => {
                 let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
-                resolve_method_runtime(&self.classes, cid, magic)?;
-                tramp = if explicit { 2 } else { found.is_some() as usize };
-                (cid, Vec::new())
+                let (mc, _) = resolve_method_runtime(&self.classes, cid, magic)?;
+                tramp = if explicit { 2 } else { 1 };
+                (cid, mc, Vec::new())
             }
         };
-        let mut disp = self.classes[cid].name.to_vec();
+        let mut disp = self.classes[shown].name.to_vec(); // the declaring class (of the magic receiver, for a trampoline)
         disp.extend_from_slice(b"::");
         disp.extend_from_slice(method);
         let ns = PhpStr::new(disp);
@@ -1325,18 +1340,18 @@ impl<'m> Vm<'m> {
             params,
         });
         let id = self.next_id();
-        // `fn_idx` (free in a named closure) marks the trampoline: 1 for a hidden method, 2 when `fromCallable` was written out (it
-        // refuses names). The call puts as many NUL bytes before the method name, so that it resolves no method.
+        // `fn_idx` (free in a named closure) marks the trampoline: 1 from the `f(...)` syntax, 2 when `fromCallable` was written
+        // out (it refuses names). The call resolves the method on `scope` and runs it for `lsb` (`enter_method_as`).
         Some(Zval::Closure(Rc::new(Closure {
             fn_idx: tramp,
             captures: Vec::new(),
             named: Some(ns),
+            is_static,
             bound_this: bound,
             id,
             info,
             module_id: 0,
             scope: Some(scope),
-            is_static: false,
             lsb: Some(cid),
             walk: Default::default(),
         })))
@@ -1352,9 +1367,15 @@ impl<'m> Vm<'m> {
         cid: usize,
         this: Option<Zval>,
         method: &[u8],
-        mut args: Vec<Zval>,
+        args: Vec<Zval>,
     ) -> Result<(), PhpError> {
-        match resolve_method_runtime(&self.classes, cid, method) {
+        self.enter_method_as((cid, 0), cid, this, method, args)
+    }
+
+    /// [`Self::enter_authorized_method`] for a method closure: `via` is the class the method is resolved on (the
+    /// closure's declaring class) and its trampoline mark (non-zero: straight to the magic receiver of `cid`).
+    pub(super) fn enter_method_as(&mut self, via: (usize, usize), cid: usize, this: Option<Zval>, method: &[u8], mut args: Vec<Zval>) -> Result<(), PhpError> {
+        match (via.1 == 0).then(|| resolve_method_runtime(&self.classes, via.0, method).or_else(|| resolve_method_runtime(&self.classes, cid, method))).flatten() {
             Some((defc, midx)) => {
                 let callee = &self.classes[defc].methods[midx].func;
                 // Deferred place arguments (SEND_VAR_EX, from a dynamic call
@@ -1384,7 +1405,7 @@ impl<'m> Vm<'m> {
                         let top = self.frames.len() - 1;
                         self.materialize_arg_places(top, &mut args, None)?;
                     }
-                    let margs = vec![Zval::Str(PhpStr::new(super::named_call::tramp_name(method).to_vec())), pack_args(args)];
+                    let margs = vec![Zval::Str(PhpStr::new(method.to_vec())), pack_args(args)];
                     let callee = &self.classes[defc].methods[midx].func;
                     let m = self.class_mod(defc);
                     let mut frame = self.pooled_frame(callee, m);

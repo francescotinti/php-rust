@@ -1359,3 +1359,102 @@ is_callable name: "G::j"
 array_map: [["__call","j",[1]],["__call","j",[2]]]"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 28 (S-195): the trampoline of a hidden method is named after the class declaring the magic receiver.
+#[test]
+fn the_twenty_eighth_review_trampoline_name_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "$l: ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+
+class B{ private static function pv($a=1){return 'B::pv';} static function mk(){ return static::pv(...); }
+  static function __callStatic($n,$a){return ['cs',$n,$a];} }
+class E extends B{ private static function pv($q=1){return 'E::pv';} }
+t('#1 name', function(){ is_callable(E::mk(), false, $n); return $n; });
+t('#2 call', fn()=>(E::mk())(4));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 name: "B::pv"
+#2 call: ["cs","pv",[4]]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 28 (S-195): the closure of `static::m(...)` is named after the class declaring `m`.
+#[test]
+fn the_twenty_eighth_review_inherited_name_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "$l: ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+
+class A{ static function m($a=0){ return 1; } static function mk(){ return static::m(...); } }
+class B extends A{}
+t('#1 name', function(){ is_callable(B::mk(), false, $n); return $n; });
+t('#2 name base', function(){ is_callable(A::mk(), false, $n); return $n; });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 name: "A::m"
+#2 name base: "A::m""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 28 (S-195): `$this->m(...)` wraps the private method of the creating scope, not the public one below.
+#[test]
+fn the_twenty_eighth_review_private_shadow_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "$l: ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+
+class A{ private function m($pa=0){ return ['A::m',$pa]; } function mk(){ return $this->m(...); } function fc(){ return Closure::fromCallable([$this,'m']); } }
+class B extends A{ public function m($pb=0){ return ['B::m',$pb]; } }
+t('#1 fcc named', fn()=>((new B)->mk())(...['pa'=>1]));
+t('#2 fcc cufa', fn()=>call_user_func_array((new B)->mk(),['pa'=>1]));
+t('#3 fromCallable named', fn()=>((new B)->fc())(...['pa'=>1]));
+t('#4 fcc positional', fn()=>((new B)->mk())(1));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 fcc named: ["A::m",1]
+#2 fcc cufa: ["A::m",1]
+#3 fromCallable named: ["A::m",1]
+#4 fcc positional: ["A::m",1]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 28 (S-195): a written-out `Closure::fromCallable` takes exactly one argument (the mark of the
+/// `f(...)` syntax is not an argument); a static method closure takes no instance, a method closure no new scope.
+#[test]
+fn the_twenty_eighth_review_marks_and_binding_stay_cured() {
+    let script = r##"function t($l,callable $f){echo "$l: ";try{$r=@$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+class N { static function pub($q=1){return 'N::pub';} private function j(){} function __call($n,$a){return ['__call',$n,$a];} function um($a=0){return ['um',static::class];} function mk(){ return static::um(...); } }
+class M extends N {}
+t('two arguments', fn()=>Closure::fromCallable([new N,'j'], true)(1));
+t('zero arguments', fn()=>Closure::fromCallable());
+t('static closure, instance', function(){ $g=(N::pub(...))->bindTo(new N); return $g===null?'NULL':$g(); });
+t('scope of a method closure', function(){ $g=Closure::bind((new N)->um(...), null, 'M'); return $g===null?'NULL':$g(); });
+t('instance method through static, rebound', function(){ $g=(new M)->mk()->bindTo(new M); return $g===null?'NULL':$g(); });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"two arguments: ArgumentCountError: Closure::fromCallable() expects exactly 1 argument, 2 given
+zero arguments: ArgumentCountError: Closure::fromCallable() expects exactly 1 argument, 0 given
+static closure, instance: "NULL"
+scope of a method closure: "NULL"
+instance method through static, rebound: ["um","M"]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
