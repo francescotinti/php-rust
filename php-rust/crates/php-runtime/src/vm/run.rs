@@ -361,6 +361,15 @@ impl<'m> super::Vm<'m> {
     }
 
 
+    /// After a discarding store at `at` (ip already `at + 1`): skip an idle
+    /// Sweep at `at + 1` when no frame was entered (__set, hooks) meanwhile.
+    #[inline(always)]
+    fn sweep_skip_same_frame(&mut self, top: usize, func: &Func, at: usize) {
+        if self.frames.len() == top + 1 && self.frames[top].ip == at + 1 && self.sweep_skip_next(top, func, at + 1) {
+            self.frames[top].ip = at + 2;
+        }
+    }
+
     /// S-171 L-SL1: corpo ESATTO di `Op::BinarySCSCDst` (S-108 lotto-2 W10 +
     /// S-112 H-A2b, INVARIATO) tenuto fuori linea — vi si arriva solo quando
     /// il cammino i64 dell'arm non copre l'istanza (tag, overflow, shift
@@ -1647,6 +1656,8 @@ impl<'m> super::Vm<'m> {
                     let v = self.frames[top].stack.pop().expect("StoreSlot on empty stack");
                     let old = store_slot(&mut self.frames[top].slots[*s as usize], v);
                     if let Err(old) = super::hot::drop_scalar(old) { self.gc_note(&old); } // S-194 B2
+                    // S-174 «sweep-in-op»: the Sweep's own predicate, read after the note.
+                    if self.sweep_skip_next(top, func, ip + 1) { self.frames[top].ip = ip + 2; }
                 }
                 Op::LoadVarDyn => {
                     // `$$x` read: resolve the runtime name in the current frame.
@@ -2037,6 +2048,7 @@ impl<'m> super::Vm<'m> {
                         self.binary_value_ab(*b, lhs, rhs)?
                     };
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinarySC { op: b, slot, cidx } => {
                     // Const materialised ONCE (ZStr = refcount bump) and
@@ -2071,6 +2083,7 @@ impl<'m> super::Vm<'m> {
                         self.binary_value_ab(*b, lhs, cv)?
                     };
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinaryDst { op: b, dst } => {
                     // Assign-and-discard tail: operands pop exactly like
@@ -2095,6 +2108,7 @@ impl<'m> super::Vm<'m> {
                     // il valore corrente del dst muore nello store
                     dcn!(BinaryDst: &self.frames[top].slots[*dst as usize]);
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinarySTDst { op: b, l, dst } => {
                     // S-106 leva H-A1 (ha1-criterio.out): fonde il tris
@@ -2524,6 +2538,7 @@ impl<'m> super::Vm<'m> {
                     let obj = read_slot(&self.frames[top].slots[*recv as usize]);
                     let value = if *cst { func.consts[*val as usize].to_zval() } else { self.reg_load_slot(top, func, *val) };
                     self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::FetchDimList => {
                     #[cfg(feature = "census-time")]
@@ -2588,7 +2603,10 @@ impl<'m> super::Vm<'m> {
                     let discard = matches!(func.ops.get(ip + 1), Some(Op::Pop));
                     #[cfg(any(feature = "zval-census", feature = "op-census"))]
                     let discard = false;
-                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top, discard) { continue; } // S-194 P2
+                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top, discard) {
+                        if self.frames[top].ip == ip + 2 { self.sweep_skip_same_frame(top, func, ip + 1); } // Pop folded
+                        continue;
+                    } // S-194 P2
                     let value = self.frames[top].stack.pop().expect("AssignPath value");
                     let mut keys = self.pop_keys(top, *nkeys);
                     // `$o[$k] = v` / `$o[] = v` on an ArrayAccess object dispatches `offsetSet` (a single step only); the expression yields `v`.
@@ -5114,6 +5132,7 @@ impl<'m> super::Vm<'m> {
                     let value = self.frames[top].stack.pop().expect("PropSetPop value");
                     let obj = self.frames[top].stack.pop().expect("PropSetPop object");
                     self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinaryTCPropSetPop { op: b, cidx, name, ic } => {
                     // S-108 lotto-2 W9b: BinaryTC ESATTO (funnel const-rhs,
@@ -5135,6 +5154,7 @@ impl<'m> super::Vm<'m> {
                     };
                     let obj = self.frames[top].stack.pop().expect("BinaryTCPropSetPop object");
                     self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::PropOpSet { name, op } => {
                     let rhs = self.frames[top].stack.pop().expect("PropOpSet rhs");
