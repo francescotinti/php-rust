@@ -2175,12 +2175,11 @@ impl<'m> super::Vm<'m> {
             Some(a) => a.deref_clone(),
             None => {
                 let top = self.frames.len() - 1;
-                match self.frames[top].this.clone() {
-                    Some(t) => {
-                        self.diags.push(Diag::Deprecated(
-                            "Calling get_class() without arguments is deprecated".to_string(),
-                        ));
-                        t
+                match self.frames[top].class {
+                    Some(c) => {
+                        // S-195: the SCOPE's class (not the object's), with or without `$this`.
+                        self.diags.push(Diag::Deprecated("Calling get_class() without arguments is deprecated".to_string()));
+                        return Ok(Zval::Str(PhpStr::new(self.classes[c].name.to_vec())));
                     }
                     None => {
                         return Err(PhpError::Error(

@@ -342,6 +342,7 @@ impl<'m> Vm<'m> {
         let ctx = self.frames.last().filter(|f| !f.class.is_some_and(|c| self.classes[c].methods.iter().any(|m| m.is_static && std::ptr::eq(&m.func, f.func))))
             .and_then(|f| f.this.clone()).filter(|_| !explicit || caller_class.is_some_and(|cc| super::oop::class_is_a(&self.classes, cc, cid)))
             .filter(|t| ctx_for > 0 && bound.is_none() && object_class_id(t).is_some_and(|oc| super::oop::class_is_a(&self.classes, oc, cid)));
+        let ctx_cls = ctx.as_ref().and_then(object_class_id).filter(|_| explicit); // a written-out `fromCallable` runs for the object's class
         // The refusals: the Error of the `f(...)` syntax, the TypeError of a written-out `fromCallable`.
         let mn = String::from_utf8_lossy(method).into_owned();
         let refuse = move |e: PhpError, written: String| Some(if explicit { PhpError::TypeError(format!("Failed to create closure from callable: {written}")) } else { e });
@@ -410,7 +411,7 @@ impl<'m> Vm<'m> {
             info,
             module_id: 0,
             scope: Some(scope),
-            lsb: Some(fwd.filter(|&f| super::oop::class_is_a(&self.classes, f, cid)).unwrap_or(cid)),
+            lsb: Some(fwd.filter(|&f| super::oop::class_is_a(&self.classes, f, cid)).or(ctx_cls).unwrap_or(cid)),
             walk: Default::default(),
         })))
     }

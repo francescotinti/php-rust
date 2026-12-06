@@ -911,13 +911,14 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
         $s = __reflect_closure_bind($this->__closure)[1];
         return $s === null ? null : new ReflectionClass($s);
     }
-    // The called scope: the bound $this's class when bound, else the scope
-    // class (static closures, Closure::bind(…, null, Class)) — oracle-pinned.
+    // The called scope: the bound $this's class when bound, else the closure's
+    // called class (the creating frame's), else the scope class — oracle-pinned.
     public function getClosureCalledClass() {
         if ($this->__closure === null) { return null; }
         $b = __reflect_closure_bind($this->__closure);
         if (is_object($b[0])) { return new ReflectionClass(get_class($b[0])); }
-        return $b[1] === null ? null : new ReflectionClass($b[1]);
+        $c = $b[3] ?? $b[1];
+        return $c === null ? null : new ReflectionClass($c);
     }
     public function isStatic() {
         return $this->__closure !== null && __reflect_closure_bind($this->__closure)[2];

@@ -331,7 +331,7 @@ impl<'m> super::Vm<'m> {
         Ok(Zval::Array(Rc::new(self.build_func_descriptor(func, None)?)))
     }
     /// `__reflect_closure_bind($closure)`: the closure's binding info as
-    /// `[bound_this, scopeClassName|null, is_static]` — backs
+    /// `[bound_this, scopeClassName|null, is_static, calledClassName|null]` — backs
     /// `ReflectionFunction::getClosureThis`/`getClosureScopeClass`/`isStatic`.
     pub(super) fn ho_reflect_closure_bind(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(Zval::Closure(cl)) = args.first().map(|v| v.deref_clone()) else {
@@ -345,6 +345,7 @@ impl<'m> super::Vm<'m> {
         };
         let _ = out.append(scope);
         let _ = out.append(Zval::Bool(cl.is_static));
+        let _ = out.append(cl.lsb.map_or(Zval::Null, |c| Zval::Str(PhpStr::new(self.classes[c].name.to_vec())))); // the called class
         Ok(Zval::Array(Rc::new(out)))
     }
     /// `__reflect_closure_uses($closure)`: the closure's captured variables

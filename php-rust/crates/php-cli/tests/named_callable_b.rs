@@ -1,0 +1,180 @@
+//! S-195: teeth of the pre-pin reviews from round 31 on (continues `named_callable`, which sits at its LOC cap).
+//! Expected output = the oracle's (php 8.5.7 CLI), same script.
+use std::process::{Command, Stdio};
+
+/// Reviewer round 31 (S-195): `m2_static_arrow_fn_holds_this` — no `$this` of the frame where Zend has none.
+#[test]
+fn the_thirty_first_review_static_arrow_fn_holds_this_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "#$l ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+set_error_handler(function($n,$s){echo "[E$n:$s]";return true;});
+
+class P { function im(){return 'im:'.get_class($this);} function __call($n,$a){return "call:$n";} static function __callStatic($n,$a){return "cs:$n";}
+  function a(){ return (static fn()=>static::magic(...))(); }
+  function b(){ return (static fn()=>self::im(...))(); }
+  function c(){ return (static fn()=>P::im(...))(); }
+  function d(){ return (static fn()=>Closure::fromCallable([static::class,'im']))(); }
+  function e(){ return (static fn()=>Closure::fromCallable('P::magic'))(); }
+  function f(){ return (static function(){ return static::magic(...); })(); }
+  function g(){ return (static fn()=>fn()=>static::magic(...))()(); }
+  function h(){ return (static fn()=>P::magic())(); }
+  function i(){ return (static fn()=>static::magic())(); }
+  function j(){ return (static fn()=>call_user_func('P::magic'))(); }
+  function k(){ return (static fn()=>is_callable([static::class,'im']))(); } }
+foreach(range('a','k') as $i=>$m) t($i+1, function() use($m){ $r=(new P)->$m(); return $r instanceof Closure ? $r() : $r; });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 "cs:magic"
+#2 Error: Non-static method P::im() cannot be called statically
+#3 Error: Non-static method P::im() cannot be called statically
+#4 TypeError: Failed to create closure from callable: non-static method P::im() cannot be called statically
+#5 "cs:magic"
+#6 "cs:magic"
+#7 "cs:magic"
+#8 "cs:magic"
+#9 "cs:magic"
+#10 "cs:magic"
+#11 false"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 31 (S-195): `m3_named_parent_call_scope` — no `$this` of the frame where Zend has none.
+#[test]
+fn the_thirty_first_review_named_parent_call_scope_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "#$l ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+set_error_handler(function($n,$s){echo "[E$n:$s]";return true;});
+
+class P { function im(){return 'im:'.get_class($this);}
+  function tin($w){ return match($w){ 1=>Closure::fromCallable([static::class,'im']), 2=>Closure::fromCallable(static::class.'::im'), 3=>Closure::fromCallable(['K','im']), 4=>static::im(...), 5=>K::im(...) }; } }
+class K extends P { function pName($w){ return P::tin($w); } function par($w){ return parent::tin($w); } function slf($w){ return self::tin($w); } function ths($w){ return $this->tin($w); } }
+foreach(['pName','par','slf','ths'] as $m) foreach([1,2,3,4,5] as $w) t("$m$w", fn()=>(new K)->$m($w)());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#pName1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#pName2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#pName3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#pName4 "im:K"
+#pName5 "im:K"
+#par1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#par2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#par3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#par4 "im:K"
+#par5 "im:K"
+#slf1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#slf2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#slf3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#slf4 "im:K"
+#slf5 "im:K"
+#ths1 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#ths2 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#ths3 TypeError: Failed to create closure from callable: non-static method K::im() cannot be called statically
+#ths4 "im:K"
+#ths5 "im:K""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 32 (S-195): `m1_get_class_static_fn` — the scope and the called class are read where `$this` is gone.
+#[test]
+fn the_thirty_second_review_get_class_static_fn_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "#$l ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+set_error_handler(function($n,$s){echo "[E$n:$s]";return true;});
+
+class P { 
+  function a(){ return (static fn()=>get_class())(); }
+  function b(){ return (static fn()=>array_map(fn($x)=>get_class(), [1]))(); }
+  function c(){ return (static function(){ return get_class(); })(); }
+  function d(){ return (fn()=>get_class())(); }
+  static function e(){ return (static fn()=>get_class())(); }
+  static function f(){ return (fn()=>get_class())(); }
+  function g(){ return usort_cb(static fn()=>get_class()); }
+}
+function usort_cb($f){ return $f(); }
+t('a', fn()=>(new P)->a()); t('b', fn()=>(new P)->b()); t('c', fn()=>(new P)->c()); t('d', fn()=>(new P)->d());
+t('e', fn()=>P::e()); t('f', fn()=>P::f()); t('g', fn()=>(new P)->g());"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#a [E8192:Calling get_class() without arguments is deprecated]"P"
+#b [E8192:Calling get_class() without arguments is deprecated]["P"]
+#c [E8192:Calling get_class() without arguments is deprecated]"P"
+#d [E8192:Calling get_class() without arguments is deprecated]"P"
+#e [E8192:Calling get_class() without arguments is deprecated]"P"
+#f [E8192:Calling get_class() without arguments is deprecated]"P"
+#g [E8192:Calling get_class() without arguments is deprecated]"P""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 32 (S-195): `m2_called_class_reflection` — the scope and the called class are read where `$this` is gone.
+#[test]
+fn the_thirty_second_review_called_class_reflection_stays_cured() {
+    let script = r##"function t($l,callable $f){echo "#$l ";try{$r=$f();echo json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+set_error_handler(function($n,$s){echo "[E$n:$s]";return true;});
+
+class P { static function sm(){ return 'sm:'.static::class; }
+  function cc($f){ return (new ReflectionFunction($f))->getClosureCalledClass()?->name; }
+  function a(){ return $this->cc([$this,'sm'](...)); }
+  function b(){ return $this->cc($this->sm(...)); }
+  function c(){ return $this->cc(static fn()=>1); }
+  function d(){ return $this->cc(static function(){}); }
+  function e(){ $k=new K; return $this->cc([$k,'sm'](...)); }
+  function f(){ $k=new K; return $this->cc($k->sm(...)); }
+  function g(){ return $this->cc(Closure::fromCallable([$this,'sm'])); }
+  function h(){ return $this->cc(static::sm(...)); }
+  function i(){ return $this->cc($this::sm(...)); }
+  function j(){ $x=[$this,'sm']; return $this->cc($x(...)); }
+  function k(){ return $this->cc(fn()=>1); }
+}
+class K extends P {}
+function cc($f){ return (new ReflectionFunction($f))->getClosureCalledClass()?->name; }
+foreach(['a','b','c','d','e','f','g','h','i','j','k'] as $m){ t("P$m", fn()=>(new P)->$m()); t("K$m", fn()=>(new K)->$m()); }
+t('top1', fn()=>cc([new K,'sm'](...))); t('top2', fn()=>cc((new K)->sm(...)));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#Pa "P"
+#Ka "K"
+#Pb "P"
+#Kb "K"
+#Pc "P"
+#Kc "K"
+#Pd "P"
+#Kd "K"
+#Pe "K"
+#Ke "K"
+#Pf "K"
+#Kf "K"
+#Pg "P"
+#Kg "K"
+#Ph "P"
+#Kh "K"
+#Pi "P"
+#Ki "K"
+#Pj "P"
+#Kj "K"
+#Pk "P"
+#Kk "K"
+#top1 "K"
+#top2 "K""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
