@@ -3633,7 +3633,7 @@ impl<'m> super::Vm<'m> {
                                 trace: String::from_utf8_lossy(&self.capture_trace().1).into_owned(),
                             });
                         }
-                        self.seed_traits.push((key.clone(), lt.clone()));
+                        self.seed_traits.push((key.clone(), crate::hir::seed_trait(lt)));
                     }
                 }
                 Op::DeclareClass { class } => {

@@ -389,7 +389,7 @@ impl<'f> Lowerer<'f> {
                 self.resolve_trait(&key, &asts, &mut in_progress)?;
                 // Detach from the compile-time table (only the executed branch
                 // may register it; a sibling same-name branch re-lowers).
-                let lowered = self.traits.remove(&key).expect("resolve_trait registered it");
+                let lowered = std::rc::Rc::unwrap_or_clone(self.traits.remove(&key).expect("resolve_trait registered it"));
                 let idx = self.conditional_traits.len();
                 self.conditional_traits.push((key, lowered));
                 StmtKind::DeclareTrait(idx)

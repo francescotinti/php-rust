@@ -134,7 +134,7 @@ pub fn lower_source_seeded(
     source: &[u8],
     seed_classes: &[std::rc::Rc<crate::hir::ClassDecl>],
     seed_static: usize,
-    seed_traits: &[(Vec<u8>, LoweredTrait)],
+    seed_traits: &[(Vec<u8>, std::rc::Rc<LoweredTrait>)],
     seed_globals: &[Box<[u8]>],
     seed_aliases: &[(Vec<u8>, Vec<u8>)],
     declared: &dyn Fn(&[u8]) -> Option<usize>,
@@ -160,7 +160,7 @@ pub fn lower_source_seeded(
 type Seed<'a> = (
     &'a [std::rc::Rc<crate::hir::ClassDecl>],
     usize,
-    &'a [(Vec<u8>, LoweredTrait)],
+    &'a [(Vec<u8>, std::rc::Rc<LoweredTrait>)],
     &'a [Box<[u8]>],
     &'a [(Vec<u8>, Vec<u8>)],
     &'a dyn Fn(&[u8]) -> Option<usize>,
@@ -386,16 +386,10 @@ fn lower_source_impl(
             // declared in an earlier (e.g. autoloaded) unit (step 21, trait analogue
             // of seed_classes). The keys are recorded so only this unit's *new*
             // traits are re-emitted in `Program::traits`.
-            low.traits = straits
-                .iter()
-                .map(|(k, t)| {
-                    let mut t = t.clone();
-                    // Seeded from another unit: its closures aren't in this unit's
-                    // table, so flatten must re-append and shift them.
-                    t.external = true;
-                    (k.clone(), t)
-                })
-                .collect();
+            // Seeded from another unit: already `external` (hir::seed_trait — its
+            // closures aren't in this unit's table, so flatten re-appends and
+            // shifts them); shared, not deep-copied.
+            low.traits = straits.iter().map(|(k, t)| (k.clone(), std::rc::Rc::clone(t))).collect();
             let (pfunctions, pfn_index, pstatic) = prelude_functions();
             low.functions = pfunctions;
             low.fn_index = pfn_index;
@@ -475,6 +469,7 @@ fn lower_source_impl(
             .traits
             .into_iter()
             .filter(|(k, _)| !seeded_trait_keys.contains(k))
+            .map(|(k, t)| (k, std::rc::Rc::unwrap_or_clone(t)))
             .collect(),
         const_attributes: low.const_attributes,
         deferred: low.deferred,
@@ -1139,7 +1134,7 @@ struct Lowerer<'f> {
     /// Lowerer — traits are not types and never enter `Program.classes`. Each
     /// entry is fully resolved (nested `use` already flattened), so a consuming
     /// class copies the members verbatim into its own [`ClassDecl`] (D-21.1/2/8).
-    traits: HashMap<Vec<u8>, LoweredTrait>,
+    traits: HashMap<Vec<u8>, std::rc::Rc<LoweredTrait>>,
     /// Lexical scope for the magic constants `__CLASS__` / `__FUNCTION__` /
     /// `__METHOD__` / `__TRAIT__` (step 49). PHP resolves these at compile time
     /// from the *defining* scope, so we substitute them to string literals while

@@ -190,7 +190,7 @@ impl<'f> Lowerer<'f> {
         self.defer = saved_defer;
         self.traits.insert(
             key.to_vec(),
-            LoweredTrait {
+            std::rc::Rc::new(LoweredTrait {
                 name: join_ns(&self.cur_namespace, t.name.value),
                 methods,
                 props,
@@ -200,7 +200,7 @@ impl<'f> Lowerer<'f> {
                 closures: trait_closures,
                 closure_base: clo_start as u32,
                 external: false,
-            },
+            }),
         );
         Ok(())
     }
@@ -477,12 +477,12 @@ impl<'f> Lowerer<'f> {
                 .cloned()
         };
         if let Some(tl) = trait_lc {
-            return self.traits.get(tl).and_then(pick);
+            return self.traits.get(tl).and_then(|t| pick(t));
         }
         for u in uses {
             for tn in u.trait_names.iter() {
                 let tkey = self.resolve_class(tn).to_ascii_lowercase();
-                if let Some(found) = self.traits.get(&tkey).and_then(pick) {
+                if let Some(found) = self.traits.get(&tkey).and_then(|t| pick(t)) {
                     return Some(found);
                 }
             }
