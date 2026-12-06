@@ -2539,7 +2539,7 @@ impl<'m> super::Vm<'m> {
                                 let _ = dest.append(v);
                             } else {
                                 named_here = args;
-                                dest.insert(k, v);
+                                if args { super::calls::spread_name(dest, k, v) } else { dest.insert(k, v); }
                             }
                         }
                     }

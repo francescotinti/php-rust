@@ -638,3 +638,182 @@ t(fn()=>m1());"##;
 #14 ArgumentCountError: Too few arguments to function m1(), 0 passed in Command line code on line 24 and exactly 2 expected"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 21 (S-195): a name given twice across two spreads is refused on method, static and `new` calls too.
+#[test]
+fn the_twenty_first_review_dup_root_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;++$n;try{$r=$f();echo "#$n ok ",json_encode($r),"\n";}catch(\Throwable $e){$a=$e->getTrace()[0];echo "#$n E ",get_class($e),": ",$e->getMessage(),"\n#$n line ",$e->getLine(),"\n#$n tf ",$a['function'],"\n#$n ta ",json_encode($a['args']??null),"\n";}}
+class F{ static function s($a,$b){return [$a,$b];} function m($a,$b){return [$a,$b];} function __construct($a=1,$b=2){} }
+class G{ function __construct($a,$b){} }
+function f($a,$b){return [$a,$b];}
+t(fn()=>F::s(...['b'=>1],...['b'=>2]));
+t(fn()=>(new F)->m(...['b'=>1],...['b'=>2]));
+t(fn()=>new G(...['b'=>1],...['b'=>2]));
+t(fn()=>F::s(...['a'=>1],...['a'=>2]));
+t(fn()=>(new F)->m(...['a'=>1],...['a'=>2]));
+t(fn()=>new G(...['a'=>1],...['a'=>2]));
+t(fn()=>f(...['b'=>1],...['b'=>2]));
+t(fn()=>f(...['a'=>1],...['a'=>2]));
+t(function(){$f='f';return $f(...['b'=>1],...['b'=>2]);});
+t(function(){$f='f';return $f(...['a'=>1],...['a'=>2]);});
+t(function(){$f=[new F,'m'];return $f(...['b'=>1],...['b'=>2]);});
+t(fn()=>F::s(...['a'=>1,'b'=>1],...['b'=>2]));
+t(fn()=>F::s(...['b'=>1]));
+t(fn()=>F::s(...['a'=>1]));
+t(fn()=>(new F)->m(...['b'=>1]));
+t(fn()=>new G(...['b'=>1]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 E Error: Named parameter $b overwrites previous argument
+#1 line 5
+#1 tf {closure:Command line code:5}
+#1 ta []
+#2 E Error: Named parameter $b overwrites previous argument
+#2 line 6
+#2 tf {closure:Command line code:6}
+#2 ta []
+#3 E Error: Named parameter $b overwrites previous argument
+#3 line 7
+#3 tf {closure:Command line code:7}
+#3 ta []
+#4 E Error: Named parameter $a overwrites previous argument
+#4 line 8
+#4 tf {closure:Command line code:8}
+#4 ta []
+#5 E Error: Named parameter $a overwrites previous argument
+#5 line 9
+#5 tf {closure:Command line code:9}
+#5 ta []
+#6 E Error: Named parameter $a overwrites previous argument
+#6 line 10
+#6 tf {closure:Command line code:10}
+#6 ta []
+#7 E Error: Named parameter $b overwrites previous argument
+#7 line 11
+#7 tf {closure:Command line code:11}
+#7 ta []
+#8 E Error: Named parameter $a overwrites previous argument
+#8 line 12
+#8 tf {closure:Command line code:12}
+#8 ta []
+#9 E Error: Named parameter $b overwrites previous argument
+#9 line 13
+#9 tf {closure:Command line code:13}
+#9 ta []
+#10 E Error: Named parameter $a overwrites previous argument
+#10 line 14
+#10 tf {closure:Command line code:14}
+#10 ta []
+#11 E Error: Named parameter $b overwrites previous argument
+#11 line 15
+#11 tf {closure:Command line code:15}
+#11 ta []
+#12 E Error: Named parameter $b overwrites previous argument
+#12 line 16
+#12 tf {closure:Command line code:16}
+#12 ta []
+#13 E ArgumentCountError: F::s(): Argument #1 ($a) not passed
+#13 line 2
+#13 tf s
+#13 ta [null,1]
+#14 E ArgumentCountError: Too few arguments to function F::s(), 1 passed in Command line code on line 18 and exactly 2 expected
+#14 line 2
+#14 tf s
+#14 ta [1]
+#15 E ArgumentCountError: F::m(): Argument #1 ($a) not passed
+#15 line 2
+#15 tf m
+#15 ta [null,1]
+#16 E ArgumentCountError: G::__construct(): Argument #1 ($a) not passed
+#16 line 3
+#16 tf __construct
+#16 ta [null,1]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 21 (S-195): a positional of a later spread follows the names of an earlier one on calls that build
+/// a run-time argument array (method, static, `new`).
+#[test]
+fn the_twenty_first_review_order_root_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;++$n;try{$r=$f();foreach($r as $k=>$x)echo "#$n $k ",json_encode($x),"\n";}catch(\Throwable $e){echo "#$n E ",get_class($e),": ",$e->getMessage(),"\n";}}
+function o($a,$b,$r){return ['a'=>$a,'b'=>$b,'r'=>$r];}
+class F{ function m($a=9,$b=9,...$r){return o($a,$b,$r)+['fna'=>func_num_args(),'fga'=>func_get_args()];}
+ static function s($a=9,$b=9,...$r){return o($a,$b,$r)+['fna'=>func_num_args(),'fga'=>func_get_args()];}
+ public $o; function __construct($a=9,$b=9,...$r){$this->o=o($a,$b,$r)+['fna'=>func_num_args(),'fga'=>func_get_args()];} }
+function f($a=9,$b=9,...$r){return o($a,$b,$r)+['fna'=>func_num_args(),'fga'=>func_get_args()];}
+t(fn()=>(new F)->m(...['b'=>4],...[1,'zz'=>2]));
+t(fn()=>F::s(...['b'=>4],...[1,'zz'=>2]));
+t(fn()=>(new F(...['b'=>4],...[1,'zz'=>2]))->o);
+t(function(){$o=new F;$m='m';return $o->$m(...['b'=>4],...[1,'zz'=>2]);});
+t(function(){$c='F';return $c::s(...['b'=>4,'zz'=>2],...[1]);});
+t(fn()=>(new F)->m(...['b'=>4],...[1]));
+t(fn()=>F::s(...['b'=>4],...[1]));
+t(function(){$f='f';return $f(...['b'=>4],...[1,'zz'=>2]);});
+t(function(){$f=[new F,'m'];return $f(...['b'=>4],...[1,'zz'=>2]);});
+t(fn()=>f(...['b'=>4],...[1,'zz'=>2]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 a 9
+#1 b 4
+#1 r {"0":1,"zz":2}
+#1 fna 3
+#1 fga [9,4,1]
+#2 a 9
+#2 b 4
+#2 r {"0":1,"zz":2}
+#2 fna 3
+#2 fga [9,4,1]
+#3 a 9
+#3 b 4
+#3 r {"0":1,"zz":2}
+#3 fna 3
+#3 fga [9,4,1]
+#4 a 9
+#4 b 4
+#4 r {"0":1,"zz":2}
+#4 fna 3
+#4 fga [9,4,1]
+#5 a 9
+#5 b 4
+#5 r {"0":1,"zz":2}
+#5 fna 3
+#5 fga [9,4,1]
+#6 a 9
+#6 b 4
+#6 r [1]
+#6 fna 3
+#6 fga [9,4,1]
+#7 a 9
+#7 b 4
+#7 r [1]
+#7 fna 3
+#7 fga [9,4,1]
+#8 a 9
+#8 b 4
+#8 r {"0":1,"zz":2}
+#8 fna 3
+#8 fga [9,4,1]
+#9 a 9
+#9 b 4
+#9 r {"0":1,"zz":2}
+#9 fna 3
+#9 fga [9,4,1]
+#10 a 9
+#10 b 4
+#10 r {"0":1,"zz":2}
+#10 fna 3
+#10 fga [9,4,1]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

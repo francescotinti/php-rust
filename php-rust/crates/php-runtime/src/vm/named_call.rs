@@ -40,7 +40,7 @@ fn split_spread_named(v: Zval) -> (Vec<Zval>, Named) {
                 match k {
                     Key::Int(_) if named.is_empty() => pos.push(v.deref_clone()),
                     Key::Int(_) => named.push((POS_AFTER_NAMED.into(), v.deref_clone())),
-                    Key::Str(s) => named.push((s.as_bytes().to_vec().into_boxed_slice(), v.deref_clone())),
+                    Key::Str(s) => named.push((super::calls::cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v.deref_clone())),
                 }
             }
             (pos, named)

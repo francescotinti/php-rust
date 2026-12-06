@@ -1,0 +1,59 @@
+<?php
+function t(callable $f){static $n=0;++$n;try{$r=$f();echo "#$n ok ",is_object($r)?get_class($r):json_encode($r),"\n";}catch(\Throwable $e){$a=$e->getTrace()[0];echo "#$n ",get_class($e),": ",preg_replace('/ in \\S+ on line/',' on line',$e->getMessage())," @",$e->getLine()," ",$a['function']," ",json_encode($a['args']??null),"\n";}}
+set_error_handler(function($no,$s,$f,$l){echo "[E$no $s @$l]\n";return true;});
+
+function f1($a,&...$r){return 'body';}
+function m2($a,$b){return f1(...[1]);}
+function m2o($a,$b=1){return f1(...[1]);}
+function mo2($a=1,$b){return f1(...[1]);}
+function mv(...$r){return f1(...[1]);}
+function m1v($a,...$r){return f1(...[1]);}
+function mi(int $a,string $b){return f1(...[1]);}
+function mr(&$a,$b){return f1(...[1]);}
+function mopt($a=1,$b=2){return f1(...[1]);}
+function mg($a,$b){yield f1(...[1]);}
+function m0(){return f1(...[1]);}
+#[\Deprecated] function mdep($a,$b){return f1(...[1]);}
+class K{ function m($a,$b){return f1(...[1]);} static function s($a,$b){return f1(...[1]);} 
+ function __invoke($a,$b){return f1(...[1]);} function __call($n,$a){return f1(...[1]);} }
+class K2{ function __construct($a,$b){ f1(...[1]); } }
+t(fn()=>call_user_func_array('m1v',["a"=>1,"b"=>2]));
+t(fn()=>call_user_func_array('m1v',["c"=>1]));
+t(fn()=>array_map('m1v',[1]));
+t(fn()=>(function(){$f='m1v';return $f(...['b'=>1]);})());
+t(fn()=>(function(){$f=m1v(...);return $f(1);})());
+t(fn()=>mi());
+t(fn()=>mi(1));
+t(fn()=>mi(1,2));
+t(fn()=>mi(1,2,3));
+t(fn()=>mi(b:1));
+t(fn()=>mi(a:1));
+t(fn()=>mi(a:1,b:2));
+t(fn()=>mi(b:2,a:1));
+t(fn()=>mi(c:1));
+t(fn()=>mi(1,b:2));
+t(fn()=>mi(1,a:2));
+t(fn()=>mi(...[]));
+t(fn()=>mi(...[1]));
+t(fn()=>mi(...["b"=>1]));
+t(fn()=>mi(...["a"=>1]));
+t(fn()=>call_user_func_array('mi',[]));
+t(fn()=>call_user_func_array('mi',[1]));
+t(fn()=>call_user_func_array('mi',[1,2]));
+t(fn()=>call_user_func_array('mi',["b"=>1]));
+t(fn()=>call_user_func_array('mi',["a"=>1]));
+t(fn()=>call_user_func_array('mi',["a"=>1,"b"=>2]));
+t(fn()=>call_user_func_array('mi',["c"=>1]));
+t(fn()=>array_map('mi',[1]));
+t(fn()=>(function(){$f='mi';return $f(...['b'=>1]);})());
+t(fn()=>(function(){$f=mi(...);return $f(1);})());
+t(fn()=>mr());
+t(fn()=>mr(b:1));
+t(fn()=>mr(a:1));
+t(fn()=>mr(a:1,b:2));
+t(fn()=>mr(b:2,a:1));
+t(fn()=>mr(c:1));
+t(fn()=>mr(...[]));
+t(fn()=>mr(...[1]));
+t(fn()=>mr(...["b"=>1]));
+t(fn()=>mr(...["a"=>1]));

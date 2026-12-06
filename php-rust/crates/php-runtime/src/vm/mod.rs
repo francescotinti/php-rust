@@ -11607,7 +11607,7 @@ impl<'m> Vm<'m> {
                 let _ = arr.append(a);
             }
             for (name, val) in named {
-                if &name[..] == calls::POS_AFTER_NAMED { let _ = arr.append(val); continue; }
+                if &name[..] == calls::POS_AFTER_NAMED { calls::pack_pos_after_named(&mut arr, val); continue; }
                 arr.insert(Key::Str(PhpStr::new(name.to_vec())), val);
             }
             frame.slots[1] = Zval::Array(Rc::new(arr));

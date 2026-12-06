@@ -288,11 +288,10 @@ pub(super) fn split_args_from_array_value(v: Zval) -> (Vec<Zval>, Vec<(Box<[u8]>
                     other => other.clone(),
                 };
                 match k {
-                    Key::Int(_) => positional.push(v),
+                    Key::Int(_) if named.is_empty() => positional.push(v),
+                    Key::Int(_) => named.push((POS_AFTER_NAMED.into(), v)), // S-195: a later spread's positional, as `split_spread`
                     Key::Str(s) => {
-                        let b = s.as_bytes(); // the compiler's mark of a name given twice
-                        let n = b.iter().position(|&c| c == 0).filter(|&p| b[p..].starts_with(DUP_NAME)).unwrap_or(b.len());
-                        named.push((b[..n].to_vec().into_boxed_slice(), v))
+                        named.push((cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v))
                     }
                 }
             }
@@ -357,13 +356,30 @@ fn pack_arg_pos(k: &Key, idx: usize, done: &PhpArray) -> usize {
 /// entries of the pack ahead of the named ones.
 #[cold]
 #[inline(never)]
-fn pack_pos_after_named(pack: &mut PhpArray, val: Zval) {
+pub(super) fn pack_pos_after_named(pack: &mut PhpArray, val: Zval) {
     let names: Vec<(Key, Zval)> = pack.iter().filter(|(k, _)| matches!(k, Key::Str(_))).map(|(k, v)| (k.clone(), v.clone())).collect();
     let mut out = PhpArray::new();
     for (_, v) in pack.iter().filter(|(k, _)| matches!(k, Key::Int(_))) { let _ = out.append(v.clone()); }
     let _ = out.append(val);
     for (k, v) in names { out.insert(k, v); }
     *pack = out;
+}
+
+/// A name as written: without the mark of a name given twice (`DUP_NAME`) the argument array keyed it with.
+pub(super) fn cut_dup(b: &[u8]) -> &[u8] {
+    &b[..b.iter().position(|&c| c == 0).filter(|&p| b[p..].starts_with(DUP_NAME)).unwrap_or(b.len())]
+}
+
+/// S-195: the key a run-time argument array keeps a name under when a later spread gives it again (the compiler's
+/// mark, `DUP_NAME`): the binder then sees the name twice and refuses it as Zend does.
+#[cold]
+#[inline(never)]
+pub(super) fn spread_name(dest: &mut PhpArray, k: Key, v: Zval) {
+    let k = match &k {
+        Key::Str(s) if dest.contains_key(&k) => Key::Str(PhpStr::new([s.as_bytes(), DUP_NAME, dest.len().to_string().as_bytes()].concat())),
+        _ => k,
+    };
+    dest.insert(k, v);
 }
 
 #[cold]
