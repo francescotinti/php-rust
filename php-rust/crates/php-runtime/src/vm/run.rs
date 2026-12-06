@@ -2581,7 +2581,14 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(read_dim_nullable(&base, &key));
                 }
                 Op::AssignPath { base, nkeys, append } => {
-                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top) { continue; } // S-194 P2
+                    // Runtime peephole: a following `Pop` (statement `$a[k] = v;`) is folded
+                    // into the fast path when the value is not a GC container (that Pop's
+                    // gc_note would be a no-op): no value clone, one dispatch less.
+                    #[cfg(not(any(feature = "zval-census", feature = "op-census")))]
+                    let discard = matches!(func.ops.get(ip + 1), Some(Op::Pop));
+                    #[cfg(any(feature = "zval-census", feature = "op-census"))]
+                    let discard = false;
+                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top, discard) { continue; } // S-194 P2
                     let value = self.frames[top].stack.pop().expect("AssignPath value");
                     let mut keys = self.pop_keys(top, *nkeys);
                     // `$o[$k] = v` / `$o[] = v` on an ArrayAccess object dispatches `offsetSet` (a single step only); the expression yields `v`.

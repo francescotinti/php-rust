@@ -188,7 +188,7 @@ impl<'m> Vm<'m> {
     /// array and the key is an int or a string. The write is AP1's (S-135): make_mut, set, note the
     /// displaced value.
     #[inline(never)]
-    pub(super) fn dim1_assign_fast(&mut self, base: DimBase, top: usize) -> bool {
+    pub(super) fn dim1_assign_fast(&mut self, base: DimBase, top: usize, discard: bool) -> bool {
         let st = &self.frames[top].stack;
         let n = st.len();
         if n < 2 || !matches!(st[n - 2], Zval::Long(_) | Zval::Str(_)) {
@@ -205,10 +205,18 @@ impl<'m> Vm<'m> {
         if !is_arr {
             return false;
         }
-        let st = &mut self.frames[top].stack;
-        let value = st.pop().expect("AssignPath value");
-        let vc = value.clone();
-        let key = match std::mem::replace(st.last_mut().expect("AssignPath key"), value) {
+        let fr = &mut self.frames[top];
+        let value = fr.stack.pop().expect("AssignPath value");
+        let (key, vc) = if discard && !value.is_gc_container() {
+            // Folded `Pop` (see the AssignPath handler): the expression value
+            // is not pushed, so the written value moves in without a clone.
+            fr.ip += 1;
+            (fr.stack.pop().expect("AssignPath key"), value)
+        } else {
+            let vc = value.clone();
+            (std::mem::replace(fr.stack.last_mut().expect("AssignPath key"), value), vc)
+        };
+        let key = match key {
             Zval::Long(i) => Key::Int(i),
             Zval::Str(s) => Key::from_zstr(&s),
             _ => unreachable!("peeked key"),
