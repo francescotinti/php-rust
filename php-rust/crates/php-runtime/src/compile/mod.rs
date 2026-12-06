@@ -599,6 +599,9 @@ struct FnCompiler<'a> {
     /// onto every op `emit` appends. Updated at the top of `stmt`/`expr`.
     cur_line: Line,
     consts: Vec<Const>,
+    /// First index of each `Int` / `Str` constant (same answer as the linear
+    /// `==` scan; a big array literal made that scan quadratic).
+    konst_ix: rustc_hash::FxHashMap<KonstKey, ConstIdx>,
     loops: Vec<LoopCtx>,
     ctx: &'a ProgramCtx<'a>,
     /// The class whose method (or constant thunk) is being compiled, for
@@ -718,6 +721,7 @@ impl<'a> FnCompiler<'a> {
             lines: Vec::new(),
             cur_line: 0,
             consts: Vec::new(),
+            konst_ix: Default::default(),
             loops: Vec::new(),
             ctx,
             cur_class,
@@ -882,6 +886,17 @@ impl<'a> FnCompiler<'a> {
 
     /// Intern a literal into the constant pool, returning its index.
     fn konst(&mut self, c: Const) -> ConstIdx {
+        let key = match &c { Const::Int(i) => Some(KonstKey::Int(*i)), Const::Str(s) => Some(KonstKey::Str(s.as_bytes().into())), _ => None };
+        if let Some(k) = key {
+            // Int/Str equal only their own variant (Const's `==`), so the map's
+            // first index is the scan's first match.
+            let next = self.consts.len() as ConstIdx;
+            let i = *self.konst_ix.entry(k).or_insert(next);
+            if i == next {
+                self.consts.push(c);
+            }
+            return i;
+        }
         if let Some(i) = self.consts.iter().position(|e| *e == c) {
             return i as ConstIdx;
         }
@@ -1975,3 +1990,7 @@ fn expr_name(k: &ExprKind) -> String {
     };
     format!("expression {n}")
 }
+
+/// Key of [`FnCompiler::konst`]'s index (the variants it can hash exactly).
+#[derive(PartialEq, Eq, Hash)]
+enum KonstKey { Int(i64), Str(Box<[u8]>) }
