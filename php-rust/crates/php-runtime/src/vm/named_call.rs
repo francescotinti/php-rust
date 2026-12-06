@@ -69,6 +69,7 @@ impl<'m> Vm<'m> {
         if self.prelude_unknown_name(&callee, &named) {
             // A function written in PHP inside the prelude does not always carry PHP's parameter
             // names: a name it lacks is not refused, the values go in array order (as before S-195).
+            magic_named_check(&named)?;
             let mut args = args;
             args.extend(named.into_iter().map(|(_, v)| v));
             return self.invoke_value(callee, args);
@@ -464,4 +465,23 @@ pub(super) fn pack_pos_after_named(pack: &mut PhpArray, val: Zval) {
     let _ = out.append(val);
     for (k, v) in names { out.insert(k, v); }
     *pack = out;
+}
+
+/// S-195: the named arguments of an engine-provided static method with ONE parameter (`Enum::from` / `tryFrom`),
+/// bound and refused in argument order as [`build_named_frame`] would.
+#[cold]
+#[inline(never)]
+pub(super) fn one_param_named(pname: &[u8], args: Vec<Zval>, named: Named) -> Result<Option<Zval>, PhpError> {
+    let mut val = args.into_iter().next();
+    for (n, v) in named {
+        if &n[..] == POS_ORDER { return Err(pos_after_named()); }
+        if &n[..] == POS_AFTER_NAMED {
+            if val.is_none() { val = Some(v); }
+            continue;
+        }
+        if &n[..] != pname { return Err(PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(&n)))); }
+        if val.is_some() { return Err(dup_named(&n)); }
+        val = Some(v);
+    }
+    Ok(val)
 }

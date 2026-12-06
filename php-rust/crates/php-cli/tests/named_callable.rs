@@ -1067,3 +1067,55 @@ t(fn()=>M::zz(...['a'=>1],...[2,3],a: 4));"##;
 #16 Error: Named parameter $a overwrites previous argument @24"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 23 (S-195): `Enum::from` / `tryFrom` bind and refuse named arguments as a one-parameter function
+/// does (unknown name, name given twice, positional after a name in one unpacking).
+#[test]
+fn the_twenty_third_review_enum_root_stays_cured() {
+    let script = r##"set_error_handler(function($no,$s){global $W;$W[]=preg_replace('/, called in.*/','',$s);return true;});
+function t(callable $f){static $n=0;global $W;$W=[];$n++;try{$r=$f();$s="ok ".json_encode($r);}catch(\Throwable $e){$s=get_class($e).": ".preg_replace('/, called in.*/','',$e->getMessage())." @".$e->getLine();}echo "#$n $s",$W?" W=".json_encode($W):"","\n";}
+enum Z:int{case Zero=0;case One=1; static function viaSelf(...$x){return self::from(...$x);}}
+enum S:string{case Emp='';case A='a';}
+$z='Z';$from='from';
+t(fn()=>Z::from(...['k'=>1,5]));
+t(fn()=>S::from(...['k'=>1,'q']));
+t(fn()=>Z::from(...['k'=>1,'x']));
+t(fn()=>Z::tryFrom(...['k'=>1,[]]));
+t(fn()=>S::tryFrom(...['k'=>1,new stdClass]));
+t(fn()=>Z::from(...['value'=>1,7]));
+t(fn()=>Z::tryFrom(...['value'=>1,[]]));
+t(fn()=>Z::from(...['k'=>1],...[5]));
+t(fn()=>$z::from(...['k'=>1,5]));
+t(fn()=>Z::$from(...['k'=>1,5]));
+t(fn()=>Z::viaSelf(...['k'=>1,5]));
+t(fn()=>Z::from(...['value'=>5],...['value'=>1]));
+t(fn()=>Z::from(1, value: 1));
+t(fn()=>Z::tryFrom(value: 1));
+t(fn()=>Z::from(...['value'=>1]));
+t(fn()=>Z::tryFrom(...[9]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Error: Unknown named parameter $k @6
+#2 Error: Unknown named parameter $k @7
+#3 Error: Unknown named parameter $k @8
+#4 Error: Unknown named parameter $k @9
+#5 Error: Unknown named parameter $k @10
+#6 Error: Cannot use positional argument after named argument during unpacking @11
+#7 Error: Cannot use positional argument after named argument during unpacking @12
+#8 Error: Unknown named parameter $k @13
+#9 Error: Unknown named parameter $k @14
+#10 Error: Unknown named parameter $k @15
+#11 Error: Cannot use positional argument after named argument during unpacking @16
+#12 Error: Named parameter $value overwrites previous argument @17
+#13 Error: Named parameter $value overwrites previous argument @18
+#14 ok 1
+#15 ok 1
+#16 ok null"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
