@@ -3243,6 +3243,11 @@ impl<'m> super::Vm<'m> {
                 "method_exists() expects exactly 2 arguments".to_string(),
             ));
         };
+        if let Zval::Closure(_) = a0.deref_clone() {
+            let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
+            let m = m.as_bytes();
+            return Ok(Zval::Bool([&b"__invoke"[..], b"bind", b"bindTo", b"call", b"fromCallable"].iter().any(|n| m.eq_ignore_ascii_case(n))));
+        }
         let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else {
             return Ok(Zval::Bool(false));
         };
@@ -7403,7 +7408,7 @@ impl<'m> super::Vm<'m> {
             Zval::Array(a) => {
                 a.len() == 2
                     && a.get(&Key::Int(0))
-                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_)))
+                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_) | Zval::Closure(_)))
                     && a.get(&Key::Int(1)).is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_)))
             }
             Zval::Ref(r) => Self::callable_syntax_only(&r.borrow()),

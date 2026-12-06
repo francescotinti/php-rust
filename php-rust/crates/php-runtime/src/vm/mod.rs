@@ -11220,6 +11220,7 @@ impl<'m> Vm<'m> {
                     return false;
                 }
                 let Zval::Str(m) = &elems[1] else { return false };
+                if matches!(elems[0], Zval::Closure(_)) { return m.as_bytes().eq_ignore_ascii_case(b"__invoke"); }
                 match self.class_id_from_value(&elems[0]) {
                     Some(cid) => {
                         let is_obj = matches!(elems[0], Zval::Object(_));

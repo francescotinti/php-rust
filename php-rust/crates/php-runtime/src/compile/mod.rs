@@ -37,6 +37,7 @@ use crate::hir::{
 
 mod names;
 mod named_defaults;
+mod ref_spread;
 mod class;
 mod func;
 pub(crate) mod reg_lower;

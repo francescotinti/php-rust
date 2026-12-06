@@ -1997,6 +1997,9 @@ impl<'a> super::FnCompiler<'a> {
             // avoid the extra cell.
             _ => {
                 if let Some(place) = expr_field_place(first) {
+                    if rest.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) {
+                        return self.ref_builtin_spread_rmw(name, first, &place, rest);
+                    }
                     let (base, steps) = self.field_path(&place)?;
                     self.emit(Op::MakeRef { base, steps: steps.into() });
                     self.push_value_args(rest)?;

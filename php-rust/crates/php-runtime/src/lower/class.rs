@@ -147,7 +147,6 @@ impl<'f> Lowerer<'f> {
             }
         }
         self.cur_trait = saved_trait;
-        let trait_closures: Vec<FnDecl> = self.closures[clo_start..].to_vec();
         // Resolve any nested traits before flattening their members in.
         for u in &uses {
             for tn in u.trait_names.iter() {
@@ -177,8 +176,10 @@ impl<'f> Lowerer<'f> {
             (&own_m, &own_p, &own_s, &own_c),
             (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
             &mut abstract_methods,
-            line,
+            line, true,
         )?;
+        // After flattening: nested traits' appended closures belong to this trait too.
+        let trait_closures: Vec<FnDecl> = self.closures[clo_start..].to_vec();
         // The trait's own members come first; members pulled in from nested
         // traits follow (PHP lists own properties before inherited-via-trait
         // ones). Precedence is already enforced inside flatten_into.
@@ -228,7 +229,7 @@ impl<'f> Lowerer<'f> {
             &mut Vec<crate::hir::ClassConstDecl>,
         ),
         abstract_methods: &mut Vec<Box<[u8]>>,
-        line: Line,
+        line: Line, into_trait: bool,
     ) -> Result<(), LowerError> {
         let (own_m, own_p, own_s, own_c) = own;
         let (methods, props, static_props, consts) = out;
@@ -306,13 +307,12 @@ impl<'f> Lowerer<'f> {
                         })
                     }
                 };
-                // A trait seeded from another unit carries its own closures: append
-                // them to this unit's table and shift the method bodies' closure
-                // indices by the append offset (cross-unit trait-closure fix).
-                let mshift: i32 = if lt.external && !lt.closures.is_empty() {
+                // Append the trait's closures and shift its methods by the offset when it
+                // comes from another unit, or always into a trait consumer; shifts compose.
+                let mshift: i32 = if (lt.external || into_trait) && !lt.closures.is_empty() {
                     let delta = self.closures.len() as i32 - lt.closure_base as i32;
                     for mut c in lt.closures.iter().cloned() {
-                        c.closure_shift = delta;
+                        c.closure_shift += delta;
                         self.closures.push(c);
                     }
                     delta
@@ -342,7 +342,7 @@ impl<'f> Lowerer<'f> {
                     }
                     from_trait.insert(m_lc, (torig.clone(), m.decl.name.clone()));
                     let mut m = m.clone();
-                    m.decl.closure_shift = mshift;
+                    m.decl.closure_shift += mshift;
                     methods.push(m);
                 }
                 for p in &lt.props {
@@ -869,7 +869,7 @@ impl<'f> Lowerer<'f> {
                 (&own_m, &own_p, &own_s, &own_c),
                 (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
                 &mut abstract_req,
-                line,
+                line, false,
             )?;
             methods.extend(t_methods);
             props.extend(t_props);
@@ -1190,7 +1190,7 @@ impl<'f> Lowerer<'f> {
                 (&own_m, &own_p, &own_s, &own_c),
                 (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
                 &mut abstract_req,
-                line,
+                line, false,
             )?;
             methods.extend(t_methods);
             consts.extend(t_consts);

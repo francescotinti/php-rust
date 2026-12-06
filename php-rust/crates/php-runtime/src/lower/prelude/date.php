@@ -228,7 +228,9 @@ class DateTime implements DateTimeInterface {
         // (then $r[0] is already the epoch and $r[1] its display label); the
         // wall time anchors in the $timezone argument or the default zone.
         $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
-        $d = new DateTime("@" . ($r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0])));
+        // `static`, constructor not run (php_date_instantiate on the called scope).
+        $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $d->__ts = $r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0]);
         $d->__tz = $tzName;
         $d->__us = $r[2];
         return $d;
@@ -435,7 +437,9 @@ class DateTimeImmutable implements DateTimeInterface {
         if ($r === false) { return false; }
         // Wall time unless the string carried a zone (see DateTime).
         $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
-        $d = new DateTimeImmutable("@" . ($r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0])));
+        // `static`, constructor not run (php_date_instantiate on the called scope).
+        $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $d->__ts = $r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0]);
         $d->__tz = $tzName;
         $d->__us = $r[2];
         return $d;

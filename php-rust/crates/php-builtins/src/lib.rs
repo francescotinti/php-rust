@@ -20,6 +20,7 @@ mod dateparse;
 mod encoding;
 mod env;
 mod html;
+mod html_utf8;
 mod idn;
 mod file;
 mod realpath_cache;

@@ -654,6 +654,8 @@ impl<'m> Vm<'m> {
                 let cid = self.resolve_dynamic_class(&elems[0])?;
                 self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
             }
+            // `[$closure, '__invoke']` (Laravel's Arr::map over a callable).
+            Zval::Closure(_) if method.eq_ignore_ascii_case(b"__invoke") => self.invoke_value(elems[0].clone(), args),
             _ => Err(not_callable()),
         };
 
@@ -884,10 +886,14 @@ impl<'m> Vm<'m> {
     /// `eval::closure_method`.
     pub(super) fn closure_instance_method(
         &mut self,
-        cl: &Closure,
+        cl: &Rc<Closure>,
         method: &[u8],
         args: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        // `$c->__invoke(...)` is the closure itself (Closure::__invoke).
+        if method.eq_ignore_ascii_case(b"__invoke") {
+            return self.call_callable(Zval::Closure(Rc::clone(cl)), args);
+        }
         if method.eq_ignore_ascii_case(b"bindTo") {
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
@@ -998,6 +1004,11 @@ impl<'m> Vm<'m> {
                 Some(Zval::Array(a)) => {
                     let elems: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
                     if elems.len() == 2 {
+                        if let (Zval::Closure(cl), Zval::Str(m)) = (&elems[0], &elems[1]) {
+                            if m.as_bytes().eq_ignore_ascii_case(b"__invoke") {
+                                return Ok(Zval::Closure(Rc::clone(cl)));
+                            }
+                        }
                         if let Zval::Str(m) = &elems[1] {
                             if let Some(c) =
                                 self.make_method_closure(&elems[0], m.as_bytes(), caller_class)
