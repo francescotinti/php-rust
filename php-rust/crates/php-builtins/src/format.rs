@@ -234,7 +234,8 @@ pub(crate) fn format_impl(
     diags: &mut Diags,
 ) -> Result<Vec<u8>, PhpError> {
     let required = max_arg_index(fmt) + 1;
-    let mut out = Vec::with_capacity(fmt.len());
+    // Headroom for the converted arguments: avoids 2-3 regrowths per call.
+    let mut out = Vec::with_capacity(fmt.len() + 8 * args.len() + 16);
     let mut i = 0;
     let mut next_arg = 1usize; // args[0] is the format itself.
 

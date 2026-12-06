@@ -7028,10 +7028,17 @@ impl<'m> super::Vm<'m> {
     /// variants, so the call goes through [`Self::run_value_builtin`] for the
     /// faithful rendered-stream interleaving.
     pub(super) fn ho_format(&mut self, name: &[u8], args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let mut argv = Vec::with_capacity(args.len());
-        for a in args {
-            argv.push(self.format_resolve_objects(a)?);
-        }
+        // A scalar argument resolves to itself (format_resolve_objects is
+        // deref_clone + identity): all-scalar calls skip the rebuild.
+        let argv = if args.iter().all(|a| !matches!(a, Zval::Object(_) | Zval::Array(_) | Zval::Ref(_))) {
+            args
+        } else {
+            let mut argv = Vec::with_capacity(args.len());
+            for a in args {
+                argv.push(self.format_resolve_objects(a)?);
+            }
+            argv
+        };
         let f = match self.registry.get(name) {
             Some(Builtin::Value(f)) => *f,
             _ => return Err(undefined_builtin(name)),
