@@ -26,7 +26,7 @@ use mago_syntax::ast::{
     Use, UseItems, UseType, Variable,
 };
 use mago_syntax::parser::parse_file;
-mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, ClassIndex, ParsedUnit, SeedNames, TraitBase, TraitTable};
+mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, unit_file_owned, ClassIndex, ParsedUnit, SeedNames, TraitBase, TraitTable};
 
 use crate::hir::{
     BinOp, Capture, ClassDecl, ExprKind, FnDecl, HintKind, Line, LoweredTrait, MethodDecl, Param,

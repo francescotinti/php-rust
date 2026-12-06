@@ -6282,7 +6282,7 @@ impl<'m> Vm<'m> {
         // unit-load chain so later includes key their cache on it.
         self.unit_chain_fp = fp_mix(self.unit_chain_fp, b"eval", src);
         let mut eval_pure = true;
-        let program = match self.lower_unit(b"eval()'d code", src, &mut eval_pure)? {
+        let program = match self.lower_unit(b"eval()'d code", src.to_vec(), &mut eval_pure)? {
             Ok(p) => p,
             Err(_) => return Ok(Zval::Bool(false)),
         };
@@ -6763,18 +6763,18 @@ impl<'m> Vm<'m> {
     fn lower_unit(
         &mut self,
         name: &[u8],
-        src: &[u8],
+        src: Vec<u8>, // moved into the parsed unit's File (no copy of the source)
         pure: &mut bool,
     ) -> Result<Result<Program, crate::LowerError>, PhpError> {
         if self.main_hir.is_none() {
-            return Ok(crate::lower_source(name, src));
+            return Ok(crate::lower_source(name, &src));
         }
         // Names already autoload-attempted: a second surfacing means the
         // lowering cannot use what the autoload loaded (the name is known to
         // the VM but not resolvable by the seeded lowerer) — surface the
         // failure instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
-        let (arena, ufile) = (bumpalo::Bump::new(), crate::unit_file(name, src));
+        let (arena, ufile) = (bumpalo::Bump::new(), crate::unit_file_owned(name, src));
         let parsed = crate::parse_unit(&arena, &ufile); // once: an autoload retry only re-lowers
         loop {
             let (index, traits) = (self.seed_class_index(), self.seed_trait_base());
@@ -7436,7 +7436,7 @@ impl<'m> Vm<'m> {
         // autoload PhpError cannot leak a stack frame.
         #[cfg(feature = "mem-census")]
         census_nested_lc_push();
-        let lowered = self.lower_unit(&key, &content, &mut pure);
+        let lowered = self.lower_unit(&key, std::mem::take(&mut content), &mut pure);
         #[cfg(feature = "mem-census")]
         let nested_lc_ns = census_nested_lc_pop();
         let program = match lowered? {

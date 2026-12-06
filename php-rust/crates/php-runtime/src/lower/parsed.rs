@@ -23,7 +23,11 @@ pub fn parse_unit<'a>(arena: &'a Bump, file: &'a File) -> ParsedUnit<'a> {
 }
 
 pub fn unit_file(name: &[u8], source: &[u8]) -> File {
-    File::ephemeral(Cow::Owned(name.to_vec()), Cow::Owned(source.to_vec()))
+    unit_file_owned(name, source.to_vec())
+}
+
+pub fn unit_file_owned(name: &[u8], source: Vec<u8>) -> File {
+    File::ephemeral(Cow::Owned(name.to_vec()), Cow::Owned(source))
 }
 
 /// [`lower_source_seeded`] over an already parsed unit.
