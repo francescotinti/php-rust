@@ -1013,7 +1013,7 @@ impl<'a> super::FnCompiler<'a> {
             // Only a *contiguous* combined list is expressible (a hole would
             // need the builtin's default value); anything else keeps the error.
             if let Some(pnames) = builtin_param_names(bname) {
-                if let Some(combined) = reorder_named_args(args, named, pnames) {
+                if let Some(combined) = reorder_named_args(bname, args, named, pnames) {
                     return self.call(name, fallback, &combined, &[]);
                 }
             }

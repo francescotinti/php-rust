@@ -36,6 +36,7 @@ use crate::hir::{
 };
 
 mod names;
+mod named_defaults;
 mod class;
 mod func;
 pub(crate) mod reg_lower;
@@ -1758,6 +1759,7 @@ fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
         b"class_exists" | b"interface_exists" | b"enum_exists" | b"trait_exists" => {
             &[b"class", b"autoload"]
         }
+        b"str_getcsv" => &[b"string", b"separator", b"enclosure", b"escape"],
         _ => return None,
     })
 }
@@ -1767,6 +1769,7 @@ fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
 /// is unknown, collides with a positional, repeats, or would leave a hole (the
 /// builtin's default is not expressible at compile time).
 fn reorder_named_args(
+    bname: &[u8],
     args: &[Expr],
     named: &[(Box<[u8]>, Expr)],
     pnames: &[&[u8]],
@@ -1785,6 +1788,7 @@ fn reorder_named_args(
         }
         slots[p] = Some(ex.clone());
     }
+    named_defaults::fill_holes(bname, &mut slots, args.first().or(named.first().map(|(_, e)| e)).map_or(0, |e| e.line));
     let filled = slots.iter().take_while(|s| s.is_some()).count();
     if slots[filled..].iter().any(|s| s.is_some()) {
         return None; // a hole would need the builtin's default value

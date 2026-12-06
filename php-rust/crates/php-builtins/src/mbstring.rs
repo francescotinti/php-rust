@@ -1151,6 +1151,7 @@ pub fn mb_detect_order(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
                     .map(|s| s.iter().copied().filter(|b| *b != b' ').collect())
                     .collect(),
             };
+            let items: Vec<Vec<u8>> = items.into_iter().flat_map(expand_auto).collect();
             let mut resolved: Vec<&'static str> = Vec::new();
             for raw in &items {
                 match resolve_encoding(raw) {
@@ -1797,10 +1798,17 @@ fn parse_enc_list(v: &Zval, ctx: &mut Ctx) -> Vec<Vec<u8>> {
     };
     // Drop empty/whitespace-only entries so `''` parses to zero encodings (PHP
     // then raises "must specify at least one encoding").
-    names
-        .into_iter()
-        .filter(|n| !n.trim_ascii().is_empty())
-        .collect()
+    names.into_iter().filter(|n| !n.trim_ascii().is_empty()).flat_map(expand_auto).collect()
+}
+
+/// `"auto"` in an encoding list is the language's auto-detect list; under
+/// PHP's default `mbstring.language=neutral` that is ASCII, UTF-8.
+fn expand_auto(n: Vec<u8>) -> Vec<Vec<u8>> {
+    if n.trim_ascii().eq_ignore_ascii_case(b"auto") {
+        vec![b"ASCII".to_vec(), b"UTF-8".to_vec()]
+    } else {
+        vec![n]
+    }
 }
 
 /// mb_convert_encoding($string, $to_encoding[, $from_encoding=null]): transcode
