@@ -139,7 +139,7 @@ impl<'f> Lowerer<'f> {
                             };
                             return Ok(Expr {
                                 line,
-                                kind: ExprKind::AssignRef { target, source },
+                                kind: ExprKind::AssignRef { target: Box::new(target), source: Box::new(source) },
                             });
                         }
                     }
@@ -1893,7 +1893,7 @@ impl<'f> Lowerer<'f> {
                 });
                 return Ok(Expr {
                     line,
-                    kind: ExprKind::AssignRef { target: tgt_place, source },
+                    kind: ExprKind::AssignRef { target: Box::new(tgt_place), source: Box::new(source) },
                 });
             }
         }
@@ -1952,11 +1952,11 @@ impl<'f> Lowerer<'f> {
                         kind: crate::hir::StmtKind::Expr(Expr {
                             line,
                             kind: ExprKind::AssignRef {
-                                target: place,
-                                source: Place {
+                                target: Box::new(place),
+                                source: Box::new(Place {
                                     base: PlaceBase::Local(temp),
                                     steps: Vec::new(),
-                                },
+                                }),
                             },
                         }),
                     };

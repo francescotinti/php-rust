@@ -2112,6 +2112,10 @@ pub fn run_module_with_hir<'m>(
             error_log: std::mem::take(&mut vm.error_log),
         };
         std::mem::forget(vm);
+        // The parked include/eval modules are pure bytecode (no resources,
+        // no destructors): freeing them one by one was ~1.3% of a Laravel
+        // `artisan list`. Same post-semantic leak as the Vm above.
+        std::mem::forget(retain);
         return outcome;
     }
     VmOutcome {

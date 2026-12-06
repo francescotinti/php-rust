@@ -918,7 +918,7 @@ pub enum ExprKind {
     /// Both sides are [`Place`]s: a bare variable (empty `steps`, step 11a) or an
     /// array element (`$x = &$a[0]`, `$a[0] = &$x`, step 11d-2). After this, a
     /// write through either side is visible through the other (D-R3/D-R4/D-R12).
-    AssignRef { target: Place, source: Place },
+    AssignRef { target: Box<Place>, source: Box<Place> },
     /// `$target = &f(...)` — bind `target` as a reference alias of the cell a
     /// by-reference function returns (step 13, D-13.5). `call` is an
     /// [`ExprKind::Call`]; it is invoked *raw* (its `Zval::Ref` result is not
