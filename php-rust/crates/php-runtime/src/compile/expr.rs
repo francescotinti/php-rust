@@ -1272,21 +1272,12 @@ impl<'a> super::FnCompiler<'a> {
                     }
                     let Some(place) = expr_field_place(first) else {
                         // `current(f(...))` / `key(<temp>)`: PHP 8 takes these
-                        // BY VALUE (they only read the pointer, which for a
-                        // temporary sits at the first element) — evaluate into
-                        // a temp slot and call. The pointer-WRITING family
-                        // (reset/end/next/prev) keeps the honest error.
-                        if canon.as_ref() == b"current" || canon.as_ref() == b"key" {
-                            let tmp = self.alloc_temp();
-                            self.expr(first)?;
-                            // BindRefTo REPLACES the temp's binding — a plain
-                            // StoreSlot would write *through* a stale ref left
-                            // in the reused temp by an earlier alias call.
-                            self.emit(Op::BindRefTo {
-                                base: FieldBase::Local(tmp),
-                                steps: [].into(),
-                            });
-                            self.emit(Op::Pop);
+                        // BY VALUE (they only read the pointer) — no notice. A
+                        // call result elsewhere (`end(explode(…))`) works on the
+                        // temp after PHP's notice; other non-places: byref_temp.
+                        let quiet = canon.as_ref() == b"current" || canon.as_ref() == b"key";
+                        if quiet || Self::byref_temp_applies(&canon, first) {
+                            let tmp = self.byref_temp(&canon, first, quiet)?;
                             self.push_value_args(rest)?;
                             self.emit(Op::CallHostBuiltinRef {
                                 name: canon.into(),
@@ -1669,6 +1660,12 @@ impl<'a> super::FnCompiler<'a> {
                         if let Some(place) = expr_field_place(a) {
                             let (base, steps) = self.field_path(&place)?;
                             self.emit(Op::MakeRef { base, steps: steps.into() });
+                            continue;
+                        }
+                        // A call result: SEND_VAR_NO_REF's notice, then by value.
+                        if super::byref_temp::is_call(a) {
+                            self.expr(a)?;
+                            self.emit_byref_notice();
                             continue;
                         }
                         let msg = if in_pack {
@@ -2054,6 +2051,14 @@ impl<'a> super::FnCompiler<'a> {
                     let (f, sc) = crate::vm::builtin_fast::ref_parts(&self.ctx.registry, name);
                     self.emit(Op::CallBuiltinRefCell { name: name.into(), argc: rest.len() as u32, f, sc });
                     self.clear_temp_binding(root_tmp);
+                    self.free_temp();
+                    return Ok(());
+                }
+                if Self::byref_temp_applies(name, first) {
+                    let slot = self.byref_temp(name, first, false)?;
+                    self.push_value_args(rest)?;
+                    let (f, sc) = crate::vm::builtin_fast::ref_parts(&self.ctx.registry, name);
+                    self.emit(Op::CallBuiltinRef { name: name.into(), slot, argc: rest.len() as u32, f, sc });
                     self.free_temp();
                     return Ok(());
                 }
