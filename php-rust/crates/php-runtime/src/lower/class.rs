@@ -103,6 +103,16 @@ impl<'f> Lowerer<'f> {
                 line,
             });
         }
+        // Missing nested trait → surfaced BEFORE the member loop (the autoload retry re-lowers
+        // the unit; Carbon's `Date` uses ~20 traits); declared case: PSR-4 is case-sensitive.
+        for u in t.members.iter().filter_map(|m| if let ClassLikeMember::TraitUse(u) = m { Some(u) } else { None }) {
+            for tn in u.trait_names.iter() {
+                let fqn = self.resolve_class(tn);
+                if !self.traits.contains_key(&fqn.to_ascii_lowercase()) && !asts.contains_key(&fqn.to_ascii_lowercase()) {
+                    return Err(LowerError::UndefinedClass { name: fqn, kind: MissingSym::Trait, line });
+                }
+            }
+        }
         // No late binding inside trait bodies: a trait's members are copied
         // verbatim into consumers — possibly in *other* units, where a deferred
         // declaration's index into this unit's `deferred` table would dangle
@@ -151,17 +161,7 @@ impl<'f> Lowerer<'f> {
         for u in &uses {
             for tn in u.trait_names.iter() {
                 let fqn = self.resolve_class(tn);
-                let nk = fqn.to_ascii_lowercase();
-                // Unknown nested trait: surface it with its declared case so the
-                // autoload retry hands the autoloader `N\Trait`, not `n\trait`
-                // (Composer's classmap and PSR-4 paths are case-sensitive).
-                if !self.traits.contains_key(&nk) && !asts.contains_key(&nk) {
-                    return Err(LowerError::UndefinedClass {
-                        name: fqn,
-                        kind: MissingSym::Trait,
-                        line,
-                    });
-                }
+                let nk = fqn.to_ascii_lowercase(); // known to exist: pre-checked above
                 self.resolve_trait(&nk, asts, in_progress)?;
             }
         }
