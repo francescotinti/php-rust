@@ -43,3 +43,4 @@ php-builtins.workspace = true
 log.workspace = true
 libc = "0.2"
 mimalloc.workspace = true
+libmimalloc-sys.workspace = true

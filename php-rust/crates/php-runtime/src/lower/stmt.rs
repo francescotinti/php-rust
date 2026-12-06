@@ -172,11 +172,37 @@ impl<'f> Lowerer<'f> {
             }
 
             Statement::Unset(node) => {
+                // `unset($$x)` / `unset(${expr})`: the NAME is a runtime value —
+                // a hidden host call clears it in the current frame (Blade's
+                // component prologue). Left-to-right order is kept by splitting
+                // the static places around each dynamic one.
+                let mut out: Vec<Stmt> = Vec::new();
                 let mut places = Vec::new();
                 for v in node.values.iter() {
+                    if let Expression::Variable(var @ (Variable::Nested(_) | Variable::Indirect(_))) = v {
+                        if !places.is_empty() {
+                            out.push(Stmt { line, kind: StmtKind::Unset(std::mem::take(&mut places)) });
+                        }
+                        let name = self.lower_variable_name(var, line)?;
+                        let call = ExprKind::Call {
+                            name: b"__unset_var".to_vec().into(),
+                            fallback: None,
+                            args: vec![name],
+                            named: Vec::new(),
+                        };
+                        out.push(Stmt { line, kind: StmtKind::Expr(crate::hir::Expr { line, kind: call }) });
+                        continue;
+                    }
                     places.push(self.lower_place(v, line)?);
                 }
-                StmtKind::Unset(places)
+                if out.is_empty() {
+                    StmtKind::Unset(places)
+                } else {
+                    if !places.is_empty() {
+                        out.push(Stmt { line, kind: StmtKind::Unset(places) });
+                    }
+                    StmtKind::Block(out)
+                }
             }
 
             Statement::Global(node) => {
@@ -389,7 +415,7 @@ impl<'f> Lowerer<'f> {
                 self.resolve_trait(&key, &asts, &mut in_progress)?;
                 // Detach from the compile-time table (only the executed branch
                 // may register it; a sibling same-name branch re-lowers).
-                let lowered = self.traits.remove(&key).expect("resolve_trait registered it");
+                let lowered = std::rc::Rc::unwrap_or_clone(self.traits.remove(&key).expect("resolve_trait registered it"));
                 let idx = self.conditional_traits.len();
                 self.conditional_traits.push((key, lowered));
                 StmtKind::DeclareTrait(idx)

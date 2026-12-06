@@ -192,3 +192,90 @@ class NamedNodeMap implements \IteratorAggregate, \Countable {
     public function count(): int { return $this->length; }
     public function getIterator(): \Iterator { return new \ArrayIterator($this->__items); }
 }
+// ext/random, Secure engine only (Laravel's Arr::random/shuffle, Symfony
+// ByteString, nette Random). The output is CSPRNG data, so any uniform
+// algorithm is observably PHP's. Seeded engines (Mt19937, PcgOneseq128XslRr64,
+// Xoshiro256StarStar) need PHP's exact sequences: correct-or-absent, not
+// declared; a user-defined Engine is rejected rather than mis-driven.
+namespace Random;
+class RandomError extends \Error {}
+class BrokenRandomEngineError extends RandomError {}
+class RandomException extends \Exception {}
+interface Engine { public function generate(): string; }
+interface CryptoSafeEngine extends Engine {}
+namespace Random\Engine;
+final class Secure implements \Random\CryptoSafeEngine {
+    public function generate(): string { return \random_bytes(8); }
+}
+namespace Random;
+final class Randomizer {
+    public $engine;
+    public function __construct(?Engine $engine = null) {
+        if ($engine !== null && !($engine instanceof Engine\Secure)) {
+            throw new \Error('Random\Randomizer: only the Random\Engine\Secure engine is supported by phpr');
+        }
+        $this->engine = $engine ?? new Engine\Secure();
+    }
+    public function nextInt(): int { return \random_int(0, \PHP_INT_MAX); }
+    public function nextFloat(): float { return \random_int(0, (1 << 53) - 1) / (float) (1 << 53); }
+    public function getInt(int $min, int $max): int {
+        if ($max < $min) {
+            throw new \ValueError('Random\Randomizer::getInt(): Argument #2 ($max) must be greater than or equal to argument #1 ($min)');
+        }
+        return \random_int($min, $max);
+    }
+    public function getBytes(int $length): string {
+        if ($length < 1) {
+            throw new \ValueError('Random\Randomizer::getBytes(): Argument #1 ($length) must be greater than 0');
+        }
+        return \random_bytes($length);
+    }
+    public function shuffleArray(array $array): array {
+        $a = \array_values($array);
+        for ($i = \count($a) - 1; $i > 0; $i--) {
+            $j = \random_int(0, $i);
+            $t = $a[$i]; $a[$i] = $a[$j]; $a[$j] = $t;
+        }
+        return $a;
+    }
+    public function shuffleBytes(string $bytes): string {
+        for ($i = \strlen($bytes) - 1; $i > 0; $i--) {
+            $j = \random_int(0, $i);
+            $t = $bytes[$i]; $bytes[$i] = $bytes[$j]; $bytes[$j] = $t;
+        }
+        return $bytes;
+    }
+    public function pickArrayKeys(array $array, int $num): array {
+        if ($array === []) {
+            throw new \ValueError('Random\Randomizer::pickArrayKeys(): Argument #1 ($array) must not be empty');
+        }
+        $keys = \array_keys($array);
+        $n = \count($keys);
+        if ($num < 1 || $num > $n) {
+            throw new \ValueError('Random\Randomizer::pickArrayKeys(): Argument #2 ($num) must be between 1 and the number of elements in argument #1 ($array)');
+        }
+        // Choose $num distinct positions, then report them in array order (as PHP does).
+        $pos = \range(0, $n - 1);
+        for ($i = 0; $i < $num; $i++) {
+            $j = \random_int($i, $n - 1);
+            $t = $pos[$i]; $pos[$i] = $pos[$j]; $pos[$j] = $t;
+        }
+        $chosen = \array_slice($pos, 0, $num);
+        \sort($chosen);
+        $out = [];
+        foreach ($chosen as $p) { $out[] = $keys[$p]; }
+        return $out;
+    }
+    public function getBytesFromString(string $string, int $length): string {
+        if ($string === '') {
+            throw new \ValueError('Random\Randomizer::getBytesFromString(): Argument #1 ($string) must not be empty');
+        }
+        if ($length < 1) {
+            throw new \ValueError('Random\Randomizer::getBytesFromString(): Argument #2 ($length) must be greater than 0');
+        }
+        $max = \strlen($string) - 1;
+        $out = '';
+        for ($i = 0; $i < $length; $i++) { $out .= $string[\random_int(0, $max)]; }
+        return $out;
+    }
+}

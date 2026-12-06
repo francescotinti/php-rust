@@ -57,6 +57,33 @@ pub fn parse_csv_line(line: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> Vec<Vec
     fields
 }
 
+/// Whether `buf` ends inside a still-open enclosed field (the scan of `parse_field`):
+/// `fgetcsv` then reads the next physical line into the same record, like PHP.
+pub fn ends_in_open_enclosure(buf: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> bool {
+    let mut i = 0;
+    loop {
+        if buf.get(i) == Some(&enc) {
+            i += 1;
+            loop {
+                match buf.get(i) {
+                    None => return true,
+                    Some(&b) if Some(b) == esc && i + 1 < buf.len() => i += 2,
+                    Some(&b) if b == enc && buf.get(i + 1) == Some(&enc) => i += 2,
+                    Some(&b) if b == enc => { i += 1; break; }
+                    Some(_) => i += 1,
+                }
+            }
+        }
+        while i < buf.len() && buf[i] != sep {
+            i += 1;
+        }
+        if i >= buf.len() {
+            return false;
+        }
+        i += 1;
+    }
+}
+
 /// Parse a single field starting at `i`; returns `(field_bytes, index_at_sep_or_end)`.
 fn parse_field(line: &[u8], mut i: usize, sep: u8, enc: u8, esc: Option<u8>) -> (Vec<u8>, usize) {
     let mut field = Vec::new();

@@ -124,6 +124,11 @@ impl IniTable {
         add("max_input_vars", "1000", INI_PERDIR | INI_SYSTEM, false, false);
         add("default_socket_timeout", "60", INI_ALL, false, false);
         add("precision", "14", INI_ALL, false, false);
+        add("highlight.comment", "#FF8000", INI_ALL, true, false);
+        add("highlight.default", "#0000BB", INI_ALL, true, false);
+        add("highlight.html", "#000000", INI_ALL, true, false);
+        add("highlight.keyword", "#007700", INI_ALL, true, false);
+        add("highlight.string", "#DD0000", INI_ALL, true, false);
         add("serialize_precision", "-1", INI_ALL, false, false);
         // phpr resolves includes against the working directory only; ".:" is
         // the value its include-failure messages always embedded. Settable

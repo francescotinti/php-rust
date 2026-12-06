@@ -5,6 +5,8 @@ use std::borrow::Cow;
 
 use super::*;
 mod cmp_fast;
+mod dim_fast;
+mod slot_load;
 
 // S-102 punto 4 (A-BA-103-1): hook compatti del census pila operandi —
 // `scn!(Sito: op)` conta una esecuzione dell'arm, `scn!(Sito: Prim = n)`
@@ -358,44 +360,14 @@ impl<'m> super::Vm<'m> {
         self.binary_value_ab(b, lhs, rhs)
     }
 
-    /// Owned slot read with the semantics of the `LoadVar` the lowering pass
-    /// folded away (WP-44 v3, re-armed S-97.1): queue the PHP 8 "Undefined
-    /// variable" warning on `Undef` — the pass folds a slot only after
-    /// proving the slot's name equals the LoadVar's name const, so the
-    /// message is byte-identical — and deref-clone a Ref. The name resolves
-    /// seed-aware (`unit_slot_name`): a linked `{main}` cedes its
-    /// `slot_names` table to the VM seed prefix (WP-65) AFTER the pass ran,
-    /// and the seed prefix is byte-identical to the ceded table by contract.
-    fn reg_load_slot(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
-        let i = slot as usize;
-        if matches!(self.frames[top].slots[i], Zval::Undef) {
-            let msg = format!(
-                "Undefined variable ${}",
-                String::from_utf8_lossy(
-                    super::unit_slot_name(&self.seed_globals, f, i).unwrap_or(b"")
-                )
-            );
-            self.diags.push(Diag::Warning(msg));
-        }
-        read_slot(&self.frames[top].slots[i])
-    }
 
-    /// Sink a fused result into a slot, replicating `Op::StoreSlot` in full:
-    /// typed-ref coercion guard, write-through via [`store_slot`], `gc_note`
-    /// on the overwritten value.
-    fn reg_store_slot(&mut self, top: usize, dst: u16, v: Zval) -> Result<(), PhpError> {
-        let i = dst as usize;
-        let mut v = v;
-        if !self.typed_refs.is_empty() {
-            if let Zval::Ref(cell) = &self.frames[top].slots[i] {
-                let cell = Rc::clone(cell);
-                let strict = self.frames[top].module.strict;
-                v = self.typed_ref_assign(&cell, v, strict)?;
-            }
+    /// After a discarding store at `at` (ip already `at + 1`): skip an idle
+    /// Sweep at `at + 1` when no frame was entered (__set, hooks) meanwhile.
+    #[inline(always)]
+    fn sweep_skip_same_frame(&mut self, top: usize, func: &Func, at: usize) {
+        if self.frames.len() == top + 1 && self.frames[top].ip == at + 1 && self.sweep_skip_next(top, func, at + 1) {
+            self.frames[top].ip = at + 2;
         }
-        let old = store_slot(&mut self.frames[top].slots[i], v);
-        self.gc_note(&old);
-        Ok(())
     }
 
     /// S-171 L-SL1: corpo ESATTO di `Op::BinarySCSCDst` (S-108 lotto-2 W10 +
@@ -649,7 +621,9 @@ impl<'m> super::Vm<'m> {
         }
         #[cfg(not(any(feature = "op-census", feature = "gc-census")))]
         {
-            matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
+            // gc_idle[1] implies gc_idle[0]: a busy GC answers with one load (a destructor
+            // frame then just runs its inert Sweep).
+            self.gc_idle[0] && matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
         }
     }
 
@@ -997,14 +971,16 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if raw & crate::bytecode::PropIc::RO != 0 { self.ro_mark_slot(o, slot); } // S-194 P4
-                    let wr = match super::field_plain::write_slot(o, slot, value.clone()) { Ok(old) => old, Err(v) => self.write_stale_slot(&target, name, cur, v)? }; // S-194 P3
+                    // A discarded result (`PropSetPop`) moves the value into the slot instead of cloning it.
+                    let (to_write, kept) = if DISCARD { (value, None) } else { (value.clone(), Some(value)) };
+                    let wr = match super::field_plain::write_slot(o, slot, to_write) { Ok(old) => old, Err(v) => self.write_stale_slot(&target, name, cur, v)? }; // S-194 P3
                     if let Some(old) = wr {
                         #[cfg(feature = "zval-census")]
                         super::zvalcensus::note_gcnote_site_propset_old();
                         self.gc_note(&old);
                         dcn!(PropSet: &old); // il vecchio valore muore qui
                     }
-                    if !DISCARD {
+                    if let Some(value) = kept {
                         scn!(PropSet: Push = 1);
                         self.frames[top].stack.push(value);
                     }
@@ -1614,6 +1590,8 @@ impl<'m> super::Vm<'m> {
                         dcn!(Pop: &v);
                         if let Err(v) = super::hot::drop_scalar(v) { self.gc_note(&v); } // S-194 B2; il valore scartato muore a fine scope
                     }
+                    // Expression statement tail `Pop; Sweep`: the Sweep's own predicate, after the note.
+                    if self.sweep_skip_next(top, func, ip + 1) { self.frames[top].ip = ip + 2; }
                 }
                 Op::Dup => {
                     let v = super::hot::clone_hot(self.frames[top].stack.last().expect("Dup on empty stack")); // S-194 B2
@@ -1682,6 +1660,8 @@ impl<'m> super::Vm<'m> {
                     let v = self.frames[top].stack.pop().expect("StoreSlot on empty stack");
                     let old = store_slot(&mut self.frames[top].slots[*s as usize], v);
                     if let Err(old) = super::hot::drop_scalar(old) { self.gc_note(&old); } // S-194 B2
+                    // S-174 «sweep-in-op»: the Sweep's own predicate, read after the note.
+                    if self.sweep_skip_next(top, func, ip + 1) { self.frames[top].ip = ip + 2; }
                 }
                 Op::LoadVarDyn => {
                     // `$$x` read: resolve the runtime name in the current frame.
@@ -1907,15 +1887,13 @@ impl<'m> super::Vm<'m> {
                         };
                         // The message reports the *call site* line (the caller's
                         // current op), recovered from the EXC-3b line table.
-                        let line = if self.frames.len() >= 2 {
-                            self.cur_line(self.frames.len() - 2)
-                        } else {
-                            self.cur_line(top)
-                        };
+                        let caller = if self.frames.len() >= 2 { self.frames.len() - 2 } else { top };
+                        let line = self.cur_line(caller);
                         let qualifier = if *exactly { "exactly" } else { "at least" };
+                        // …and the caller's FILE (an included unit's, not the main script's).
                         let msg = format!(
                             "Too few arguments to function {name}(), {argc} passed in {} on line {line} and {qualifier} {required} expected",
-                            String::from_utf8_lossy(&self.module.file)
+                            String::from_utf8_lossy(&self.frames[caller].module.file)
                         );
                         return Err(PhpError::ArgumentCountError(msg));
                     }
@@ -2072,6 +2050,7 @@ impl<'m> super::Vm<'m> {
                         self.binary_value_ab(*b, lhs, rhs)?
                     };
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinarySC { op: b, slot, cidx } => {
                     // Const materialised ONCE (ZStr = refcount bump) and
@@ -2106,6 +2085,7 @@ impl<'m> super::Vm<'m> {
                         self.binary_value_ab(*b, lhs, cv)?
                     };
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinaryDst { op: b, dst } => {
                     // Assign-and-discard tail: operands pop exactly like
@@ -2122,10 +2102,15 @@ impl<'m> super::Vm<'m> {
                     }
                     dcn!(BinaryDst: &lhs); // consumati da binary_value_ab
                     dcn!(BinaryDst: &rhs);
-                    let res = self.binary_value_ab(*b, lhs, rhs)?;
+                    // binary_fast in line (binary_value_ab's own first step, operands dropped the same way).
+                    let res = match binary_fast(*b, &lhs, &rhs) {
+                        Some(r) => r,
+                        None => self.binary_value_ab(*b, lhs, rhs)?,
+                    };
                     // il valore corrente del dst muore nello store
                     dcn!(BinaryDst: &self.frames[top].slots[*dst as usize]);
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinarySTDst { op: b, l, dst } => {
                     // S-106 leva H-A1 (ha1-criterio.out): fonde il tris
@@ -2299,7 +2284,6 @@ impl<'m> super::Vm<'m> {
                 Op::IncDecSlotJmp { slot, inc, addr } => {
                     // S-107 lotto: il trigramma IncDecSlot;Pop;Jump del
                     // back-edge di loop — incremento poi salto incondizionato.
-                    self.incdec_slot_discard(top, *slot, *inc)?;
                     // S-174 leva «Sweep-in-op» braccio C = «back-edge fuso» (criterio
                     // wp174-harness/s174-criterio.md p.2): se la meta del salto è il
                     // CmpJmpSC di testa del loop e il suo fast path è in dominio (const
@@ -2308,11 +2292,12 @@ impl<'m> super::Vm<'m> {
                     // all'op che lo segue): un dispatch in meno per iterazione. Ogni miss
                     // ⇒ `ip = addr`, il CmpJmpSC gira come oggi (corpo esatto compreso).
                     // Spento sotto op-census (il CmpJmpSC resta contato dal suo handler).
-                    let a = *addr as usize;
-                    self.frames[top].ip = a;
-                    // S-194 A3: the same for a `CmpJmpSS` head (limit in a variable).
+                    // S-194 A3: the same for a `CmpJmpSS` head (limit in a variable),
+                    // on one frame borrow (`incdec_backedge`, cmp_fast.rs).
                     #[cfg(not(feature = "op-census"))]
-                    self.backedge_cmp(top, func, a);
+                    self.incdec_backedge(top, func, *slot, *inc, *addr as usize)?;
+                    #[cfg(feature = "op-census")]
+                    { self.incdec_slot_discard(top, *slot, *inc)?; self.frames[top].ip = *addr as usize; }
                 }
                 Op::CmpJmpSS { op, l, r, addr, when } => {
                     if self.cmp_jmp_ss(top, func, *op, *l, *r)? == *when {
@@ -2546,62 +2531,16 @@ impl<'m> super::Vm<'m> {
                     }
                     self.frames[top].stack.push(arr);
                 }
-                Op::FetchDim => {
-                    #[cfg(feature = "census-time")]
-                    let _ct = super::census_time::scope(super::census_time::Class::Arr);
-                    let key = self.frames[top].stack.pop().expect("FetchDim key");
-                    let base = self.frames[top].stack.pop().expect("FetchDim base");
-                    // WP-33 T1b guard: Array base + Long/Str key (census:
-                    // 98.8% of FetchDim in the WP suites) resolved with ONE
-                    // canonical-key lookup, skipping the ArrayAccess probe
-                    // and the diag-ful funnel. Key canonicalization matches
-                    // coerce_key ("5" → Int(5) via Key::from_zstr); float
-                    // keys (deprecation), Bool/Null/Ref keys and Ref/Str/
-                    // object bases all fail the guard → generic. A MISS
-                    // (key absent) also falls through so the "Undefined
-                    // array key" warning keeps its single source of truth.
-                    if let Zval::Array(a) = &base {
-                        let k = match &key {
-                            Zval::Long(i) => Some(Key::Int(*i)),
-                            Zval::Str(s) => Some(Key::from_zstr(s)),
-                            _ => None,
-                        };
-                        if let Some(v) = k.as_ref().and_then(|k| a.get(k)) {
-                            let v = v.deref_clone();
-                            // The pending-diag flush MUST stay on the hit
-                            // path (trap #1): a warning staged by the
-                            // preceding op surfaces AT this read, and a
-                            // throwing error handler unwinds from HERE.
-                            if self.diags_rendered < self.diags.len() {
-                                let line = self.cur_line(top);
-                                self.flush_diags(line)?;
-                                let top = self.frames.len() - 1;
-                                self.frames[top].stack.push(v);
-                                continue;
-                            }
-                            self.frames[top].stack.push(v);
-                            continue;
-                        }
-                    }
-                    // `$o[$k]` on an ArrayAccess object dispatches `offsetGet` (step 51).
-                    if let Some(recv) = self.as_arrayaccess(&base) {
-                        self.enter_object_method(recv, b"offsetGet", vec![key], RetMode::Stack)?;
-                        continue;
-                    }
-                    let v = read_dim_warn(&base, &key, &mut self.diags)?;
-                    // Deliver the undefined-key warning AT the faulting read:
-                    // Zend raises it synchronously, and a throwing user error
-                    // handler (PHPUnit's expectWarning) must unwind from THIS
-                    // statement — a deferred flush surfaced it at a later op,
-                    // outside the test's expectation scope (WP-18, Tests_Locale).
-                    if self.diags_rendered < self.diags.len() {
-                        let line = self.cur_line(top);
-                        self.flush_diags(line)?;
-                        let top = self.frames.len() - 1;
-                        self.frames[top].stack.push(v);
-                        continue;
-                    }
-                    self.frames[top].stack.push(v);
+                Op::FetchDim => self.fetch_dim_stack(top)?,
+                // `$a[$k]` / `$a['k']` fused (run/dim_fast.rs).
+                Op::FetchDimSS { base, key } => self.fetch_dim_slot(top, func, *base, Ok(*key))?,
+                Op::FetchDimSC { base, cidx } => self.fetch_dim_slot(top, func, *base, Err(*cidx))?,
+                Op::PropSetRecvPop { recv, val, cst, name, ic } => {
+                    // LoadSlot(recv) (silent), then LoadVar (warning parity) or the const, then PropSetPop.
+                    let obj = read_slot(&self.frames[top].slots[*recv as usize]);
+                    let value = if *cst { func.consts[*val as usize].to_zval() } else { self.reg_load_slot(top, func, *val) };
+                    self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::FetchDimList => {
                     #[cfg(feature = "census-time")]
@@ -2659,7 +2598,17 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(read_dim_nullable(&base, &key));
                 }
                 Op::AssignPath { base, nkeys, append } => {
-                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top) { continue; } // S-194 P2
+                    // Runtime peephole: a following `Pop` (statement `$a[k] = v;`) is folded
+                    // into the fast path when the value is not a GC container (that Pop's
+                    // gc_note would be a no-op): no value clone, one dispatch less.
+                    #[cfg(not(any(feature = "zval-census", feature = "op-census")))]
+                    let discard = matches!(func.ops.get(ip + 1), Some(Op::Pop));
+                    #[cfg(any(feature = "zval-census", feature = "op-census"))]
+                    let discard = false;
+                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top, discard) {
+                        if self.frames[top].ip == ip + 2 { self.sweep_skip_same_frame(top, func, ip + 1); } // Pop folded
+                        continue;
+                    } // S-194 P2
                     let value = self.frames[top].stack.pop().expect("AssignPath value");
                     let mut keys = self.pop_keys(top, *nkeys);
                     // `$o[$k] = v` / `$o[] = v` on an ArrayAccess object dispatches `offsetSet` (a single step only); the expression yields `v`.
@@ -2987,17 +2936,35 @@ impl<'m> super::Vm<'m> {
                     // Spread `$f(...$a)`: the arguments are the values of a runtime
                     // array (the callee sits beneath it), expanded in order.
                     let argsval = self.frames[top].stack.pop().expect("CallValueArgs array");
-                    let args = args_from_array_value(argsval);
                     let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
-                    self.invoke_value(callee, args)?;
+                    // String keys bind as named arguments for a function named
+                    // by a string (PHP 8.1); other callees keep the plain path.
+                    match callee.deref_clone() {
+                        Zval::Str(s) => {
+                            let (args, named) = split_args_from_array_value(argsval);
+                            self.invoke_named_with_names(s.as_bytes(), args, named)?;
+                        }
+                        _ => {
+                            let args = args_from_array_value(argsval);
+                            self.invoke_value(callee, args)?;
+                        }
+                    }
                 }
                 Op::CallNsFallbackArgs { name, fallback } => {
                     // Spread on the two-step namespaced lookup: arguments from a
                     // runtime array, resolution deferred like `CallNsFallback`.
                     let argsval =
                         self.frames[top].stack.pop().expect("CallNsFallbackArgs array");
-                    let args = args_from_array_value(argsval);
-                    self.invoke_named_fallback(&name, &fallback, args)?;
+                    let (args, named) = split_args_from_array_value(argsval);
+                    if named.is_empty() {
+                        self.invoke_named_fallback(&name, &fallback, args)?;
+                    } else if self.is_name_callable(&name) {
+                        self.invoke_named_with_names(&name, args, named)?;
+                    } else if self.is_name_callable(&fallback) {
+                        self.invoke_named_with_names(&fallback, args, named)?;
+                    } else {
+                        return Err(undefined_builtin(&name));
+                    }
                 }
                 Op::Throw => {
                     let v = self.frames[top].stack.pop().expect("throw operand");
@@ -3664,7 +3631,7 @@ impl<'m> super::Vm<'m> {
                                 trace: String::from_utf8_lossy(&self.capture_trace().1).into_owned(),
                             });
                         }
-                        self.seed_traits.push((key.clone(), lt.clone()));
+                        self.seed_traits.push((key.clone(), crate::hir::seed_trait(lt)));
                     }
                 }
                 Op::DeclareClass { class } => {
@@ -3755,7 +3722,7 @@ impl<'m> super::Vm<'m> {
                         cf.argc = n as u32;
                         for i in (0..n).rev() {
                             let a = caller[top].stack.pop().expect("call argument");
-                            cf.slots[i] = decay_arg(a);
+                            bind_arg(&mut cf.slots[i], a);
                         }
                         if matches!(callee.ops.first(), Some(Op::CheckArity { .. })) {
                             cf.ip = 1;
@@ -4465,7 +4432,7 @@ impl<'m> super::Vm<'m> {
                     // Stamp line/file/trace on a `new`-constructed Throwable, after
                     // its property-init thunk ran (which would otherwise clobber
                     // `trace`), leaving the object on the stack (EXC-3b/3c).
-                    let thr = matches!((self.frames[top].stack.last(), self.throwable_id), (Some(Zval::Object(o)), Some(t)) if self.instance_of(o.borrow().class_id as ClassId, t)); // S-194 N1: no handle clone for the common non-Throwable
+                    let thr = matches!((self.frames[top].stack.last(), self.throwable_id), (Some(Zval::Object(o)), Some(t)) if self.is_throwable_class(o.borrow().class_id as ClassId, t)); // S-194 N1: no handle clone for the common non-Throwable
                     if thr { let obj = self.frames[top].stack.last().cloned().expect("object"); self.stamp_throwable_location(&obj); }
                     
                 }
@@ -5167,6 +5134,7 @@ impl<'m> super::Vm<'m> {
                     let value = self.frames[top].stack.pop().expect("PropSetPop value");
                     let obj = self.frames[top].stack.pop().expect("PropSetPop object");
                     self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinaryTCPropSetPop { op: b, cidx, name, ic } => {
                     // S-108 lotto-2 W9b: BinaryTC ESATTO (funnel const-rhs,
@@ -5188,6 +5156,7 @@ impl<'m> super::Vm<'m> {
                     };
                     let obj = self.frames[top].stack.pop().expect("BinaryTCPropSetPop object");
                     self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::PropOpSet { name, op } => {
                     let rhs = self.frames[top].stack.pop().expect("PropOpSet rhs");
@@ -7095,7 +7064,7 @@ impl<'m> super::Vm<'m> {
             cf.argc = n as u32;
             for i in (0..n).rev() {
                 let a = caller[top].stack.pop().expect("MethodCall argument");
-                cf.slots[i] = decay_arg(a);
+                bind_arg(&mut cf.slots[i], a);
             }
             cf.this = Some(caller[top].stack.pop().expect("MethodCall receiver"));
             cf.class = Some(defc);
@@ -7141,7 +7110,7 @@ impl<'m> super::Vm<'m> {
         }
         for i in 0..n {
             let a = std::mem::replace(&mut frame.slots[i], Zval::Undef);
-            frame.slots[i] = decay_arg(a);
+            bind_arg(&mut frame.slots[i], a);
         }
         frame.this = Some(recv);
         frame.class = Some(defc);

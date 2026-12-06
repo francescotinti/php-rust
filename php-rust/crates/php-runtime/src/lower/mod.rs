@@ -26,6 +26,7 @@ use mago_syntax::ast::{
     Use, UseItems, UseType, Variable,
 };
 use mago_syntax::parser::parse_file;
+mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, unit_file_owned, ClassIndex, ParsedUnit, SeedNames, TraitBase, TraitTable};
 
 use crate::hir::{
     BinOp, Capture, ClassDecl, ExprKind, FnDecl, HintKind, Line, LoweredTrait, MethodDecl, Param,
@@ -37,6 +38,7 @@ mod stmt;
 mod class;
 mod curl_consts;
 mod expr;
+mod var_dyn;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,7 +136,7 @@ pub fn lower_source_seeded(
     source: &[u8],
     seed_classes: &[std::rc::Rc<crate::hir::ClassDecl>],
     seed_static: usize,
-    seed_traits: &[(Vec<u8>, LoweredTrait)],
+    seed_traits: &[(Vec<u8>, std::rc::Rc<LoweredTrait>)],
     seed_globals: &[Box<[u8]>],
     seed_aliases: &[(Vec<u8>, Vec<u8>)],
     declared: &dyn Fn(&[u8]) -> Option<usize>,
@@ -150,7 +152,7 @@ pub fn lower_source_seeded(
             seed_traits,
             seed_globals,
             seed_aliases,
-            declared,
+            SeedNames::Declared(declared),
             seed_conditional,
         )),
         defer,
@@ -160,10 +162,10 @@ pub fn lower_source_seeded(
 type Seed<'a> = (
     &'a [std::rc::Rc<crate::hir::ClassDecl>],
     usize,
-    &'a [(Vec<u8>, LoweredTrait)],
+    &'a [(Vec<u8>, std::rc::Rc<LoweredTrait>)],
     &'a [Box<[u8]>],
     &'a [(Vec<u8>, Vec<u8>)],
-    &'a dyn Fn(&[u8]) -> Option<usize>,
+    SeedNames<'a>,
     &'a rustc_hash::FxHashSet<Vec<u8>>,
 );
 
@@ -225,9 +227,13 @@ fn lower_source_impl(
     let phase_seeded = seed.is_some();
     #[cfg(feature = "mem-census")]
     let phase_t0 = std::time::Instant::now();
-    let arena = Bump::new();
-    let file = File::ephemeral(Cow::Owned(name.to_vec()), Cow::Owned(source.to_vec()));
-    let program = parse_file(&arena, &file);
+    let (arena, file) = (Bump::new(), unit_file(name, source));
+    lower_parsed_impl(name, &file, parse_file(&arena, &file), seed, defer, #[cfg(feature = "mem-census")] (phase_seeded, phase_t0))
+}
+
+/// The lowering half of [`lower_source_impl`] (also `parsed::lower_parsed_seeded`).
+pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax::ast::Program<'_>, seed: Option<Seed<'_>>, defer: DeferPolicy,
+    #[cfg(feature = "mem-census")] (phase_seeded, phase_t0): (bool, std::time::Instant)) -> Result<Program, LowerError> {
     // Lexparse accumulates HERE (every seeded pass, retries included);
     // lowerhir accumulates on the happy path only — a lower that errors
     // mid-pass (autoload retry) loses its partial HIR tail, declared.
@@ -255,7 +261,7 @@ fn lower_source_impl(
         return Err(LowerError::Parse(msg));
     }
 
-    let mut low = Lowerer::new(&file, name);
+    let mut low = Lowerer::new(file, name);
     low.defer = match defer {
         DeferPolicy::All => DeferConf::All,
         DeferPolicy::No => DeferConf::No,
@@ -309,7 +315,7 @@ fn lower_source_impl(
                 a1w.close();
             }
             low.classes = pclasses;
-            low.class_index = pindex;
+            low.class_index = ClassIndex::from_map(pindex);
             low.functions = pfunctions;
             low.fn_index = pfn_index;
             // Start the unit's `static $x` ids past the prelude's own bindings:
@@ -347,7 +353,9 @@ fn lower_source_impl(
             low.classes = sclasses.to_vec();
             low.seed_class_len = sclasses.len();
             low.seed_conditional = seed_conditional.clone();
-            let mut ci: HashMap<Vec<u8>, usize> = HashMap::default();
+            let mut trait_base = None;
+            match declared { SeedNames::Index(ix, tb) => (low.class_index, trait_base) = (ix, Some(tb)), SeedNames::Declared(declared) => { // vm/seed_index.rs keeps it
+            let mut ci: HashMap<Vec<u8>, usize> = HashMap::with_capacity_and_hasher(sclasses.len(), Default::default());
             for (i, cd) in sclasses.iter().enumerate() {
                 // WP-70 S-70.2: a seed entry is eagerly resolvable only if its
                 // name is DECLARED (runtime class table) — a conditional
@@ -363,14 +371,8 @@ fn lower_source_impl(
                     // un-executed branch). ONLY for seed-conditional names:
                     // for plain classes the seed position is authoritative
                     // (elision can skew id alignment — hk regression).
-                    let idx = if seed_conditional.contains(&key)
-                        && rid < sclasses.len()
-                        && sclasses[rid].name.to_ascii_lowercase() == key
-                    {
-                        rid
-                    } else {
-                        i
-                    };
+                    let cond = seed_conditional.contains(&key) && rid < sclasses.len() && sclasses[rid].name.to_ascii_lowercase() == key;
+                    let idx = if cond { rid } else { i };
                     ci.entry(key).or_insert(idx);
                 }
             }
@@ -381,21 +383,15 @@ fn lower_source_impl(
                     ci.entry(alias.to_ascii_lowercase()).or_insert(i);
                 }
             }
-            low.class_index = ci;
+            low.class_index = ClassIndex::from_map(ci); } }
             // Seed already-loaded traits so a `use T` here resolves against a trait
             // declared in an earlier (e.g. autoloaded) unit (step 21, trait analogue
             // of seed_classes). The keys are recorded so only this unit's *new*
             // traits are re-emitted in `Program::traits`.
-            low.traits = straits
-                .iter()
-                .map(|(k, t)| {
-                    let mut t = t.clone();
-                    // Seeded from another unit: its closures aren't in this unit's
-                    // table, so flatten must re-append and shift them.
-                    t.external = true;
-                    (k.clone(), t)
-                })
-                .collect();
+            // Seeded from another unit: already `external` (hir::seed_trait — its
+            // closures aren't in this unit's table, so flatten re-appends and
+            // shifts them); shared, not deep-copied.
+            low.traits = TraitTable::new(trait_base.unwrap_or_else(|| std::rc::Rc::new(straits.iter().map(|(k, t)| (k.clone(), std::rc::Rc::clone(t))).collect())));
             let (pfunctions, pfn_index, pstatic) = prelude_functions();
             low.functions = pfunctions;
             low.fn_index = pfn_index;
@@ -405,7 +401,6 @@ fn lower_source_impl(
             low.static_count = sstatic.max(pstatic);
         }
     }
-    let seeded_trait_keys: HashSet<Vec<u8>> = low.traits.keys().cloned().collect();
     // Hoist function declarations first, so a call may textually precede its
     // definition (PHP's function hoisting). Bodies are lowered here; the main
     // pass below skips the declaration statements (they are no-ops). Each hoist
@@ -471,11 +466,7 @@ fn lower_source_impl(
         classes: low.classes,
         // Carry only the traits *this* unit declared (not the seeded ones), so the
         // VM can accumulate them into its cross-unit trait image.
-        traits: low
-            .traits
-            .into_iter()
-            .filter(|(k, _)| !seeded_trait_keys.contains(k))
-            .collect(),
+        traits: low.traits.into_own().map(|(k, t)| (k, std::rc::Rc::unwrap_or_clone(t))).collect(),
         const_attributes: low.const_attributes,
         deferred: low.deferred,
         used_conditional_seed: low.used_conditional_seed.get(),
@@ -798,7 +789,7 @@ type LoweredPrelude = (
     Vec<std::rc::Rc<ClassDecl>>,
     HashMap<Vec<u8>, usize>,
     Vec<std::rc::Rc<FnDecl>>,
-    HashMap<Vec<u8>, usize>,
+    ClassIndex, // fn name index: shared base, cloned per unit without copying
     // The prelude's own `static $x` binding count: every unit's counter must
     // start past it, or a prelude static would alias (or overflow) user cells.
     usize,
@@ -895,7 +886,7 @@ mod main_chain_fp_tests {
 /// The prelude's *functions* only (table + name→index), for the seeded
 /// (`include`/`eval`) lowering path — it takes its classes from the seed image,
 /// so cloning the cached prelude classes there would be pure waste.
-fn prelude_functions() -> (Vec<std::rc::Rc<FnDecl>>, HashMap<Vec<u8>, usize>, usize) {
+fn prelude_functions() -> (Vec<std::rc::Rc<FnDecl>>, ClassIndex, usize) {
     PRELUDE_CACHE.with(|c| {
         let p = c.get_or_init(lower_prelude_uncached);
         (p.2.clone(), p.3.clone(), p.4)
@@ -1024,7 +1015,7 @@ fn lower_prelude_uncached() -> LoweredPrelude {
             arena.chunk_capacity()
         );
     }
-    (low.classes, low.class_index, low.functions, low.fn_index, low.static_count)
+    (low.classes, low.class_index.into_map(), low.functions, ClassIndex::from_map(low.fn_index.into_map()), low.static_count)
 }
 
 /// A name→slot scope: the script globals, or one function's locals. Holds the
@@ -1080,7 +1071,7 @@ struct Lowerer<'f> {
     /// Hoisted top-level user functions and a name→index map (ASCII-lowercased,
     /// since PHP function names are case-insensitive).
     functions: Vec<std::rc::Rc<FnDecl>>,
-    fn_index: HashMap<Vec<u8>, usize>,
+    fn_index: ClassIndex,
     /// Indices into `functions` that are *conditional* declarations (registered at
     /// run time by `DeclareFn`, not resolvable by name eagerly).
     conditional_fns: rustc_hash::FxHashSet<usize>,
@@ -1122,7 +1113,7 @@ struct Lowerer<'f> {
     /// Hoisted user classes and a name→index map (ASCII-lowercased; PHP class
     /// names are case-insensitive), step 19.
     classes: Vec<std::rc::Rc<ClassDecl>>,
-    class_index: HashMap<Vec<u8>, usize>,
+    class_index: ClassIndex,
     /// How many leading `classes` entries came from the cross-unit seed image
     /// (0 for a standalone/main lowering). A statement-level class whose name
     /// maps into the seed prefix is a RE-declaration from a re-included file
@@ -1139,7 +1130,7 @@ struct Lowerer<'f> {
     /// Lowerer — traits are not types and never enter `Program.classes`. Each
     /// entry is fully resolved (nested `use` already flattened), so a consuming
     /// class copies the members verbatim into its own [`ClassDecl`] (D-21.1/2/8).
-    traits: HashMap<Vec<u8>, LoweredTrait>,
+    traits: TraitTable,
     /// Lexical scope for the magic constants `__CLASS__` / `__FUNCTION__` /
     /// `__METHOD__` / `__TRAIT__` (step 49). PHP resolves these at compile time
     /// from the *defining* scope, so we substitute them to string literals while
@@ -1263,7 +1254,7 @@ impl<'f> Lowerer<'f> {
             locals: None,
             after_closing_tag: false,
             functions: Vec::new(),
-            fn_index: HashMap::default(),
+            fn_index: ClassIndex::default(),
             conditional_fns: Default::default(),
             conditional_classes: Default::default(),
             hoisted_class_spans: HashSet::default(),
@@ -1275,11 +1266,11 @@ impl<'f> Lowerer<'f> {
             static_count: 0,
             strict: false,
             classes: Vec::new(),
-            class_index: HashMap::default(),
+            class_index: ClassIndex::default(),
             seed_class_len: 0,
             seed_conditional: Default::default(),
             used_conditional_seed: std::cell::Cell::new(false),
-            traits: HashMap::default(),
+            traits: TraitTable::default(),
             cur_class: None,
             cur_function: None,
             cur_trait: None,
@@ -2320,6 +2311,9 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"MB_ONIGURUMA_VERSION" => str_lit(b"6.9.9"),
         b"OPENSSL_VERSION_TEXT" => str_lit(b"OpenSSL 3.0.0 7 sep 2023"),
         b"OPENSSL_VERSION_NUMBER" => ExprKind::Int(0x3000_0000),
+        b"OPENSSL_RAW_DATA" => ExprKind::Int(1),
+        b"OPENSSL_ZERO_PADDING" => ExprKind::Int(2),
+        b"OPENSSL_DONT_ZERO_PAD_KEY" => ExprKind::Int(4),
         // Platform identity (macOS oracle, matching `DIRECTORY_SEPARATOR`).
         b"PHP_OS" => str_lit(b"Darwin"),
         b"PHP_OS_FAMILY" => str_lit(b"Darwin"),

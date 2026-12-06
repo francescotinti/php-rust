@@ -97,17 +97,17 @@ fn nessun_sorgente_rs_oltre_cap() {
         ("php-types/src/big5.rs", 3372, "GENERATO, cap fisso"),
         ("php-builtins/src/string.rs", 2865, "builtins stringhe"),
         ("php-builtins/src/file.rs", 2758, "builtins file"),
-        ("php-runtime/src/compile/expr.rs", 2590, "compile expr"),
+        ("php-runtime/src/compile/expr.rs", 2610, "compile expr; +20 DICHIARATI Laravel artisan 2026-12-06 (named args a funzione di altra unità a run time + Fatal a run time per builtin non riordinabile)"),
         ("php-builtins/src/date.rs", 2458, "builtins date"),
         ("php-runtime/src/bytecode.rs", 2306, "bytecode"),
         ("php-runtime/src/preg.rs", 2290, "preg"),
         ("php-types/src/memcensus.rs", 2268, "strumentazione census"),
-        ("php-runtime/src/lower/class.rs", 2168, "lowering classi"),
+        ("php-runtime/src/lower/class.rs", 2179, "lowering classi; +11 DICHIARATI Laravel artisan 2026-12-06 (trait annidato non caricato: nome col case dichiarato per l autoload)"),
         ("php-runtime/src/vm/arrays.rs", 2167, "array ops"),
         ("php-runtime/src/lsp_check.rs", 2094, "lsp check"),
         ("php-builtins/src/fileinfo.rs", 2083, "builtins fileinfo"),
         ("php-server/src/worker_pool.rs", 2074, "server worker pool"),
-        ("php-runtime/src/lower/expr.rs", 2029, "lowering expr"),
+        ("php-runtime/src/lower/expr.rs", 2038, "lowering expr; +9 DICHIARATI Laravel artisan 2026-12-06 (self::m(...)/static::m(...) dentro un trait)"),
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut files = Vec::new();

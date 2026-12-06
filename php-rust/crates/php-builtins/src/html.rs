@@ -86,6 +86,20 @@ fn flags_of(args: &[Zval], idx: usize, ctx: &mut Ctx) -> (bool, bool, bool) {
     (flags & 1 != 0, flags & 2 != 0, flags & 48 != 0)
 }
 
+fn doctype_of(args: &[Zval], ctx: &mut Ctx) -> i64 {
+    args.get(1).map(|v| convert::to_long_cast(v, ctx.diags)).unwrap_or(DEFAULT_FLAGS) & 48
+}
+
+/// The input after PHP's UTF-8 validation (`None`: the result is "").
+fn valid_input<'a>(args: &[Zval], s: &'a [u8], ctx: &mut Ctx) -> Option<std::borrow::Cow<'a, [u8]>> {
+    let flags = args.get(1).map(|v| convert::to_long_cast(v, ctx.diags)).unwrap_or(DEFAULT_FLAGS);
+    let utf8 = match args.get(2).map(|v| v.deref_clone()) {
+        None | Some(Zval::Null) => true,
+        Some(v) => matches!(convert::to_zstr(&v, ctx.diags).as_bytes().to_ascii_lowercase().as_slice(), b"utf-8" | b"utf8"),
+    };
+    super::html_utf8::sanitize(s, flags, utf8)
+}
+
 /// Encode the five ASCII specials into `out`; returns true if `b` was special.
 fn encode_special(out: &mut Vec<u8>, b: u8, single: bool, double: bool, apos_named: bool) -> bool {
     match b {
@@ -134,10 +148,10 @@ fn encode_utf8(cp: u32) -> Vec<u8> {
 
 /// With `$double_encode=false`, an `&` opening an existing entity is left
 /// alone. Returns the entity length (`&` through `;`) or `None`. PHP checks
-/// the doctype's entity table; this accepts any well-formed named/numeric
-/// body — WordPress pre-normalizes unknown entities to `&amp;…` before the
-/// double_encode=false call, so the shapes agree where it matters.
-fn entity_len(s: &[u8]) -> Option<usize> {
+/// the doctype's entity table: under ENT_HTML401 (`html401`) a named body
+/// must be an HTML 4.01 entity; the other doctypes accept any well-formed
+/// name (their tables are not carried here).
+fn entity_len(s: &[u8], doctype: i64) -> Option<usize> {
     if s.first() != Some(&b'&') {
         return None;
     }
@@ -150,6 +164,15 @@ fn entity_len(s: &[u8]) -> Option<usize> {
         }
         // Named bodies: every real HTML entity name is >= 2 chars (lt, gt,
         // mu, …) — a 1-char body is never valid and PHP re-encodes its `&`.
+        // Doctype bits: 0 HTML401, 16 XML1, 32 XHTML, 48 HTML5 (lenient).
+        let html401 = || LATIN1.contains(&body) || HTML401_EXT.iter().any(|&(n, _)| n == body);
+        let xml = matches!(body, b"amp" | b"lt" | b"gt" | b"quot" | b"apos");
+        match doctype {
+            0 => return body != b"apos" && (xml || html401()),
+            16 => return xml,
+            32 => return xml || html401(),
+            _ => {}
+        }
         body.len() >= 2
             && body[0].is_ascii_alphabetic()
             && body.iter().all(|b| b.is_ascii_alphanumeric())
@@ -163,6 +186,7 @@ fn entity_len(s: &[u8]) -> Option<usize> {
 pub fn htmlspecialchars(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = super::string::str_at(args, ctx, 0, "htmlspecialchars", 1)?;
     let (single, double, apos_named) = flags_of(args, 1, ctx);
+    let Some(s) = valid_input(args, &s, ctx) else { return Ok(Zval::Str(PhpStr::new(Vec::new()))) };
     let double_encode = match args.get(3) {
         Some(v) => convert::to_bool(v, ctx.diags),
         None => true,
@@ -172,7 +196,7 @@ pub fn htmlspecialchars(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
     while i < s.len() {
         let b = s[i];
         if b == b'&' && !double_encode {
-            if let Some(len) = entity_len(&s[i..]) {
+            if let Some(len) = entity_len(&s[i..], doctype_of(args, ctx)) {
                 out.extend_from_slice(&s[i..i + len]);
                 i += len;
                 continue;
@@ -191,9 +215,19 @@ pub fn htmlspecialchars(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
 pub fn htmlentities(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = super::string::str_at(args, ctx, 0, "htmlentities", 1)?;
     let (single, double, apos_named) = flags_of(args, 1, ctx);
+    let Some(s) = valid_input(args, &s, ctx) else { return Ok(Zval::Str(PhpStr::new(Vec::new()))) };
+    let double_encode = args.get(3).is_none_or(|v| convert::to_bool(v, ctx.diags));
+    let xml1 = doctype_of(args, ctx) == 16;
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
+        if s[i] == b'&' && !double_encode {
+            if let Some(len) = entity_len(&s[i..], doctype_of(args, ctx)) {
+                out.extend_from_slice(&s[i..i + len]);
+                i += len;
+                continue;
+            }
+        }
         if s[i] < 0x80 {
             if !encode_special(&mut out, s[i], single, double, apos_named) {
                 out.push(s[i]);
@@ -201,7 +235,10 @@ pub fn htmlentities(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             i += 1;
         } else {
             let (cp, len) = decode_utf8(&s[i..]);
-            if (0xa0..=0xff).contains(&cp) {
+            if xml1 {
+                // ENT_XML1 has no named entities beyond the five specials.
+                out.extend_from_slice(&s[i..i + len]);
+            } else if (0xa0..=0xff).contains(&cp) {
                 out.push(b'&');
                 out.extend_from_slice(LATIN1[(cp - 0xa0) as usize]);
                 out.push(b';');

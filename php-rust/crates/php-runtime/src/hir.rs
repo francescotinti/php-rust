@@ -1370,3 +1370,12 @@ pub enum CastKind {
     Array,
     Object,
 }
+
+/// A trait as it enters the VM's cross-unit seed image: shared (every later
+/// unit's lowering seeds from it with an `Rc` bump, not a deep copy) and
+/// marked `external` (its closures are not in the consuming unit's table).
+pub fn seed_trait(t: &LoweredTrait) -> std::rc::Rc<LoweredTrait> {
+    let mut t = t.clone();
+    t.external = true;
+    std::rc::Rc::new(t)
+}

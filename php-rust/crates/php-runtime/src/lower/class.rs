@@ -88,8 +88,8 @@ impl<'f> Lowerer<'f> {
             Some(t) => *t,
             None => {
                 return Err(LowerError::UndefinedClass {
-                    // `key` is already the FQN (S-72.6) — lowercase, which
-                    // the composer classmap/case-insensitive FS tolerates.
+                    // `key` is already the FQN (S-72.6), lowercased. Nested
+                    // `use` sites pre-check and report the declared case.
                     name: Box::from(key),
                     kind: MissingSym::Trait,
                     line: 0,
@@ -147,11 +147,21 @@ impl<'f> Lowerer<'f> {
             }
         }
         self.cur_trait = saved_trait;
-        let trait_closures: Vec<FnDecl> = self.closures[clo_start..].to_vec();
         // Resolve any nested traits before flattening their members in.
         for u in &uses {
             for tn in u.trait_names.iter() {
-                let nk = self.resolve_class(tn).to_ascii_lowercase();
+                let fqn = self.resolve_class(tn);
+                let nk = fqn.to_ascii_lowercase();
+                // Unknown nested trait: surface it with its declared case so the
+                // autoload retry hands the autoloader `N\Trait`, not `n\trait`
+                // (Composer's classmap and PSR-4 paths are case-sensitive).
+                if !self.traits.contains_key(&nk) && !asts.contains_key(&nk) {
+                    return Err(LowerError::UndefinedClass {
+                        name: fqn,
+                        kind: MissingSym::Trait,
+                        line,
+                    });
+                }
                 self.resolve_trait(&nk, asts, in_progress)?;
             }
         }
@@ -166,8 +176,10 @@ impl<'f> Lowerer<'f> {
             (&own_m, &own_p, &own_s, &own_c),
             (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
             &mut abstract_methods,
-            line,
+            line, true,
         )?;
+        // After flattening: nested traits' appended closures belong to this trait too.
+        let trait_closures: Vec<FnDecl> = self.closures[clo_start..].to_vec();
         // The trait's own members come first; members pulled in from nested
         // traits follow (PHP lists own properties before inherited-via-trait
         // ones). Precedence is already enforced inside flatten_into.
@@ -179,7 +191,7 @@ impl<'f> Lowerer<'f> {
         self.defer = saved_defer;
         self.traits.insert(
             key.to_vec(),
-            LoweredTrait {
+            std::rc::Rc::new(LoweredTrait {
                 name: join_ns(&self.cur_namespace, t.name.value),
                 methods,
                 props,
@@ -189,7 +201,7 @@ impl<'f> Lowerer<'f> {
                 closures: trait_closures,
                 closure_base: clo_start as u32,
                 external: false,
-            },
+            }),
         );
         Ok(())
     }
@@ -217,7 +229,7 @@ impl<'f> Lowerer<'f> {
             &mut Vec<crate::hir::ClassConstDecl>,
         ),
         abstract_methods: &mut Vec<Box<[u8]>>,
-        line: Line,
+        line: Line, into_trait: bool,
     ) -> Result<(), LowerError> {
         let (own_m, own_p, own_s, own_c) = own;
         let (methods, props, static_props, consts) = out;
@@ -295,13 +307,12 @@ impl<'f> Lowerer<'f> {
                         })
                     }
                 };
-                // A trait seeded from another unit carries its own closures: append
-                // them to this unit's table and shift the method bodies' closure
-                // indices by the append offset (cross-unit trait-closure fix).
-                let mshift: i32 = if lt.external && !lt.closures.is_empty() {
+                // Append the trait's closures and shift its methods by the offset when it
+                // comes from another unit, or always into a trait consumer; shifts compose.
+                let mshift: i32 = if (lt.external || into_trait) && !lt.closures.is_empty() {
                     let delta = self.closures.len() as i32 - lt.closure_base as i32;
                     for mut c in lt.closures.iter().cloned() {
-                        c.closure_shift = delta;
+                        c.closure_shift += delta;
                         self.closures.push(c);
                     }
                     delta
@@ -331,7 +342,7 @@ impl<'f> Lowerer<'f> {
                     }
                     from_trait.insert(m_lc, (torig.clone(), m.decl.name.clone()));
                     let mut m = m.clone();
-                    m.decl.closure_shift = mshift;
+                    m.decl.closure_shift += mshift;
                     methods.push(m);
                 }
                 for p in &lt.props {
@@ -466,12 +477,12 @@ impl<'f> Lowerer<'f> {
                 .cloned()
         };
         if let Some(tl) = trait_lc {
-            return self.traits.get(tl).and_then(pick);
+            return self.traits.get(tl).and_then(|t| pick(t));
         }
         for u in uses {
             for tn in u.trait_names.iter() {
                 let tkey = self.resolve_class(tn).to_ascii_lowercase();
-                if let Some(found) = self.traits.get(&tkey).and_then(pick) {
+                if let Some(found) = self.traits.get(&tkey).and_then(|t| pick(t)) {
                     return Some(found);
                 }
             }
@@ -858,7 +869,7 @@ impl<'f> Lowerer<'f> {
                 (&own_m, &own_p, &own_s, &own_c),
                 (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
                 &mut abstract_req,
-                line,
+                line, false,
             )?;
             methods.extend(t_methods);
             props.extend(t_props);
@@ -1179,7 +1190,7 @@ impl<'f> Lowerer<'f> {
                 (&own_m, &own_p, &own_s, &own_c),
                 (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
                 &mut abstract_req,
-                line,
+                line, false,
             )?;
             methods.extend(t_methods);
             consts.extend(t_consts);
@@ -1726,7 +1737,7 @@ impl<'f> Lowerer<'f> {
                 defining_class: None,
                 closure_shift: 0,
                 attributes,
-                line,
+                line: self.line_of(method.function.span()), // Zend: the `function` keyword line
                 end_line: self.line_of_end(method.span()),
             },
         })
@@ -1790,7 +1801,7 @@ impl<'f> Lowerer<'f> {
             defining_class: None,
                 closure_shift: 0,
             attributes,
-            line,
+            line: self.line_of(func.function.span()), // Zend: the `function` keyword line
             end_line: self.line_of_end(func.span()),
         })
     }
@@ -1856,7 +1867,7 @@ impl<'f> Lowerer<'f> {
         // Reset the promoted-parameter accumulator for this parameter list; the
         // owning `__construct` drains it right after this call (property promotion).
         self.promoted.clear();
-        let mut params = Vec::new();
+        let mut params = Vec::with_capacity(plist.parameters.len());
         for p in plist.parameters.iter() {
             let by_ref = p.ampersand.is_some();
             let variadic = p.ellipsis.is_some();
@@ -1984,6 +1995,7 @@ impl<'f> Lowerer<'f> {
         let attributes = self.lower_attributes(&closure.attribute_lists, line)?;
         let fn_idx =
             self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
+        self.closures[fn_idx].end_line = self.line_of_end(closure.span());
         Ok(ExprKind::Closure {
             fn_idx,
             captures,
@@ -2057,9 +2069,7 @@ impl<'f> Lowerer<'f> {
                 closure_shift: 0,
             attributes,
             line,
-            // A closure/arrow's end line is not tracked; fall back to the op-line
-            // span in the descriptor.
-            end_line: 0,
+            end_line: 0, // the callers set it from the closure/arrow span
         });
         idx
     }
@@ -2157,6 +2167,7 @@ impl<'f> Lowerer<'f> {
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let fn_idx =
             self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, Vec::new(), line);
+        self.closures[fn_idx].end_line = self.line_of_end(af.span());
         // An arrow function is never `static` here (see comment above), so it
         // binds `$this` like an ordinary closure (step 19-6).
         Ok(ExprKind::Closure {

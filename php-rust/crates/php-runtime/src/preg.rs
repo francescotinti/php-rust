@@ -10,6 +10,10 @@
 //! make the `preg_*` function return `false`/`null` — a documented scope-out.
 
 use regex::RegexBuilder;
+mod clamp;
+mod syntax;
+use syntax::{opens_capture, parse_call, x_class_literals};
+use clamp::{asciify_class_escapes, clamp_negated_classes};
 use std::rc::Rc;
 
 use php_types::{Key, PhpArray, PhpStr, ZStr, Zval};
@@ -900,6 +904,11 @@ pub fn compile(pattern: &[u8]) -> Option<Engine> {
     // expression-language Lexer broke on it), and slicing the subject would
     // blind lookbehinds. Instead the compiled engine is wrapped in
     // [`Engine::Anchored`], whose searches filter on `match.start == offset`.
+    // PCRE `/x` keeps whitespace and `#` inside a class literal; the Rust engines strip them.
+    let body: std::borrow::Cow<str> = match flags.contains(&b'x').then(|| x_class_literals(&body)).flatten() {
+        Some(rw) => std::borrow::Cow::Owned(rw),
+        None => body,
+    };
     let anchored = flags.contains(&b'A');
     let wrap = |e: Engine| {
         let e = if anchored { Engine::Anchored(Box::new(e)) } else { e };
@@ -916,7 +925,9 @@ pub fn compile(pattern: &[u8]) -> Option<Engine> {
     // First attempt: the fast `regex` engine, with flags applied via the builder.
     // The same i/m/s/x flags are accumulated as an inline `(?..)` prefix for the
     // fancy-regex fallback, which has no equivalent builder API.
-    let mut b = RegexBuilder::new(&body);
+    // Non-`/u`: ASCII class meaning + negated classes clamped to Latin1 (preg/clamp.rs).
+    let clamped = if flags.contains(&b'u') { None } else { clamp_negated_classes(&body) };
+    let mut b = RegexBuilder::new(clamped.as_deref().unwrap_or(&body));
     let mut inline = String::new();
     for &f in flags {
         match f {
@@ -956,6 +967,12 @@ pub fn compile(pattern: &[u8]) -> Option<Engine> {
     }
     if let Ok(r) = b.build() {
         return Some(wrap(Engine::Regex(CachedRegex::new(r))));
+    }
+    if clamped.is_some() {
+        let f = |c: u8| flags.contains(&c); // the clamp broke it: the plain body, same flags
+        let mut p = RegexBuilder::new(&body);
+        p.case_insensitive(f(b'i')).multi_line(f(b'm')).dot_matches_new_line(f(b's')).ignore_whitespace(f(b'x')).swap_greed(f(b'U'));
+        if let Ok(r) = p.build() { return Some(wrap(Engine::Regex(CachedRegex::new(r)))); }
     }
 
     // Fallback: fancy-regex (backreferences + lookaround). Inline flags are
@@ -1485,13 +1502,26 @@ fn demix_numbered_backrefs(body: &str) -> Option<String> {
         }
         (n1 <= n_groups).then_some((n1, 2))
     };
-    // First sweep marks the targets so pass C can name their groups.
+    // First sweep marks the targets so pass C can name their groups (numbered
+    // backrefs and numbered/relative subroutine calls alike).
     let mut any_ref = false;
     {
         let mut in_class = false;
+        let mut opened = 0usize;
         let mut i = 0;
         while i < b.len() {
             let c = b[i];
+            if c == b'(' && !in_class {
+                if let Some((n, w)) = parse_call(b, i, opened, n_groups) {
+                    targets[n] = true;
+                    any_ref = true;
+                    i += w;
+                    continue;
+                }
+                if opens_capture(b, i) {
+                    opened += 1;
+                }
+            }
             if c == b'\\' && i + 1 < b.len() {
                 if !in_class {
                     if let Some((n, w)) = parse_ref(i) {
@@ -1558,6 +1588,19 @@ fn demix_numbered_backrefs(body: &str) -> Option<String> {
                 out.push(b'[');
             }
             b'(' => {
+                if let Some((n, w)) = parse_call(b, i, group_no, n_groups) {
+                    out.extend_from_slice(b"(?&");
+                    match &group_names[n] {
+                        Some(name) => out.extend_from_slice(name.as_bytes()),
+                        None => {
+                            out.extend_from_slice(SYN_BACKREF_PREFIX.as_bytes());
+                            out.extend_from_slice(n.to_string().as_bytes());
+                        }
+                    }
+                    out.push(b')');
+                    i += w;
+                    continue;
+                }
                 if b.get(i + 1) == Some(&b'?') {
                     // Count named groups (pass A logic) but emit unchanged.
                     match (b.get(i + 2), b.get(i + 3)) {
@@ -1569,7 +1612,10 @@ fn demix_numbered_backrefs(body: &str) -> Option<String> {
                     out.push(b'(');
                 } else {
                     group_no += 1;
-                    if targets[group_no] && group_names[group_no].is_none() {
+                    // Every unnamed group gets a (hidden) synthetic name, not just the
+                    // targets: with named groups present oniguruma stops numbering plain
+                    // ones, which would drop them from $matches.
+                    if group_names[group_no].is_none() {
                         out.extend_from_slice(b"(?<");
                         out.extend_from_slice(SYN_BACKREF_PREFIX.as_bytes());
                         out.extend_from_slice(group_no.to_string().as_bytes());
@@ -1804,75 +1850,6 @@ fn rewrite_octal_class_escapes(body: &str) -> Option<String> {
 /// translation (Composer's JsonManipulator mixes `(?P<start>` with
 /// `(?(DEFINE))`, which is exactly the combination that lands here). Escaped
 /// characters and character classes are left untouched.
-/// Rewrite `\d`/`\s`/`\w` (and negations, and `\b`/`\B`) to their PCRE
-/// byte-mode ASCII equivalents for a non-`/u` pattern: the str engines
-/// default every class escape to Unicode, but PCRE without UTF-8 is
-/// ASCII-only (byte 0xA0 — U+00A0 in the Latin1 subject view — is `\S`).
-/// `\b`/`\B` use the engines' `(?-u:\b)` ASCII form (valid in str mode since
-/// a boundary matches a position, not bytes). Returns `None` when nothing
-/// needed rewriting, or when a NEGATED escape appears inside a character
-/// class (`[\S]` has no plain expansion — keep the Unicode build).
-fn asciify_class_escapes(body: &str) -> Option<String> {
-    let b = body.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(b.len() + 16);
-    let mut i = 0;
-    let mut in_class = false;
-    let mut changed = false;
-    while i < b.len() {
-        let c = b[i];
-        if c == b'\\' && i + 1 < b.len() {
-            let e = b[i + 1];
-            let rewrite: Option<&[u8]> = if in_class {
-                match e {
-                    b'd' => Some(b"0-9"),
-                    b'w' => Some(b"0-9A-Za-z_"),
-                    // `\x20` instead of a literal space: `/x` mode strips
-                    // whitespace inside classes in the str engines.
-                    b's' => Some(b"\\x20\\t\\n\\x0B\\f\\r"),
-                    b'D' | b'S' | b'W' => return None,
-                    _ => None,
-                }
-            } else {
-                match e {
-                    b'd' => Some(b"[0-9]"),
-                    b'D' => Some(b"[^0-9]"),
-                    b'w' => Some(b"[0-9A-Za-z_]"),
-                    b'W' => Some(b"[^0-9A-Za-z_]"),
-                    b's' => Some(b"[\\x20\\t\\n\\x0B\\f\\r]"),
-                    b'S' => Some(b"[^\\x20\\t\\n\\x0B\\f\\r]"),
-                    // `\b`/`\B` stay Unicode: `(?-u:\b)` is rejected by the
-                    // fancy fallback, and a lookaround expansion would evict
-                    // every `\b` pattern from the fast engine. Pre-existing
-                    // (documented) divergence on Latin1-view word boundaries.
-                    _ => None,
-                }
-            };
-            match rewrite {
-                Some(r) => {
-                    out.extend_from_slice(r);
-                    changed = true;
-                }
-                None => out.extend_from_slice(&b[i..i + 2]),
-            }
-            i += 2;
-            continue;
-        }
-        if in_class {
-            if c == b']' {
-                in_class = false;
-            }
-        } else if c == b'[' {
-            in_class = true;
-        }
-        out.push(c);
-        i += 1;
-    }
-    if !changed {
-        return None;
-    }
-    String::from_utf8(out).ok()
-}
-
 /// Normalise PCRE's `\g` backreference dialect: `\gN`/`\g{N}` → `\N`,
 /// `\g{-N}` (relative to the most recently opened capture group) → the
 /// resolved absolute `\N`, `\g{name}` → `\k<name>`. Subroutine-call forms

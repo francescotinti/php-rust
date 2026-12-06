@@ -27,6 +27,8 @@ log4rs = "1.3"
 # workload is allocation-bound (Zval/PhpArray churn), where mimalloc's
 # free-list sharding recovers most of what Zend's bin/chunk ZMM buys PHP.
 mimalloc = "0.1"
+# Its FFI, for the plain (non-aligned) malloc fast path in php-cli.
+libmimalloc-sys = "0.1"
 # Non-DoS-hardened hasher for the engine's internal maps (PhpArray index,
 # class/function/constant tables): stands in for Zend's precomputed
 # zend_string hashes. NOT used by Vm::unit_fp (own DefaultHasher).

@@ -58,6 +58,30 @@ const CORPUS: &[&str] = &[
     "echo floatval('1.5x');",
     "var_dump(strval(42), strval(1.5), strval(true));",
     "var_dump(boolval(0), boolval('a'), boolval(''));",
+    // SplFileObject line iteration (flags, trailing "" line, seek/key counting)
+    r#"$f = new SplTempFileObject(); $f->fwrite("a\nb\r\n\nc\n"); foreach ([0, 1, 2, 4, 5, 7] as $fl) { $f->setFlags($fl); foreach ($f as $k => $l) { echo $k, json_encode($l); } echo '|'; }"#,
+    r#"$f = new SplTempFileObject(); $f->fwrite("a\nb\n\nc\n"); foreach ([0, 2, 3, 9] as $s) { $f->seek($s); echo $f->key(), json_encode($f->current()), json_encode($f->valid()); } $f->rewind(); echo json_encode($f->fgets()), $f->key(); $f->next(); echo $f->key(), json_encode((string) $f);"#,
+    // READ_CSV records spanning lines, SKIP_EMPTY, stored CSV control
+    r#"$f = new SplTempFileObject(); $f->fwrite("a,\"b\nc\"\n1;2\n\nx\n"); foreach ([8, 8 | 1 | 4, 8 | 2 | 4] as $fl) { $f->setFlags($fl); foreach ($f as $k => $r) { echo $k, json_encode($r); } echo '|'; } $f->setCsvControl(';', '"', ''); $f->setFlags(0); $f->rewind(); echo json_encode($f->fgetcsv()), json_encode($f->fgetcsv());"#,
+    // named args skipping defaulted params (Laravel ValidationRuleParser)
+    r#"echo json_encode(str_getcsv('a,"b\"c",d', escape: '\\')), json_encode(str_getcsv("'a;b';c", ';', escape: '', enclosure: "'"));"#,
+    // htmlspecialchars/htmlentities: double_encode per doctype table, UTF-8 validation
+    r#"foreach (["é&amp;&lt;&#39;&bogus;&nbsp;&Alpha;&apos;&x;", "a\x80b", "x\xE2\x82y", "\xED\xA0\x80z", "\xF4\x90\x80\x80"] as $s) foreach ([ENT_QUOTES | ENT_SUBSTITUTE, ENT_QUOTES, ENT_QUOTES | ENT_IGNORE, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE] as $f) echo bin2hex(htmlspecialchars($s, $f, null, false)), ',', bin2hex(htmlentities($s, $f, 'UTF-8', false)), ' ';"#,
+    // named args skipping defaulted json/html params
+    r#"echo json_encode(json_decode('{"a":{"b":1}}', flags: JSON_OBJECT_AS_ARRAY)), json_encode(['a' => 1], depth: 1), htmlspecialchars("<'é&amp;", double_encode: false), str_pad('a', 4, pad_type: STR_PAD_LEFT), substr_count('aXbXc', 'X', length: 3);"#,
+    // DateTime::createFromFormat returns the called class (Carbon::instance)
+    r#"class A extends DateTime { static function mk() { return parent::createFromFormat('U', '0'); } } class B extends A {} class I extends DateTimeImmutable {} echo get_class(A::mk()), get_class(B::mk()), get_class(B::createFromFormat('Y', '2020')), get_class(I::createFromFormat('!d/m/Y', '04/03/2026')), I::createFromFormat('Y-m-d H:i:s', '2026-03-04 05:06:07', new DateTimeZone('Europe/Zurich'))->format('c');"#,
+    // openssl symmetric ciphers (AES family, pure-Rust; Laravel's Encrypter)
+    r#"$k = str_repeat('k', 32); $iv = str_repeat('i', 16); $d = 'The quick brown fox jumps over the lazy dog!'; foreach (['aes-128-cbc', 'AES-192-CBC', 'aes-256-ecb', 'aes-256-ctr', 'aes-256-ofb', 'aes-256-cfb', 'aes-256-cfb8', 'aes-128-cfb1', 'aes128'] as $c) { $n = openssl_cipher_iv_length($c); $e = openssl_encrypt($d, $c, $k, 0, substr($iv, 0, $n)); echo $c, $n, openssl_cipher_key_length($c), ' ', $e, ' ', openssl_decrypt($e, $c, $k, 0, substr($iv, 0, $n)) === $d ? 'ok' : 'BAD', "\n"; }"#,
+    r#"$k = 'short'; $d = str_repeat('a', 32); foreach ([[str_repeat('g', 12), 16, ''], ['abcd', 8, 'aad'], [str_repeat('n', 16), 3, 'x']] as [$n, $tl, $aad]) { $t = null; $e = openssl_encrypt($d, 'aes-256-gcm', $k, OPENSSL_RAW_DATA, $n, $t, $aad, $tl); echo bin2hex($e), ' ', bin2hex($t), ' ', var_export(openssl_decrypt($e, 'aes-256-gcm', $k, OPENSSL_RAW_DATA, $n, $t, $aad), true), ' ', var_export(openssl_decrypt($e, 'aes-256-gcm', $k, OPENSSL_RAW_DATA, $n, strrev($t), $aad), true), "\n"; }"#,
+    r#"$k = str_repeat('k', 32); $iv = str_repeat('i', 16); echo bin2hex(openssl_encrypt(str_repeat('a', 32), 'aes-256-cbc', $k, OPENSSL_ZERO_PADDING | OPENSSL_RAW_DATA, $iv)), var_export(openssl_encrypt('abc', 'aes-256-cbc', $k, OPENSSL_ZERO_PADDING, $iv), true), var_export(openssl_decrypt(str_repeat('z', 16), 'aes-256-cbc', $k, OPENSSL_RAW_DATA, $iv), true), bin2hex(openssl_decrypt(openssl_encrypt('hi', 'aes-256-cbc', $k, 1, $iv), 'aes-256-cbc', $k, 3, $iv)), bin2hex(openssl_encrypt('', 'aes-128-gcm', $k, 0, str_repeat('g', 12), $t)), bin2hex($t);"#,
+    // nested writes through ArrayAccess builtins (Laravel's WeakMap caches)
+    r#"$m = new WeakMap; $o = new stdClass; $m[$o] = []; $m[$o]['k'][] = 1; $m[$o]['k'][] = 2; echo json_encode($m[$o]);"#,
+    r#"$a = new ArrayObject(['x' => []]); $a['x']['y'] = 3; unset($a['x']['y']); $a['x']['z'] = 4; echo json_encode($a->getArrayCopy());"#,
+    // /x keeps whitespace and # inside a class literal (Blade @foreach scan)
+    r#"preg_match_all('/\B@(\w+)([ \t]*)(\( ( [\S\s]*? ) \))?/x', "@foreach (\$a as \$b) @if(\$c)", $m); echo json_encode($m); preg_match_all('/[# ]+/x', 'a #b', $m); echo json_encode($m);"#,
+    // named groups + numbered/relative subroutine calls (Blade component tags)
+    r#"var_dump(preg_match('/(?<n>a)(\((?:(?>[^()]+)|(?-1))*\))(x)?/', 'a(b(c)d)', $m)); echo json_encode($m); var_dump(preg_match('/(?<n>a)(\((?:[^()]|(?2))*\))/', 'a(())', $m)); echo json_encode($m);"#,
 ];
 
 fn oracle_path() -> Option<String> {

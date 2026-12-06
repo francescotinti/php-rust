@@ -80,7 +80,8 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through;
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -716,7 +717,7 @@ pub fn vm_new<'m>(
                     .collect()
             })
             .unwrap_or_default(),
-        seed_traits: main_hir.map(|p| p.traits.clone()).unwrap_or_default(),
+        seed_traits: main_hir.map(|p| p.traits.iter().map(|(k, t)| (k.clone(), crate::hir::seed_trait(t))).collect()).unwrap_or_default(),
         seed_static: main_hir.map_or(0, |p| p.static_count),
         seed_globals: main_hir.map(|p| p.slots.clone()).unwrap_or_default(),
         linked_functions: HashMap::default(),
@@ -853,7 +854,7 @@ pub fn vm_new<'m>(
         tidy_docs: HashMap::default(),
         next_tidy: 1,
         stream_chunk_sizes: HashMap::default(),
-        seed_aliases: Vec::new(),
+        seed_aliases: Vec::new(), seed_index: Default::default(), seed_reg: Default::default(),
         prelude_fns: Vec::new(),
         umask: 0o22,
         dom_docs: HashMap::default(),
@@ -2720,6 +2721,7 @@ impl<'m> Frame<'m> {
     /// Build a frame reusing recycled backing buffers (WP-30 frame arena).
     /// Both buffers must be EMPTY (length 0); their capacity is reused, which
     /// is the whole point — `slots` is the one mandatory per-call allocation.
+    #[inline(always)]
     fn with_buffers(
         func: &'m Func,
         module: &'m Module,
@@ -3092,7 +3094,7 @@ pub struct Vm<'m> {
     /// every loaded unit's declared traits, keyed by bare lowercase name, so a
     /// later (e.g. autoloaded) unit's `use T` resolves a trait an earlier unit
     /// declared. Traits never enter the class table, hence a separate image.
-    seed_traits: Vec<(Vec<u8>, crate::hir::LoweredTrait)>,
+    seed_traits: Vec<(Vec<u8>, std::rc::Rc<crate::hir::LoweredTrait>)>,
     /// The static-cell id high-water mark carried into a seeded unit's lowering, so
     /// its `static $x` cells get ids past every already-loaded unit's (Phase 3).
     seed_static: usize,
@@ -3655,7 +3657,7 @@ pub struct Vm<'m> {
     /// `class_alias` entries as `(alias, original)` names, threaded into every
     /// later unit's lowering so `extends AliasName` resolves to the original
     /// class decl (index-only: no clone, mangling/identity preserved).
-    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>,
+    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>, seed_index: seed_index::SeedIndexCache, seed_reg: std::cell::RefCell<seed_index::SeedReg>,
     /// The main module's compiled prelude functions (leading indices of
     /// `main.functions`, one per prelude `FnDecl`), shared into every seeded
     /// unit compile (WP-20): an include/eval unit `Rc`-reuses these bodies
@@ -4220,7 +4222,10 @@ impl<'m> Vm<'m> {
             self.created.len() as i64,
         );
         if main && !self.gc_light_demoted.is_empty() {
-            for id in std::mem::take(&mut self.gc_light_demoted) {
+            // Drained in place (same iteration order as by value) so the set keeps
+            // its allocation: a take() made every later insert regrow it.
+            let mut demoted = std::mem::take(&mut self.gc_light_demoted);
+            for id in demoted.drain() {
                 let Some(o) = self.created.get(&id).cloned() else { continue };
                 // The take() emptied the set: the mirror flag must drop for
                 // every live member, buffered or not.
@@ -4232,6 +4237,9 @@ impl<'m> Vm<'m> {
                     self.gc_cycle_roots.remove(&id);
                     o.borrow().gc.set_cycle_root(false);
                 }
+            }
+            if self.gc_light_demoted.is_empty() {
+                self.gc_light_demoted = demoted; // empty, capacity kept
             }
         }
         log::trace!(
@@ -4553,8 +4561,9 @@ impl<'m> Vm<'m> {
         // with the object, not at id reuse: they would otherwise hold the
         // subtree's containers shared and defeat the exclusivity checks below.
         let oid = o.borrow().id;
-        self.var_dump_debug.remove(&oid);
-        self.stringify_args.remove(&oid);
+        // Almost always empty, and SipHash-keyed: skip the hash when so (as the id-recycle path does).
+        if !self.var_dump_debug.is_empty() { self.var_dump_debug.remove(&oid); }
+        if !self.stringify_args.is_empty() { self.stringify_args.remove(&oid); }
         let mut work: Vec<RelItem> = vec![RelItem::Obj(Rc::clone(o))];
         while let Some(item) = work.pop() {
             match item {
@@ -6274,13 +6283,13 @@ impl<'m> Vm<'m> {
         // unit-load chain so later includes key their cache on it.
         self.unit_chain_fp = fp_mix(self.unit_chain_fp, b"eval", src);
         let mut eval_pure = true;
-        let program = match self.lower_unit(b"eval()'d code", src, &mut eval_pure)? {
+        let program = match self.lower_unit(b"eval()'d code", src.to_vec(), &mut eval_pure)? {
             Ok(p) => p,
             Err(_) => return Ok(Zval::Bool(false)),
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
@@ -6421,8 +6430,14 @@ impl<'m> Vm<'m> {
         let mut new_locals: Vec<usize> = Vec::new();
         let mut k = 0usize; // retained (module.classes) cursor
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
-        for (i, cd) in program.classes.iter().enumerate() {
-            let registered = self.class_index.get(lc_name(&cd.name, &mut lb, &mut lh)).copied();
+        let sr = self.seed_reg_view();
+        // The seed prefix (always elided, never the unit's own) remaps by the kept registration.
+        let start = self.seed_prefix_remap(&sr, program, seed_len, &mut prog_remap);
+        for (i, cd) in program.classes.iter().enumerate().skip(start) {
+            let registered = match self.seed_reg_at(&sr, i, cd) {
+                Some(g) => g,
+                None => self.class_index.get(lc_name(&cd.name, &mut lb, &mut lh)).copied(),
+            };
             // Mirror of the compile-side predicate: the unit's own conditionals
             // and its genuinely-new names were materialized, everything else
             // (masked classes + whole seed prefix) was elided.
@@ -6431,47 +6446,7 @@ impl<'m> Vm<'m> {
             let g = if let Some(existing) = registered {
                 existing
             } else if !retained {
-                // Unregistered seed entry: a still-undeclared conditional of an
-                // earlier unit — identity against the aligned runtime prefix
-                // (S2, load-bearing: accumulate_seed keeps ids aligned; see
-                // unit_class_remap's identity arm for the semantics).
-                if i < self.classes.len() && self.classes[i].name == cd.name {
-                    // WP-64 S-1 (Stogov): positive counter — S2 coverage is
-                    // provable only where this arm actually ran (KS-S6: a
-                    // gate citing S2 with hit==0 proves nothing by vacuity).
-                    uc_stat(|s| s.elide_align_hit += 1);
-                    uc_log("alignhit", &cd.name);
-                    i
-                } else {
-                    // Alignment broken: FATAL in every build (WP-64 H2'',
-                    // K-M5 matured — three full gates with miss==0). The
-                    // legacy path MATERIALIZES and appends the class when the
-                    // name-check fails; an elided module cannot, so falling
-                    // back to identity would bind the op to a slot of a
-                    // DIFFERENT name — a silently wrong execution, which
-                    // correct-or-absent forbids (worse than a crash).
-                    // KH64-3: any occurrence is a blocking bug.
-                    uc_stat(|s| s.elide_align_miss += 1);
-                    log::error!(
-                        target: "phpr::include",
-                        "stub-elision: seed/runtime prefix misaligned at id {i} ({})",
-                        String::from_utf8_lossy(&cd.name)
-                    );
-                    // B-65.2 exception: flush the buffered probe log BEFORE
-                    // dying (crash robustness beats window hygiene here).
-                    uc_log_flush();
-                    // WP-65 H-65.1: the class name rides in the panic itself —
-                    // the log::error above is visible only with a logger.
-                    panic!(
-                        "stub-elision: seed/runtime prefix misaligned at id {i} ({}) — runtime len={} holds ({})",
-                        String::from_utf8_lossy(&cd.name),
-                        self.classes.len(),
-                        self.classes
-                            .get(i)
-                            .map(|c| String::from_utf8_lossy(&c.name).into_owned())
-                            .unwrap_or_else(|| "<oltre la tabella>".into()),
-                    );
-                }
+                self.elide_identity(i, &cd.name)
             } else {
                 let id = self.classes.len() + new_locals.len();
                 new_locals.push(k);
@@ -6789,21 +6764,24 @@ impl<'m> Vm<'m> {
     fn lower_unit(
         &mut self,
         name: &[u8],
-        src: &[u8],
+        src: Vec<u8>, // moved into the parsed unit's File (no copy of the source)
         pure: &mut bool,
     ) -> Result<Result<Program, crate::LowerError>, PhpError> {
         if self.main_hir.is_none() {
-            return Ok(crate::lower_source(name, src));
+            return Ok(crate::lower_source(name, &src));
         }
         // Names already autoload-attempted: a second surfacing means the
         // lowering cannot use what the autoload loaded (the name is known to
         // the VM but not resolvable by the seeded lowerer) — surface the
         // failure instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
+        let (arena, ufile) = (bumpalo::Bump::new(), crate::unit_file_owned(name, src));
+        let parsed = crate::parse_unit(&arena, &ufile); // once: an autoload retry only re-lowers
         loop {
-            match crate::lower_source_seeded(
+            let (index, traits) = (self.seed_class_index(), self.seed_trait_base());
+            match crate::lower_parsed_seeded(
                 name,
-                src,
+                &parsed,
                 &self.seed_classes,
                 self.seed_static,
                 &self.seed_traits,
@@ -6811,7 +6789,8 @@ impl<'m> Vm<'m> {
                 &self.seed_aliases,
                 // S-70.2: eagerly resolvable = runtime-declared (Zend's early
                 // binding consults the class table, never a compile registry).
-                &|k| self.class_index.get(k).copied(),
+                index,
+                traits,
                 &self.seed_conditional,
                 crate::DeferPolicy::All,
             ) {
@@ -6932,10 +6911,15 @@ impl<'m> Vm<'m> {
         // after a "resolved" autoload is known to the VM but unresolvable by
         // the seeded lowerer — error out instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
+        // Parsed once: each autoload retry only re-lowers (parsing is pure).
+        let arena = bumpalo::Bump::new();
+        let ufile = crate::unit_file(&file, &snippet);
+        let parsed = crate::parse_unit(&arena, &ufile);
         let program = loop {
-            match crate::lower_source_seeded(
+            let (index, traits) = (self.seed_class_index(), self.seed_trait_base());
+            match crate::lower_parsed_seeded(
                 &file,
-                &snippet,
+                &parsed,
                 &self.seed_classes,
                 self.seed_static,
                 &self.seed_traits,
@@ -6944,7 +6928,8 @@ impl<'m> Vm<'m> {
                 // S-70.2: the deferred bind resolves ONLY against the runtime
                 // class table (+ spl_autoload below, in Zend's order) — never
                 // the conditional registry of the lowering (phantom family).
-                &|k| self.class_index.get(k).copied(),
+                index,
+                traits,
                 &self.seed_conditional,
                 crate::DeferPolicy::No,
             ) {
@@ -6997,7 +6982,7 @@ impl<'m> Vm<'m> {
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
@@ -7079,7 +7064,7 @@ impl<'m> Vm<'m> {
             new_classes,
             static_count: program.static_count,
             new_slots: program.slots.get(g..).unwrap_or(&[]).to_vec(),
-            traits: program.traits.clone(),
+            traits: program.traits.iter().map(|(k, t)| (k.clone(), crate::hir::seed_trait(t))).collect(),
             conditional_names,
         }
     }
@@ -7114,7 +7099,7 @@ impl<'m> Vm<'m> {
         // loaded via autoload makes its trait available to the unit that needed it).
         for (k, t) in &delta.traits {
             if !self.seed_traits.iter().any(|(ek, _)| ek == k) {
-                self.seed_traits.push((k.clone(), t.clone()));
+                self.seed_traits.push((k.clone(), Rc::clone(t)));
             }
         }
         // H-65.2: seed-only growth, verified.
@@ -7133,10 +7118,16 @@ impl<'m> Vm<'m> {
     /// (its `Op::DeclareClass` may need the real thing); a seed conditional
     /// never registered (name absent from `class_index`) also compiles in full,
     /// preserving today's behaviour.
-    fn seed_stub_mask(&self, program: &Program) -> Vec<bool> {
+    /// Under elision (`elided` = the pre-delta seed length) the compile drops every entry below
+    /// it before reading the mask, so those are left `false` unexamined.
+    fn seed_stub_mask(&self, program: &Program, elided: usize) -> Vec<bool> {
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
+        let sr = self.seed_reg_view(); // seed entries: kept registration, no hash per entry (vm/seed_index.rs)
         program.classes.iter().enumerate()
-            .map(|(i, cd)| !program.conditional_classes.contains(&i) && self.class_index.contains_key(lc_name(&cd.name, &mut lb, &mut lh)))
+            .map(|(i, cd)| i >= elided && !program.conditional_classes.contains(&i) && match self.seed_reg_at(&sr, i, cd) {
+                Some(g) => g.is_some(),
+                None => self.class_index.contains_key(lc_name(&cd.name, &mut lb, &mut lh)),
+            })
             .collect()
     }
 
@@ -7168,7 +7159,7 @@ impl<'m> Vm<'m> {
                 self.registry,
                 stubs,
                 &self.prelude_fns,
-                &crate::compile::SeedLink { seed_len },
+                &crate::compile::SeedLink { seed_len, seed_names: self.seed_first_names(program, seed_len) },
             ),
             None => crate::compile::compile_program_seeded(
                 program,
@@ -7446,7 +7437,7 @@ impl<'m> Vm<'m> {
         // autoload PhpError cannot leak a stack frame.
         #[cfg(feature = "mem-census")]
         census_nested_lc_push();
-        let lowered = self.lower_unit(&key, &content, &mut pure);
+        let lowered = self.lower_unit(&key, std::mem::take(&mut content), &mut pure);
         #[cfg(feature = "mem-census")]
         let nested_lc_ns = census_nested_lc_pop();
         let program = match lowered? {
@@ -7478,7 +7469,7 @@ impl<'m> Vm<'m> {
         // Classes the VM already links compile as inert stubs — drive_unit dedups
         // them by name anyway; fully recompiling the whole accumulated seed image
         // per included file is quadratic (PHPUnit's preload() = ~1200 requires).
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         #[cfg(feature = "mem-census")]
@@ -9233,7 +9224,9 @@ impl<'m> Vm<'m> {
             d.insert(Key::Str(PhpStr::new(b"startLine".to_vec())), Zval::Bool(false));
             d.insert(Key::Str(PhpStr::new(b"endLine".to_vec())), Zval::Bool(false));
         } else {
-            let start = func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line);
+            let op_start = func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line);
+            // Starts on the `function`/`fn` keyword line, not the first statement.
+            let start = if func.line > 0 { func.line.min(op_start) } else { op_start };
             // The true closing-brace line when tracked (set from the FnDecl span);
             // otherwise the op-line span's max (imprecise for a body whose last op
             // is not on the closing-brace line).
@@ -9873,6 +9866,8 @@ impl<'m> Vm<'m> {
         args: Vec<Zval>,
         _out_index: usize,
     ) -> Result<(Zval, Zval, Option<Zval>), PhpError> {
+        let mut args = args;
+        self.preg_coerce_stringables(name, &mut args)?;
         let (result, out) = match name {
             b"preg_match" => self.ho_preg_match(args)?,
             b"preg_match_all" => self.ho_preg_match_all(args)?,
@@ -9893,6 +9888,7 @@ impl<'m> Vm<'m> {
             b"getimagesize" => self.ho_getimagesize_out(args, false)?,
             b"getimagesizefromstring" => self.ho_getimagesize_out(args, true)?,
             b"getopt" => self.ho_getopt_out(args)?,
+            b"openssl_encrypt" => self.ho_openssl_encrypt_out(args)?,
             b"is_callable" => self.ho_is_callable_out(args)?,
             // Two out-params: (result, $output array, Some($result_code)).
             b"exec" => return self.ho_exec(args),
@@ -11224,6 +11220,7 @@ impl<'m> Vm<'m> {
                     return false;
                 }
                 let Zval::Str(m) = &elems[1] else { return false };
+                if matches!(elems[0], Zval::Closure(_)) { return m.as_bytes().eq_ignore_ascii_case(b"__invoke"); }
                 match self.class_id_from_value(&elems[0]) {
                     Some(cid) => {
                         let is_obj = matches!(elems[0], Zval::Object(_));
@@ -13279,109 +13276,6 @@ impl<'m> Vm<'m> {
         Ok(Some(fwd))
     }
 
-    /// [`Self::lazy_prop_forward`] gated on *how* the access will be served:
-    /// when the property dispatches a hook or a magic accessor, the wrapper is
-    /// NOT initialized (PHP's `fetch_*_may_not_initialize` family — the hook /
-    /// magic body's own accesses trigger instead). `hook_write` selects the
-    /// hook side that intercepts this access kind (`None` checks both sides —
-    /// compound ops and unset). `magic` is the access kind's magic interceptor
-    /// (`__get`/`__set`/`__isset`/`__unset`).
-    fn lazy_prop_access(
-        &mut self,
-        target: Zval,
-        name: &[u8],
-        scope: Option<ClassId>,
-        hook_write: Option<bool>,
-        magic: (MagicKind, &'static [u8]),
-    ) -> Result<Zval, PhpError> {
-        let Some(o) = deref_object(&target) else { return Ok(target) };
-        let (uninit, init_proxy, oid, cid) = {
-            let b = o.borrow();
-            // Fast path: a plain (never-lazy, non-proxy) object needs no
-            // initialization, no forwarding and no guard transfer — the access
-            // lands on `target` itself. This is every ordinary property access.
-            if b.lazy.is_none() && b.proxy_instance.is_none() {
-                return Ok(target);
-            }
-            (
-                b.lazy.is_some() && b.proxy_instance.is_none(),
-                b.lazy.is_some() && b.proxy_instance.is_some(),
-                b.id,
-                b.class_id as usize,
-            )
-        };
-        if uninit {
-            let hooked = !self.hook_guarded(oid, name)
-                && match hook_write {
-                    Some(w) => self.prop_hook(cid, name, w).is_some(),
-                    None => {
-                        self.prop_hook(cid, name, false).is_some()
-                            || self.prop_hook(cid, name, true).is_some()
-                    }
-                };
-            if hooked || self.magic_applies(&o, name, scope, magic.0, magic.1).is_some() {
-                return Ok(target);
-            }
-        }
-        let fwd = self.lazy_prop_forward(target.clone(), name)?;
-        // An *initialized* proxy keeps its OWN magic accessors: the handler
-        // resolves on the wrapper's class (a subclass override wins,
-        // gh21478-proxy-get-override), while property PRESENCE is judged on
-        // the real instance the access forwards to. When magic applies, the
-        // dispatch happens on the wrapper — return it unforwarded.
-        if init_proxy {
-            if let Some(io) = deref_object(&fwd) {
-                let (present, accessible, inst_oid) = {
-                    let b = io.borrow();
-                    let inst_cid = b.class_id as usize;
-                    let (p, a) = match resolve_prop_access(&self.classes, inst_cid, name, scope) {
-                        PropAccess::Slot { key: k, .. } => (b.props.contains(k), true),
-                        PropAccess::Dynamic => (b.props.contains(name), true),
-                        PropAccess::Denied { .. } => (b.props.contains(name), false),
-                    };
-                    (p, a, b.id)
-                };
-                let guarded = self.magic_guard.contains(&(oid, magic.0, name.to_vec()))
-                    || self.magic_guard.contains(&(inst_oid, magic.0, name.to_vec()));
-                if !(present && accessible)
-                    && !guarded
-                    && resolve_method_runtime(&self.classes, cid, magic.1).is_some()
-                {
-                    return Ok(target);
-                }
-            }
-        }
-        // A magic guard held on the wrapper carries over to the object the
-        // access forwards to: `$this->$name = v` inside the wrapper's `__set`
-        // writes the (possibly freshly initialized) instance raw instead of
-        // re-dispatching (gh18038). The transferred key is released by the
-        // same frame that releases the wrapper's.
-        if let Some(fo) = deref_object(&fwd) {
-            if !Rc::ptr_eq(&o, &fo) && !self.magic_guard.is_empty() {
-                let old_key = (oid, magic.0, name.to_vec());
-                if self.magic_guard.contains(&old_key) {
-                    let new_key = (fo.borrow().id, magic.0, name.to_vec());
-                    if self.magic_guard.insert(new_key.clone()) {
-                        match self
-                            .frames
-                            .iter_mut()
-                            .rev()
-                            .find(|f| {
-                                f.ext().is_some_and(|e| e.guard_release.iter().any(|k| *k == old_key))
-                            }) {
-                            Some(f) => f.ext_mut().guard_release.push(new_key),
-                            None => {
-                                if let Some(f) = self.frames.last_mut() {
-                                    f.ext_mut().guard_release.push(new_key);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Ok(fwd)
-    }
 
     /// Trigger lazy initialization before an access to property `name` when `v`
     /// is an uninitialized lazy object. Cheap for the common case: a plain
@@ -13706,8 +13600,12 @@ impl<'m> Vm<'m> {
             // tree-walker; absent for a free-function frame. The id is resolved in
             // the frame's own module (an eval'd/included frame may differ from the
             // currently executing `self.module`).
+            // Zend names the function's SCOPE (the declaring class: `A->g` for
+            // an inherited method called on a B), falling back to the
+            // receiver's class only for a scope-less bound closure.
             let class: Option<&[u8]> = frame
-                .static_class
+                .class
+                .or(frame.static_class)
                 .map(|cid| self.classes[cid].name.as_ref());
             let is_static = frame.this.is_none();
 
@@ -14979,6 +14877,7 @@ macro_rules! host_builtins {
             /// restano corretti senza duplicare i corpi.
             fn dispatch_host_builtin(&mut self, $name: &[u8], $args: Vec<Zval>) -> Result<Zval, PhpError> {
                 let mut $args = $args;
+                self.preg_coerce_stringables($name, &mut $args)?;
                 if let Some(r) = self.dispatch_host_builtin_slice($name, &mut $args[..]) {
                     return r;
                 }
@@ -15032,6 +14931,10 @@ host_builtins! {
     b"defined" => vm.ho_defined(args),
     b"constant" => vm.ho_constant(args),
     b"token_get_all" => vm.ho_token_get_all(args),
+    b"__highlight" => vm.ho_highlight(args),
+    b"__unset_var" => vm.ho_unset_var(args),
+    b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args),
+    b"__static_prop_quiet" => vm.ho_static_prop_quiet(args),
     b"token_name" => vm.ho_token_name(args),
     b"array_map" => vm.ho_array_map(args),
     b"array_filter" => vm.ho_array_filter(args),
@@ -15370,6 +15273,7 @@ host_builtins! {
     b"__dom_save_xml" => vm.ho_dom_save_xml(args),
     b"__dom_c14n" => vm.ho_dom_c14n(args),
     b"__dom_normalize" => vm.ho_dom_normalize(args),
+    b"__dom_strip_blanks" => vm.ho_dom_strip_blanks(args),
     b"__dom_save_html" => vm.ho_dom_save_html(args),
     b"__xml_tokenize" => vm.ho_xml_tokenize(args),
     b"__dom_info" => vm.ho_dom_info(args),
@@ -15715,6 +15619,8 @@ pub(crate) const HOST_OUT: &[(&[u8], usize)] = &[
         // `&$rest_index` (#2, optional): index of the first non-option argv
         // entry. Calls without it take the plain host arm.
         (b"getopt", 2),
+        // `&$tag` (#5) receives the AEAD tag; calls without it keep the registry.
+        (b"openssl_encrypt", 5),
     ];
 
 /// The *second* by-reference out-param index of a host builtin, when it has two
@@ -16006,7 +15912,7 @@ struct SeedDelta {
     new_classes: Vec<Rc<crate::hir::ClassDecl>>,
     static_count: usize,
     new_slots: Vec<Box<[u8]>>,
-    traits: Vec<(Vec<u8>, crate::hir::LoweredTrait)>,
+    traits: Vec<(Vec<u8>, Rc<crate::hir::LoweredTrait>)>, // already `seed_trait`-ed (external, shared)
     /// WP-70 S-70.2: lowercase names of the unit's tail classes that are
     /// CONDITIONAL — folded into `Vm::seed_conditional` on apply.
     conditional_names: Vec<Vec<u8>>,
@@ -18144,10 +18050,20 @@ fn field_prop_step(
 /// also runs the authoritative full scan and reports any collectable object the
 /// candidate buffer failed to surface (an un-hooked reference-drop site). Off in
 /// normal runs (the candidate buffer alone drives the sweep). Read once.
+#[inline(always)]
 fn gc_verify_enabled() -> bool {
-    use std::sync::OnceLock;
-    static V: OnceLock<bool> = OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("PHPR_GC_VERIFY").is_some())
+    use std::sync::atomic::{AtomicU8, Ordering};
+    // 0 = unread, 1 = off, 2 = on: one relaxed load per sweep (the OnceLock
+    // probe cost ~14 instructions on every statement sweep).
+    static V: AtomicU8 = AtomicU8::new(0);
+    match V.load(Ordering::Relaxed) {
+        0 => {
+            let on = std::env::var_os("PHPR_GC_VERIFY").is_some();
+            V.store(1 + on as u8, Ordering::Relaxed);
+            on
+        }
+        v => v == 2,
+    }
 }
 
 /// Write `v` into a local cell. A reference slot writes *through* its shared
@@ -20706,12 +20622,13 @@ mod tests {
 
     #[test]
     fn run_source_with_reports_vm_unsupported() {
-        // Named arguments on a (non-user) builtin call are still a compile-time gap,
-        // surfaced as `VmRunError::Unsupported`, not a fatal. (An *unknown* function
-        // name is no longer rejected — it defers to a run-time Error.)
+        // A by-reference call with named arguments is still a compile-time gap,
+        // surfaced as `VmRunError::Unsupported`, not a fatal. (A builtin named-arg
+        // shape that cannot be reordered now raises a run-time Error instead.)
         let reg = Registry::default();
-        let err = super::run_source_with(b"test.php", b"<?php array_map(callback: 'x', array: []);", &reg)
-            .expect_err("vm should reject named-arg builtin call");
+        let src = b"<?php function &f($a) { static $x; return $x; } $y = &f(a: 1);";
+        let err = super::run_source_with(b"test.php", src, &reg)
+            .expect_err("vm should reject by-ref named-arg call");
         assert!(matches!(err, super::VmRunError::Unsupported(_)));
     }
 

@@ -20,7 +20,50 @@ mod server;
 /// churn); mimalloc's sharded free lists stand in for Zend's bin/chunk ZMM.
 #[cfg(not(feature = "mem-census"))]
 #[global_allocator]
-static GLOBAL_ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL_ALLOC: FastMi = FastMi;
+
+/// `mimalloc::MiMalloc` sends EVERY request through `mi_malloc_aligned`
+/// (~56 instructions a call under callgrind vs the plain small-block path).
+/// mimalloc blocks are multiples of 8 bytes from aligned pages, so an
+/// alignment ≤ 8 is always met by `mi_malloc`/`mi_realloc`; anything else
+/// keeps the aligned entry points. `mi_free` is the same for both.
+#[cfg(not(feature = "mem-census"))]
+struct FastMi;
+
+#[cfg(not(feature = "mem-census"))]
+const PLAIN_ALIGN: usize = 8;
+
+#[cfg(not(feature = "mem-census"))]
+unsafe impl std::alloc::GlobalAlloc for FastMi {
+    #[inline]
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        if layout.align() <= PLAIN_ALIGN {
+            unsafe { libmimalloc_sys::mi_malloc(layout.size()) as *mut u8 }
+        } else {
+            unsafe { std::alloc::GlobalAlloc::alloc(&mimalloc::MiMalloc, layout) }
+        }
+    }
+    #[inline]
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        if layout.align() <= PLAIN_ALIGN {
+            unsafe { libmimalloc_sys::mi_zalloc(layout.size()) as *mut u8 }
+        } else {
+            unsafe { std::alloc::GlobalAlloc::alloc_zeroed(&mimalloc::MiMalloc, layout) }
+        }
+    }
+    #[inline]
+    unsafe fn dealloc(&self, ptr: *mut u8, _layout: std::alloc::Layout) {
+        unsafe { libmimalloc_sys::mi_free(ptr as *mut std::ffi::c_void) }
+    }
+    #[inline]
+    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
+        if layout.align() <= PLAIN_ALIGN {
+            unsafe { libmimalloc_sys::mi_realloc(ptr as *mut std::ffi::c_void, new_size) as *mut u8 }
+        } else {
+            unsafe { std::alloc::GlobalAlloc::realloc(&mimalloc::MiMalloc, ptr, layout, new_size) }
+        }
+    }
+}
 
 /// WP-60 P3: census builds meter every allocation through the global
 /// allocator (the clone-delta deep-size meter, design60 P3b). Counters live

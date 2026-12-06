@@ -35,6 +35,9 @@ use crate::hir::{
     Visibility,
 };
 
+mod names;
+mod named_defaults;
+mod ref_spread;
 mod class;
 mod func;
 pub(crate) mod reg_lower;
@@ -75,7 +78,9 @@ struct ProgramCtx<'a> {
     conditional_fns: &'a rustc_hash::FxHashSet<usize>,
     registry: &'a Registry,
     classes: &'a [std::rc::Rc<ClassDecl>],
-    class_index: &'a rustc_hash::FxHashMap<Vec<u8>, ClassId>,
+    class_index: &'a names::ClassNames<'a>,
+    fn_ci: &'a [(u64, u32)], // names::fn_ci_of
+
     /// Whether the register-lowering pass runs on every `compile_body` of this
     /// compile (S-100: il MODO è un input ESPLICITO del funnel, stampato una
     /// volta dall'entry di produzione via `reg_lower::enabled()`; i test di
@@ -117,8 +122,11 @@ pub fn compile_program_seeded(
 /// classes are part of the seed by the time it compiles — they must NOT be
 /// elided). Borrowed shared from the VM for the duration of the compile only
 /// (H3': no mutation, no interior mutability, closed before leak/drive).
-pub struct SeedLink {
+pub struct SeedLink<'a> {
     pub seed_len: usize,
+    /// The VM's first-index map of the seed's lowercased class names over `program.classes[..n]`
+    /// (compile/names.rs); `None` = hash every entry.
+    pub seed_names: Option<(&'a rustc_hash::FxHashMap<Vec<u8>, ClassId>, usize)>,
 }
 
 /// Like [`compile_program_seeded`], but under the WP-63 stub-elision contract
@@ -250,16 +258,8 @@ fn compile_program_impl_mode(
     // declaration of a name wins (PHP forbids redeclaration).
     #[cfg(feature = "mem-census")]
     let map_t0 = std::time::Instant::now();
-    let mut class_index: rustc_hash::FxHashMap<Vec<u8>, ClassId> = rustc_hash::FxHashMap::default();
-    for (i, cd) in program.classes.iter().enumerate() {
-        // A conditional declaration is not resolvable by name until its
-        // `Op::DeclareClass` runs, so it stays out of the eager index (its
-        // `new X` / static reference resolves dynamically at run time).
-        if program.conditional_classes.contains(&i) {
-            continue;
-        }
-        class_index.entry(cd.name.to_ascii_lowercase()).or_insert(i);
-    }
+    let class_index = names::ClassNames::build(program, link.and_then(|l| l.seed_names));
+    let fn_ci = names::fn_ci_of(&program.functions, prelude);
     #[cfg(feature = "mem-census")]
     {
         // WP-64 E1-64 (B2/H5''): the transient eager map is the FIRST of the
@@ -281,6 +281,7 @@ fn compile_program_impl_mode(
         registry,
         classes: &program.classes,
         class_index: &class_index,
+        fn_ci: &fn_ci,
         reg_lower,
     };
 
@@ -447,13 +448,7 @@ fn compile_program_impl_mode(
     }
 
     // WP-29 B2: case-insensitive function index (see `Module::fn_ci`).
-    let mut fn_ci: Vec<(u64, u32)> = functions
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (crate::bytecode::ci_hash(&f.name), i as u32))
-        .collect();
-    fn_ci.sort_unstable();
-    let fn_ci = fn_ci.into_boxed_slice();
+    debug_assert!(functions.len() == program.functions.len() && functions.iter().zip(&program.functions).all(|(f, d)| f.name[..] == d.name[..]));
 
     let mut m = Module {
         main,
@@ -474,7 +469,7 @@ fn compile_program_impl_mode(
         closures,
         classes,
         file: program.file.clone(),
-        class_index: if link.is_some() { Default::default() } else { class_index },
+        class_index: if link.is_some() { Default::default() } else { class_index.own },
         static_count: program.static_count,
         strict: program.strict,
         const_attributes,
@@ -599,6 +594,9 @@ struct FnCompiler<'a> {
     /// onto every op `emit` appends. Updated at the top of `stmt`/`expr`.
     cur_line: Line,
     consts: Vec<Const>,
+    /// First index of each `Int` / `Str` constant (same answer as the linear
+    /// `==` scan; a big array literal made that scan quadratic).
+    konst_ix: rustc_hash::FxHashMap<KonstKey, ConstIdx>,
     loops: Vec<LoopCtx>,
     ctx: &'a ProgramCtx<'a>,
     /// The class whose method (or constant thunk) is being compiled, for
@@ -714,10 +712,11 @@ impl<'a> FnCompiler<'a> {
         FnCompiler {
             in_list_assign: false,
             nullsafe_chain: None,
-            ops: Vec::new(),
-            lines: Vec::new(),
+            ops: Vec::with_capacity(64), // scratch: reg_lower rebuilds them right-sized (default on)
+            lines: Vec::with_capacity(64),
             cur_line: 0,
             consts: Vec::new(),
+            konst_ix: Default::default(),
             loops: Vec::new(),
             ctx,
             cur_class,
@@ -882,6 +881,17 @@ impl<'a> FnCompiler<'a> {
 
     /// Intern a literal into the constant pool, returning its index.
     fn konst(&mut self, c: Const) -> ConstIdx {
+        let key = match &c { Const::Int(i) => Some(KonstKey::Int(*i)), Const::Str(s) => Some(KonstKey::Str(s.as_bytes().into())), _ => None };
+        if let Some(k) = key {
+            // Int/Str equal only their own variant (Const's `==`), so the map's
+            // first index is the scan's first match.
+            let next = self.consts.len() as ConstIdx;
+            let i = *self.konst_ix.entry(k).or_insert(next);
+            if i == next {
+                self.consts.push(c);
+            }
+            return i;
+        }
         if let Some(i) = self.consts.iter().position(|e| *e == c) {
             return i as ConstIdx;
         }
@@ -1750,6 +1760,7 @@ fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
         b"class_exists" | b"interface_exists" | b"enum_exists" | b"trait_exists" => {
             &[b"class", b"autoload"]
         }
+        b"str_getcsv" => &[b"string", b"separator", b"enclosure", b"escape"],
         _ => return None,
     })
 }
@@ -1759,6 +1770,7 @@ fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
 /// is unknown, collides with a positional, repeats, or would leave a hole (the
 /// builtin's default is not expressible at compile time).
 fn reorder_named_args(
+    bname: &[u8],
     args: &[Expr],
     named: &[(Box<[u8]>, Expr)],
     pnames: &[&[u8]],
@@ -1777,6 +1789,7 @@ fn reorder_named_args(
         }
         slots[p] = Some(ex.clone());
     }
+    named_defaults::fill_holes(bname, &mut slots, args.first().or(named.first().map(|(_, e)| e)).map_or(0, |e| e.line));
     let filled = slots.iter().take_while(|s| s.is_some()).count();
     if slots[filled..].iter().any(|s| s.is_some()) {
         return None; // a hole would need the builtin's default value
@@ -1975,3 +1988,7 @@ fn expr_name(k: &ExprKind) -> String {
     };
     format!("expression {n}")
 }
+
+/// Key of [`FnCompiler::konst`]'s index (the variants it can hash exactly).
+#[derive(PartialEq, Eq, Hash)]
+enum KonstKey { Int(i64), Str(Box<[u8]>) }

@@ -88,7 +88,7 @@ impl<'f> Lowerer<'f> {
                         kind: ExprKind::InstanceOf { expr, class },
                     });
                 }
-                let l = Box::new(self.lower_expr(b.lhs)?);
+                let l = Box::new(if matches!(b.operator, BinaryOperator::NullCoalesce(_)) { self.quiet_or_expr(b.lhs, line)? } else { self.lower_expr(b.lhs)? });
                 let r = Box::new(self.lower_expr(b.rhs)?);
                 match b.operator {
                     BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => ExprKind::And(l, r),
@@ -528,7 +528,7 @@ impl<'f> Lowerer<'f> {
                             em.value,
                             Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
                         );
-                        let val = self.lower_expr(em.value)?;
+                        let val = self.quiet_or_expr(em.value, line)?;
                         let operand = if is_value_access {
                             Expr {
                                 line,
@@ -1041,7 +1041,7 @@ impl<'f> Lowerer<'f> {
     /// forms added in step 48). `self`/`parent`/`static` and a bare identifier
     /// resolve statically; anything else (`$cls`, `$obj`, `Foo::CONST`, a call,
     /// …) becomes `ClassRef::Dynamic` and is resolved to a class at runtime.
-    fn class_ref_of(&mut self, class: &Expression, _line: Line) -> Result<ClassRef, LowerError> {
+    pub(super) fn class_ref_of(&mut self, class: &Expression, _line: Line) -> Result<ClassRef, LowerError> {
         match class {
             Expression::Self_(_) => Ok(ClassRef::SelfClass),
             Expression::Parent(_) => Ok(ClassRef::Parent),
@@ -1204,6 +1204,15 @@ impl<'f> Lowerer<'f> {
                     }
                     ClassRef::SelfClass | ClassRef::Static => match self.cur_class.clone() {
                         Some(c) => Expr { line, kind: ExprKind::Str(c.to_vec().into()) },
+                        // Inside a trait the class is the consumer, known only at
+                        // run time: `self::class` / `static::class` resolve it.
+                        None if self.cur_trait.is_some() => Expr {
+                            line,
+                            kind: ExprKind::ClassConst {
+                                class,
+                                name: Box::from(&b"class"[..]),
+                            },
+                        },
                         None => {
                             return Err(LowerError::Unsupported {
                                 what: "dynamic first-class callable",
@@ -1317,7 +1326,7 @@ impl<'f> Lowerer<'f> {
         list: &mago_syntax::ast::ArgumentList,
         line: Line,
     ) -> Result<(Vec<Expr>, Vec<(Box<[u8]>, Expr)>), LowerError> {
-        let mut args = Vec::new();
+        let mut args = Vec::with_capacity(list.arguments.len());
         let mut named: Vec<(Box<[u8]>, Expr)> = Vec::new();
         // Track whether a spread (`...$e`) has appeared: a plain positional after
         // one is a compile-time Fatal, matching PHP (step 40).
@@ -1425,12 +1434,12 @@ impl<'f> Lowerer<'f> {
             Err(e) => {
                 let is_value_access = matches!(
                     v,
-                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
+                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::StaticProperty(_)) | Expression::Variable(Variable::Nested(_) | Variable::Indirect(_))
                 );
                 if !is_value_access {
                     return Err(e);
                 }
-                let val = self.lower_expr(v)?;
+                let val = self.quiet_or_expr(v, line)?;
                 let null = || Box::new(Expr { line, kind: ExprKind::Null });
                 let coalesce =
                     Expr { line, kind: ExprKind::Coalesce(Box::new(val), null()) };

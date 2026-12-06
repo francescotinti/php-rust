@@ -3243,6 +3243,11 @@ impl<'m> super::Vm<'m> {
                 "method_exists() expects exactly 2 arguments".to_string(),
             ));
         };
+        if let Zval::Closure(_) = a0.deref_clone() {
+            let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
+            let m = m.as_bytes();
+            return Ok(Zval::Bool([&b"__invoke"[..], b"bind", b"bindTo", b"call", b"fromCallable"].iter().any(|n| m.eq_ignore_ascii_case(n))));
+        }
         let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else {
             return Ok(Zval::Bool(false));
         };
@@ -5582,7 +5587,7 @@ impl<'m> super::Vm<'m> {
                     return Ok((Zval::Bool(false), empty_pipes));
                 };
                 use std::os::unix::ffi::OsStrExt;
-                command = std::process::Command::new(std::ffi::OsStr::from_bytes(first));
+                command = super::proc_env::program_command(first, super::proc_env::env_given(&args));
                 for a in &argv[1..] {
                     command.arg(std::ffi::OsStr::from_bytes(a));
                 }
@@ -5661,20 +5666,7 @@ impl<'m> super::Vm<'m> {
             command.current_dir(std::ffi::OsStr::from_bytes(cwd.as_bytes()));
         }
         if let Some(Zval::Array(env)) = args.get(4).map(|v| v.deref_clone()) {
-            // PHP: a non-null $env_vars REPLACES the environment.
-            command.env_clear();
-            for (k, v) in env.iter() {
-                let key = match k {
-                    Key::Str(s) => s.as_bytes().to_vec(),
-                    Key::Int(i) => i.to_string().into_bytes(),
-                };
-                let val = convert::to_zstr_cast(&v.deref_clone(), &mut self.diags);
-                use std::os::unix::ffi::OsStrExt;
-                command.env(
-                    std::ffi::OsStr::from_bytes(&key),
-                    std::ffi::OsStr::from_bytes(val.as_bytes()),
-                );
-            }
+            super::proc_env::apply_env(&mut command, &env, &mut self.diags);
         }
         let mut child = match command.spawn() {
             Ok(c) => c,
@@ -7041,10 +7033,17 @@ impl<'m> super::Vm<'m> {
     /// variants, so the call goes through [`Self::run_value_builtin`] for the
     /// faithful rendered-stream interleaving.
     pub(super) fn ho_format(&mut self, name: &[u8], args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let mut argv = Vec::with_capacity(args.len());
-        for a in args {
-            argv.push(self.format_resolve_objects(a)?);
-        }
+        // A scalar argument resolves to itself (format_resolve_objects is
+        // deref_clone + identity): all-scalar calls skip the rebuild.
+        let argv = if args.iter().all(|a| !matches!(a, Zval::Object(_) | Zval::Array(_) | Zval::Ref(_))) {
+            args
+        } else {
+            let mut argv = Vec::with_capacity(args.len());
+            for a in args {
+                argv.push(self.format_resolve_objects(a)?);
+            }
+            argv
+        };
         let f = match self.registry.get(name) {
             Some(Builtin::Value(f)) => *f,
             _ => return Err(undefined_builtin(name)),
@@ -7409,7 +7408,7 @@ impl<'m> super::Vm<'m> {
             Zval::Array(a) => {
                 a.len() == 2
                     && a.get(&Key::Int(0))
-                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_)))
+                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_) | Zval::Closure(_)))
                     && a.get(&Key::Int(1)).is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_)))
             }
             Zval::Ref(r) => Self::callable_syntax_only(&r.borrow()),

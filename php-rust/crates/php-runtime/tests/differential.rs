@@ -116,6 +116,19 @@ const CORPUS: &[&str] = &[
     "$a = ['z' => 0]; echo empty($a['z']) ? 'e' : 'f';",
     "$a = [1, 2]; unset($a[0]); echo isset($a[0]) ? 'y' : 'n'; echo $a[1];",
     "$a = []; echo $a['missing'] ?? 'def';",
+    // variable variables: unset and quiet reads (Blade component prologue)
+    "function f() { $k = 'a-b'; $$k = $$k ?? 'd'; echo $$k, isset($$k) ? 'y' : 'n', empty(${'zz'}) ? 'e' : 'f'; unset($$k); echo isset(${'a-b'}) ? 'y' : 'n'; } f();",
+    "class D { function __destruct() { echo 'dtor'; } } function g() { $a = new D; $k = 'a'; echo 'pre'; unset($$k, $k); echo 'post'; } function h() { $n = 'a'; $a = 1; unset($$n); echo isset($a) ? 'y' : 'n'; } g(); h();",
+    // trace frames name the declaring class (scope), not the receiver's
+    "class A { function f() { return function () { throw new Exception('x'); }; } function g() { throw new Exception('y'); } } class B extends A {} try { ((new B)->f())(); } catch (Exception $e) { echo $e->getTrace()[0]['class']; } try { (new B)->g(); } catch (Exception $e) { echo $e->getTrace()[0]['class']; }",
+    // closures in nested traits keep their own indices; $closure->__invoke
+    "trait TD { public function d() { return (static fn () => 'd')(); } } trait TO { use TD; public static function u() { return [static fn ($x) => 'u' . $x]; } } class C { use TO; } echo (new C)->d(), C::u()[0](1); $f = fn ($a) => $a * 2; echo $f->__invoke(3), call_user_func([$f, '__invoke'], 4), (Closure::fromCallable([$f, '__invoke']))(5);",
+    // isset/empty on static props: quiet for undeclared/private, lazy array defaults
+    "class A { public static $a = ['k' => 1]; private static $p = 2; public static $n = null; static function t() { $k = 'a'; return [isset(static::$factory), isset(self::$p), isset(static::$a['k']), isset(static::$a['z']), empty(static::$n), empty(self::$zz), isset(static::${$k})]; } } class B extends A { static $factory = 'F'; static function u() { return [isset(self::$p), isset(parent::$a['k']), isset(static::$factory)]; } } foreach ([A::t(), B::t(), B::u(), [isset(A::$a), isset(A::$p), isset(A::$zz), isset(A::$n), isset(A::$a, B::$factory)]] as $r) { foreach ($r as $b) { echo $b ? 1 : 0; } echo ' '; }",
+    // zend_highlight markup
+    "echo highlight_string(\"<?php\\n// c & <b>\\nclass A { const X = 1.5; function f(\\$x) { return \\\"a \\$x\\\" . 'q' . __LINE__; } } ?> tail\", true);",
+    // Stringable subjects of preg_* convert via __toString
+    "class S { function __toString(): string { return 'abc'; } } echo preg_match('/b/', new S), preg_replace('/b/', 'x', new S), implode(',', preg_split('/b/', new S)), preg_quote(new S);",
 ];
 
 fn oracle_path() -> Option<String> {

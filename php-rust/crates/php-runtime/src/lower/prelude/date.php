@@ -19,6 +19,7 @@ interface DateTimeInterface {
 // Date exception hierarchy (PHP 8.3+): only the members phpr actually throws.
 class DateException extends Exception {}
 class DateInvalidTimeZoneException extends DateException {}
+class DateMalformedPeriodStringException extends DateException {}
 // phpr models instants as UTC unix timestamps; the carried zone label (IANA
 // name or "±HH:MM" offset) resolves through the __tz_* host builtins (TZif
 // reader, D-DT3) for construction, formatting and calendar arithmetic.
@@ -227,7 +228,9 @@ class DateTime implements DateTimeInterface {
         // (then $r[0] is already the epoch and $r[1] its display label); the
         // wall time anchors in the $timezone argument or the default zone.
         $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
-        $d = new DateTime("@" . ($r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0])));
+        // `static`, constructor not run (php_date_instantiate on the called scope).
+        $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $d->__ts = $r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0]);
         $d->__tz = $tzName;
         $d->__us = $r[2];
         return $d;
@@ -434,7 +437,9 @@ class DateTimeImmutable implements DateTimeInterface {
         if ($r === false) { return false; }
         // Wall time unless the string carried a zone (see DateTime).
         $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
-        $d = new DateTimeImmutable("@" . ($r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0])));
+        // `static`, constructor not run (php_date_instantiate on the called scope).
+        $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $d->__ts = $r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0]);
         $d->__tz = $tzName;
         $d->__us = $r[2];
         return $d;
@@ -538,4 +543,107 @@ function date_interval_create_from_date_string($datetime) {
     $iv->y = $p['y']; $iv->m = $p['m']; $iv->d = $p['d'];
     $iv->h = $p['h']; $iv->i = $p['i']; $iv->s = $p['s'];
     return $iv;
+}
+// DatePeriod (Laravel: Carbon's CarbonPeriod extends it). Mirrors
+// ext/date: `recurrences` stores the count PLUS the included start date,
+// getRecurrences() hands back the constructor's count (NULL with an end
+// date); iteration yields clones of the start's class.
+class DatePeriod implements IteratorAggregate {
+    const EXCLUDE_START_DATE = 1;
+    const INCLUDE_END_DATE = 2;
+    public $start = null;
+    public $current = null;
+    public $end = null;
+    public $interval = null;
+    public $recurrences = 1;
+    public $include_start_date = true;
+    public $include_end_date = false;
+    public function __construct($start, $interval = null, $end = null, $options = 0) {
+        if (is_string($start)) {
+            $options = is_int($interval) ? $interval : 0;
+            $p = DatePeriod::__iso($start);
+            $start = $p[0]; $interval = $p[1]; $end = $p[2];
+        }
+        if (!($start instanceof DateTimeInterface)) {
+            throw new TypeError("DatePeriod::__construct() accepts (DateTimeInterface, DateInterval, int [, int]), or (DateTimeInterface, DateInterval, DateTime [, int]), or (string [, int]) as arguments");
+        }
+        $this->start = clone $start;
+        $this->interval = clone $interval;
+        $this->include_start_date = !($options & 1);
+        $this->include_end_date = (bool) ($options & 2);
+        if ($end instanceof DateTimeInterface) {
+            $this->end = clone $end;
+            $this->recurrences = (int) $this->include_start_date + (int) $this->include_end_date;
+        } else {
+            $r = (int) $end;
+            if ($r < 1) {
+                throw new DateMalformedPeriodStringException("DatePeriod::__construct(): Recurrence count must be greater than 0");
+            }
+            $this->recurrences = $r + (int) $this->include_start_date + (int) $this->include_end_date;
+        }
+    }
+    private static function __iso($iso) {
+        $parts = explode('/', $iso);
+        $rec = null; $start = null; $iv = null; $end = null;
+        foreach ($parts as $part) {
+            if ($part !== '' && $part[0] === 'R') { $rec = (int) substr($part, 1); }
+            elseif ($part !== '' && $part[0] === 'P') { $iv = new DateInterval($part); }
+            elseif ($start === null) { $start = new DateTime($part); }
+            else { $end = new DateTime($part); }
+        }
+        if ($start === null || $iv === null || ($rec === null && $end === null)) {
+            throw new DateMalformedPeriodStringException("DatePeriod::__construct(): Unknown or bad format ($iso)");
+        }
+        return [$start, $iv, $end ?? $rec];
+    }
+    public static function createFromISO8601String($specification, $options = 0) {
+        return new static($specification, $options);
+    }
+    public function getStartDate() { return clone $this->start; }
+    public function getEndDate() { return $this->end === null ? null : clone $this->end; }
+    public function getDateInterval() { return clone $this->interval; }
+    public function getRecurrences() {
+        $r = $this->recurrences - (int) $this->include_start_date - (int) $this->include_end_date;
+        return $r === 0 ? null : $r;
+    }
+    private static function __key($d) { return [$d->getTimestamp(), (int) $d->format('u')]; }
+    public function getIterator(): Iterator {
+        $cur = clone $this->start;
+        if (!$this->include_start_date) { $cur = DatePeriod::__step($cur, $this->interval); }
+        $i = 0;
+        while (true) {
+            if ($this->end !== null) {
+                $a = DatePeriod::__key($cur); $b = DatePeriod::__key($this->end);
+                if ($this->include_end_date ? $a > $b : $a >= $b) { break; }
+            } elseif ($i >= $this->recurrences) {
+                break;
+            }
+            $this->current = clone $cur;
+            yield $i => clone $cur;
+            $i++;
+            $cur = DatePeriod::__step($cur, $this->interval);
+        }
+    }
+    private static function __step($d, $iv) {
+        return $d instanceof DateTimeImmutable ? $d->add($iv) : (clone $d)->add($iv);
+    }
+    public function __serialize(): array {
+        return [
+            'start' => $this->start, 'current' => $this->current, 'end' => $this->end,
+            'interval' => $this->interval, 'recurrences' => $this->recurrences,
+            'include_start_date' => $this->include_start_date,
+            'include_end_date' => $this->include_end_date,
+        ];
+    }
+    public function __unserialize(array $data): void {
+        foreach (['start', 'current', 'end', 'interval', 'recurrences', 'include_start_date', 'include_end_date'] as $k) {
+            if (array_key_exists($k, $data)) { $this->$k = $data[$k]; }
+        }
+    }
+    public function __wakeup(): void {}
+    public static function __set_state(array $array) {
+        $p = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $p->__unserialize($array);
+        return $p;
+    }
 }

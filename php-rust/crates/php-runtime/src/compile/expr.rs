@@ -957,16 +957,7 @@ impl<'a> super::FnCompiler<'a> {
         // its `DeclareFn` runs). An unqualified call inside a namespace binds to the
         // namespaced `name` if hoisted here, otherwise to the global `fallback`
         // (PHP's two-step lookup), so the namespaced form always shadows the global.
-        let hoisted = |nm: &[u8]| {
-            self.ctx
-                .funcs
-                .iter()
-                .enumerate()
-                .find(|(i, f)| {
-                    !self.ctx.conditional_fns.contains(i) && ascii_eq_ignore_case(&f.name, nm)
-                })
-                .map(|(i, _)| i)
-        };
+        let hoisted = |nm: &[u8]| super::names::find_hoisted_fn(self.ctx.fn_ci, self.ctx.funcs, self.ctx.conditional_fns, nm);
         let user_idx = hoisted(name).or_else(|| fallback.and_then(hoisted));
         // Builtins are always global, so resolve them — and the run-time dynamic
         // dispatch below — against the global-fallback name when present.
@@ -1022,11 +1013,45 @@ impl<'a> super::FnCompiler<'a> {
             // Only a *contiguous* combined list is expressible (a hole would
             // need the builtin's default value); anything else keeps the error.
             if let Some(pnames) = builtin_param_names(bname) {
-                if let Some(combined) = reorder_named_args(args, named, pnames) {
+                if let Some(combined) = reorder_named_args(bname, args, named, pnames) {
                     return self.call(name, fallback, &combined, &[]);
                 }
             }
-            return Err(CompileError::Unsupported("builtin call with named arguments".into()));
+            // Not a builtin at all: a user function declared in another unit
+            // (Laravel's `rescue(..., report: false)` from Composer `files`).
+            // Defer resolution and named binding to run time through the args
+            // array (string keys = names), like the unknown-function spread path.
+            let known_builtin = self.ctx.registry.get(bname).is_some()
+                || crate::vm::host_builtin_out_param(bname).is_some()
+                || crate::vm::host_builtin_canonical(bname).is_some()
+                || crate::vm::host_builtin_scanf(bname).is_some()
+                || crate::vm::host_builtin_ref_first(bname).is_some();
+            if !known_builtin {
+                if let Some(fb) = fallback {
+                    self.build_args_array_named(args, named)?;
+                    self.emit(Op::CallNsFallbackArgs { name: name.into(), fallback: fb.into() });
+                } else {
+                    let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+                    self.emit(Op::PushConst(k));
+                    self.build_args_array_named(args, named)?;
+                    self.emit(Op::CallValueArgs);
+                }
+                return Ok(());
+            }
+            // A named-argument shape the compile-time reordering cannot
+            // express (a hole needing the builtin's default): fail at RUN time
+            // when the call executes, not the whole function at compile time
+            // — Laravel's Console Kernel has `stream_socket_client(..., timeout: 2)`
+            // on a cloud-only path. The pushed null keeps the stack balanced.
+            let msg = format!(
+                "VM: {}() with these named arguments is not supported yet",
+                String::from_utf8_lossy(bname)
+            );
+            let k = self.konst(Const::Str(php_types::PhpStr::new(msg.into_bytes())));
+            self.emit(Op::Fatal(k));
+            let null = self.konst(Const::Null);
+            self.emit(Op::PushConst(null));
+            return Ok(());
         }
         // Host builtins with a by-reference *output* parameter (`preg_match`'s
         // `&$matches` at index 2): checked BEFORE the plain host table because a
@@ -1046,6 +1071,7 @@ impl<'a> super::FnCompiler<'a> {
                 || n.eq_ignore_ascii_case(b"getimagesize")
                 || n.eq_ignore_ascii_case(b"getimagesizefromstring")
                 || n.eq_ignore_ascii_case(b"getopt")
+                || n.eq_ignore_ascii_case(b"openssl_encrypt")
         };
         if let Some((canon, out_idx)) = crate::vm::host_builtin_out_param(bname)
             .filter(|&(_, out_idx)| args.len() > out_idx || !count_only_out(bname))
@@ -1971,6 +1997,9 @@ impl<'a> super::FnCompiler<'a> {
             // avoid the extra cell.
             _ => {
                 if let Some(place) = expr_field_place(first) {
+                    if rest.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) {
+                        return self.ref_builtin_spread_rmw(name, first, &place, rest);
+                    }
                     let (base, steps) = self.field_path(&place)?;
                     self.emit(Op::MakeRef { base, steps: steps.into() });
                     self.push_value_args(rest)?;

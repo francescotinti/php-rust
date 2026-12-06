@@ -148,6 +148,15 @@ pub(super) fn value_builtin_string_coerces(name: &[u8]) -> bool {
             | b"file"
             | b"stat"
             | b"lstat"
+            // mbstring / iconv: string (or encoding-list array) parameters only
+            // (Laravel: `(string) mb_convert_encoding($exception, 'UTF-8')`).
+            | b"mb_convert_encoding" | b"mb_check_encoding" | b"mb_detect_encoding" | b"mb_strlen"
+            | b"mb_substr" | b"mb_strcut" | b"mb_strtoupper" | b"mb_strtolower" | b"mb_convert_case"
+            | b"mb_ucfirst" | b"mb_lcfirst" | b"mb_strpos" | b"mb_strrpos" | b"mb_stripos" | b"mb_strripos"
+            | b"mb_strstr" | b"mb_stristr" | b"mb_strrchr" | b"mb_strrichr" | b"mb_substr_count"
+            | b"mb_str_split" | b"mb_strwidth" | b"mb_strimwidth" | b"mb_str_pad" | b"mb_trim"
+            | b"mb_ltrim" | b"mb_rtrim" | b"mb_scrub" | b"mb_ord"
+            | b"iconv" | b"iconv_strlen" | b"iconv_substr" | b"iconv_strpos" | b"iconv_strrpos"
     )
 }
 
@@ -310,6 +319,20 @@ pub(super) fn pack_args(args: Vec<Zval>) -> Zval {
 /// every plain-variable argument so an undefined variable materialises and a
 /// run-time by-reference parameter can bind; this un-aliases it wherever the
 /// destination is by-value.
+/// `*slot = decay_arg(a)` with the plain-value case in line (no call, no
+/// drop glue for the scalar `Undef` a fresh callee slot holds). Same order:
+/// the argument decays first, then the old slot value drops.
+#[inline(always)]
+pub(super) fn bind_arg(slot: &mut Zval, a: Zval) {
+    let v = match a {
+        Zval::Ref(_) | Zval::ArgPlace(_) => decay_arg(a),
+        other => other,
+    };
+    if let Err(old) = super::hot::drop_scalar(std::mem::replace(slot, v)) {
+        drop(old);
+    }
+}
+
 pub(super) fn decay_arg(a: Zval) -> Zval {
     match a {
         Zval::Ref(cell) => cell.borrow().clone(),
@@ -631,6 +654,8 @@ impl<'m> Vm<'m> {
                 let cid = self.resolve_dynamic_class(&elems[0])?;
                 self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
             }
+            // `[$closure, '__invoke']` (Laravel's Arr::map over a callable).
+            Zval::Closure(_) if method.eq_ignore_ascii_case(b"__invoke") => self.invoke_value(elems[0].clone(), args),
             _ => Err(not_callable()),
         };
 
@@ -861,10 +886,14 @@ impl<'m> Vm<'m> {
     /// `eval::closure_method`.
     pub(super) fn closure_instance_method(
         &mut self,
-        cl: &Closure,
+        cl: &Rc<Closure>,
         method: &[u8],
         args: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        // `$c->__invoke(...)` is the closure itself (Closure::__invoke).
+        if method.eq_ignore_ascii_case(b"__invoke") {
+            return self.call_callable(Zval::Closure(Rc::clone(cl)), args);
+        }
         if method.eq_ignore_ascii_case(b"bindTo") {
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
@@ -975,6 +1004,11 @@ impl<'m> Vm<'m> {
                 Some(Zval::Array(a)) => {
                     let elems: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
                     if elems.len() == 2 {
+                        if let (Zval::Closure(cl), Zval::Str(m)) = (&elems[0], &elems[1]) {
+                            if m.as_bytes().eq_ignore_ascii_case(b"__invoke") {
+                                return Ok(Zval::Closure(Rc::clone(cl)));
+                            }
+                        }
                         if let Zval::Str(m) = &elems[1] {
                             if let Some(c) =
                                 self.make_method_closure(&elems[0], m.as_bytes(), caller_class)
@@ -1296,6 +1330,38 @@ impl<'m> Vm<'m> {
                 }
                 Err(undefined_builtin(written))
             }
+        }
+    }
+
+    /// [`invoke_named`] with run-time **named** arguments (string keys of an
+    /// args array — `f(...$a)` or a call to a function from another unit with
+    /// `name: value` arguments). A user function binds through
+    /// [`build_named_frame`]; with no named arguments this is `invoke_named`.
+    /// Builtins reached this way take no named arguments (out of slice): the
+    /// first name is reported as unknown.
+    pub(super) fn invoke_named_with_names(
+        &mut self,
+        name: &[u8],
+        args: Vec<Zval>,
+        named: Vec<(Box<[u8]>, Zval)>,
+    ) -> Result<(), PhpError> {
+        if named.is_empty() {
+            return self.invoke_named(name, args);
+        }
+        let bare = name.strip_prefix(b"\\").unwrap_or(name);
+        let target = match self.module.find_fn_ci(bare) {
+            Some(idx) => Some((self.module, idx)),
+            None => self.linked_functions.get(LcKey::new(bare).as_slice()).copied(),
+        };
+        match target {
+            Some((fmod, idx)) => {
+                let callee = &fmod.functions[idx];
+                let display = String::from_utf8_lossy(&callee.name).into_owned();
+                let frame = build_named_frame(callee, fmod, &display, args, named)?;
+                self.enter_callee(frame)
+            }
+            None if self.is_name_callable(name) => Err(unknown_named_param(&named)),
+            None => self.invoke_named(name, args),
         }
     }
 

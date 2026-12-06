@@ -291,6 +291,39 @@ enum RoundingMode {
     case NegativeInfinity;
     case PositiveInfinity;
 }
+// ext/standard syntax highlighting: zend_highlight markup in vm/highlight.rs.
+function highlight_string(string $string, bool $return = false): string|true {
+    $h = \__highlight($string);
+    if ($return) { return $h; }
+    echo $h;
+    return true;
+}
+// The file's source, or [the stream warning's reason] when it can't be read.
+function __highlight_source(string $filename): string|array {
+    $src = @\file_get_contents($filename);
+    if ($src !== false) { return $src; }
+    $msg = \error_get_last()['message'] ?? '';
+    $p = \strpos($msg, '): ');
+    return [$p === false ? $msg : \substr($msg, $p + 3)];
+}
+function highlight_file(string $filename, bool $return = false): string|bool {
+    $src = \__highlight_source($filename);
+    if (\is_array($src)) {
+        \__warning_from_caller('highlight_file(' . $filename . '): ' . $src[0]);
+        \__warning_from_caller("highlight_file(): Failed opening '" . $filename . "' for highlighting");
+        return false;
+    }
+    return \highlight_string($src, $return);
+}
+function show_source(string $filename, bool $return = false): string|bool {
+    $src = \__highlight_source($filename);
+    if (\is_array($src)) {
+        \__warning_from_caller('show_source(' . $filename . '): ' . $src[0]);
+        \__warning_from_caller("show_source(): Failed opening '" . $filename . "' for highlighting");
+        return false;
+    }
+    return \highlight_string($src, $return);
+}
 // ext/tokenizer: the PHP 8.0 object-oriented token (delegates to token_get_all).
 class PhpToken implements Stringable {
     public int $id;
