@@ -1119,3 +1119,63 @@ t(fn()=>Z::tryFrom(...[9]));"##;
 #16 ok null"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 24 (S-195): a positional after the name `value` is one argument too many for `Enum::from`.
+#[test]
+fn the_twenty_fourth_review_enum_surplus_stays_refused() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",is_object($r)?get_class($r):var_export($r,true),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function d(...$v){ob_start();foreach($v as $x){var_dump($x);}return preg_replace('/\s+/',' ',trim(ob_get_clean()));}
+enum Z:int{case A=0;case B=1;}
+t(fn()=>Z::from(...['value'=>1],...[5]));
+t(fn()=>Z::from(...['value'=>1],...[5],...[6]));
+t(function(){$z=Z::A;return $z::from(...['value'=>1],...[2]);});
+t(function(){$m='from';return Z::$m(...['value'=>1],...[2]);});
+t(function(){$f='Z::from';return $f(...['value'=>1],...[2]);});
+t(function(){$f=[Z::class,'from'];return $f(...['value'=>1],...[2]);});"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ArgumentCountError: Z::from() expects exactly 1 argument, 2 given
+#2 ArgumentCountError: Z::from() expects exactly 1 argument, 3 given
+#3 ArgumentCountError: Z::from() expects exactly 1 argument, 2 given
+#4 ArgumentCountError: Z::from() expects exactly 1 argument, 2 given
+#5 ArgumentCountError: Z::from() expects exactly 1 argument, 2 given
+#6 ArgumentCountError: Z::from() expects exactly 1 argument, 2 given"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 24 (S-195): a positional that follows a name past the last parameter of a prelude callee is
+/// refused with Zend's count error.
+#[test]
+fn the_twenty_fourth_review_prelude_surplus_stays_refused() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",is_object($r)?get_class($r):var_export($r,true),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+function d(...$v){ob_start();foreach($v as $x){var_dump($x);}return preg_replace('/\s+/',' ',trim(ob_get_clean()));}
+t(fn()=>get_class(new SplFixedArray(...['size'=>3],...[1])));
+t(fn()=>get_class(WeakReference::create(...['object'=>new stdClass],...[1])));
+t(fn()=>(new ArrayObject([1]))->offsetGet(...['key'=>0],...[1]));
+t(fn()=>(new DateTime('2020-01-01'))->format(...['format'=>'Y'],...['m']));
+t(fn()=>get_class(new ReflectionClass(...['objectOrClass'=>'stdClass'],...[1])));
+t(fn()=>get_class(new ArrayIterator(...['array'=>[1]],...[0],...[0])));
+t(fn()=>(new SplStack)->push(...['value'=>1],...[2]));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ArgumentCountError: SplFixedArray::__construct() expects at most 1 argument, 2 given
+#2 ArgumentCountError: WeakReference::create() expects exactly 1 argument, 2 given
+#3 ArgumentCountError: ArrayObject::offsetGet() expects exactly 1 argument, 2 given
+#4 ArgumentCountError: DateTime::format() expects exactly 1 argument, 2 given
+#5 ArgumentCountError: ReflectionClass::__construct() expects exactly 1 argument, 2 given
+#6 ArgumentCountError: ArrayIterator::__construct() expects at most 2 arguments, 3 given
+#7 ArgumentCountError: SplDoublyLinkedList::push() expects exactly 1 argument, 2 given"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

@@ -620,7 +620,7 @@ pub(super) fn build_named_frame<'m>(
     for (name, val) in named {
         if name.first() == Some(&0) && &name[..] == POS_ORDER { return Err(pos_after_named()); }
         if name.first() == Some(&0) && &name[..] == POS_AFTER_NAMED {
-            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { super::named_call::pack_pos_after_named(&mut variadic, own(vs, val)); } else { surplus_arg(&mut frame, val); }
+            if hw < fixed { frame.slots[hw] = own(hw, val); } else if has_variadic { super::named_call::pack_pos_after_named(&mut variadic, own(vs, val)); } else if callee.file.as_ref() == b"prelude" { frame.argc = u32::MAX; } else { surplus_arg(&mut frame, val); }
             hw += 1;
             continue;
         }
@@ -650,6 +650,7 @@ pub(super) fn build_named_frame<'m>(
         frame.slots[vs as usize] = Zval::Array(Rc::new(variadic));
     }
     // Every required (default-less, non-variadic) parameter must be bound.
+    if frame.argc == u32::MAX { return Err(super::named_call::prelude_surplus(callee, display_name, hw)); } // S-195: a prelude callee stands for an internal one, which counts its arguments
     frame.argc = hw as u32; // a trailing gap is left to the body's `CheckArity`: "Too few arguments"
     // The first required parameter left unbound: see `unbound`.
     for (i, &required) in callee.param_required.iter().enumerate() {

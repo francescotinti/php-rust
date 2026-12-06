@@ -11993,7 +11993,7 @@ impl<'m> Vm<'m> {
                 if try_from || method.eq_ignore_ascii_case(b"from") {
                     // Decay a reference pushed by a dynamic call (SEND_VAR_EX). The single parameter is `$value`: names
                     // (and a spread's string keys) are bound and refused as on any one-parameter function (S-195).
-                    let arg = if named.is_empty() { args.into_iter().next() } else { named_call::one_param_named(b"value", args, named)? }.map(decay_arg);
+                    let arg = if named.is_empty() { args.into_iter().next() } else { self.enum_from_named(start, try_from, args, named)? }.map(decay_arg);
                     let v = self.vm_enum_from(start, arg, try_from)?;
                     self.frames[top].stack.push(v);
                     return Ok(());

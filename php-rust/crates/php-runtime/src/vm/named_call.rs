@@ -467,21 +467,46 @@ pub(super) fn pack_pos_after_named(pack: &mut PhpArray, val: Zval) {
     *pack = out;
 }
 
-/// S-195: the named arguments of an engine-provided static method with ONE parameter (`Enum::from` / `tryFrom`),
-/// bound and refused in argument order as [`build_named_frame`] would.
+/// S-195: a positional that follows a name lands past the last parameter of a prelude callee (it stands for an
+/// internal function, which counts its arguments): Zend's refusal, with the whole count given.
 #[cold]
 #[inline(never)]
-pub(super) fn one_param_named(pname: &[u8], args: Vec<Zval>, named: Named) -> Result<Option<Zval>, PhpError> {
-    let mut val = args.into_iter().next();
-    for (n, v) in named {
-        if &n[..] == POS_ORDER { return Err(pos_after_named()); }
-        if &n[..] == POS_AFTER_NAMED {
-            if val.is_none() { val = Some(v); }
-            continue;
+pub(super) fn prelude_surplus(callee: &Func, display_name: &str, given: usize) -> PhpError {
+    let max = callee.variadic_slot.map_or(callee.n_params as usize, |s| s as usize);
+    let exactly = callee.param_required.iter().take(max).all(|r| *r);
+    PhpError::ArgumentCountError(format!(
+        "{}() expects {} {} argument{}, {} given",
+        display_name,
+        if exactly { "exactly" } else { "at most" },
+        max,
+        if max == 1 { "" } else { "s" },
+        given
+    ))
+}
+
+impl<'m> Vm<'m> {
+    /// S-195: the named arguments of `Enum::from` / `tryFrom` (one parameter, `$value`, bound by the engine), bound
+    /// and refused in argument order as [`build_named_frame`] would; a surplus positional is counted and refused.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn enum_from_named(&self, cid: usize, try_from: bool, args: Vec<Zval>, named: Named) -> Result<Option<Zval>, PhpError> {
+        let (mut val, mut given) = (None, args.len());
+        if let Some(a) = args.into_iter().next() { val = Some(a); }
+        for (n, v) in named {
+            if &n[..] == POS_ORDER { return Err(pos_after_named()); }
+            if &n[..] == POS_AFTER_NAMED {
+                given += 1;
+                if val.is_none() { val = Some(v); }
+                continue;
+            }
+            if &n[..] != b"value" { return Err(PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(&n)))); }
+            if val.is_some() { return Err(dup_named(&n)); }
+            (val, given) = (Some(v), given + 1);
         }
-        if &n[..] != pname { return Err(PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(&n)))); }
-        if val.is_some() { return Err(dup_named(&n)); }
-        val = Some(v);
+        if given > 1 {
+            let m = if try_from { "tryFrom" } else { "from" };
+            return Err(PhpError::ArgumentCountError(format!("{}::{}() expects exactly 1 argument, {} given", String::from_utf8_lossy(&self.classes[cid].name), m, given)));
+        }
+        Ok(val)
     }
-    Ok(val)
 }
