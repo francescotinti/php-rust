@@ -15,7 +15,7 @@
 //! namespace-aware creation (`createElementNS`), schema/relaxNG validation,
 //! HTML parsing, and full XPath (functions beyond the common core).
 
-use std::rc::Rc;
+use std::rc::Rc; mod format;
 
 use php_types::{Key, PhpArray, PhpStr, Zval};
 
@@ -492,7 +492,7 @@ impl DomDoc {
     /// `saveXML()`: the document (or the subtree at `node`) as XML text. The
     /// whole document gets the `<?xml … ?>` declaration and a trailing newline,
     /// exactly as libxml emits it.
-    pub(super) fn save_xml(&self, node: Option<usize>) -> Vec<u8> {
+    pub(super) fn save_xml(&self, node: Option<usize>, fmt: bool) -> Vec<u8> {
         let mut out = Vec::new();
         match node {
             None => {
@@ -506,7 +506,7 @@ impl DomDoc {
                 }
                 out.extend_from_slice(b"?>\n");
                 for &c in &self.nodes[0].children {
-                    self.serialize(c, &mut out);
+                    if fmt { self.serialize_fmt(c, &mut out, 0) } else { self.serialize(c, &mut out) }
                 }
                 out.push(b'\n');
                 // libxml re-encodes the whole-document dump into the declared
@@ -518,7 +518,7 @@ impl DomDoc {
                     out = utf8_to_xml_charset(&out, canonical);
                 }
             }
-            Some(n) => self.serialize(n, &mut out),
+            Some(n) => if fmt { self.serialize_fmt(n, &mut out, 0) } else { self.serialize(n, &mut out) },
         }
         out
     }
@@ -3147,10 +3147,10 @@ impl<'m> Vm<'m> {
 
     /// `__dom_save_xml(docId, nodeId|-1) -> string`.
     pub(super) fn ho_dom_save_xml(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let n = self.dom_arg(&args, 1);
+        let (n, fmt) = (self.dom_arg(&args, 1), self.dom_arg(&args, 2) == 1);
         let (doc, _) = self.dom_doc(&args)?;
         let node = if n < 0 { None } else { Some(n as usize) };
-        Ok(Zval::Str(PhpStr::new(doc.save_xml(node))))
+        Ok(Zval::Str(PhpStr::new(doc.save_xml(node, fmt))))
     }
 
     /// `__dom_normalize(docId, nodeId) -> true`.

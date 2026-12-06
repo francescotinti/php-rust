@@ -15259,6 +15259,7 @@ host_builtins! {
     b"__dom_save_xml" => vm.ho_dom_save_xml(args),
     b"__dom_c14n" => vm.ho_dom_c14n(args),
     b"__dom_normalize" => vm.ho_dom_normalize(args),
+    b"__dom_strip_blanks" => vm.ho_dom_strip_blanks(args),
     b"__dom_save_html" => vm.ho_dom_save_html(args),
     b"__xml_tokenize" => vm.ho_xml_tokenize(args),
     b"__dom_info" => vm.ho_dom_info(args),
