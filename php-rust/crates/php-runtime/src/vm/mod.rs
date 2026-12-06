@@ -14845,7 +14845,13 @@ macro_rules! host_builtins {
         vec: $( $( $lit:literal )|+ => $body:expr , )+
     ) => {
         pub(crate) fn host_builtin_canonical(name: &[u8]) -> Option<&'static [u8]> {
-            HOST_BUILTIN_NAMES.iter().copied().find(|h| name.eq_ignore_ascii_case(h))
+            // Lowercase-keyed index (first entry wins, like the linear `find` it replaces).
+            thread_local!(static IDX: HashMap<Box<[u8]>, &'static [u8]> = {
+                let mut m = HashMap::default();
+                for h in HOST_BUILTIN_NAMES { m.entry(h.to_ascii_lowercase().into_boxed_slice()).or_insert(*h); }
+                m
+            });
+            IDX.with(|m| m.get(&*name.to_ascii_lowercase()).copied())
         }
 
         /// Every host-builtin name, for `get_defined_functions()['internal']`.

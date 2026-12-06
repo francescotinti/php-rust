@@ -442,7 +442,7 @@ impl<'f> Lowerer<'f> {
                     if let Some(v) = a.vis {
                         if let Some(m) = methods
                             .iter_mut()
-                            .find(|m| m.decl.name.to_ascii_lowercase() == a.method_lc)
+                            .find(|m| m.decl.name.eq_ignore_ascii_case(&a.method_lc))
                         {
                             m.visibility = v;
                         }
@@ -464,7 +464,7 @@ impl<'f> Lowerer<'f> {
         let pick = |lt: &LoweredTrait| {
             lt.methods
                 .iter()
-                .find(|m| m.decl.name.to_ascii_lowercase() == method_lc)
+                .find(|m| m.decl.name.eq_ignore_ascii_case(&method_lc))
                 .cloned()
         };
         if let Some(tl) = trait_lc {
@@ -597,7 +597,7 @@ impl<'f> Lowerer<'f> {
     fn ancestor_has_concrete_method(&self, mut parent: Option<crate::hir::ClassId>, name_lc: &[u8]) -> bool {
         while let Some(cid) = parent {
             let c = &self.classes[cid];
-            if c.methods.iter().any(|m| m.decl.name.to_ascii_lowercase() == name_lc) {
+            if c.methods.iter().any(|m| m.decl.name.eq_ignore_ascii_case(&name_lc)) {
                 return true;
             }
             parent = c.parent;
@@ -613,7 +613,7 @@ impl<'f> Lowerer<'f> {
         while let Some(cid) = parent {
             // A forward-declared ancestor may not be lowered yet — stop the walk.
             let c = self.classes.get(cid)?;
-            if let Some(m) = c.methods.iter().find(|m| m.decl.name.to_ascii_lowercase() == name_lc) {
+            if let Some(m) = c.methods.iter().find(|m| m.decl.name.eq_ignore_ascii_case(&name_lc)) {
                 return m.is_final.then_some(cid);
             }
             parent = c.parent;
@@ -963,7 +963,7 @@ impl<'f> Lowerer<'f> {
             let mut missing: Vec<&[u8]> = Vec::new();
             for req in &abstract_req {
                 let req_lc = req.to_ascii_lowercase();
-                if methods.iter().any(|m| m.decl.name.to_ascii_lowercase() == req_lc)
+                if methods.iter().any(|m| m.decl.name.eq_ignore_ascii_case(&req_lc))
                     || self.ancestor_has_concrete_method(parent, &req_lc)
                 {
                     continue;
@@ -990,7 +990,7 @@ impl<'f> Lowerer<'f> {
             .iter()
             .filter(|req| {
                 let lc = req.to_ascii_lowercase();
-                !methods.iter().any(|m| m.decl.name.to_ascii_lowercase() == lc)
+                !methods.iter().any(|m| m.decl.name.eq_ignore_ascii_case(&lc))
                     && !self.ancestor_has_concrete_method(parent, &lc)
             })
             .cloned()
