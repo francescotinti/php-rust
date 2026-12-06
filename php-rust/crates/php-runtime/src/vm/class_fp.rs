@@ -24,6 +24,8 @@ impl<'m> Vm<'m> {
         let new = class_fp(&key, &cid);
         if let Some(old) = self.class_index.get(&key) {
             self.class_index_fp ^= class_fp(&key, old);
+        } else {
+            self.seed_index.decl_log.push(key.clone());
         }
         self.class_index.insert(key, cid);
         self.class_index_fp ^= new;

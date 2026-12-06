@@ -26,7 +26,7 @@ use mago_syntax::ast::{
     Use, UseItems, UseType, Variable,
 };
 use mago_syntax::parser::parse_file;
-mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, ParsedUnit};
+mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, ClassIndex, ParsedUnit, SeedNames};
 
 use crate::hir::{
     BinOp, Capture, ClassDecl, ExprKind, FnDecl, HintKind, Line, LoweredTrait, MethodDecl, Param,
@@ -151,7 +151,7 @@ pub fn lower_source_seeded(
             seed_traits,
             seed_globals,
             seed_aliases,
-            declared,
+            SeedNames::Declared(declared),
             seed_conditional,
         )),
         defer,
@@ -164,7 +164,7 @@ type Seed<'a> = (
     &'a [(Vec<u8>, std::rc::Rc<LoweredTrait>)],
     &'a [Box<[u8]>],
     &'a [(Vec<u8>, Vec<u8>)],
-    &'a dyn Fn(&[u8]) -> Option<usize>,
+    SeedNames<'a>,
     &'a rustc_hash::FxHashSet<Vec<u8>>,
 );
 
@@ -314,7 +314,7 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
                 a1w.close();
             }
             low.classes = pclasses;
-            low.class_index = pindex;
+            low.class_index = ClassIndex::from_map(pindex);
             low.functions = pfunctions;
             low.fn_index = pfn_index;
             // Start the unit's `static $x` ids past the prelude's own bindings:
@@ -352,6 +352,7 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
             low.classes = sclasses.to_vec();
             low.seed_class_len = sclasses.len();
             low.seed_conditional = seed_conditional.clone();
+            match declared { SeedNames::Index(ix) => low.class_index = ix, SeedNames::Declared(declared) => { // vm/seed_index.rs keeps it
             let mut ci: HashMap<Vec<u8>, usize> = HashMap::with_capacity_and_hasher(sclasses.len(), Default::default());
             for (i, cd) in sclasses.iter().enumerate() {
                 // WP-70 S-70.2: a seed entry is eagerly resolvable only if its
@@ -368,14 +369,8 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
                     // un-executed branch). ONLY for seed-conditional names:
                     // for plain classes the seed position is authoritative
                     // (elision can skew id alignment — hk regression).
-                    let idx = if seed_conditional.contains(&key)
-                        && rid < sclasses.len()
-                        && sclasses[rid].name.to_ascii_lowercase() == key
-                    {
-                        rid
-                    } else {
-                        i
-                    };
+                    let cond = seed_conditional.contains(&key) && rid < sclasses.len() && sclasses[rid].name.to_ascii_lowercase() == key;
+                    let idx = if cond { rid } else { i };
                     ci.entry(key).or_insert(idx);
                 }
             }
@@ -386,7 +381,7 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
                     ci.entry(alias.to_ascii_lowercase()).or_insert(i);
                 }
             }
-            low.class_index = ci;
+            low.class_index = ClassIndex::from_map(ci); } }
             // Seed already-loaded traits so a `use T` here resolves against a trait
             // declared in an earlier (e.g. autoloaded) unit (step 21, trait analogue
             // of seed_classes). The keys are recorded so only this unit's *new*
@@ -1024,7 +1019,7 @@ fn lower_prelude_uncached() -> LoweredPrelude {
             arena.chunk_capacity()
         );
     }
-    (low.classes, low.class_index, low.functions, low.fn_index, low.static_count)
+    (low.classes, low.class_index.into_map(), low.functions, low.fn_index, low.static_count)
 }
 
 /// A name→slot scope: the script globals, or one function's locals. Holds the
@@ -1122,7 +1117,7 @@ struct Lowerer<'f> {
     /// Hoisted user classes and a name→index map (ASCII-lowercased; PHP class
     /// names are case-insensitive), step 19.
     classes: Vec<std::rc::Rc<ClassDecl>>,
-    class_index: HashMap<Vec<u8>, usize>,
+    class_index: ClassIndex,
     /// How many leading `classes` entries came from the cross-unit seed image
     /// (0 for a standalone/main lowering). A statement-level class whose name
     /// maps into the seed prefix is a RE-declaration from a re-included file
@@ -1275,7 +1270,7 @@ impl<'f> Lowerer<'f> {
             static_count: 0,
             strict: false,
             classes: Vec::new(),
-            class_index: HashMap::default(),
+            class_index: ClassIndex::default(),
             seed_class_len: 0,
             seed_conditional: Default::default(),
             used_conditional_seed: std::cell::Cell::new(false),

@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -853,7 +853,7 @@ pub fn vm_new<'m>(
         tidy_docs: HashMap::default(),
         next_tidy: 1,
         stream_chunk_sizes: HashMap::default(),
-        seed_aliases: Vec::new(),
+        seed_aliases: Vec::new(), seed_index: Default::default(),
         prelude_fns: Vec::new(),
         umask: 0o22,
         dom_docs: HashMap::default(),
@@ -3656,7 +3656,7 @@ pub struct Vm<'m> {
     /// `class_alias` entries as `(alias, original)` names, threaded into every
     /// later unit's lowering so `extends AliasName` resolves to the original
     /// class decl (index-only: no clone, mangling/identity preserved).
-    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>,
+    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>, seed_index: seed_index::SeedIndexCache,
     /// The main module's compiled prelude functions (leading indices of
     /// `main.functions`, one per prelude `FnDecl`), shared into every seeded
     /// unit compile (WP-20): an include/eval unit `Rc`-reuses these bodies
@@ -6808,10 +6808,13 @@ impl<'m> Vm<'m> {
         // the VM but not resolvable by the seeded lowerer) — surface the
         // failure instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
+        let (arena, ufile) = (bumpalo::Bump::new(), crate::unit_file(name, src));
+        let parsed = crate::parse_unit(&arena, &ufile); // once: an autoload retry only re-lowers
         loop {
-            match crate::lower_source_seeded(
+            let index = self.seed_class_index();
+            match crate::lower_parsed_seeded(
                 name,
-                src,
+                &parsed,
                 &self.seed_classes,
                 self.seed_static,
                 &self.seed_traits,
@@ -6819,7 +6822,7 @@ impl<'m> Vm<'m> {
                 &self.seed_aliases,
                 // S-70.2: eagerly resolvable = runtime-declared (Zend's early
                 // binding consults the class table, never a compile registry).
-                &|k| self.class_index.get(k).copied(),
+                index,
                 &self.seed_conditional,
                 crate::DeferPolicy::All,
             ) {
@@ -6945,6 +6948,7 @@ impl<'m> Vm<'m> {
         let ufile = crate::unit_file(&file, &snippet);
         let parsed = crate::parse_unit(&arena, &ufile);
         let program = loop {
+            let index = self.seed_class_index();
             match crate::lower_parsed_seeded(
                 &file,
                 &parsed,
@@ -6956,7 +6960,7 @@ impl<'m> Vm<'m> {
                 // S-70.2: the deferred bind resolves ONLY against the runtime
                 // class table (+ spl_autoload below, in Zend's order) — never
                 // the conditional registry of the lowering (phantom family).
-                &|k| self.class_index.get(k).copied(),
+                index,
                 &self.seed_conditional,
                 crate::DeferPolicy::No,
             ) {
