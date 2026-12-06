@@ -1963,6 +1963,7 @@ dependencies = [
  "php-types",
  "quick-xml",
  "regex",
+ "regex-syntax",
  "rusqlite",
  "rustc-hash",
  "static_assertions",

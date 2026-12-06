@@ -71,6 +71,7 @@ mago-span = "1.30"
 bumpalo = "3"
 regex = "1"
 fancy-regex = "0.14"
+regex-syntax = "0.8"
 onig = "6.5.3"
 getrandom = "0.2"
 zip = { version = "2", default-features = false, features = ["deflate"] }

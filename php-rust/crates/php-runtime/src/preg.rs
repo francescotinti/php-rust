@@ -11,6 +11,7 @@
 
 use regex::RegexBuilder;
 mod clamp;
+mod ascii_fold; mod dollar;
 mod syntax;
 use syntax::{opens_capture, parse_call, x_class_literals};
 use clamp::{asciify_class_escapes, clamp_negated_classes};
@@ -287,6 +288,8 @@ impl std::ops::Deref for CachedRegex {
 }
 
 pub enum Engine {
+    /// Bare PCRE `$`: `\z` build + lazily compiled lookahead build (preg/dollar.rs).
+    Dollar(Box<dollar::DollarEngine>),
     Regex(CachedRegex),
     Fancy(fancy_regex::Regex),
     Onig(onig::Regex),
@@ -341,6 +344,7 @@ impl Engine {
     /// Number of capture slots (whole match + named/numbered groups).
     pub fn captures_len(&self) -> usize {
         match self {
+            Engine::Dollar(d) => d.fast.captures_len(),
             Engine::Regex(r) => r.captures_len(),
             Engine::Fancy(r) => r.captures_len(),
             // oniguruma counts groups WITHOUT the implicit whole-match slot; the
@@ -358,6 +362,7 @@ impl Engine {
     /// conservative `true` only forfeits the optimisation, never correctness.
     pub fn has_named_groups(&self) -> bool {
         match self {
+            Engine::Dollar(d) => d.fast.has_named_groups(),
             Engine::Regex(r) => r
                 .capture_names()
                 .flatten()
@@ -394,6 +399,7 @@ impl Engine {
                 .collect()
         };
         return strip_synthetic(match self {
+            Engine::Dollar(d) => d.fast.capture_names(),
             Engine::Regex(r) => r
                 .capture_names()
                 .map(|n| n.map(|s| s.to_string()))
@@ -443,6 +449,7 @@ impl Engine {
     /// (e.g. backtrack limit) collapses to "no match" (D-36.3).
     pub fn captures(&self, text: &str) -> Option<Caps> {
         match self {
+            Engine::Dollar(d) => d.pick(text).captures(text),
             Engine::Regex(r) => {
                 let mut locs = r.scratch.borrow_mut();
                 r.re.captures_read(&mut locs, text)
@@ -468,6 +475,7 @@ impl Engine {
             return None;
         }
         match self {
+            Engine::Dollar(d) => d.pick(text).captures_at(text, start),
             Engine::Regex(r) => {
                 let mut locs = r.scratch.borrow_mut();
                 r.re.captures_read_at(&mut locs, text, start)
@@ -520,6 +528,7 @@ impl Engine {
     /// loop without end (step 36-3, bug41638).
     pub fn captures_iter(&self, text: &str) -> Vec<Caps> {
         match self {
+            Engine::Dollar(d) => d.pick(text).captures_iter(text),
             Engine::Regex(r) => r.captures_iter(text).map(|c| caps_from_regex(&c)).collect(),
             Engine::Fancy(r) => {
                 let mut out = Vec::new();
@@ -567,6 +576,7 @@ impl Engine {
     /// match means no replacement) instead of crashing (step 36-3).
     pub fn replace_all(&self, text: &str, repl: &str) -> String {
         match self {
+            Engine::Dollar(d) => d.pick(text).replace_all(text, repl),
             Engine::Regex(r) => r.replace_all(text, repl).into_owned(),
             Engine::Fancy(r) => r
                 .try_replacen(text, 0, repl)
@@ -603,6 +613,7 @@ impl Engine {
             return self.replace_all(text, repl);
         }
         match self {
+            Engine::Dollar(d) => d.pick(text).replacen(text, limit, repl),
             Engine::Regex(r) => r.replacen(text, limit, repl).into_owned(),
             Engine::Fancy(r) => r
                 .try_replacen(text, limit, repl)
@@ -719,6 +730,11 @@ fn onig_replace_all(re: &onig::Regex, text: &str, repl: &str) -> String {
 /// Parse and compile a PHP PCRE pattern. Returns `None` when the delimiters are
 /// malformed or neither engine can build the body (step 36 auto-fallback).
 pub fn compile(pattern: &[u8]) -> Option<Engine> {
+    dollar::compile(pattern)
+}
+
+/// [`compile`] proper; `dollar_z`: bare `$` → `\z` (not `(?=\n?\z)`), `hit`: one was rewritten.
+fn compile_mode(pattern: &[u8], dollar_z: bool, hit: &std::cell::Cell<bool>) -> Option<Engine> {
     // php_pcre.c skips leading whitespace (incl. newlines) before reading the
     // delimiter — an indented-heredoc pattern (doctrine/dbal's name parser)
     // starts with spaces and is valid PCRE.
@@ -786,8 +802,8 @@ pub fn compile(pattern: &[u8]) -> Option<Engine> {
     // `D` under `m`) — in both cases the rewrite is skipped.
     let body: std::borrow::Cow<str> =
         if !flags.contains(&b'm') && !flags.contains(&b'D') {
-            match rewrite_dollar_anchor(&body) {
-                Some(rw) => std::borrow::Cow::Owned(rw),
+            match rewrite_dollar_anchor(&body, if dollar_z { b"\\z" } else { b"(?=\\n?\\z)" }) {
+                Some(rw) => { hit.set(true); std::borrow::Cow::Owned(rw) }
                 None => body,
             }
         } else {
@@ -963,6 +979,13 @@ pub fn compile(pattern: &[u8]) -> Option<Engine> {
             // u (unicode, already on), D and others: ignored here (A is handled
             // above by wrapping the body; $ leniency / D arrive in 37-4).
             _ => {}
+        }
+    }
+    // `/i` without `/u`: PCRE folds ASCII only (preg/ascii_fold.rs).
+    if flags.contains(&b'i') && !flags.contains(&b'u') {
+        let f = |c: u8| flags.contains(&c);
+        if let Some(r) = ascii_fold::ascii_fold(&body, f(b'm'), f(b's'), f(b'x'), f(b'U')).and_then(|p| RegexBuilder::new(&p).build().ok()) {
+            return Some(wrap(Engine::Regex(CachedRegex::new(r))));
         }
     }
     if let Ok(r) = b.build() {
@@ -2082,7 +2105,7 @@ pub fn translate_replacement(repl: &[u8]) -> Vec<u8> {
 /// express. A `$` written as `\$` or appearing inside a `[...]` character class
 /// is a literal dollar and left untouched. Returns `None` when nothing was
 /// rewritten, so the caller keeps the original body (and its DFA fast path).
-fn rewrite_dollar_anchor(body: &str) -> Option<String> {
+fn rewrite_dollar_anchor(body: &str, rep: &[u8]) -> Option<String> {
     let b = body.as_bytes();
     if !b.contains(&b'$') {
         return None; // common case: no `$` at all, keep the fast path.
@@ -2123,7 +2146,7 @@ fn rewrite_dollar_anchor(body: &str) -> Option<String> {
                 i += 1;
             }
             b'$' if !in_class => {
-                out.extend_from_slice(b"(?=\\n?\\z)");
+                out.extend_from_slice(rep);
                 rewrote = true;
                 i += 1;
             }
