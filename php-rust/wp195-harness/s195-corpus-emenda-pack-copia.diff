@@ -1,0 +1,28 @@
+2,6c2,6
+< """s195-corpus-emenda-optreq.py — S-195, declared emend of the corpus gate for the nineteenth form (an optional parameter before a
+< required one is required, tip eee83128). DECLARED COPY of s195-corpus-emenda-named.py: only the two name lists (none passes now, two
+< still fail with a different output), the run directory (the local CI's corpus run of the tip), the output name, the names assert (the
+< frozen list is unchanged) and two message strings change. Both moved tests were checked against the oracle: the only line still
+< missing is the compile-time Deprecated "Optional parameter ... implicitly treated as a required parameter" (closer, none further).
+---
+> """s195-corpus-emenda-pack.py — S-195, declared emend of the corpus gate for the twenty-second form (named pack entries in trace args,
+> func_get_args without them, tip 7f1de41a). DECLARED COPY of s195-corpus-emenda-optreq.py: only the moved-name list, the run directory
+> (the local CI's corpus run of the tip), the output name and two message strings change. No name changes; two frozen failures fail
+> with a different output, checked against the oracle: named_params/variadic.phpt 33 lines away on s192, 7 on W21, 2 now;
+> function_arguments/gh20435.phpt 1 line away before and after (the trace now lists the named arguments, still without names).
+11c11
+< RUN = pathlib.Path("/Volumes/Extreme Pro/Claude/phpr-ci/out/eee831282a2f/corpus")
+---
+> RUN = pathlib.Path("/Volumes/Extreme Pro/Claude/phpr-ci/out/7f1de41add06/corpus")
+13c13
+< MOVED = ["call_user_functions/call_user_func_005.phpt","required_param_after_optional_named_args.phpt"]
+---
+> MOVED = ["function_arguments/gh20435.phpt","named_params/variadic.phpt"]
+24c24
+< out = ["S-195, emenda dichiarata del corpus-gate (parametro opzionale prima di uno richiesto; zero pass->fail, nessun nome cambia)"]
+---
+> out = ["S-195, emenda dichiarata del corpus-gate (ventiduesima forma: nomi del pack nella traccia; zero pass->fail, nessun nome cambia)"]
+44c44
+< (P / "wp195-harness/s195-corpus-emenda-optreq.out").write_text("\n".join(out) + "\n")
+---
+> (P / "wp195-harness/s195-corpus-emenda-pack.out").write_text("\n".join(out) + "\n")

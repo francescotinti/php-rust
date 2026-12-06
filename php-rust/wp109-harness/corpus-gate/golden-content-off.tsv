@@ -624,7 +624,7 @@ ebf6d59e4859e5b217fea22e315720a2b54d9ecbec826eb6d25acf01765257e3	/Volumes/Extrem
 fe1ab380ae30e46a73bcb52b798a23c9b1ea3b3344bcd50a39d30a663c1e1251	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/func_get_args_basic.phpt
 6403e7b91b1149c9184c41f393f2121575dc0d4774c32a2514abb13b1c6f3d74	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/function_arguments/argument_count_incorrect_internal.phpt
 e3c8855cd8291ff7793c1058f67c4d236918ee1b67d310a059fab533543ffbfc	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/function_arguments/argument_count_incorrect_internal_strict.phpt
-9e0dbf7a92d6cda36b5d838865b9382b46b3099bd86b746a92a2e744cf14aaa4	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/function_arguments/gh20435.phpt
+85cb018c1f0460022eb68039e9412fee4c1d85ff8b6cf04d5eaeb942b67bb0ef	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/function_arguments/gh20435.phpt
 ab0707b95c7af445e02204704dae240d5dff08561c28a0686dfe88fdaee6383e	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/function_arguments/sensitive_parameter.phpt
 a1f8b549ef7e40ba2c5acba05929cc064cd1867362ac135828c2eff5e875ff92	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/function_arguments/sensitive_parameter_arrow_function.phpt
 d696271adb156db3f2260636668c4299c26295771340627c60c008d9edf4bd80	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/function_arguments/sensitive_parameter_closure.phpt
@@ -946,7 +946,7 @@ c41613c94a430c4be02fb75c5519737b898c1888ea786a120965e609477d6d44	/Volumes/Extrem
 c64c198fba8d91584885ca70ab1572fcf17e4261a46c4b10cb59bc6f69af5bd2	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/cannot_pass_by_ref.phpt
 47eedfa15daa4060a7c9938adbba8ddcb8f883843a9e29446a6eab9762a87ba2	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/gh17216.phpt
 925dfa04ab68b1b55f2f18499de337619c9e15c30805431e063524e2edc527b2	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/references.phpt
-1da61ac8bd5b915ca102a6bc50848c8b242e0c9a85d3a96d2cee764803d53607	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/variadic.phpt
+27e5ef39c7fd4589df58f5b716cb952fd7a0114d4af97a96b43ecb3629c41135	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/named_params/variadic.phpt
 1241b043113e6b4c225b754fc6467bcb1b4fb153c8ac8bb349aae4dceaf3a488	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/namespaces/bug47593.phpt
 6a6bd9f26fc01ee4b2385ff33df3d6a97f6d7031b1e60636e50c8abdeb366d66	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/namespaces/ns_029.phpt
 3b7529914a5cf51c549189cdf01aab3af9a4e0a125d7af10000ad45ddb035634	/Volumes/Extreme Pro/Claude/php-8.5.7/Zend/tests/namespaces/ns_030.phpt
