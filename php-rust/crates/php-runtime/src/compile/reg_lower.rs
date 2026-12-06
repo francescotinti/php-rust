@@ -139,6 +139,7 @@ fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
         | Op::PropSetPop { .. } | Op::StringifySlot { .. }
         | Op::PropGetSlotRecv { .. } | Op::BinaryTCPropSetPop { .. }
         | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. }
+        | Op::FetchDimSS { .. } | Op::FetchDimSC { .. }
         | Op::ConcatNConst { .. }
         | Op::ConcatN { .. } | Op::Echo { .. }
         | Op::Print { .. } | Op::Stringify { .. } | Op::ArrayInit { .. }
@@ -391,6 +392,7 @@ fn bin_op_of(op: &Op) -> Option<BinOp> {
         | Op::PropGetSlot { .. } | Op::PropSetPop { .. } | Op::StringifySlot { .. }
         | Op::PropGetSlotRecv { .. } | Op::BinaryTCPropSetPop { .. }
         | Op::BinarySCSCDst { .. } | Op::LoadVarPushConst { .. }
+        | Op::FetchDimSS { .. } | Op::FetchDimSC { .. }
         | Op::ConcatNConst { .. }
         | Op::CmpJmpSS { .. } | Op::CmpJmpSC { .. }
         | Op::ConcatN { .. } | Op::JumpIfNotNull { .. } | Op::JumpIfNull { .. }
@@ -517,6 +519,8 @@ fn fuse_window(f: &Func, blocked: &[bool], i: usize) -> (Op, usize) {
                     return bin_dst(f, &free, i, 3, BinKind::SS(a, b), op);
                 }
                 match &f.ops[i + 2] {
+                    // [LoadVar, LoadVar, FetchDim] → `$a[$k]` read
+                    Op::FetchDim => return (Op::FetchDimSS { base: a, key: b }, 3),
                     Op::CmpJmp { op, addr, when } => {
                         return (
                             Op::CmpJmpSS { op: *op, l: a, r: b, addr: *addr, when: *when },
@@ -528,6 +532,10 @@ fn fuse_window(f: &Func, blocked: &[bool], i: usize) -> (Op, usize) {
             }
             // [LoadVar, PushConst, Binary]
             if let Some(c) = fold_const(f, i + 1) {
+                // [LoadVar, PushConst, FetchDim] → `$a['k']` read
+                if matches!(f.ops[i + 2], Op::FetchDim) {
+                    return (Op::FetchDimSC { base: a, cidx: c }, 3);
+                }
                 if let Some(op) = bin_op_of(&f.ops[i + 2]) {
                     return bin_dst(f, &free, i, 3, BinKind::SC(a, c), op);
                 }
@@ -1027,6 +1035,8 @@ echo g(1), ($h)(2), C::K;"#;
                 | Op::BinaryTCPropSetPop { .. }
                 | Op::BinarySCSCDst { .. }
                 | Op::LoadVarPushConst { .. }
+                | Op::FetchDimSS { .. }
+                | Op::FetchDimSC { .. }
                 // S-109 lotto-3: e questa.
                 | Op::ConcatNConst { .. }
         )

@@ -16,7 +16,7 @@ pub(crate) fn convert_array(
     convert: Convert,
 ) -> Result<Zval, PhpError> {
     // Same arguments as the outer call, with `$string` replaced by `v`.
-    let mut conv = |v: Zval, ctx: &mut Ctx| {
+    let conv = |v: Zval, ctx: &mut Ctx| {
         let mut a = args.to_vec();
         a[0] = v;
         convert(&a, ctx)

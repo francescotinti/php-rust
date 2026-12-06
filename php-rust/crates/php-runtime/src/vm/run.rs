@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use super::*;
 mod cmp_fast;
+mod dim_fast;
 mod slot_load;
 
 // S-102 punto 4 (A-BA-103-1): hook compatti del census pila operandi —
@@ -2514,63 +2515,10 @@ impl<'m> super::Vm<'m> {
                     }
                     self.frames[top].stack.push(arr);
                 }
-                Op::FetchDim => {
-                    #[cfg(feature = "census-time")]
-                    let _ct = super::census_time::scope(super::census_time::Class::Arr);
-                    let key = self.frames[top].stack.pop().expect("FetchDim key");
-                    let base = self.frames[top].stack.pop().expect("FetchDim base");
-                    // WP-33 T1b guard: Array base + Long/Str key (census:
-                    // 98.8% of FetchDim in the WP suites) resolved with ONE
-                    // canonical-key lookup, skipping the ArrayAccess probe
-                    // and the diag-ful funnel. Key canonicalization matches
-                    // coerce_key ("5" → Int(5) via Key::from_zstr); float
-                    // keys (deprecation), Bool/Null/Ref keys and Ref/Str/
-                    // object bases all fail the guard → generic. A MISS
-                    // (key absent) also falls through so the "Undefined
-                    // array key" warning keeps its single source of truth.
-                    if let Zval::Array(a) = &base {
-                        let k = match &key {
-                            Zval::Long(i) => Some(Key::Int(*i)),
-                            Zval::Str(s) => Some(Key::from_zstr(s)),
-                            _ => None,
-                        };
-                        if let Some(v) = k.as_ref().and_then(|k| a.get(k)) {
-                            let v = v.deref_clone();
-                            // The pending-diag flush MUST stay on the hit
-                            // path (trap #1): a warning staged by the
-                            // preceding op surfaces AT this read, and a
-                            // throwing error handler unwinds from HERE.
-                            if self.diags_rendered < self.diags.len() {
-                                let line = self.cur_line(top);
-                                self.flush_diags(line)?;
-                                let top = self.frames.len() - 1;
-                                self.frames[top].stack.push(v);
-                                continue;
-                            }
-                            self.frames[top].stack.push(v);
-                            continue;
-                        }
-                    }
-                    // `$o[$k]` on an ArrayAccess object dispatches `offsetGet` (step 51).
-                    if let Some(recv) = self.as_arrayaccess(&base) {
-                        self.enter_object_method(recv, b"offsetGet", vec![key], RetMode::Stack)?;
-                        continue;
-                    }
-                    let v = read_dim_warn(&base, &key, &mut self.diags)?;
-                    // Deliver the undefined-key warning AT the faulting read:
-                    // Zend raises it synchronously, and a throwing user error
-                    // handler (PHPUnit's expectWarning) must unwind from THIS
-                    // statement — a deferred flush surfaced it at a later op,
-                    // outside the test's expectation scope (WP-18, Tests_Locale).
-                    if self.diags_rendered < self.diags.len() {
-                        let line = self.cur_line(top);
-                        self.flush_diags(line)?;
-                        let top = self.frames.len() - 1;
-                        self.frames[top].stack.push(v);
-                        continue;
-                    }
-                    self.frames[top].stack.push(v);
-                }
+                Op::FetchDim => self.fetch_dim_stack(top)?,
+                // `$a[$k]` / `$a['k']` fused (run/dim_fast.rs).
+                Op::FetchDimSS { base, key } => self.fetch_dim_slot(top, func, *base, Ok(*key))?,
+                Op::FetchDimSC { base, cidx } => self.fetch_dim_slot(top, func, *base, Err(*cidx))?,
                 Op::FetchDimList => {
                     #[cfg(feature = "census-time")]
                     let _ct = super::census_time::scope(super::census_time::Class::Arr);
