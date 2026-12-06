@@ -7063,7 +7063,7 @@ impl<'m> Vm<'m> {
             new_classes,
             static_count: program.static_count,
             new_slots: program.slots.get(g..).unwrap_or(&[]).to_vec(),
-            traits: program.traits.clone(),
+            traits: program.traits.iter().map(|(k, t)| (k.clone(), crate::hir::seed_trait(t))).collect(),
             conditional_names,
         }
     }
@@ -7098,7 +7098,7 @@ impl<'m> Vm<'m> {
         // loaded via autoload makes its trait available to the unit that needed it).
         for (k, t) in &delta.traits {
             if !self.seed_traits.iter().any(|(ek, _)| ek == k) {
-                self.seed_traits.push((k.clone(), crate::hir::seed_trait(t)));
+                self.seed_traits.push((k.clone(), Rc::clone(t)));
             }
         }
         // H-65.2: seed-only growth, verified.
@@ -15895,7 +15895,7 @@ struct SeedDelta {
     new_classes: Vec<Rc<crate::hir::ClassDecl>>,
     static_count: usize,
     new_slots: Vec<Box<[u8]>>,
-    traits: Vec<(Vec<u8>, crate::hir::LoweredTrait)>,
+    traits: Vec<(Vec<u8>, Rc<crate::hir::LoweredTrait>)>, // already `seed_trait`-ed (external, shared)
     /// WP-70 S-70.2: lowercase names of the unit's tail classes that are
     /// CONDITIONAL — folded into `Vm::seed_conditional` on apply.
     conditional_names: Vec<Vec<u8>>,
