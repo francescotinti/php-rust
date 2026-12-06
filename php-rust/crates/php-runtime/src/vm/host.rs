@@ -2582,13 +2582,10 @@ impl<'m> super::Vm<'m> {
         };
         let mut arr = php_types::PhpArray::new();
         let mut seen: HashSet<ClassId> = HashSet::default();
-        let mut klass = Some(cid);
-        while let Some(c) = klass {
-            let ifaces = self.classes[c].interfaces.clone();
-            for i in ifaces {
-                self.collect_iface(i, &mut arr, &mut seen);
-            }
-            klass = self.classes[c].parent;
+        for i in self.zend_iface_order(cid) {
+            seen.insert(i);
+            let name = self.classes[i].name.to_vec();
+            arr.insert(Key::Str(PhpStr::new(name.clone())), Zval::Str(PhpStr::new(name)));
         }
         // A class with a resolvable `__toString` auto-implements `Stringable`
         // (step 24-1), even without an explicit `implements` — mirroring

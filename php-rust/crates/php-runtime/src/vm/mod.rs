@@ -81,7 +81,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -9575,19 +9575,6 @@ impl<'m> Vm<'m> {
 
 
 
-    /// Add interface `i` and the interfaces it extends to `arr` (name => name),
-    /// transitively, skipping duplicates (helper for `class_implements`).
-    fn collect_iface(&self, i: ClassId, arr: &mut php_types::PhpArray, seen: &mut HashSet<ClassId>) {
-        if !seen.insert(i) {
-            return;
-        }
-        let name = self.classes[i].name.to_vec();
-        arr.insert(Key::Str(PhpStr::new(name.clone())), Zval::Str(PhpStr::new(name)));
-        let parents = self.classes[i].interfaces.clone();
-        for p in parents {
-            self.collect_iface(p, arr, seen);
-        }
-    }
 
     /// Resolve an "object or class-name string" argument to a [`ClassId`], matching
     /// PHP 8.5's `TypeError` for an unresolvable string or a non-object/non-string
