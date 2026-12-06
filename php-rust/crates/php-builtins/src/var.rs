@@ -23,6 +23,16 @@ pub(crate) fn pdo_hidden_prop(key: &[u8]) -> bool {
         || key.starts_with(b"\0PDOStatement\0__")
         || key.starts_with(b"\0PDORow\0__")
 }
+/// `"\0Class\0name"` → (`name`, Some(`Class`)); `"\0*\0name"` → (`name`, Some(`*`));
+/// a plain key → (key, None).
+fn split_mangled(k: &[u8]) -> (&[u8], Option<&[u8]>) {
+    if k.first() == Some(&0) {
+        if let Some(p) = k[1..].iter().position(|&c| c == 0) {
+            return (&k[p + 2..], Some(&k[1..p + 1]));
+        }
+    }
+    (k, None)
+}
 /// Whether a reference element points back into a container currently being
 /// dumped — the case Zend prints as a bare `*RECURSION*` (no `&` prefix:
 /// var.c emits it via PUTS, bypassing the COMMON reference marker).
@@ -175,9 +185,18 @@ pub(crate) fn dump(
                     match key {
                         Key::Int(i) => out.extend_from_slice(format!("[{i}]=>\n").as_bytes()),
                         Key::Str(s) => {
+                            // Mangled keys dump with their visibility (Zend's
+                            // php_object_property_dump unmangles these too).
+                            let (disp, cls) = split_mangled(s.as_bytes());
                             out.extend_from_slice(b"[\"");
-                            out.extend_from_slice(s.as_bytes());
-                            out.extend_from_slice(b"\"]=>\n");
+                            out.extend_from_slice(disp);
+                            out.push(b'"');
+                            match cls {
+                                Some(b"*") => out.extend_from_slice(b":protected"),
+                                Some(c) => { out.extend_from_slice(b":\""); out.extend_from_slice(c); out.extend_from_slice(b"\":private"); }
+                                None => {}
+                            }
+                            out.extend_from_slice(b"]=>\n");
                         }
                     }
                     spaces(out, indent + 2);
@@ -703,6 +722,28 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
             }
             seen.push(ptr);
             let opaque = php_types::is_opaque_handle_class(obj.class_name.as_bytes());
+            // `__debugInfo()` (precomputed by the VM) replaces the props.
+            if let Some(Zval::Array(dbg)) = ctx.debug_info.get(&obj.id).cloned() {
+                for (k, val) in dbg.iter() {
+                    spaces(out, indent + 4);
+                    out.push(b'[');
+                    match k {
+                        Key::Int(i) => out.extend_from_slice(i.to_string().as_bytes()),
+                        Key::Str(s) => match split_mangled(s.as_bytes()) {
+                            (d, None) => out.extend_from_slice(d),
+                            (d, Some(b"*")) => { out.extend_from_slice(d); out.extend_from_slice(b":protected"); }
+                            (d, Some(c)) => { out.extend_from_slice(d); out.push(b':'); out.extend_from_slice(c); out.extend_from_slice(b":private"); }
+                        },
+                    }
+                    out.extend_from_slice(b"] => ");
+                    print_r_into(out, val, indent + 8, ctx, seen);
+                    out.push(b'\n');
+                }
+                seen.pop();
+                spaces(out, indent);
+                out.extend_from_slice(b")\n");
+                return;
+            }
             for (k, val) in obj.props.iter() {
                 if pdo_hidden_prop(k) || opaque {
                     continue;
