@@ -624,7 +624,7 @@ impl<'f> Lowerer<'f> {
                     // Double-quoted strings process `\"` -> `"`.
                     kind: ExprKind::Str(unescape_double_quoted(l.value, true).into()),
                 },
-                StringPart::Expression(e) => self.lower_expr(e)?,
+                StringPart::Expression(e) => self.lower_interp(e)?,
                 StringPart::BracedExpression(b) => self.lower_expr(b.expression)?,
             };
             acc = Expr {
@@ -707,7 +707,7 @@ impl<'f> Lowerer<'f> {
                     };
                     Expr { line, kind: ExprKind::Str(value.into()) }
                 }
-                Seg::Dyn(e) => self.lower_expr(e)?,
+                Seg::Dyn(e) => self.lower_interp(e)?,
             };
             acc = Expr {
                 line,

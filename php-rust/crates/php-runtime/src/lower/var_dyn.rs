@@ -66,3 +66,43 @@ impl<'f> Lowerer<'f> {
 pub(super) fn is_bare_this(e: &Expression) -> bool {
     matches!(e, Expression::Variable(Variable::Direct(d)) if d.name == b"$this")
 }
+
+impl<'f> Lowerer<'f> {
+    /// An interpolated string part. `"${name}"` / `"${name[k]}"` (the PHP 8.2
+    /// deprecated forms) read `$name` / `$name[k]` — mago parses them as a
+    /// variable variable over a bare identifier, which is what they are NOT.
+    /// (PHP's compile-time deprecation for them is not emitted: no lowering diags.)
+    pub(super) fn lower_interp(&mut self, e: &Expression) -> Result<Expr, LowerError> {
+        if let Expression::Variable(Variable::Indirect(iv)) = e {
+            let line = self.line_of(mago_span::HasSpan::span(e));
+            fn named<'a>(x: &Expression<'a>) -> Option<&'a [u8]> {
+                match x {
+                    Expression::Identifier(id @ mago_syntax::ast::Identifier::Local(_)) => Some(id.value()),
+                    _ => None,
+                }
+            }
+            if let Some(n) = named(iv.expression) {
+                return Ok(Expr { line, kind: self.named_var(n) });
+            }
+            if let Expression::ArrayAccess(aa) = iv.expression {
+                if let Some(n) = named(aa.array) {
+                    let base = Box::new(Expr { line, kind: self.named_var(n) });
+                    let index = Box::new(self.lower_expr(aa.index)?);
+                    return Ok(Expr { line, kind: ExprKind::Index { base, index } });
+                }
+            }
+        }
+        self.lower_expr(e)
+    }
+
+    /// `$name` read by its bare name: `$this`, a superglobal, or a local slot.
+    fn named_var(&mut self, name: &[u8]) -> ExprKind {
+        if name == b"this" {
+            ExprKind::This
+        } else if let Some(idx) = crate::bytecode::superglobal_index(name) {
+            ExprKind::Superglobal(idx)
+        } else {
+            ExprKind::Var(self.slot_for(name))
+        }
+    }
+}
