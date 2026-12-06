@@ -782,6 +782,14 @@ impl Stream {
                 break;
             }
         }
+        // `php://temp` fills a line read from its inner memory stream GREEDILY
+        // (a chunk-sized request): one that comes up short raises EOF, which
+        // `feof` reports once the buffered data is consumed — so the last line
+        // already reads as EOF (oracle-pinned; `php://memory` does not, and
+        // data ending on an 8 KiB chunk boundary is not modelled).
+        if !self.eof && self.uri.starts_with(b"php://temp") && self.at_end() {
+            self.eof = true;
+        }
         if out.is_empty() {
             Ok(None)
         } else {

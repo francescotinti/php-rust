@@ -58,6 +58,11 @@ const CORPUS: &[&str] = &[
     "echo floatval('1.5x');",
     "var_dump(strval(42), strval(1.5), strval(true));",
     "var_dump(boolval(0), boolval('a'), boolval(''));",
+    // SplFileObject line iteration (flags, trailing "" line, seek/key counting)
+    r#"$f = new SplTempFileObject(); $f->fwrite("a\nb\r\n\nc\n"); foreach ([0, 1, 2, 4, 5, 7] as $fl) { $f->setFlags($fl); foreach ($f as $k => $l) { echo $k, json_encode($l); } echo '|'; }"#,
+    r#"$f = new SplTempFileObject(); $f->fwrite("a\nb\n\nc\n"); foreach ([0, 2, 3, 9] as $s) { $f->seek($s); echo $f->key(), json_encode($f->current()), json_encode($f->valid()); } $f->rewind(); echo json_encode($f->fgets()), $f->key(); $f->next(); echo $f->key(), json_encode((string) $f);"#,
+    // READ_CSV records spanning lines, SKIP_EMPTY, stored CSV control
+    r#"$f = new SplTempFileObject(); $f->fwrite("a,\"b\nc\"\n1;2\n\nx\n"); foreach ([8, 8 | 1 | 4, 8 | 2 | 4] as $fl) { $f->setFlags($fl); foreach ($f as $k => $r) { echo $k, json_encode($r); } echo '|'; } $f->setCsvControl(';', '"', ''); $f->setFlags(0); $f->rewind(); echo json_encode($f->fgetcsv()), json_encode($f->fgetcsv());"#,
 ];
 
 fn oracle_path() -> Option<String> {

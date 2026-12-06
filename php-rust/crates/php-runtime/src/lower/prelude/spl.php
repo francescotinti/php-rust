@@ -125,8 +125,20 @@ class SplFileInfo {
 // construction, the f* passthroughs, eof/rewind, fstat. Residues: the
 // line-iterator protocol (current/next/key/valid, READ_CSV and friends), the
 // $useIncludePath/$context constructor args, flock's by-ref $wouldBlock.
-class SplFileObject extends SplFileInfo {
+// Line iteration mirrors spl_directory.c (8.5): the current line is read
+// lazily by current() (or eagerly under READ_AHEAD), key() is a counter that
+// next()/fgets() advance, valid() is !eof (so a trailing newline yields a
+// final "" line), seek() = rewind + N silent reads. READ_CSV parses the record
+// from the line's start with fgetcsv (it may span physical lines).
+class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIterator {
+    const DROP_NEW_LINE = 1; const READ_AHEAD = 2; const SKIP_EMPTY = 4; const READ_CSV = 8;
     protected $__fh;
+    private $__sfline = null;
+    private $__sfzv = null;
+    private $__sfnum = 0;
+    private $__sfflags = 0;
+    private $__sfmax = 0;
+    private $__sfcsv = [',', '"', '\\'];
     public function __construct($filename, $mode = 'r') {
         parent::__construct($filename);
         $h = @fopen($filename, $mode);
@@ -135,17 +147,114 @@ class SplFileObject extends SplFileInfo {
         }
         $this->__fh = $h;
     }
+    private function __sffree() { $this->__sfline = null; $this->__sfzv = null; }
+    private function __sfreadex($silent, $add, $csv) {
+        $this->__sffree();
+        if (feof($this->__fh)) {
+            if (!$silent) { throw new RuntimeException("Cannot read from file " . $this->__path); }
+            return false;
+        }
+        $buf = $this->__sfmax > 0 ? fgets($this->__fh, $this->__sfmax + 1) : fgets($this->__fh);
+        if ($buf === false) {
+            $buf = '';
+        } elseif (!$csv && ($this->__sfflags & 1) && substr($buf, -1) === "\n") {
+            $buf = substr($buf, 0, -1);
+            if (substr($buf, -1) === "\r") { $buf = substr($buf, 0, -1); }
+        }
+        $this->__sfline = $buf;
+        $this->__sfnum += $add;
+        return true;
+    }
+    private function __sfread($silent, $csv) { return $this->__sfreadex($silent, $this->__sfline !== null ? 1 : 0, $csv); }
+    private function __sfempty() {
+        $l = $this->__sfline;
+        return $l === '' || (($this->__sfflags & 9) === 9 && ($l === "\n" || $l === "\r\n"));
+    }
+    private function __sfcsvread($silent, $d, $e, $esc) {
+        do {
+            $pos = ftell($this->__fh);
+            if (!$this->__sfread($silent, true)) { return false; }
+        } while ($this->__sfempty() && ($this->__sfflags & 4));
+        $values = null;
+        if ($this->__sfline !== '' && $pos !== false && fseek($this->__fh, $pos) === 0) {
+            $values = fgetcsv($this->__fh, 0, $d, $e, $esc);
+        }
+        $this->__sfzv = is_array($values) ? $values : [null];
+        return true;
+    }
+    private function __sfreadlineex($silent) {
+        if ($this->__sfflags & 8) { return $this->__sfcsvread($silent, $this->__sfcsv[0], $this->__sfcsv[1], $this->__sfcsv[2]); }
+        return $this->__sfread($silent, false);
+    }
+    private function __sfreadline($silent) {
+        $ok = $this->__sfreadlineex($silent);
+        while (($this->__sfflags & 4) && $ok && $this->__sfempty()) {
+            $this->__sffree();
+            $ok = $this->__sfreadlineex($silent);
+        }
+        return $ok;
+    }
+    private function __sfrewind() {
+        if (!rewind($this->__fh)) { throw new RuntimeException("Cannot rewind file " . $this->__path); }
+        $this->__sffree();
+        $this->__sfnum = 0;
+        if ($this->__sfflags & 2) { $this->__sfreadline(true); }
+    }
+    public function rewind(): void { $this->__sfrewind(); }
+    public function valid(): bool {
+        if ($this->__sfflags & 2) { return $this->__sfline !== null || $this->__sfzv !== null; }
+        return !feof($this->__fh);
+    }
+    public function current(): string|array|false {
+        if ($this->__sfline === null && $this->__sfzv === null) { $this->__sfreadline(true); }
+        if ($this->__sfline !== null && (!($this->__sfflags & 8) || $this->__sfzv === null)) { return $this->__sfline; }
+        if ($this->__sfzv !== null) { return $this->__sfzv; }
+        return false;
+    }
+    public function key(): int { return $this->__sfnum; }
+    public function next(): void {
+        $this->__sffree();
+        if ($this->__sfflags & 2) { $this->__sfreadline(true); }
+        $this->__sfnum++;
+    }
+    public function seek(int $line): void {
+        if ($line < 0) { throw new ValueError('SplFileObject::seek(): Argument #1 ($line) must be greater than or equal to 0'); }
+        $this->__sfrewind();
+        for ($i = 0; $i < $line; $i++) {
+            if (!$this->__sfreadline(true)) { return; }
+        }
+        if ($line > 0 && !($this->__sfflags & 2)) {
+            $this->__sfnum++;
+            $this->__sffree();
+        }
+    }
+    public function fgets(): string { $this->__sfreadex(false, 1, false); return $this->__sfline; }
+    public function getCurrentLine(): string { return $this->fgets(); }
+    public function __toString(): string { return (string) $this->current(); }
+    public function fgetcsv(?string $separator = null, ?string $enclosure = null, ?string $escape = null): array|false {
+        if (!$this->__sfcsvread(true, $separator ?? $this->__sfcsv[0], $enclosure ?? $this->__sfcsv[1], $escape ?? $this->__sfcsv[2])) { return false; }
+        return $this->__sfzv;
+    }
+    public function setCsvControl(string $separator = ",", string $enclosure = "\"", string $escape = "\\"): void { $this->__sfcsv = [$separator, $enclosure, $escape]; }
+    public function getCsvControl(): array { return $this->__sfcsv; }
+    public function setFlags(int $flags): void { $this->__sfflags = $flags; }
+    public function getFlags(): int { return $this->__sfflags; }
+    public function setMaxLineLen(int $maxLength): void {
+        if ($maxLength < 0) { throw new ValueError('SplFileObject::setMaxLineLen(): Argument #1 ($maxLength) must be greater than or equal to 0'); }
+        $this->__sfmax = $maxLength;
+    }
+    public function getMaxLineLen(): int { return $this->__sfmax; }
+    public function hasChildren(): bool { return false; }
+    public function getChildren(): ?RecursiveIterator { return null; }
     // A stream URI keeps its full spelling (oracle: getFilename() on
     // "php://temp" is "php://temp", not basename's "temp").
     public function getFilename() { return strpos($this->__path, '://') !== false ? $this->__path : parent::getFilename(); }
     public function fread($length) { return fread($this->__fh, $length); }
     public function fwrite($data, $length = null) { return $length === null ? fwrite($this->__fh, $data) : fwrite($this->__fh, $data, $length); }
-    public function fgets() { return fgets($this->__fh); }
-    public function fgetc() { return fgetc($this->__fh); }
+    public function fgetc() { $this->__sffree(); $c = fgetc($this->__fh); if ($c === "\n") { $this->__sfnum++; } return $c; }
     public function fseek($offset, $whence = SEEK_SET) { return fseek($this->__fh, $offset, $whence); }
     public function ftell() { return ftell($this->__fh); }
     public function eof() { return feof($this->__fh); }
-    public function rewind() { rewind($this->__fh); }
     public function fpassthru() { return fpassthru($this->__fh); }
     public function fstat() { return fstat($this->__fh); }
     public function ftruncate($size) { return ftruncate($this->__fh, $size); }
