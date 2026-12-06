@@ -7192,7 +7192,7 @@ impl<'m> Vm<'m> {
                 self.registry,
                 stubs,
                 &self.prelude_fns,
-                &crate::compile::SeedLink { seed_len },
+                &crate::compile::SeedLink { seed_len, seed_names: self.seed_first_names(program, seed_len) },
             ),
             None => crate::compile::compile_program_seeded(
                 program,

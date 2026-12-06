@@ -35,6 +35,7 @@ use crate::hir::{
     Visibility,
 };
 
+mod names;
 mod class;
 mod func;
 pub(crate) mod reg_lower;
@@ -75,7 +76,7 @@ struct ProgramCtx<'a> {
     conditional_fns: &'a rustc_hash::FxHashSet<usize>,
     registry: &'a Registry,
     classes: &'a [std::rc::Rc<ClassDecl>],
-    class_index: &'a rustc_hash::FxHashMap<Vec<u8>, ClassId>,
+    class_index: &'a names::ClassNames<'a>,
     /// Whether the register-lowering pass runs on every `compile_body` of this
     /// compile (S-100: il MODO è un input ESPLICITO del funnel, stampato una
     /// volta dall'entry di produzione via `reg_lower::enabled()`; i test di
@@ -117,8 +118,11 @@ pub fn compile_program_seeded(
 /// classes are part of the seed by the time it compiles — they must NOT be
 /// elided). Borrowed shared from the VM for the duration of the compile only
 /// (H3': no mutation, no interior mutability, closed before leak/drive).
-pub struct SeedLink {
+pub struct SeedLink<'a> {
     pub seed_len: usize,
+    /// The VM's first-index map of the seed's lowercased class names over `program.classes[..n]`
+    /// (compile/names.rs); `None` = hash every entry.
+    pub seed_names: Option<(&'a rustc_hash::FxHashMap<Vec<u8>, ClassId>, usize)>,
 }
 
 /// Like [`compile_program_seeded`], but under the WP-63 stub-elision contract
@@ -250,17 +254,7 @@ fn compile_program_impl_mode(
     // declaration of a name wins (PHP forbids redeclaration).
     #[cfg(feature = "mem-census")]
     let map_t0 = std::time::Instant::now();
-    let mut class_index: rustc_hash::FxHashMap<Vec<u8>, ClassId> =
-        rustc_hash::FxHashMap::with_capacity_and_hasher(program.classes.len(), Default::default()); // sized: no rehash per unit
-    for (i, cd) in program.classes.iter().enumerate() {
-        // A conditional declaration is not resolvable by name until its
-        // `Op::DeclareClass` runs, so it stays out of the eager index (its
-        // `new X` / static reference resolves dynamically at run time).
-        if program.conditional_classes.contains(&i) {
-            continue;
-        }
-        class_index.entry(cd.name.to_ascii_lowercase()).or_insert(i);
-    }
+    let class_index = names::ClassNames::build(program, link.and_then(|l| l.seed_names));
     #[cfg(feature = "mem-census")]
     {
         // WP-64 E1-64 (B2/H5''): the transient eager map is the FIRST of the
@@ -475,7 +469,7 @@ fn compile_program_impl_mode(
         closures,
         classes,
         file: program.file.clone(),
-        class_index: if link.is_some() { Default::default() } else { class_index },
+        class_index: if link.is_some() { Default::default() } else { class_index.own },
         static_count: program.static_count,
         strict: program.strict,
         const_attributes,

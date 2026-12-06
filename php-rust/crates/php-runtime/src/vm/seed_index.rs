@@ -115,3 +115,16 @@ impl<'m> Vm<'m> {
         }
     }
 }
+
+impl<'m> Vm<'m> {
+    /// The seed's first-index name map with the prefix length it covers, when `program.classes`
+    /// starts with exactly those seed entries (lowering copies the seed prefix; the seed only
+    /// appends) — the compile then hashes only the unit's own classes (compile/names.rs).
+    /// Only within the pre-delta `seed_len` (an eval's own classes join the seed before it compiles).
+    pub(super) fn seed_first_names(&self, program: &crate::hir::Program, seed_len: usize) -> Option<(&FxHashMap<Vec<u8>, usize>, usize)> {
+        let c = &self.seed_index;
+        let n = c.seen_seed;
+        let same = c.built && n > 0 && n <= seed_len && program.classes.get(n - 1).is_some_and(|cd| Rc::ptr_eq(cd, &self.seed_classes[n - 1]));
+        same.then_some((&c.first, n))
+    }
+}
