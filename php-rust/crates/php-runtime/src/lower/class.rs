@@ -1867,7 +1867,7 @@ impl<'f> Lowerer<'f> {
         // Reset the promoted-parameter accumulator for this parameter list; the
         // owning `__construct` drains it right after this call (property promotion).
         self.promoted.clear();
-        let mut params = Vec::new();
+        let mut params = Vec::with_capacity(plist.parameters.len());
         for p in plist.parameters.iter() {
             let by_ref = p.ampersand.is_some();
             let variadic = p.ellipsis.is_some();

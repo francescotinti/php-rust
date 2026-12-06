@@ -710,8 +710,8 @@ impl<'a> FnCompiler<'a> {
         FnCompiler {
             in_list_assign: false,
             nullsafe_chain: None,
-            ops: Vec::new(),
-            lines: Vec::new(),
+            ops: Vec::with_capacity(64), // scratch: reg_lower rebuilds them right-sized (default on)
+            lines: Vec::with_capacity(64),
             cur_line: 0,
             consts: Vec::new(),
             konst_ix: Default::default(),

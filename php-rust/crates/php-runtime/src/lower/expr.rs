@@ -1326,7 +1326,7 @@ impl<'f> Lowerer<'f> {
         list: &mago_syntax::ast::ArgumentList,
         line: Line,
     ) -> Result<(Vec<Expr>, Vec<(Box<[u8]>, Expr)>), LowerError> {
-        let mut args = Vec::new();
+        let mut args = Vec::with_capacity(list.arguments.len());
         let mut named: Vec<(Box<[u8]>, Expr)> = Vec::new();
         // Track whether a spread (`...$e`) has appeared: a plain positional after
         // one is a compile-time Fatal, matching PHP (step 40).
