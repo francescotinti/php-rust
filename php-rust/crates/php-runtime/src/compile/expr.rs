@@ -22,7 +22,7 @@ impl<'a> super::FnCompiler<'a> {
                 self.emit(Op::PushConst(k));
             }
             ExprKind::Str(s) => {
-                let k = self.konst(Const::Str(php_types::PhpStr::new(s.clone())));
+                let k = self.konst_bytes(&s);
                 self.emit(Op::PushConst(k));
             }
             ExprKind::Const { name, fallback } => {
@@ -40,7 +40,7 @@ impl<'a> super::FnCompiler<'a> {
                 // (shouldn't happen for a source var) degrades to a silent load.
                 match self.slot_names.get(*slot as usize) {
                     Some(name) => {
-                        let k = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+                        let k = self.konst_bytes(&name);
                         self.emit(Op::LoadVar { slot: *slot, name: k });
                     }
                     None => {
@@ -2090,7 +2090,7 @@ impl<'a> super::FnCompiler<'a> {
     pub(super) fn build_args_array_named(&mut self, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
         self.build_args_array(args)?;
         for (name, e) in named {
-            let k = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+            let k = self.konst_bytes(&name);
             self.emit(Op::PushConst(k));
             self.expr(e)?;
             self.emit(Op::ArrayInsert);
@@ -2111,7 +2111,7 @@ impl<'a> super::FnCompiler<'a> {
                 // truly undefined (it may be declared conditionally or later). Push
                 // the name and allocate dynamically, exactly like `new $cls`.
                 None => {
-                    let k = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+                    let k = self.konst_bytes(&name);
                     self.emit(Op::PushConst(k));
                     self.emit_dynamic_new(args, named)
                 }
@@ -2265,7 +2265,7 @@ impl<'a> super::FnCompiler<'a> {
                         None => {
                             // Unknown at compile time: push the name and resolve it
                             // against the live class table at run time.
-                            let n = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+                            let n = self.konst_bytes(&name);
                             self.emit(Op::PushConst(n));
                             self.emit(Op::InstanceOfDynamic)
                         }
@@ -2314,7 +2314,7 @@ impl<'a> super::FnCompiler<'a> {
         if name.eq_ignore_ascii_case(b"class") {
             match class {
                 ClassRef::Named(n) => {
-                    let k = self.konst(Const::Str(php_types::PhpStr::new(n.clone())));
+                    let k = self.konst_bytes(&n);
                     self.emit(Op::PushConst(k));
                 }
                 ClassRef::Dynamic(cexpr) => {
@@ -2409,7 +2409,7 @@ impl<'a> super::FnCompiler<'a> {
         match class {
             ClassRef::Dynamic(e) => self.expr(e),
             ClassRef::Named(n) => {
-                let k = self.konst(Const::Str(php_types::PhpStr::new(n.clone())));
+                let k = self.konst_bytes(&n);
                 self.emit(Op::PushConst(k));
                 Ok(())
             }

@@ -596,7 +596,7 @@ struct FnCompiler<'a> {
     consts: Vec<Const>,
     /// First index of each `Int` / `Str` constant (same answer as the linear
     /// `==` scan; a big array literal made that scan quadratic).
-    konst_ix: rustc_hash::FxHashMap<KonstKey, ConstIdx>,
+    konst_ix: rustc_hash::FxHashMap<i64, ConstIdx>, konst_sx: rustc_hash::FxHashMap<Box<[u8]>, ConstIdx>,
     loops: Vec<LoopCtx>,
     ctx: &'a ProgramCtx<'a>,
     /// The class whose method (or constant thunk) is being compiled, for
@@ -716,7 +716,7 @@ impl<'a> FnCompiler<'a> {
             lines: Vec::with_capacity(64),
             cur_line: 0,
             consts: Vec::new(),
-            konst_ix: Default::default(),
+            konst_ix: Default::default(), konst_sx: Default::default(),
             loops: Vec::new(),
             ctx,
             cur_class,
@@ -874,23 +874,32 @@ impl<'a> FnCompiler<'a> {
             ExprKind::Bool(b) => Some(self.konst(Const::Bool(*b))),
             ExprKind::Int(i) => Some(self.konst(Const::Int(*i))),
             ExprKind::Float(f) => Some(self.konst(Const::Float(*f))),
-            ExprKind::Str(s) => Some(self.konst(Const::Str(php_types::PhpStr::new(s.clone())))),
+            ExprKind::Str(s) => Some(self.konst_bytes(&s)),
             _ => None,
         }
     }
 
+    /// [`Self::konst`] of a string literal; copies the bytes only on a pool miss.
+    fn konst_bytes(&mut self, b: &[u8]) -> ConstIdx {
+        match self.konst_sx.get(b) { Some(&i) => i, None => self.konst(Const::Str(php_types::PhpStr::new(b.to_vec()))) }
+    }
+
     /// Intern a literal into the constant pool, returning its index.
     fn konst(&mut self, c: Const) -> ConstIdx {
-        let key = match &c { Const::Int(i) => Some(KonstKey::Int(*i)), Const::Str(s) => Some(KonstKey::Str(s.as_bytes().into())), _ => None };
-        if let Some(k) = key {
-            // Int/Str equal only their own variant (Const's `==`), so the map's
-            // first index is the scan's first match.
-            let next = self.consts.len() as ConstIdx;
-            let i = *self.konst_ix.entry(k).or_insert(next);
-            if i == next {
-                self.consts.push(c);
+        // Int/Str equal only their own variant (Const's `==`): each map's first index is the scan's.
+        let next = self.consts.len() as ConstIdx;
+        match &c {
+            Const::Int(i) => {
+                let i = *self.konst_ix.entry(*i).or_insert(next);
+                if i == next { self.consts.push(c); }
+                return i;
             }
-            return i;
+            Const::Str(s) => {
+                let i = *self.konst_sx.entry(s.as_bytes().into()).or_insert(next); // callers probe via konst_bytes first
+                if i == next { self.consts.push(c); }
+                return i;
+            }
+            _ => {}
         }
         if let Some(i) = self.consts.iter().position(|e| *e == c) {
             return i as ConstIdx;
@@ -1104,7 +1113,7 @@ impl<'a> FnCompiler<'a> {
                 // Raw text outside `<?php … ?>` (and the newline after a closing
                 // tag): emitted verbatim, like `eval`'s `emit(bytes)`. Reuses the
                 // string-constant + `Echo` path (a `Str` stringifies to itself).
-                let k = self.konst(Const::Str(php_types::PhpStr::new(bytes.clone())));
+                let k = self.konst_bytes(&bytes);
                 self.emit(Op::PushConst(k));
                 self.emit(Op::Echo);
             }
@@ -1367,7 +1376,7 @@ impl<'a> FnCompiler<'a> {
                                 // At true global scope BindGlobalDyn is the
                                 // oracle-verified near-no-op (creates the
                                 // $GLOBALS entry, installs a self-alias).
-                                let k = self.konst(Const::Str(php_types::PhpStr::new(b.name.clone())));
+                                let k = self.konst_bytes(&b.name);
                                 self.emit(Op::PushConst(k));
                                 self.emit(Op::BindGlobalDyn);
                             }
@@ -1989,6 +1998,3 @@ fn expr_name(k: &ExprKind) -> String {
     format!("expression {n}")
 }
 
-/// Key of [`FnCompiler::konst`]'s index (the variants it can hash exactly).
-#[derive(PartialEq, Eq, Hash)]
-enum KonstKey { Int(i64), Str(Box<[u8]>) }
