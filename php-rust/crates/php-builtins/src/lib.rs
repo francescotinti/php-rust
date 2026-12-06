@@ -32,6 +32,7 @@ mod grapheme;
 mod image;
 mod json;
 mod math;
+mod mb_array;
 mod mbstring;
 mod net;
 mod openssl;
