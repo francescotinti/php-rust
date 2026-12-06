@@ -10749,7 +10749,7 @@ impl<'m> Vm<'m> {
                 }
             }
         }
-        out
+        out.into_iter().map(|v| if matches!(v, Zval::Undef) { Zval::Null } else { v }).collect() // S-195: a named hole is NULL in a trace
     }
 
 

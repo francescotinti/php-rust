@@ -337,6 +337,12 @@ fn byref_str_reads_int(referent: &Zval, hint: &TypeHint, diags: &mut php_types::
 
 pub(super) use crate::compile::DUP_NAME;
 
+#[cold]
+#[inline(never)]
+fn dup_named(name: &[u8]) -> PhpError {
+    PhpError::Error(format!("Named parameter ${} overwrites previous argument", String::from_utf8_lossy(name)))
+}
+
 /// `Op::ArgsSpread`: an integer key after a string key inside ONE unpacking.
 #[cold]
 #[inline(never)]
@@ -608,9 +614,9 @@ pub(super) fn build_named_frame<'m>(
             }
             Some(j) => (frame.slots[j], hw) = (own(j, val), hw.max(j + 1)),
             None if has_variadic => {
-                let key = Key::Str(PhpStr::new(name.to_vec()));
-                if variadic.get(&key).is_some() { return Err(PhpError::Error(format!("Named parameter ${} overwrites previous argument", String::from_utf8_lossy(&name)))); }
-                variadic.insert(key, own(vs, val));
+                let before = variadic.len(); // S-195: a name collected twice does not grow the pack
+                variadic.insert(Key::Str(PhpStr::new(name.to_vec())), own(vs, val));
+                if variadic.len() == before { return Err(dup_named(&name)); }
             }
             None => {
                 return Err(PhpError::Error(format!(
@@ -1013,13 +1019,17 @@ impl<'m> Vm<'m> {
         for (idx, (k, val)) in items.into_iter().enumerate() {
             let cell = match &val { Zval::Ref(c) => Some(Rc::clone(c)), _ => None };
             let cur = match &cell { Some(c) => c.borrow().clone(), None => val };
-            let mut c = match self.coerce_or_check_hint(cur, hint, strict) {
+            let c = match self.coerce_or_check_hint(cur, hint, strict) {
                 Ok(c) => c,
                 Err(given) => return Err(self.arg_type_error(func, v + idx + 1, None, hint, &given, call_line)),
             };
             let Some(cell) = cell else { out.insert(k, c); continue };
-            if !strict && matches!(c, Zval::Double(_)) { byref_str_reads_int(&cell.borrow(), hint, &mut self.diags, &mut c); }
-            *cell.borrow_mut() = c;
+            // A referent some typed property may hold takes the converted value only if it fits that property as it is;
+            // otherwise it is left alone, as before the cure (Zend refuses the argument: BUG(port)).
+            let fits = self.typed_refs.is_empty()
+                || std::mem::discriminant(&*cell.borrow()) == std::mem::discriminant(&c)
+                || matches!(self.typed_ref_assign(&cell, c.clone(), strict), Ok(v) if std::mem::discriminant(&v) == std::mem::discriminant(&c));
+            if fits { *cell.borrow_mut() = c; }
             out.insert(k, Zval::Ref(cell));
         }
         self.frames[top].slots[v] = Zval::Array(Rc::new(out));

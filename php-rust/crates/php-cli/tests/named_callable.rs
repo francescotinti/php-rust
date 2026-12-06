@@ -453,3 +453,42 @@ t(function(){$a='5';$r=pr($a);return [$r,$a];});"##;
 #23 ok [[5],5] []"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 17 (S-195): a typed by-reference pack reads a float string as PHP does (it took the lossy integer
+/// reading meant for a fixed by-reference parameter), and the missing argument of "Argument #N not passed" is NULL,
+/// not an undefined slot, in the error's trace.
+#[test]
+fn the_seventeenth_review_roots_stay_cured() {
+    let script = r##"function p(int|float &...$a){return $a;}
+function t($f){static $n=0;$n++;echo "#$n ";echo json_encode($f(),JSON_PRESERVE_ZERO_FRACTION),"\n";}
+t(function(){$v='1.5';$r=p($v);return [$r,$v];});
+t(function(){$v='4.5';p($v);return $v+1;});
+t(function(){$v='1e2';p($v);return $v;});
+t(function(){$v='7';p($v);return $v;});
+set_error_handler(function($n,$s,$f,$l){throw new ErrorException("Warning: $s",0,$n,$f,$l);});
+function f($a,$b){return [$a,$b];}
+class K{function m($a,$b){} static function s($a,$b){} function __construct($a=1,$b=2,$c=3){}}
+function summ($e){$args=$e->getTrace()[0]['args']??[];$s=0;foreach($args as $v){$s+=(int)$v;}return "sum=$s n=".count($args);}
+function probe($f){try{try{$f();return "no error";}catch(Error $e){return summ($e);}}catch(ErrorException $x){return get_class($x).': '.$x->getMessage();}}
+t(fn()=>probe(fn()=>f(b:1)));
+t(fn()=>probe(fn()=>call_user_func_array('f',['b'=>1])));
+t(fn()=>probe(fn()=>call_user_func_array([new K,'m'],['b'=>1])));
+t(fn()=>probe(function(){$g='K::s';return $g(...['b'=>1]);}));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [[1.5],1.5]
+#2 5.5
+#3 100.0
+#4 7
+#5 "sum=1 n=2"
+#6 "sum=1 n=2"
+#7 "sum=1 n=2"
+#8 "sum=1 n=2""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
