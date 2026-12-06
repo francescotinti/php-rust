@@ -39,7 +39,7 @@ mod class;
 mod curl_consts;
 mod expr;
 mod var_dyn;
-mod used_traits;
+mod used_traits; mod line_memo;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1055,7 +1055,7 @@ impl Scope {
 type LoweredClosure = (Vec<Param>, Vec<Capture>, Vec<Stmt>);
 
 struct Lowerer<'f> {
-    file: &'f File,
+    file: &'f File, line_memo: line_memo::LineMemo, // offset → line memo (line_memo.rs)
     /// `/** ... */` docblock trivia spans of the unit, `(start, end)` byte
     /// offsets in lexical order — the parser drops comments from the AST, so
     /// [`Self::doc_for`] re-attaches them to declarations Zend-style.
@@ -1250,7 +1250,7 @@ struct PromotedParam {
 impl<'f> Lowerer<'f> {
     fn new(file: &'f File, prog_name: &[u8]) -> Self {
         Lowerer {
-            file,
+            file, line_memo: Default::default(),
             docs: Vec::new(),
             globals: Scope::default(),
             locals: None,
@@ -1698,14 +1698,14 @@ impl<'f> Lowerer<'f> {
 
     /// 1-based source line for a span's start offset (`File::line_number` is 0-based).
     fn line_of(&self, span: Span) -> Line {
-        self.file.line_number(span.start.offset) + 1
+        self.line_memo.line(self.file, span.start.offset) + 1
     }
 
     /// 1-based source line of a span's LAST byte (its closing token, e.g. a class
     /// body's `}`) — `ReflectionClass::getEndLine`. `span.end.offset` sits just past
     /// the token, so step back one byte to land on the closing line itself.
     fn line_of_end(&self, span: Span) -> Line {
-        self.file.line_number(span.end.offset.saturating_sub(1)) + 1
+        self.line_memo.line(self.file, span.end.offset.saturating_sub(1)) + 1
     }
 
     /// The `/** ... */` doc comment lexically attached to a declaration starting
