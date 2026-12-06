@@ -1458,3 +1458,121 @@ scope of a method closure: "NULL"
 instance method through static, rebound: ["um","M"]"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 29 (S-195): a class-named trampoline made where `$this` is an instance of the class is made on `$this`
+/// (`__call`, not static), so it can be bound to another instance.
+#[test]
+fn the_twenty_ninth_review_instance_context_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+// A trampoline made from a class-name target inside an instance method: s192 gave a bindable closure (as the oracle),
+// the candidate marks it static and bindTo/bind/call with an object warn and return null.
+class S{ public $id=1;
+ public function __call($n,$a){return ['call',$this->id,$n,$a];}
+ public static function __callStatic($n,$a){return ['cs',$n,$a];}
+ function a(){return static::nope(...);} function b(){return self::nope(...);} function c(){return S::nope(...);} function d(){return Closure::fromCallable(['S','nope']);} }
+class S2 extends S{ public $id=2; }
+$s=new S;
+foreach(['a','b','c','d'] as $w){
+ t(fn()=>(new ReflectionFunction($s->$w()))->isStatic());
+ t(fn()=>($s->$w()->bindTo(new S2))(6));
+ t(fn()=>(Closure::bind($s->$w(),new S2,S::class))(6));
+ t(fn()=>get_class($s->$w()->bindTo(new S2,'static')));
+}"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok false
+#2 ok ["call",2,"nope",[6]]
+#3 ok ["call",2,"nope",[6]]
+#4 ok "Closure"
+#5 ok false
+#6 ok ["call",2,"nope",[6]]
+#7 ok ["call",2,"nope",[6]]
+#8 ok "Closure"
+#9 ok false
+#10 ok ["call",2,"nope",[6]]
+#11 ok ["call",2,"nope",[6]]
+#12 ok "Closure"
+#13 ok false
+#14 ok ["call",2,"nope",[6]]
+#15 ok ["call",2,"nope",[6]]
+#16 ok "Closure""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 29 (S-195): the scope of a trampoline is the class declaring the magic receiver.
+#[test]
+fn the_twenty_ninth_review_trampoline_scope_stays_cured() {
+    let script = r##"function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+// A __call trampoline made on an object of a SUBCLASS: its scope is the class declaring __call (Zend), so binding
+// with that scope is legal; the candidate keeps the object's class as scope and refuses ("Cannot rebind scope").
+class S{ public $id=1; public function __call($n,$a){return ['call',$this->id,$n,$a];} function mk(){return $this->nope(...);} }
+class S2 extends S{ public $id=2; }
+$o=new S2;
+t(fn()=>(Closure::bind($o->mk(),new S,S::class))(1));
+t(fn()=>(Closure::bind($o->mk(),new S2,S::class))(2));
+t(fn()=>($o->mk()->bindTo(new S2,S::class))(3));
+t(fn()=>($o->mk()->bindTo(new S2,'S'))(4));
+t(fn()=>($o->mk()->bindTo(new S2,new S))(5));
+t(fn()=>(Closure::bind($o->nope(...),new S2,S::class))(6));
+t(fn()=>(Closure::bind(Closure::fromCallable([$o,'nope']),new S2,S::class))(7));"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok ["call",1,"nope",[1]]
+#2 ok ["call",2,"nope",[2]]
+#3 ok ["call",2,"nope",[3]]
+#4 ok ["call",2,"nope",[4]]
+#5 ok ["call",2,"nope",[5]]
+#6 ok ["call",2,"nope",[6]]
+#7 ok ["call",2,"nope",[7]]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 29 (S-195): a method closure is not bound to an object of an unrelated class (Warning, null).
+#[test]
+fn the_twenty_ninth_review_foreign_object_stays_refused() {
+    let script = r##"// The closure of a method bound to an object of an UNRELATED class: the oracle refuses the binding (Warning, null), s192 raised
+// an Error at the call; the candidate runs the method (even a private one) with the foreign object as $this.
+set_error_handler(function($no,$s){echo "Warning: $s | ";return true;});
+function t(callable $f){static $n=0;echo "#",++$n," ";try{$r=$f();echo "ok ",json_encode($r),"\n";}catch(\Throwable $e){echo get_class($e),": ",$e->getMessage(),"\n";}}
+class K{ public $id='k'; private function pm(){return ['K::pm',$this->id,static::class];} static function sm(){return ['K::sm',static::class];} function im(){return ['K::im',$this->id];}
+ function mk($w){return match($w){'pm'=>$this->pm(...),'sm'=>$this->sm(...),'im'=>$this->im(...),'fpm'=>Closure::fromCallable([$this,'pm'])};} }
+class X{ public $id='x'; }
+foreach(['pm','sm','im','fpm'] as $w){
+ t(function()use($w){$c=(new K)->mk($w)->bindTo(new X); return $c===null?null:$c();});
+ t(function()use($w){$c=Closure::bind((new K)->mk($w),new X,K::class); return $c===null?null:$c();});
+ t(function()use($w){$c=Closure::bind((new K)->mk($w),new X,'static'); return $c===null?null:$c();});
+}"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 Warning: Cannot bind method K::pm() to object of class X, this will be an error in PHP 9 | ok null
+#2 Warning: Cannot bind method K::pm() to object of class X, this will be an error in PHP 9 | ok null
+#3 Warning: Cannot bind method K::pm() to object of class X, this will be an error in PHP 9 | ok null
+#4 Warning: Cannot bind an instance to a static closure, this will be an error in PHP 9 | ok null
+#5 Warning: Cannot bind an instance to a static closure, this will be an error in PHP 9 | ok null
+#6 Warning: Cannot bind an instance to a static closure, this will be an error in PHP 9 | ok null
+#7 Warning: Cannot bind method K::im() to object of class X, this will be an error in PHP 9 | ok null
+#8 Warning: Cannot bind method K::im() to object of class X, this will be an error in PHP 9 | ok null
+#9 Warning: Cannot bind method K::im() to object of class X, this will be an error in PHP 9 | ok null
+#10 Warning: Cannot bind method K::pm() to object of class X, this will be an error in PHP 9 | ok null
+#11 Warning: Cannot bind method K::pm() to object of class X, this will be an error in PHP 9 | ok null
+#12 Warning: Cannot bind method K::pm() to object of class X, this will be an error in PHP 9 | ok null"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

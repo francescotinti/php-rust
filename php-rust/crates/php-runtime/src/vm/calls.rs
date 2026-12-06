@@ -1003,16 +1003,23 @@ impl<'m> Vm<'m> {
 
     /// A static closure cannot take an instance `$this`; `bindTo`/`bind`/`call`
     /// with a non-null instance warns and yields `null` (step 19-6, PHP 8.x).
-    /// S-195: nor can the closure of a method change scope (`new_scope` as [`Self::resolve_scope_arg`] gives it).
+    /// S-195: the closure of a method (a name and a scope) follows Zend's rules too: its object stays an instance of the
+    /// method's class, an instance method keeps an object, the scope stays (`new_scope` as [`Self::resolve_scope_arg`] gives it).
     fn reject_static_bind(&mut self, cl: &Closure, new_this: &Option<Zval>, new_scope: Option<Option<usize>>) -> bool {
+        let of_method = cl.scope.filter(|_| cl.named.is_some());
+        let foreign = of_method.and_then(|s| new_this.as_ref().and_then(object_class_id).filter(|&oc| !super::oop::class_is_a(&self.classes, oc, s)));
         let msg = if cl.is_static && new_this.is_some() {
-            "Cannot bind an instance to a static closure, this will be an error in PHP 9"
-        } else if cl.named.is_some() && cl.scope.is_some() && new_scope.is_some_and(|s| s != cl.scope) {
-            "Cannot rebind scope of closure created from method, this will be an error in PHP 9"
+            "Cannot bind an instance to a static closure".to_string()
+        } else if let (Some(oc), Some(n)) = (foreign, &cl.named) {
+            format!("Cannot bind method {}() to object of class {}", String::from_utf8_lossy(n.as_bytes()), String::from_utf8_lossy(&self.classes[oc].name))
+        } else if of_method.is_some() && new_this.is_none() && !cl.is_static {
+            "Cannot unbind $this of method".to_string()
+        } else if of_method.is_some() && new_scope.is_some_and(|s| s != cl.scope) {
+            "Cannot rebind scope of closure created from method".to_string()
         } else {
             return false;
         };
-        self.diags.push(Diag::Warning(msg.to_string()));
+        self.diags.push(Diag::Warning(msg + ", this will be an error in PHP 9"));
         true
     }
 
@@ -1226,7 +1233,7 @@ impl<'m> Vm<'m> {
                     if let Some(pos) = b.windows(2).position(|w| w == b"::") {
                         let cls = Zval::Str(PhpStr::new(b[..pos].to_vec()));
                         let m = b[pos + 2..].to_vec();
-                        return self.make_method_closure(&cls, &m, caller_class, explicit).ok_or_else(nc);
+                        return self.make_method_closure(&cls, &m, caller_class, (explicit, false)).ok_or_else(nc); // a string takes no `$this`
                     }
                     // A function-name string becomes a named (first-class-callable)
                     // closure, like `Op::MakeFcc`.
@@ -1260,7 +1267,7 @@ impl<'m> Vm<'m> {
                 // (ControllerEvent's `$controller(...)` on an invokable
                 // controller lowers to `fromCallable($controller)`).
                 Some(v @ Zval::Object(_)) => {
-                    self.make_method_closure(&v, b"__invoke", caller_class, explicit).ok_or_else(nc)
+                    self.make_method_closure(&v, b"__invoke", caller_class, (explicit, true)).ok_or_else(nc)
                 }
                 // `[$object, 'method']` (instance) or `['Class', 'method']` (static).
                 Some(Zval::Array(a)) => {
@@ -1268,7 +1275,7 @@ impl<'m> Vm<'m> {
                     let lex = lex.filter(|l| !l.is_empty()).map(|l| Zval::Str(PhpStr::new(l.to_vec())));
                     if elems.len() == 2 {
                         if let Zval::Str(m) = &elems[1] {
-                            if let Some(c) = self.make_method_closure(&elems[0], m.as_bytes(), caller_class, explicit).or_else(|| lex.as_ref().and_then(|l| self.make_method_closure(l, m.as_bytes(), caller_class, explicit)))
+                            if let Some(c) = self.make_method_closure(&elems[0], m.as_bytes(), caller_class, (explicit, true)).or_else(|| lex.as_ref().and_then(|l| self.make_method_closure(l, m.as_bytes(), caller_class, (explicit, true))))
                             {
                                 return Ok(c);
                             }
@@ -1298,9 +1305,9 @@ impl<'m> Vm<'m> {
         &mut self,
         target: &Zval,
         method: &[u8],
-        caller_class: Option<usize>, explicit: bool,
+        caller_class: Option<usize>, (explicit, in_ctx): (bool, bool),
     ) -> Option<Zval> {
-        let (cid, bound): (usize, Option<Zval>) = match target {
+        let (cid, mut bound): (usize, Option<Zval>) = match target {
             Zval::Object(o) => (o.borrow().class_id as usize, Some(target.clone())),
             Zval::Str(s) => {
                 let b = s.as_bytes();
@@ -1313,11 +1320,13 @@ impl<'m> Vm<'m> {
         let own = caller_class.filter(|&cc| bound.is_some() && cc != cid && super::oop::class_is_a(&self.classes, cid, cc)).and_then(|cc| {
             resolve_method_runtime(&self.classes, cc, method).filter(|&(d, i)| d == cc && matches!(self.classes[d].methods[i].visibility, Visibility::Private))
         });
+        // S-195: a callable naming the class, made where `$this` is an instance of it, is made on `$this` (as Zend's is_callable).
+        let ctx = self.frames.last().and_then(|f| f.this.clone()).filter(|_| !explicit || caller_class.is_some_and(|cc| super::oop::class_is_a(&self.classes, cc, cid))) // written out: the scope too
+            .filter(|t| in_ctx && bound.is_none() && object_class_id(t).is_some_and(|oc| super::oop::class_is_a(&self.classes, oc, cid)));
         let mut tramp = 0; // S-195: a method not visible from the creating scope falls to the magic receiver too
-        let mut is_static = bound.is_none(); // S-195: the closure of a static method takes no instance (`bindTo` warns)
         let (scope, shown, params) = match own.or_else(|| resolve_method_runtime(&self.classes, cid, method)) {
             Some((defc, midx)) if visible_from(&self.classes, caller_class, self.classes[defc].methods[midx].visibility, defc) => {
-                is_static &= self.classes[defc].methods[midx].is_static;
+                bound = if self.classes[defc].methods[midx].is_static { None } else { bound.or(ctx) }; // a static method keeps no object
                 (defc, defc, super::closure_params(&self.classes[defc].methods[midx].func))
             }
             // No such method, but the class has the magic receiver: PHP builds a
@@ -1325,12 +1334,15 @@ impl<'m> Vm<'m> {
             // `__call`/`__callStatic` at call time (`enter_authorized_method`).
             // Scope/called-class are both the callable's class.
             _ => {
+                if resolve_method_runtime(&self.classes, cid, b"__call").is_some() { bound = bound.or(ctx); }
                 let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
                 let (mc, _) = resolve_method_runtime(&self.classes, cid, magic)?;
                 tramp = if explicit { 2 } else { 1 };
-                (cid, mc, Vec::new())
+                (mc, mc, Vec::new()) // the scope of a trampoline is the class declaring the magic receiver
             }
         };
+        // S-195: static (takes no instance, `bindTo` warns) when made without an object: a static method, a `__callStatic` trampoline.
+        let is_static = bound.is_none() && (tramp > 0 || resolve_method_runtime(&self.classes, scope, method).is_some_and(|(d, i)| self.classes[d].methods[i].is_static));
         let mut disp = self.classes[shown].name.to_vec(); // the declaring class (of the magic receiver, for a trampoline)
         disp.extend_from_slice(b"::");
         disp.extend_from_slice(method);
