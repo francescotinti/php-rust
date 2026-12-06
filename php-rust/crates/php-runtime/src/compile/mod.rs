@@ -77,6 +77,8 @@ struct ProgramCtx<'a> {
     registry: &'a Registry,
     classes: &'a [std::rc::Rc<ClassDecl>],
     class_index: &'a names::ClassNames<'a>,
+    fn_ci: &'a [(u64, u32)], // names::fn_ci_of
+
     /// Whether the register-lowering pass runs on every `compile_body` of this
     /// compile (S-100: il MODO è un input ESPLICITO del funnel, stampato una
     /// volta dall'entry di produzione via `reg_lower::enabled()`; i test di
@@ -255,6 +257,7 @@ fn compile_program_impl_mode(
     #[cfg(feature = "mem-census")]
     let map_t0 = std::time::Instant::now();
     let class_index = names::ClassNames::build(program, link.and_then(|l| l.seed_names));
+    let fn_ci = names::fn_ci_of(&program.functions);
     #[cfg(feature = "mem-census")]
     {
         // WP-64 E1-64 (B2/H5''): the transient eager map is the FIRST of the
@@ -276,6 +279,7 @@ fn compile_program_impl_mode(
         registry,
         classes: &program.classes,
         class_index: &class_index,
+        fn_ci: &fn_ci,
         reg_lower,
     };
 
@@ -442,13 +446,7 @@ fn compile_program_impl_mode(
     }
 
     // WP-29 B2: case-insensitive function index (see `Module::fn_ci`).
-    let mut fn_ci: Vec<(u64, u32)> = functions
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (crate::bytecode::ci_hash(&f.name), i as u32))
-        .collect();
-    fn_ci.sort_unstable();
-    let fn_ci = fn_ci.into_boxed_slice();
+    debug_assert!(functions.len() == program.functions.len() && functions.iter().zip(&program.functions).all(|(f, d)| f.name[..] == d.name[..]));
 
     let mut m = Module {
         main,

@@ -37,3 +37,29 @@ impl<'a> ClassNames<'a> {
         self.base.and_then(|b| b.get(k)).or_else(|| self.own.get(k))
     }
 }
+
+/// The program's case-insensitive function index, `(ci_hash(name), index)` sorted — built from
+/// `program.functions` up front, so call sites resolve through it instead of scanning every
+/// function (prelude included) per call, and then retained as the Module's `fn_ci` (compiled
+/// functions keep their declaration's name and index).
+pub(super) fn fn_ci_of(funcs: &[std::rc::Rc<crate::hir::FnDecl>]) -> Box<[(u64, u32)]> {
+    let mut v: Vec<(u64, u32)> = funcs.iter().enumerate().map(|(i, f)| (crate::bytecode::ci_hash(&f.name), i as u32)).collect();
+    v.sort_unstable();
+    v.into_boxed_slice()
+}
+
+/// First (lowest-index) hoisted function named `name`, ASCII case-insensitively — what the
+/// linear scan over `funcs` answered; same walk as `Module::find_fn_ci`.
+pub(super) fn find_hoisted_fn(
+    fn_ci: &[(u64, u32)],
+    funcs: &[std::rc::Rc<crate::hir::FnDecl>],
+    conditional: &rustc_hash::FxHashSet<usize>,
+    name: &[u8],
+) -> Option<usize> {
+    let h = crate::bytecode::ci_hash(name);
+    fn_ci[fn_ci.partition_point(|e| e.0 < h)..]
+        .iter()
+        .take_while(|e| e.0 == h)
+        .map(|&(_, i)| i as usize)
+        .find(|&i| !conditional.contains(&i) && funcs[i].name.eq_ignore_ascii_case(name))
+}

@@ -957,16 +957,7 @@ impl<'a> super::FnCompiler<'a> {
         // its `DeclareFn` runs). An unqualified call inside a namespace binds to the
         // namespaced `name` if hoisted here, otherwise to the global `fallback`
         // (PHP's two-step lookup), so the namespaced form always shadows the global.
-        let hoisted = |nm: &[u8]| {
-            self.ctx
-                .funcs
-                .iter()
-                .enumerate()
-                .find(|(i, f)| {
-                    !self.ctx.conditional_fns.contains(i) && ascii_eq_ignore_case(&f.name, nm)
-                })
-                .map(|(i, _)| i)
-        };
+        let hoisted = |nm: &[u8]| super::names::find_hoisted_fn(self.ctx.fn_ci, self.ctx.funcs, self.ctx.conditional_fns, nm);
         let user_idx = hoisted(name).or_else(|| fallback.and_then(hoisted));
         // Builtins are always global, so resolve them — and the run-time dynamic
         // dispatch below — against the global-fallback name when present.
