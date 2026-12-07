@@ -260,13 +260,6 @@ pub(super) fn const_literal_to_zval(kind: crate::hir::ExprKind) -> Option<Zval> 
     })
 }
 
-pub(super) fn args_from_array_value(v: Zval) -> Vec<Zval> {
-    match v.deref_clone() {
-        Zval::Array(a) => a.iter().map(|(_, v)| v.deref_clone()).collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// Split a runtime argument array into positional (int-keyed, in order) and
 /// **named** (string-keyed) arguments, mirroring how PHP treats a spread of a
 /// string-keyed array (8.1) and how the compiler encodes `new C(named: …)` for
