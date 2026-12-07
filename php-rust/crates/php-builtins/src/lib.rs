@@ -27,6 +27,7 @@ mod idn;
 mod file;
 mod file_sync;
 mod fnmatch;
+mod quantity;
 mod realpath_cache;
 mod format;
 mod http_timeout; // §3.39 (S-189): http:// wrapper timeout (context `timeout` / default 60 s)
@@ -235,6 +236,7 @@ pub fn registry() -> Registry {
     add(b"fflush", file::fflush);
     add(b"fsync", file_sync::fsync);
     add(b"fnmatch", fnmatch::fnmatch);
+    add(b"ini_parse_quantity", quantity::ini_parse_quantity);
     add(b"fdatasync", file_sync::fdatasync);
     add(b"flock", file::flock);
     add(b"file_get_contents", file::file_get_contents);
