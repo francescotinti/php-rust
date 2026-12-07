@@ -208,34 +208,21 @@ pub fn decbin(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 }
 
 /// The `hexdec`/`octdec`/`bindec` core: fold the digits of `base`, ignoring
-/// characters outside the alphabet (PHP semantics), overflowing into float.
+/// characters outside the alphabet with a deprecation, overflowing into float.
 fn basedec(args: &[Zval], base: u32, fname: &'static str, ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = args.first().ok_or_else(|| {
         PhpError::ArgumentCountError(format!("{fname}() expects exactly 1 argument, 0 given"))
     })?;
     let s = php_types::convert::to_zstr_cast(v, ctx.diags);
-    let mut int_acc: i64 = 0;
-    let mut float_acc: f64 = 0.0;
-    let mut overflow = false;
-    for &b in s.as_bytes() {
-        let d = match (b as char).to_digit(base) {
-            Some(d) => d,
-            None => continue,
-        };
-        if !overflow {
-            match int_acc.checked_mul(base as i64).and_then(|x| x.checked_add(d as i64)) {
-                Some(x) => int_acc = x,
-                None => {
-                    overflow = true;
-                    float_acc = int_acc as f64;
-                }
-            }
-        }
-        if overflow {
-            float_acc = float_acc * base as f64 + d as f64;
-        }
+    // `_php_math_basetozval`, shared with base_convert (0x/0o/0b prefixes, the
+    // "Invalid characters" deprecation).
+    let (long, dbl, is_dbl, invalid) = basetozval(s.as_bytes(), base as i64);
+    if invalid > 0 {
+        ctx.diags.push(php_types::Diag::Deprecated(
+            "Invalid characters passed for attempted conversion, these have been ignored".into(),
+        ));
     }
-    Ok(if overflow { Zval::Double(float_acc) } else { Zval::Long(int_acc) })
+    Ok(if is_dbl { Zval::Double(dbl) } else { Zval::Long(long) })
 }
 
 /// hexdec($hex_string): int (or float on overflow) value of the hex digits.

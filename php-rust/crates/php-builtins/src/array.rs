@@ -965,13 +965,29 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     };
     let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let mut out = PhpArray::new();
-    match flags {
-        // SORT_REGULAR: loose comparison, never string-coerced.
-        0 => {
-            let mut seen: Vec<Zval> = Vec::new();
+    // php_get_data_compare_func: the flag bits beyond SORT_FLAG_CASE pick the
+    // comparison, anything unknown compares SORT_REGULAR.
+    let ci = flags & 8 != 0;
+    match flags & !8 {
+        // SORT_STRING / SORT_LOCALE_STRING (C locale): byte equality, hashed like
+        // PHP's SORT_STRING fast path; with SORT_FLAG_CASE, ASCII case-folded.
+        2 | 5 => {
+            let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
             for (k, v) in entries {
-                if !seen.iter().any(|s| php_types::ops::loose_eq(s, &v)) {
-                    seen.push(v.clone());
+                let z = ctx.to_zstr(&v);
+                let repr = if ci && flags & !8 == 2 { z.as_bytes().to_ascii_lowercase() } else { z.as_bytes().to_vec() };
+                if seen.insert(repr) {
+                    out.insert(k, v);
+                }
+            }
+        }
+        // SORT_NATURAL[|SORT_FLAG_CASE]: strnatcmp equality.
+        6 => {
+            let mut seen: Vec<Vec<u8>> = Vec::new();
+            for (k, v) in entries {
+                let repr = ctx.to_zstr(&v).as_bytes().to_vec();
+                if !seen.iter().any(|s| php_types::ops::natcmp(s, &repr, ci) == 0) {
+                    seen.push(repr);
                     out.insert(k, v);
                 }
             }
@@ -987,13 +1003,29 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
                 }
             }
         }
-        // SORT_STRING (default) / SORT_LOCALE_STRING / anything else.
-        _ => {
-            let mut seen: Vec<Vec<u8>> = Vec::new();
+        // SORT_REGULAR on all ints, or on all non-numeric strings: loose
+        // equality is plain equality there, so hash (Collection::unique sizes).
+        _ if entries.iter().all(|(_, v)| matches!(v, Zval::Long(_)))
+            || entries.iter().all(|(_, v)| matches!(v, Zval::Str(s) if php_types::numstr::parse_numeric(s.as_bytes()).is_none())) =>
+        {
+            let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
             for (k, v) in entries {
-                let repr = ctx.to_zstr(&v).as_bytes().to_vec();
-                if !seen.contains(&repr) {
-                    seen.push(repr);
+                let repr = match &v {
+                    Zval::Long(n) => n.to_le_bytes().to_vec(),
+                    Zval::Str(s) => s.as_bytes().to_vec(),
+                    _ => unreachable!("filtered above"),
+                };
+                if seen.insert(repr) {
+                    out.insert(k, v);
+                }
+            }
+        }
+        // SORT_REGULAR: loose comparison, never string-coerced.
+        _ => {
+            let mut seen: Vec<Zval> = Vec::new();
+            for (k, v) in entries {
+                if !seen.iter().any(|s| php_types::ops::loose_eq(s, &v)) {
+                    seen.push(v.clone());
                     out.insert(k, v);
                 }
             }
