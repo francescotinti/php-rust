@@ -21,7 +21,8 @@ pub(super) type HostCall = (usize, &'static [u8], Vec<Zval>);
 /// The builtins whose callbacks/magic methods get a builtin frame in traces
 /// (`call_user_func(_array)` compile to direct calls in Zend: none).
 fn calls_back(name: &[u8]) -> Option<&'static [u8]> {
-    const NAMES: &[&[u8]] = &[
+    macro_rules! names { ($($n:literal),* $(,)?) => { match name { $( $n => Some($n), )* _ => None } } }
+    names!(
         b"array_all", b"array_any", b"array_diff_uassoc", b"array_diff_ukey", b"array_filter", b"array_find",
         b"array_find_key", b"array_intersect_uassoc", b"array_intersect_ukey", b"array_map", b"array_reduce",
         b"array_udiff", b"array_udiff_assoc", b"array_udiff_uassoc", b"array_uintersect", b"array_uintersect_assoc",
@@ -30,8 +31,7 @@ fn calls_back(name: &[u8]) -> Option<&'static [u8]> {
         b"iterator_count", b"iterator_to_array", b"json_encode", b"mb_ereg_replace_callback",
         b"preg_replace_callback", b"preg_replace_callback_array", b"serialize", b"spl_autoload_call",
         b"trait_exists", b"uasort", b"uksort", b"unserialize", b"usort",
-    ];
-    NAMES.iter().copied().find(|n| *n == name)
+    )
 }
 
 impl Vm<'_> {
