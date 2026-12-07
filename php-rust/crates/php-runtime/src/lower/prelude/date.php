@@ -265,16 +265,15 @@ class DateTime implements DateTimeInterface {
         return $this;
     }
     public static function createFromFormat($format, $datetime, $timezone = null) {
-        $r = __date_from_format($format, $datetime);
+        // timelib parse: [epoch, zone label, us]; unparsed fields come from
+        // "now" in the argument/default zone, which also anchors wall times.
+        if (str_contains((string)$datetime, "\0")) { throw new ValueError(__METHOD__ . '(): Argument #2 ($datetime) must not contain any null bytes'); }
+        $r = __date_from_format($format, $datetime, $timezone !== null ? $timezone->getName() : null);
         if ($r === false) { return false; }
-        // The parsed value is a WALL time unless the string carried a zone
-        // (then $r[0] is already the epoch and $r[1] its display label); the
-        // wall time anchors in the $timezone argument or the default zone.
-        $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
         // `static`, constructor not run (php_date_instantiate on the called scope).
         $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
-        $d->__ts = $r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0]);
-        $d->__tz = $tzName;
+        $d->__ts = $r[0];
+        $d->__tz = $r[1];
         $d->__us = $r[2];
         return $d;
     }
@@ -514,14 +513,15 @@ class DateTimeImmutable implements DateTimeInterface {
         return $c;
     }
     public static function createFromFormat($format, $datetime, $timezone = null) {
-        $r = __date_from_format($format, $datetime);
+        // timelib parse: [epoch, zone label, us]; unparsed fields come from
+        // "now" in the argument/default zone, which also anchors wall times.
+        if (str_contains((string)$datetime, "\0")) { throw new ValueError(__METHOD__ . '(): Argument #2 ($datetime) must not contain any null bytes'); }
+        $r = __date_from_format($format, $datetime, $timezone !== null ? $timezone->getName() : null);
         if ($r === false) { return false; }
-        // Wall time unless the string carried a zone (see DateTime).
-        $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
         // `static`, constructor not run (php_date_instantiate on the called scope).
         $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
-        $d->__ts = $r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0]);
-        $d->__tz = $tzName;
+        $d->__ts = $r[0];
+        $d->__tz = $r[1];
         $d->__us = $r[2];
         return $d;
     }
@@ -624,8 +624,14 @@ function date_offset_get(DateTimeInterface $object): int { return $object->getOf
 function date_timezone_get(DateTimeInterface $object): DateTimeZone|false { return $object->getTimezone(); }
 function date_timezone_set(DateTime $object, DateTimeZone $timezone): DateTime { return $object->setTimezone($timezone); }
 function date_get_last_errors(): array|false { return DateTime::getLastErrors(); }
-function date_create_from_format($format, $datetime, $timezone = null) { return DateTime::createFromFormat($format, $datetime, $timezone); }
-function date_create_immutable_from_format($format, $datetime, $timezone = null) { return DateTimeImmutable::createFromFormat($format, $datetime, $timezone); }
+function date_create_from_format($format, $datetime, $timezone = null) {
+    if (str_contains((string)$datetime, "\0")) { throw new ValueError('date_create_from_format(): Argument #2 ($datetime) must not contain any null bytes'); }
+    return DateTime::createFromFormat($format, $datetime, $timezone);
+}
+function date_create_immutable_from_format($format, $datetime, $timezone = null) {
+    if (str_contains((string)$datetime, "\0")) { throw new ValueError('date_create_immutable_from_format(): Argument #2 ($datetime) must not contain any null bytes'); }
+    return DateTimeImmutable::createFromFormat($format, $datetime, $timezone);
+}
 function date_interval_format($object, $format) { return $object->format($format); }
 function date_interval_create_from_date_string($datetime) {
     $p = __interval_from_date_string($datetime);

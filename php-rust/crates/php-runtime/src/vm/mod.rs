@@ -15534,13 +15534,12 @@ fn format_bt_arg(v: &Zval) -> String {
         Zval::Long(n) => n.to_string(),
         Zval::Double(d) => String::from_utf8_lossy(&php_types::dtoa::double_to_echo(*d)).into_owned(),
         Zval::Str(s) => {
+            // smart_str_append_escaped_truncated: cut at 15 bytes, then escape.
             let b = s.as_bytes();
-            let shown = if b.len() > 15 {
-                format!("{}...", String::from_utf8_lossy(&b[..15]))
-            } else {
-                String::from_utf8_lossy(b).into_owned()
-            };
-            format!("'{shown}'")
+            let esc = |c: &u8| match *c { b'\n' => "\\n".into(), b'\r' => "\\r".into(), b'\t' => "\\t".into(), 0x0c => "\\f".into(), 0x0b => "\\v".into(), b'\\' => "\\\\".into(), 0x1b => "\\e".into(),
+                c if !(32..=126).contains(&c) => format!("\\x{c:02X}"), c => (c as char).to_string() };
+            let shown: String = b[..b.len().min(15)].iter().map(esc).collect();
+            format!("'{shown}{}'", if b.len() > 15 { "..." } else { "" })
         }
         Zval::Array(_) => "Array".to_string(),
         Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes())),

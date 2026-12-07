@@ -175,6 +175,7 @@ static ARITY: &[(&[u8], u8, u8)] = &[
     (b"date_modify", 2, 2),
     (b"date_offset_get", 1, 1),
     (b"date_parse", 1, 1),
+    (b"date_parse_from_format", 2, 2),
     (b"date_sub", 2, 2),
     (b"date_time_set", 3, 5),
     (b"date_timestamp_get", 1, 1),

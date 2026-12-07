@@ -165,14 +165,30 @@ fn zone(name: &str) -> Option<Rc<Zone>> {
                 first_type: 0,
             }))
         } else {
+            // timelib looks identifiers up case-insensitively and keeps the
+            // name as written ('europe/berlin' stays lower-case in getName()).
             std::fs::read(format!("{ZONEINFO_DIR}/{name}"))
                 .ok()
+                .or_else(|| std::fs::read(ci_zone_path(name)?).ok())
                 .and_then(|data| parse_tzif(&data))
                 .map(Rc::new)
         };
         c.borrow_mut().insert(name.to_string(), parsed.clone());
         parsed
     })
+}
+
+/// The zoneinfo file whose path matches `name` ignoring ASCII case, one
+/// directory level at a time (only reached when the exact path is missing).
+fn ci_zone_path(name: &str) -> Option<std::path::PathBuf> {
+    let mut path = std::path::PathBuf::from(ZONEINFO_DIR);
+    for comp in name.split('/') {
+        let hit = std::fs::read_dir(&path).ok()?.filter_map(Result::ok).find(|e| {
+            e.file_name().to_str().is_some_and(|n| n.eq_ignore_ascii_case(comp))
+        })?;
+        path = hit.path();
+    }
+    Some(path)
 }
 
 /// Zone identifiers are `Area/Location` words: reject anything that could

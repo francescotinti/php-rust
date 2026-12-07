@@ -1359,13 +1359,21 @@ SIV, GCM-SIV, XTS, wrap, CBC-CTS, CBC-HMAC, ChaCha20, DES, Camellia, ARIA, SM4�
 «Unknown cipher algorithm». `openssl_get_cipher_methods` resta ASSENTE (una lista parziale
 mentirebbe). Repro: `openssl_cipher_iv_length('aes-128-ccm')` → 12 in php, `false` + warning in phpr.
 
-### 3.41 🟡 `htmlentities`/`htmlspecialchars` con `ENT_HTML5`: tabella delle entità non portata (trovata 2026-12-06, branch laravel-artisan)
+### 3.41 ✅ `htmlentities`/`htmlspecialchars` con `ENT_HTML5` (trovata 2026-12-06, RISOLTA 2026-12-07 con 870dae5a)
 
-HTML401 (default), XML1 e XHTML sono byte-identici all'oracle, compresi `double_encode=false`
-(nomi validati sulla tabella del doctype) e la validazione UTF-8 di html.c (`ENT_SUBSTITUTE`/
-`ENT_IGNORE`/stringa vuota). Con `ENT_HTML5` phpr non ha la tabella di ~1500 nomi: `htmlentities`
-non emette `&semi;`/`&num;`/… e `double_encode=false` accetta qualunque nome ben formato.
-Repro: `htmlentities('a;', ENT_HTML5)` → `a&semi;` in php, `a;` in phpr.
+Tabelle HTML5 generate in `php-builtins/src/html5_tables.rs`; resta aperto solo il caso dei
+charset non UTF-8.
+
+### 3.42 🟡 Zone abbreviazione vs identificatore con lo stesso nome (trovata 2026-12-07, branch perf-2)
+
+`createFromFormat`/`date_parse_from_format` sono un port di `timelib_parse_from_format`
+(`php-builtins/src/date_pbf.rs`): messaggi/posizioni di getLastErrors, abbreviazioni (`CEST`, `Z`,
+militari) e identificatori case-insensitive sono byte-identici. phpr però conserva di un DateTime
+solo l'etichetta della zona, quindi un nome che è insieme abbreviazione (tipo 2, offset fisso) e
+identificatore IANA (CET, EET, MET, WET; `utc` minuscolo) si risolve sempre come identificatore.
+Repro: `DateTime::createFromFormat('Y-m-d H:i T', '2024-07-05 10:00 cet')->format('P')` → `+01:00`
+in php, `+02:00` in phpr. Inoltre `new DateTime('… CEST')` (percorso strtotime) non conosce ancora
+le abbreviazioni.
 
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 

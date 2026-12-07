@@ -19,6 +19,7 @@ mod stream_misc;
 mod html5_tables;
 mod curl;
 mod date;
+mod date_pbf;
 mod dateparse;
 mod encoding;
 mod env;
@@ -169,7 +170,8 @@ pub fn registry() -> Registry {
     add(b"__interval_from_date_string", date::__interval_from_date_string);
     add(b"__date_diff", date::__date_diff);
     add(b"__interval_format", date::__interval_format);
-    add(b"__date_from_format", date::__date_from_format);
+    add(b"__date_from_format", date_pbf::__date_from_format);
+    add(b"date_parse_from_format", date_pbf::date_parse_from_format);
     add(b"__date_get_last_errors", date::__date_get_last_errors);
     add(b"__tz_offset", date::__tz_offset);
     add(b"__tz_wall_ts", date::__tz_wall_ts);

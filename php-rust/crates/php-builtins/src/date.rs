@@ -22,12 +22,12 @@ use time::{Date, Month, OffsetDateTime};
 /// One phpr process models one PHP request, so `thread_local` is the right
 /// lifetime (phpt/PHPUnit isolation is per-process).
 #[derive(Default, Clone)]
-struct LastDateErrors {
-    warnings: Vec<(i64, &'static str)>,
-    errors: Vec<(i64, &'static str)>,
+pub(crate) struct LastDateErrors {
+    pub(crate) warnings: Vec<(i64, &'static str)>,
+    pub(crate) errors: Vec<(i64, &'static str)>,
 }
 thread_local! {
-    static LAST_DATE_ERRORS: std::cell::RefCell<Option<LastDateErrors>> =
+    pub(crate) static LAST_DATE_ERRORS: std::cell::RefCell<Option<LastDateErrors>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -37,9 +37,11 @@ thread_local! {
 
 /// A DateTime-style zone label resolved for math/formatting: UTC, a fixed
 /// offset ("+05:00", "-1000", "Z"), or an IANA identifier.
-enum ZoneRef {
+pub(crate) enum ZoneRef {
     Utc,
     Fixed { off: i64, label: String },
+    /// timelib abbreviation zone (type 2, "CEST"): total offset + DST flag.
+    Abbr { off: i64, dst: bool, label: String },
     Named(String),
 }
 
@@ -71,13 +73,9 @@ fn parse_offset_label(s: &str) -> Option<i64> {
     Some(sign * (h * 3600 + m * 60))
 }
 
-fn resolve_zone(label: &str) -> Option<ZoneRef> {
+pub(crate) fn resolve_zone(label: &str) -> Option<ZoneRef> {
     if label == "UTC" {
         return Some(ZoneRef::Utc);
-    }
-    if label == "Z" {
-        // `getName()` of a `...Z` literal stays "Z" (oracle-pinned).
-        return Some(ZoneRef::Fixed { off: 0, label: "Z".to_string() });
     }
     if let Some(off) = parse_offset_label(label) {
         return Some(ZoneRef::Fixed { off, label: label.to_string() });
@@ -85,7 +83,12 @@ fn resolve_zone(label: &str) -> Option<ZoneRef> {
     if php_types::tz::is_valid_zone(label) {
         return Some(ZoneRef::Named(label.to_string()));
     }
-    None
+    let (dst, off) = crate::date_pbf::abbr_lookup(label.as_bytes()).filter(|_| label.len() < 6)?;
+    Some(ZoneRef::Abbr { off, dst: dst != 0, label: label.to_ascii_uppercase() })
+}
+
+pub(crate) fn zone_offset_at(zr: &ZoneRef, epoch: i64) -> i64 {
+    zone_view(zr, epoch).off
 }
 
 fn default_zone() -> ZoneRef {
@@ -113,6 +116,9 @@ fn zone_view(zr: &ZoneRef, epoch: i64) -> ZoneView {
             name: label.clone(),
             isdst: false,
         },
+        ZoneRef::Abbr { off, dst, label } => {
+            ZoneView { off: *off, abbrev: label.clone(), name: label.clone(), isdst: *dst }
+        }
         ZoneRef::Named(n) => match php_types::tz::offset_at(n, epoch) {
             Some(i) => ZoneView { off: i.off, abbrev: i.abbrev, name: n.clone(), isdst: i.isdst },
             None => ZoneView { off: 0, abbrev: "UTC".to_string(), name: n.clone(), isdst: false },
@@ -122,10 +128,10 @@ fn zone_view(zr: &ZoneRef, epoch: i64) -> ZoneView {
 
 /// Wall-clock time (civil fields packed as if UTC) → real epoch in `zr`,
 /// with timelib's DST gap/fold resolution for named zones.
-fn zone_wall_to_epoch(zr: &ZoneRef, wall: i64) -> i64 {
+pub(crate) fn zone_wall_to_epoch(zr: &ZoneRef, wall: i64) -> i64 {
     match zr {
         ZoneRef::Utc => wall,
-        ZoneRef::Fixed { off, .. } => wall - off,
+        ZoneRef::Fixed { off, .. } | ZoneRef::Abbr { off, .. } => wall - off,
         ZoneRef::Named(n) => php_types::tz::wall_to_epoch(n, wall).unwrap_or(wall),
     }
 }
@@ -1697,373 +1703,6 @@ pub fn __interval_format(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
     Ok(Zval::Str(PhpStr::new(out)))
 }
 
-/// Read 1..=`max` ASCII digits at `*vi`, advancing it. `None` if no digit.
-fn read_digits(val: &[u8], vi: &mut usize, max: usize) -> Option<i64> {
-    let start = *vi;
-    while *vi < val.len() && *vi - start < max && val[*vi].is_ascii_digit() {
-        *vi += 1;
-    }
-    if *vi == start {
-        return None;
-    }
-    std::str::from_utf8(&val[start..*vi]).ok()?.parse().ok()
-}
-
-/// `__date_from_format(string $format, string $value)`: parse `$value` per the
-/// `date()`-style `$format` and return the UTC epoch, or `false` on mismatch.
-/// `!` (leading) resets all fields to the Unix epoch; `|` resets the fields not
-/// yet parsed. Unparsed fields without a reset default to the current date/time
-/// (non-deterministic; D-DT5). Supported chars: `Y y m n d j H G h g i s` plus
-/// literals (with `\` escape). This is the explicit-format subset (D-DT4).
-pub fn __date_from_format(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    let fmt = convert::to_zstr(args.first().unwrap_or(&Zval::Null), ctx.diags);
-    let val = convert::to_zstr(args.get(1).unwrap_or(&Zval::Null), ctx.diags);
-    let f = fmt.as_bytes();
-    let v = val.as_bytes();
-
-    let now = decompose(now_epoch()).unwrap_or((1970, 1, 1, 0, 0, 0));
-    let mut fi = 0;
-    // A leading `!` starts from the Unix epoch instead of "now".
-    let (mut yr, mut mo, mut d, mut h, mut mi, mut s) = if f.first() == Some(&b'!') {
-        fi = 1;
-        (1970i64, 1i64, 1i64, 0i64, 0i64, 0i64)
-    } else {
-        now
-    };
-    // Track which fields were explicitly parsed (for `|`).
-    let mut seen = [false; 6]; // y, mo, d, h, i, s
-    let mut vi = 0;
-    // `O`/`P` timezone offset (seconds east) + its `+HH:MM` display form, and
-    // `u`/`v` fractional seconds (as microseconds).
-    let mut tz_off: Option<(i64, Vec<u8>)> = None;
-    let mut micros: i64 = 0;
-    // `D`/`l` textual weekday (0 = Sunday): oracle-pinned, a name that does
-    // not match the parsed date jumps it FORWARD to the next such weekday
-    // (`Sat, 12 Jul 2026` → the 18th), applied after all fields parse.
-    let mut want_dow: Option<i64> = None;
-    // getLastErrors bookkeeping: an out-of-range date/time that the epoch
-    // conversion then normalizes is timelib's "parsed date/time was invalid"
-    // *warning*; `fmt_consumed` distinguishes a leftover-input failure from a
-    // mid-format mismatch for the failure message.
-    let mut warn_invalid: Option<&'static str> = None;
-    let mut fmt_consumed = false;
-
-    let result = (|| {
-        while fi < f.len() {
-            let fc = f[fi];
-            fi += 1;
-            match fc {
-                b'\\' => {
-                    let lit = *f.get(fi)?;
-                    fi += 1;
-                    if v.get(vi) == Some(&lit) {
-                        vi += 1;
-                    } else {
-                        return None;
-                    }
-                }
-                b'!' => {
-                    yr = 1970;
-                    mo = 1;
-                    d = 1;
-                    h = 0;
-                    mi = 0;
-                    s = 0;
-                    seen = [true; 6];
-                }
-                b'|' => {
-                    let epoch = [1970, 1, 1, 0, 0, 0];
-                    for (k, slot) in [&mut yr, &mut mo, &mut d, &mut h, &mut mi, &mut s]
-                        .into_iter()
-                        .enumerate()
-                    {
-                        if !seen[k] {
-                            *slot = epoch[k];
-                        }
-                    }
-                }
-                b'Y' => {
-                    yr = read_digits(v, &mut vi, 4)?;
-                    seen[0] = true;
-                }
-                b'y' => {
-                    let n = read_digits(v, &mut vi, 2)?;
-                    yr = if n < 70 { 2000 + n } else { 1900 + n };
-                    seen[0] = true;
-                }
-                b'm' | b'n' => {
-                    mo = read_digits(v, &mut vi, 2)?;
-                    seen[1] = true;
-                }
-                b'M' | b'F' => {
-                    // Textual month, case-insensitive; PHP's parser accepts the
-                    // abbreviated and full names for either specifier.
-                    let start = vi;
-                    while vi < v.len() && v[vi].is_ascii_alphabetic() {
-                        vi += 1;
-                    }
-                    let w = v[start..vi].to_ascii_lowercase();
-                    const MONTHS: [&[u8]; 12] = [
-                        b"january", b"february", b"march", b"april", b"may", b"june", b"july",
-                        b"august", b"september", b"october", b"november", b"december",
-                    ];
-                    mo = 1 + MONTHS
-                        .iter()
-                        .position(|m| w.as_slice() == &m[..3.min(m.len())] || w.as_slice() == *m)?
-                        as i64;
-                    seen[1] = true;
-                }
-                b'D' | b'l' => {
-                    // Textual weekday, case-insensitive (see `want_dow`).
-                    let start = vi;
-                    while vi < v.len() && v[vi].is_ascii_alphabetic() {
-                        vi += 1;
-                    }
-                    let w = v[start..vi].to_ascii_lowercase();
-                    const DAYS: [&[u8]; 7] = [
-                        b"sunday", b"monday", b"tuesday", b"wednesday", b"thursday", b"friday",
-                        b"saturday",
-                    ];
-                    want_dow = Some(
-                        DAYS.iter()
-                            .position(|n| w.as_slice() == &n[..3] || w.as_slice() == *n)?
-                            as i64,
-                    );
-                }
-                b'd' | b'j' => {
-                    d = read_digits(v, &mut vi, 2)?;
-                    seen[2] = true;
-                }
-                b'H' | b'G' | b'h' | b'g' => {
-                    h = read_digits(v, &mut vi, 2)?;
-                    seen[3] = true;
-                }
-                b'i' => {
-                    mi = read_digits(v, &mut vi, 2)?;
-                    seen[4] = true;
-                }
-                b's' => {
-                    s = read_digits(v, &mut vi, 2)?;
-                    seen[5] = true;
-                }
-                b'O' | b'P' | b'p' => {
-                    // `+0300` / `+03:00`, a literal `Z`, or — oracle-pinned —
-                    // a zero-offset NAME (`GMT`/`UTC`, optionally `GMT+0200`):
-                    // DATE_RFC2822 parses real HTTP dates ending in ` GMT`.
-                    // Other abbreviations (EST, CET, …) need timelib's table
-                    // and stay unsupported (parse fails, as before).
-                    if v.get(vi).is_some_and(|c| c.is_ascii_alphabetic()) && v.get(vi) != Some(&b'Z')
-                    {
-                        let start = vi;
-                        while vi < v.len() && v[vi].is_ascii_alphabetic() {
-                            vi += 1;
-                        }
-                        match v[start..vi].to_ascii_uppercase().as_slice() {
-                            b"GMT" | b"UTC" => {
-                                let name = v[start..vi].to_ascii_uppercase();
-                                if v.get(vi) == Some(&b'+') || v.get(vi) == Some(&b'-') {
-                                    // `GMT+0200`: fall through to the numeric
-                                    // correction below (name display dropped).
-                                    let sign = if v[vi] == b'-' { -1i64 } else { 1 };
-                                    vi += 1;
-                                    let hh = read_digits(v, &mut vi, 2)?;
-                                    if v.get(vi) == Some(&b':') {
-                                        vi += 1;
-                                    }
-                                    let mm = read_digits(v, &mut vi, 2)?;
-                                    let disp = format!(
-                                        "{}{:02}:{:02}",
-                                        if sign < 0 { '-' } else { '+' },
-                                        hh,
-                                        mm
-                                    );
-                                    tz_off = Some((sign * (hh * 3600 + mm * 60), disp.into_bytes()));
-                                } else {
-                                    tz_off = Some((0, name));
-                                }
-                            }
-                            _ => return None,
-                        }
-                    } else if v.get(vi) == Some(&b'Z') {
-                        vi += 1;
-                        tz_off = Some((0, b"+00:00".to_vec()));
-                    } else {
-                        let sign = match v.get(vi)? {
-                            b'+' => 1i64,
-                            b'-' => -1i64,
-                            _ => return None,
-                        };
-                        vi += 1;
-                        let hh = read_digits(v, &mut vi, 2)?;
-                        if v.get(vi) == Some(&b':') {
-                            vi += 1;
-                        }
-                        let mm = read_digits(v, &mut vi, 2)?;
-                        let disp = format!(
-                            "{}{:02}:{:02}",
-                            if sign < 0 { '-' } else { '+' },
-                            hh,
-                            mm
-                        );
-                        tz_off = Some((sign * (hh * 3600 + mm * 60), disp.into_bytes()));
-                    }
-                }
-                b'T' | b'e' => {
-                    // Timezone name/abbreviation. Only the zero-offset names
-                    // are modelled (phpr keeps wall time in UTC); the display
-                    // form feeds the object's tz so `format('T')` round-trips.
-                    let start = vi;
-                    while vi < v.len()
-                        && (v[vi].is_ascii_alphabetic() || v[vi] == b'/' || v[vi] == b'_')
-                    {
-                        vi += 1;
-                    }
-                    if vi == start {
-                        return None;
-                    }
-                    match v[start..vi].to_ascii_uppercase().as_slice() {
-                        // Zero-offset names; the display keeps the name as
-                        // written uppercased (`format('T')` on a GMT-parsed
-                        // date shows GMT, oracle-pinned).
-                        up @ (b"UTC" | b"GMT" | b"Z") => {
-                            tz_off = Some((0, if up == b"Z" { b"UTC".to_vec() } else { up.to_vec() }))
-                        }
-                        _ => return None,
-                    }
-                }
-                b'u' | b'v' => {
-                    // Up to 6 (u) / 3 (v) fraction digits, scaled to micros.
-                    let max = if fc == b'u' { 6 } else { 3 };
-                    let start = vi;
-                    let mut n: i64 = 0;
-                    while vi < v.len() && vi - start < max && v[vi].is_ascii_digit() {
-                        n = n * 10 + i64::from(v[vi] - b'0');
-                        vi += 1;
-                    }
-                    if vi == start {
-                        return None;
-                    }
-                    let mut digits = vi - start;
-                    while digits < 6 {
-                        n *= 10;
-                        digits += 1;
-                    }
-                    micros = if fc == b'v' { n } else { n };
-                }
-                b'U' => {
-                    // Epoch seconds, straight through.
-                    let start = vi;
-                    let mut n: i64 = 0;
-                    let neg = if v.get(vi) == Some(&b'-') {
-                        vi += 1;
-                        true
-                    } else {
-                        false
-                    };
-                    while vi < v.len() && v[vi].is_ascii_digit() {
-                        n = n * 10 + i64::from(v[vi] - b'0');
-                        vi += 1;
-                    }
-                    if vi == start {
-                        return None;
-                    }
-                    let ts = if neg { -n } else { n };
-                    let (y2, mo2, d2, h2, mi2, s2) = decompose(ts)?;
-                    (yr, mo, d, h, mi, s) = (y2, mo2, d2, h2, mi2, s2);
-                    seen = [true; 6];
-                    // An epoch is an absolute instant: PHP gives the object
-                    // the zero-offset zone, so the caller must NOT re-anchor
-                    // the result in a local zone (bug66836).
-                    tz_off = Some((0, b"+00:00".to_vec()));
-                }
-                other => {
-                    if v.get(vi) == Some(&other) {
-                        vi += 1;
-                    } else {
-                        return None;
-                    }
-                }
-            }
-        }
-        // The whole value must be consumed.
-        fmt_consumed = true;
-        if vi != v.len() {
-            return None;
-        }
-        // timelib: once ANY time component is parsed, the unparsed time
-        // components are 0, not "now" (`H:i` gives :00 seconds; the date
-        // components still default to today).
-        if seen[3] || seen[4] || seen[5] {
-            if !seen[3] {
-                h = 0;
-            }
-            if !seen[4] {
-                mi = 0;
-            }
-            if !seen[5] {
-                s = 0;
-            }
-        }
-        // Out-of-range fields normalize below but leave a getLastErrors
-        // warning, exactly what rejects `2012-21-07` under `Y-m-d`.
-        if !(1..=12).contains(&mo) || d < 1 || d > days_in_civil_month(yr, mo).unwrap_or(31) {
-            warn_invalid = Some("The parsed date was invalid");
-        } else if !(0..=23).contains(&h) || !(0..=59).contains(&mi) || !(0..=59).contains(&s) {
-            warn_invalid = Some("The parsed time was invalid");
-        }
-        let mut base = civil_to_epoch(yr, mo, d, h, mi, s)?;
-        // A textual weekday that disagrees with the parsed date pushes the
-        // wall date forward to the next such weekday (oracle-pinned).
-        if let Some(want) = want_dow {
-            let days = base.div_euclid(86400);
-            let dow = (days + 4).rem_euclid(7); // 1970-01-01 was a Thursday
-            base += (want - dow).rem_euclid(7) * 86400;
-        }
-        // A parsed offset means the wall time above was *in* that offset.
-        Some(base - tz_off.as_ref().map(|(o, _)| *o).unwrap_or(0))
-    })();
-
-    // Refresh the getLastErrors container for this parse. Messages are the
-    // honest generic subset: exhausted input keeps timelib's wording; other
-    // failures use its catch-all (per-specifier wording is a scope-out).
-    LAST_DATE_ERRORS.with(|st| {
-        let mut diag = LastDateErrors::default();
-        match &result {
-            Some(_) => {
-                if let Some(w) = warn_invalid {
-                    diag.warnings.push((v.len() as i64, w));
-                }
-            }
-            None => {
-                let (pos, msg) = if fmt_consumed {
-                    (vi as i64, "Trailing data")
-                } else if vi >= v.len() {
-                    (v.len() as i64, "Not enough data available to satisfy format")
-                } else {
-                    (vi as i64, "Unexpected data found.")
-                };
-                diag.errors.push((pos, msg));
-            }
-        }
-        *st.borrow_mut() = Some(diag);
-    });
-
-    Ok(match result {
-        Some(ts) => {
-            // `[ts, tz-display|null, microseconds]` for the prelude wrapper.
-            let mut out = php_types::PhpArray::new();
-            let _ = out.append(Zval::Long(ts));
-            let _ = out.append(match tz_off {
-                Some((_, disp)) => Zval::Str(php_types::PhpStr::new(disp)),
-                None => Zval::Null,
-            });
-            let _ = out.append(Zval::Long(micros));
-            Zval::Array(std::rc::Rc::new(out))
-        }
-        None => Zval::Bool(false),
-    })
-}
-
 /// `time()`: the current Unix timestamp. Non-deterministic (reads the real
 /// clock); not differential-tested (D-DT5).
 pub fn time(_args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
@@ -2314,7 +1953,7 @@ pub fn __tz_transition(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             Some((i, start)) => (i.off, start),
             None => (0, i64::MIN),
         },
-        Some(ZoneRef::Fixed { off, .. }) => (off, i64::MIN),
+        Some(ZoneRef::Fixed { off, .. } | ZoneRef::Abbr { off, .. }) => (off, i64::MIN),
         Some(ZoneRef::Utc) | None => (0, i64::MIN),
     };
     let mut out = PhpArray::new();
