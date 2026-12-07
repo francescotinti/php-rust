@@ -290,6 +290,7 @@ static ARITY: &[(&[u8], u8, u8)] = &[
     (b"get_defined_vars", 0, 0),
     (b"get_error_handler", 0, 0),
     (b"get_exception_handler", 0, 0),
+    (b"get_html_translation_table", 0, 3),
     (b"get_include_path", 0, 0),
     (b"get_included_files", 0, 0),
     (b"get_loaded_extensions", 0, 1),

@@ -16,6 +16,7 @@ mod csv;
 mod ctype;
 mod sysinfo;
 mod stream_misc;
+mod html5_tables;
 mod curl;
 mod date;
 mod dateparse;
@@ -474,7 +475,7 @@ pub fn registry() -> Registry {
     add(b"trim", string::trim);
     add(b"ltrim", string::ltrim);
     add(b"rtrim", string::rtrim);
-    add(b"chop", string::rtrim);
+    add(b"chop", string::rtrim); add(b"get_html_translation_table", html::get_html_translation_table);
     add(b"stream_supports_lock", stream_misc::stream_supports_lock); add(b"stream_set_write_buffer", stream_misc::stream_set_write_buffer);
     add(b"set_file_buffer", stream_misc::set_file_buffer); add(b"stream_set_read_buffer", stream_misc::stream_set_read_buffer);
     add(b"time_nanosleep", stream_misc::time_nanosleep); add(b"time_sleep_until", stream_misc::time_sleep_until);

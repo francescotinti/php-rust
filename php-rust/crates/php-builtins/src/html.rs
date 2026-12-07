@@ -1,8 +1,10 @@
 //! HTML entity builtins (step 56b): `htmlspecialchars`, `htmlspecialchars_decode`,
-//! `htmlentities`, `html_entity_decode`. Verified byte-exact against PHP 8.5.7.
+//! `htmlentities`, `html_entity_decode`, `get_html_translation_table`. Verified
+//! byte-exact against PHP 8.5 (seeded fuzz over every doctype × quote flag).
 //! `htmlspecialchars` touches only the five ASCII specials (`& < > " '`);
-//! `htmlentities` additionally maps the Latin-1 supplement (U+00A0–U+00FF) to its
-//! named entities (the full HTML4 set — Greek/maths — is a scope-out, D-56.1).
+//! `htmlentities` also maps the HTML 4.01 named set (ENT_HTML401/ENT_XHTML) or
+//! the HTML5 table (`html5_tables.rs`); ENT_XML1 has only the five XML
+//! entities. Non-UTF-8 `$encoding` keys are not modelled.
 
 use php_runtime::Ctx;
 use php_types::{convert, PhpError, PhpStr, Zval};
@@ -82,7 +84,8 @@ fn flags_of(args: &[Zval], idx: usize, ctx: &mut Ctx) -> (bool, bool, bool) {
         .unwrap_or(DEFAULT_FLAGS);
     // Doctype bits (mask 48): ENT_HTML401=0 renders the apostrophe as the
     // numeric `&#039;`; ENT_XML1/ENT_XHTML/ENT_HTML5 use the named `&apos;`
-    // (WP's esc_xml, WP-18). (single, double, apos_named).
+    // (WP's esc_xml, WP-18) — except htmlentities under ENT_XHTML, whose
+    // entity table has no `apos` (see there). (single, double, apos_named).
     (flags & 1 != 0, flags & 2 != 0, flags & 48 != 0)
 }
 
@@ -173,9 +176,7 @@ fn entity_len(s: &[u8], doctype: i64) -> Option<usize> {
             32 => return xml || html401(),
             _ => {}
         }
-        body.len() >= 2
-            && body[0].is_ascii_alphabetic()
-            && body.iter().all(|b| b.is_ascii_alphanumeric())
+        dec5(body).is_some()
     };
     let end = s[1..].iter().take(32).position(|&b| b == b';')? + 1;
     body_ok(&s[1..end]).then_some(end + 1)
@@ -217,7 +218,9 @@ pub fn htmlentities(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let (single, double, apos_named) = flags_of(args, 1, ctx);
     let Some(s) = valid_input(args, &s, ctx) else { return Ok(Zval::Str(PhpStr::new(Vec::new()))) };
     let double_encode = args.get(3).is_none_or(|v| convert::to_bool(v, ctx.diags));
-    let xml1 = doctype_of(args, ctx) == 16;
+    let doctype = doctype_of(args, ctx);
+    let apos_named = apos_named && doctype != 32; // the XHTML entity table maps ' to &#039;
+    let xml1 = doctype == 16;
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
@@ -227,6 +230,10 @@ pub fn htmlentities(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
                 i += len;
                 continue;
             }
+        }
+        if doctype == 48 {
+            i += encode_html5(&mut out, &s[i..], single, double);
+            continue;
         }
         if s[i] < 0x80 {
             if !encode_special(&mut out, s[i], single, double, apos_named) {
@@ -279,8 +286,12 @@ fn decode_entity(ent: &[u8], full: bool, single: bool, double: bool, doctype: i6
         let special = matches!(cp, 34 | 38 | 39 | 60 | 62);
         return (quote_ok && (full || special) && cp_allowed(cp, doctype)).then(|| encode_utf8(cp));
     }
-    if !full {
-        return None;
+    if !full || doctype == 16 {
+        return None; // ENT_XML1 knows only the five XML entities
+    }
+    if doctype == 48 {
+        // Like traverse_for_entities: a name expanding to a quote obeys the quote flags.
+        return dec5(ent).filter(|v| !((*v == b"'" && !single) || (*v == b"\"" && !double))).map(<[u8]>::to_vec);
     }
     // Named Latin-1 entity → its code point.
     if let Some(idx) = LATIN1.iter().position(|&name| name == ent) {
@@ -339,4 +350,88 @@ pub fn html_entity_decode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError
     let (single, double, _) = flags_of(args, 1, ctx);
     let doctype = doctype_of(args, ctx);
     Ok(Zval::Str(PhpStr::new(decode_all(&s, true, single, double, doctype))))
+}
+
+fn dec5(name: &[u8]) -> Option<&'static [u8]> {
+    let t = super::html5_tables::DEC5;
+    t.binary_search_by(|e| e.0.cmp(name)).ok().map(|i| t[i].1)
+}
+
+fn enc5(key: &[u8]) -> Option<&'static [u8]> {
+    let t = super::html5_tables::ENC5;
+    t.binary_search_by(|e| e.0.cmp(key)).ok().map(|i| t[i].1)
+}
+
+/// One step of ENT_HTML5 `htmlentities` at the start of `s`; returns the bytes
+/// consumed. A two-code-point entity wins (`<` + U+20D2 → `&nvlt;`, `fj` →
+/// `&fjlig;`), then the quote-aware specials, then the one-code-point table.
+fn encode_html5(out: &mut Vec<u8>, s: &[u8], single: bool, double: bool) -> usize {
+    let (_, l1) = decode_utf8(s);
+    if l1 < s.len() {
+        let (_, l2) = decode_utf8(&s[l1..]);
+        if let Some(name) = enc5(&s[..l1 + l2]) {
+            out.push(b'&');
+            out.extend_from_slice(name);
+            out.push(b';');
+            return l1 + l2;
+        }
+    }
+    if l1 == 1 && encode_special(out, s[0], single, double, true) {
+        return 1;
+    }
+    match enc5(&s[..l1]).filter(|_| !matches!(s[0], b'"' | b'\'')) {
+        Some(name) => {
+            out.push(b'&');
+            out.extend_from_slice(name);
+            out.push(b';');
+        }
+        None => out.extend_from_slice(&s[..l1]),
+    }
+    l1
+}
+
+/// `get_html_translation_table($table = HTML_SPECIALCHARS, $flags = …, $encoding = "UTF-8")`
+/// (UTF-8 keys), in PHP's order: the keys sorted by their bytes.
+pub fn get_html_translation_table(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let table = args.first().map_or(0, |v| convert::to_long_cast(v, ctx.diags));
+    let (single, double, apos_named) = flags_of(args, 1, ctx);
+    let doctype = args.get(1).map_or(DEFAULT_FLAGS, |v| convert::to_long_cast(v, ctx.diags)) & 48;
+    let apos_named = apos_named && !(table == 1 && doctype == 32); // as in htmlentities
+    let mut rows: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    let mut special = |b: u8| {
+        let mut e = Vec::new();
+        if encode_special(&mut e, b, single, double, apos_named) {
+            rows.push((vec![b], e));
+        }
+    };
+    for b in [b'"', b'&', b'\'', b'<', b'>'] {
+        special(b);
+    }
+    let ent = |name: &[u8]| [b"&".as_slice(), name, b";"].concat();
+    if table == 1 {
+        match doctype {
+            48 => {
+                for &(k, v) in super::html5_tables::ENC5 {
+                    if !matches!(k, b"\"" | b"&" | b"'" | b"<" | b">") {
+                        rows.push((k.to_vec(), ent(v)));
+                    }
+                }
+            }
+            16 => {}
+            _ => {
+                for (i, n) in LATIN1.iter().enumerate() {
+                    rows.push((encode_utf8(0xa0 + i as u32), ent(n)));
+                }
+                for &(n, cp) in HTML401_EXT.iter() {
+                    rows.push((encode_utf8(cp), ent(n)));
+                }
+            }
+        }
+    }
+    rows.sort();
+    let mut a = php_types::PhpArray::new();
+    for (k, v) in rows {
+        a.insert(php_types::Key::from_bytes(&k), Zval::Str(PhpStr::new(v)));
+    }
+    Ok(Zval::Array(std::rc::Rc::new(a)))
 }
