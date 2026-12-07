@@ -504,3 +504,91 @@ echo "#4 "; echo run(1, [fn($v) => $v + $undef1,
 #4 [Undefined variable $undef1 line 11]1x"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_thirty_ninth_review_callee_own_coercion_diag_delivered_in_the_callee_stays_cured() {
+    let script = r##"function fe(int $x) { try { return $x + 1; } catch (Throwable $e) { return 'C'; } }
+set_error_handler(function ($n, $s, $f, $l) { echo "[", substr($s, 0, 19), " L$l ", debug_backtrace()[1]['function'] ?? '-', "]"; return true; });
+echo "#1 "; echo fe(1.5), "\n";
+echo "#2 "; echo $u . fe(2.5), "\n";
+set_error_handler(function ($n, $s, $f, $l) { throw new ErrorException($s, 0, $n, $f, $l); });
+echo "#4 "; try { echo fe(1.5), "\n"; } catch (ErrorException $e) { echo 'L', $e->getLine(), "\n"; }"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [Implicit conversion L1 fe]2
+#2 [Implicit conversion L1 fe][Undefined variable  L4 -]3
+#4 L1"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_thirty_ninth_review_return_inside_a_try_delivers_before_leaving_stays_cured() {
+    let script = r##"function w() { return "5 apples" + 1; }
+function un() { $a = []; return $a['nokey']; }
+function f2() { try { $x = w(); return 5; } finally { try { $y = un(); } catch (ErrorException $e) { return 'c2'; } } }
+function f3() { try { $x = w(); return 5; } catch (ErrorException $e) { return 'c3'; } }
+function f4() { try { return w(); } catch (ErrorException $e) { return 'c4'; } }
+set_error_handler(function ($n, $s, $f, $l) { throw new ErrorException($s, 0, $n, $f, $l); });
+echo "#1 "; try { echo f2(), "\n"; } catch (ErrorException $e) { echo 'escaped: ', $e->getMessage(), "\n"; }
+echo "#2 ", f3(), "\n";
+echo "#3 ", f4(), "\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 c2
+#2 c3
+#3 c4"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_thirty_ninth_review_deprecated_function_with_diagnostics_pending_stays_cured() {
+    let script = r##"#[\Deprecated('old')] function od() { return 'od'; }
+function w() { return "5 apples" + 1; }
+set_error_handler(function ($n, $s, $f, $l) { echo "[H ", substr($s, 0, 20), "]"; return true; });
+echo "#1 "; $x = $u . od(); echo "\n";
+echo "#2 "; $a = [1]; $x = "$a" . od(); echo "\n";
+echo "#3 "; $x = w() . od(); echo "\n";
+echo "#4 "; $x = od() . $u; echo "\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [H Function od() is dep][H Undefined variable $]
+#2 [H Array to string conv][H Function od() is dep]
+#3 [H A non-numeric value ][H Function od() is dep]
+#4 [H Function od() is dep][H Undefined variable $]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_thirty_ninth_review_diagnostic_raised_by_the_handler_is_not_handled_stays_cured() {
+    let script = r##"function w() { return "5 apples" + 1; } function un() { $a = []; return $a['nokey']; } $n = 0; set_error_handler(function ($no, $s, $f, $l) use (&$n) { $GLOBALS['log'][] = substr($s, 0, 12); if (!$n++) { $x = "9 q" + 1; } return true; }); echo "#1 "; $x = w(); $y = un(); echo json_encode($log), "\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 
+Warning: A non-numeric value encountered in Command line code on line 1
+["A non-numeri","Undefined ar"]"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

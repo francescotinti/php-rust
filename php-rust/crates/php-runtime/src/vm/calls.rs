@@ -1038,55 +1038,6 @@ impl<'m> Vm<'m> {
         Ok(true)
     }
 
-    /// [`Self::raise_diagnostic`] for the flush loop. What is pending AFTER this diagnostic is set aside while the
-    /// user handler runs: the handler's own output re-enters the flush, which rendered it raw with the handler
-    /// switched off. It comes back in place afterwards; when the handler throws it is dropped — PHP would not have
-    /// got there. Left as it was (declared, S-195 p.55) when a warning that stands in for an Error PHP throws
-    /// (`$s .= $object`) is among them: handing that one to the handler would hide the error altogether.
-    pub(super) fn raise_diagnostic_alone(&mut self, errno: i64, message: &str, line: Line) -> Result<(), PhpError> {
-        let k0 = self.diags_rendered;
-        let stand_in = |d: &Diag| matches!(d, Diag::Warning(m) if m.ends_with(" could not be converted to string"));
-        if k0 == self.diags.len() || self.diags.iter().skip(k0).any(stand_in) {
-            return self.raise_diagnostic(errno, message, line);
-        }
-        let held = self.diags.split_off(k0);
-        let (mut held_marks, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.diag_line_marks).into_iter().partition(|(i, _)| *i >= k0);
-        self.diag_line_marks = kept;
-        self.raise_diagnostic(errno, message, line)?;
-        // What the handler itself raised: rendered ones moved the cursor, pending ones stay behind the held ones.
-        let (k1, h) = (self.diags_rendered, held.len());
-        for m in self.diag_line_marks.iter_mut().filter(|(i, _)| *i >= k1) {
-            m.0 += h;
-        }
-        held_marks.iter_mut().for_each(|m| m.0 += k1 - k0);
-        self.diag_line_marks.append(&mut held_marks);
-        self.diags.splice(k1..k1, held);
-        Ok(())
-    }
-
-    /// `Op::Nop` with diagnostics pending (S-195): a delivery point. The PAIR of `Nop`s at the entry of a function
-    /// that has a `try` delivers what the CALLER left pending, with the callee's frame set aside — reported at the
-    /// call site, like PHP, and never inside one of the callee's `try`s; the single `Nop`s around a try body
-    /// (`try_stmt`) and before a `yield` deliver what this activation raised since — the resume site delivers the
-    /// resumer's (`resume_generator`). Nothing is delivered while an error handler runs.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn diag_point(&mut self, top: usize) -> Result<(), PhpError> {
-        if self.in_error_handler {
-            return Ok(());
-        }
-        let f = &self.frames[top];
-        if top > 0 && matches!(f.func.ops.get(f.ip), Some(crate::bytecode::Op::Nop)) {
-            let line = self.cur_line(top - 1);
-            let callee = self.frames.pop().expect("callee frame");
-            let r = self.flush_diags(line);
-            self.frames.push(callee);
-            return r;
-        }
-        let line = self.cur_line(top);
-        self.flush_diags(line)
-    }
-
     /// The callee whose signature decides SEND_VAR_EX for `$c->__invoke(...)`
     /// on a closure receiver; `None` for any other receiver or method.
     pub(super) fn closure_invoke_target(&self, this: &Zval, method: &[u8]) -> Option<&'m Func> {
@@ -1672,7 +1623,7 @@ impl<'m> Vm<'m> {
             return Ok(());
         }
         if func.has_hints {
-            let strict = caller_strict;
+            let (strict, d0) = (caller_strict, self.diags.len());
             for i in 0..func.n_params as usize {
                 if Some(i as Slot) == func.variadic_slot {
                     continue;
@@ -1718,6 +1669,7 @@ impl<'m> Vm<'m> {
                     }
                 }
             }
+            if self.diags.len() != d0 { self.callee_diags(top, d0); }
         }
         // The variadic pack (`T ...$rest`): each collected element is checked /
         // coerced against the element hint at its true call-argument position — the

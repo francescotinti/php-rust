@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -5656,7 +5656,7 @@ impl<'m> Vm<'m> {
             // S-195: a SOFT stamp (`diag_stamped`, top bit) yields to the flush point while a handler runs — the
             // raw render of a second pending diagnostic there keeps the attribution it always had.
             let idx = self.diags_rendered;
-            let soft = |l: Line| if l & DIAG_SOFT == 0 { l } else if self.in_error_handler { line } else { l & !DIAG_SOFT };
+            let soft = |l: Line| if l & DIAG_SOFT == 0 { l & !(1 << 30) } else if self.in_error_handler { line } else { l & !DIAG_SOFT };
             let at = self.diag_line_marks.iter().find(|(i, _)| *i == idx).map(|(_, l)| soft(*l)).unwrap_or(line);
             const DIAG_SOFT: Line = 1 << 31;
             debug_assert!(idx < self.diags.len());

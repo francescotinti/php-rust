@@ -1312,6 +1312,10 @@ impl<'a> FnCompiler<'a> {
                         self.emit(Op::PushConst(null));
                     }
                 }
+                // S-195: in a function with delivery points (`Vm::diag_point`), what the body raised goes before it leaves.
+                if self.ops.iter().any(|o| matches!(o, Op::Nop)) && !matches!(self.ops.last(), Some(Op::Nop)) {
+                    self.emit(Op::Nop);
+                }
                 // A `return` inside a try-with-finally runs the (innermost) finally
                 // first: park the value, jump to the finally entry; `EndFinally`
                 // then performs the return (EXC-2b).
