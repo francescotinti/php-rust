@@ -7069,7 +7069,7 @@ impl<'m> super::Vm<'m> {
             if shape & Func::RS_HINT != 0 && self.frames[top].ret_cell.is_none() {
                 let hint = func.ret_hint.as_ref().expect("RS_HINT implies ret_hint");
                 // The function's own unit governs its return check.
-                let strict = self.frames[top].module.strict;
+                let strict = self.frames[top].module.strict || func.file.is_empty(); // a typed class constant checks strictly
                 match self.coerce_or_check_hint(ret, hint, strict) {
                     Ok(c) => ret = c,
                     Err(given) => return Err(self.return_type_error(func, hint, &given)),

@@ -1249,7 +1249,7 @@ impl<'f> Lowerer<'f> {
                 name: item.name.value.into(),
                 value: self.lower_expr(item.value)?,
                 visibility,
-                is_final,
+                is_final, hint: konst.hint.as_ref().and_then(|h| lower_hint(self, h)),
                 attributes: attributes.clone(),
             });
         }

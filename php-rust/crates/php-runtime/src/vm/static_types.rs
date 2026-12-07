@@ -47,4 +47,21 @@ impl<'m> Vm<'m> {
             }
         }
     }
+
+    /// A typed class constant's value thunk failing its type: Zend's
+    /// "Cannot assign T to class constant C::K of type U".
+    pub(super) fn const_type_error(&self, f: &Func, hint: &TypeHint, given: &str) -> Option<PhpError> {
+        if !f.file.is_empty() {
+            return None;
+        }
+        let cid = self.frames.last()?.class?;
+        let cc = self.classes[cid];
+        cc.consts.iter().find(|k| std::ptr::eq(&k.func, f))?;
+        Some(PhpError::TypeError(format!(
+            "Cannot assign {given} to class constant {}::{} of type {}",
+            String::from_utf8_lossy(&cc.name),
+            String::from_utf8_lossy(&f.name),
+            hint.display_name()
+        )))
+    }
 }

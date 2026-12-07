@@ -338,6 +338,8 @@ pub struct ClassConstDecl {
     pub visibility: Visibility,
     /// `final const` (PHP 8.1) — `ReflectionClassConstant::isFinal`.
     pub is_final: bool,
+    /// Declared type (PHP 8.3), checked when the value is computed.
+    pub hint: Option<TypeHint>,
     /// Attributes declared on the constant (`#[Foo] const X = …`, PHP 8.3) —
     /// `ReflectionClassConstant::getAttributes`. Empty for the common case.
     pub attributes: Vec<HirAttribute>,

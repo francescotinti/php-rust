@@ -1753,6 +1753,9 @@ impl<'m> Vm<'m> {
     /// statement's site (PHP reports the *return* line, not the declaration), which
     /// `__toString` renders as the standard "… in <file>:<line>" suffix.
     pub(super) fn return_type_error(&self, f: &Func, hint: &TypeHint, given: &str) -> PhpError {
+        if let Some(e) = self.const_type_error(f, hint, given) {
+            return e;
+        }
         // S-194: `static` is reported as the called class (`?P2`, `P|int`), like Zend.
         let called = self.frames.last().and_then(|fr| fr.static_class).and_then(|c| self.classes.get(c)).map(|c| c.name.to_vec());
         let named = |k: &HintKind| match (k, &called) {

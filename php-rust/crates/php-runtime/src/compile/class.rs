@@ -238,8 +238,11 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         .consts
         .iter()
         .map(|k| {
-            let func = compile_const_thunk(&k.name, &k.value, ctx, cid)
+            let mut func = compile_const_thunk(&k.name, &k.value, ctx, cid)
                 .unwrap_or_else(|e| const_stub(&k.name, &e));
+            // A typed constant: its thunk's return check is the type check (vm/calls.rs).
+            func.ret_shape = Func::ret_shape_of(&k.hint, false, false);
+            func.ret_hint = k.hint.clone();
             CompiledConst {
                 name: k.name.clone(),
                 func,
