@@ -1392,7 +1392,7 @@ TypeError (gli oggetti non hanno un cursore interno).
 Anche le builtin con out-parameter (`preg_match` `&$matches`, `similar_text`, `parse_str`, …) sono
 string-callable con il legame by-ref (`dyn_out`). Le tracce non hanno i frame delle funzioni interne
 (`#0 f.php(4): usort(NULL, 1)`, `[internal function]: {closure}` sotto `array_map`): phpr non registra
-frame nativi. `preg_split` non controlla il tipo int di `$limit`/`$flags`.
+frame nativi (aggiornamento 2026-12-07, e3823ea9: un errore di motore sollevato da un builtin chiamato direttamente, `Op::CallBuiltin`, ha ora il frame `#0 file(riga): max(Array)` come Zend; restano senza frame le varianti by-ref/spread/dinamiche, gli host builtin e il chiamante interno di una callback, ad es. `usort`). `preg_split` non controlla il tipo int di `$limit`/`$flags`.
 Lo spread su parametri by-ref (`preg_match(...$args)`, `sort(...$a)`, `g(...$a)` con `g(&$x)`) passa
 per la chiamata per nome: un elemento già riferimento (`[&$m]`) si lega; un elemento semplice in php
 diventa riferimento e riceve il valore (`$c = [1]; g(...$c)` modifica `$c[0]`), in phpr no. Restano
