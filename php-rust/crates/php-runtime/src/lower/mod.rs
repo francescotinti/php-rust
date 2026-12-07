@@ -2271,6 +2271,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"PHP_FLOAT_EPSILON" => ExprKind::Float(f64::EPSILON),
         b"PHP_ROUND_HALF_UP" => ExprKind::Int(1), b"PHP_ROUND_HALF_DOWN" => ExprKind::Int(2),
         b"PHP_ROUND_HALF_EVEN" => ExprKind::Int(3), b"PHP_ROUND_HALF_ODD" => ExprKind::Int(4),
+        b"FNM_NOESCAPE" => ExprKind::Int(2), b"FNM_PATHNAME" => ExprKind::Int(1), b"FNM_PERIOD" => ExprKind::Int(4), b"FNM_CASEFOLD" => ExprKind::Int(16),
         b"PHP_FLOAT_MAX" => ExprKind::Float(f64::MAX),
         b"PHP_FLOAT_MIN" => ExprKind::Float(f64::MIN_POSITIVE),
         b"NAN" => ExprKind::Float(f64::NAN),

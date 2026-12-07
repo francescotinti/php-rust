@@ -95,6 +95,12 @@ function iterator_apply(Traversable $iterator, callable $callback, ?array $args 
     for ($it->rewind(); $it->valid(); $it->next()) { $n++; if (!$callback(...$args)) { break; } }
     return $n;
 }
+// php-src ext/standard/microtime.c: minuteswest/dsttime come from the default timezone.
+function gettimeofday(bool $as_float = false): array|float {
+    if ($as_float) { return microtime(true); }
+    [$u, $s] = explode(' ', microtime());
+    return ['sec' => (int) $s, 'usec' => (int) substr($u, 2, 6), 'minuteswest' => -intdiv((int) date('Z'), 60), 'dsttime' => (int) date('I')];
+}
 // The property table without ArrayObject/ArrayIterator's array-cast override:
 // for those, the members are the `__serialize()` [flags, storage, members, …]
 // slot (no closures here: a prelude closure resolves in the caller's module).
