@@ -1713,7 +1713,7 @@ impl<'f> Lowerer<'f> {
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let _ = class_line;
         let attributes = self.lower_attributes(&method.attribute_lists, line)?;
-        self.nodiscard_prologue(&attributes, method.return_type_hint.as_ref(), name.eq_ignore_ascii_case(b"__construct"), &mut body, line)?;
+        self.nodiscard_prologue(&attributes, method.return_type_hint.as_ref(), name.eq_ignore_ascii_case(b"__construct"), &mut body, line)?; if matches!(method.body, MethodBody::Concrete(_)) { self.none_returned_epilogue(method.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(method.span())); }
         let file = self.unit_file();
         Ok(MethodDecl {
             visibility,
@@ -1781,7 +1781,7 @@ impl<'f> Lowerer<'f> {
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let attributes = self.lower_attributes(&func.attribute_lists, line)?;
-        self.nodiscard_prologue(&attributes, func.return_type_hint.as_ref(), false, &mut body, line)?;
+        self.nodiscard_prologue(&attributes, func.return_type_hint.as_ref(), false, &mut body, line)?; self.none_returned_epilogue(func.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(func.span()));
         let file = self.unit_file();
         Ok(FnDecl {
             name,
@@ -1997,7 +1997,7 @@ impl<'f> Lowerer<'f> {
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let attributes = self.lower_attributes(&closure.attribute_lists, line)?;
-        self.nodiscard_prologue(&attributes, closure.return_type_hint.as_ref(), false, &mut body, line)?;
+        self.nodiscard_prologue(&attributes, closure.return_type_hint.as_ref(), false, &mut body, line)?; self.none_returned_epilogue(closure.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(closure.span()));
         let fn_idx = self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
         self.closures[fn_idx].end_line = self.line_of_end(closure.span());
         Ok(ExprKind::Closure {

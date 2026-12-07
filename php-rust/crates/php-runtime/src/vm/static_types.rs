@@ -64,4 +64,18 @@ impl<'m> Vm<'m> {
             hint.display_name()
         )))
     }
+
+    /// `__none_returned(type)`: the running function ended without `return`.
+    pub(super) fn ho_none_returned(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let func: &'m Func = self.frames[self.frames.len() - 1].func;
+        if let Some(h) = func.ret_hint.as_ref() {
+            return Err(self.return_type_error(func, h, "none"));
+        }
+        let shown = args.first().map(|a| convert::to_zstr_cast(a, &mut self.diags).as_bytes().to_vec()).unwrap_or_default();
+        Err(PhpError::TypeError(format!(
+            "{}(): Return value must be of type {}, none returned",
+            self.qualified_callee_name(func),
+            String::from_utf8_lossy(&shown)
+        )))
+    }
 }
