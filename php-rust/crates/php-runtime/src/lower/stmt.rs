@@ -79,7 +79,14 @@ impl<'f> Lowerer<'f> {
                 StmtKind::ConstDecl(items)
             }
 
-            Statement::Expression(es) => StmtKind::Expr(self.lower_expr(es.expression)?),
+            // `(void) expr;` (8.5) is valid only in statement position (and a
+            // for's init/step lists): it evaluates and discards.
+            Statement::Expression(es) => match strip_void(es.expression) {
+                // A bare `$var;` compiles to nothing in Zend (zend_do_free on a
+                // CV emits no fetch), so it never warns about an undefined variable.
+                Expression::Variable(Variable::Direct(_)) => StmtKind::Block(Vec::new()),
+                _ => StmtKind::Expr(self.lower_discarded(es.expression)?),
+            },
             Statement::Block(block) => StmtKind::Block(self.lower_stmts(block.statements.as_slice())?),
 
             Statement::If(node) => {
@@ -112,9 +119,9 @@ impl<'f> Lowerer<'f> {
             },
 
             Statement::For(node) => StmtKind::For {
-                init: self.lower_expr_list(node.initializations.iter())?,
+                init: node.initializations.iter().map(|e| self.lower_discarded(e)).collect::<Result<Vec<_>, _>>()?,
                 cond: self.lower_expr_list(node.conditions.iter())?,
-                step: self.lower_expr_list(node.increments.iter())?,
+                step: node.increments.iter().map(|e| self.lower_discarded(e)).collect::<Result<Vec<_>, _>>()?,
                 body: self.lower_stmts(node.body.statements())?,
             },
 
@@ -738,4 +745,27 @@ impl<'f> Lowerer<'f> {
         Ok(())
     }
 
+}
+
+/// The operand of a statement-level `(void)` cast, else the expression itself.
+fn strip_void<'x, 'a>(e: &'x Expression<'a>) -> &'x Expression<'a> {
+    match e {
+        Expression::UnaryPrefix(u) if matches!(u.operator, mago_syntax::ast::UnaryPrefixOperator::VoidCast(..)) => u.operand,
+        e => e,
+    }
+}
+
+impl<'f> Lowerer<'f> {
+    /// An expression whose value is discarded. `(void) e` passes `e` to the
+    /// hidden no-op `__void()`, so its result is "used" and a `#[\NoDiscard]`
+    /// callee stays silent (vm/nodiscard.rs looks for a bare `Pop`).
+    fn lower_discarded(&mut self, e: &Expression<'_>) -> Result<crate::hir::Expr, LowerError> {
+        let inner = strip_void(e);
+        if std::ptr::eq(inner, e) {
+            return self.lower_expr(e);
+        }
+        let arg = self.lower_expr(inner)?;
+        let line = arg.line;
+        Ok(crate::hir::Expr { line, kind: ExprKind::Call { name: b"__void".to_vec().into(), fallback: None, args: vec![arg], named: Vec::new() } })
+    }
 }
