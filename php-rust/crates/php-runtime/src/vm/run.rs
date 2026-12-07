@@ -1640,7 +1640,8 @@ impl<'m> super::Vm<'m> {
                     super::zvalcensus::note_slot_read(super::zvalcensus::zval_holds_rc(&self.frames[top].slots[*slot as usize]));
                     let v = match &self.frames[top].slots[*slot as usize] { // S-194 B1/B2: ONE look at the slot, the common species copied in line
                         Zval::Undef => { self.warn_undefined_var(top, *name); Zval::Null }
-                        Zval::Ref(r) => r.borrow().clone(),
+                        // A unit's bridge cell of a never-assigned name (slot_load.rs).
+                        Zval::Ref(r) => { let v = r.borrow().clone(); if matches!(v, Zval::Undef) { self.warn_undefined_var(top, *name); Zval::Null } else { v } }
                         other => super::hot::clone_hot(other),
                     };
                     self.frames[top].stack.push(v);

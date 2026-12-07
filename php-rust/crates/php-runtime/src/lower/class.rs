@@ -539,7 +539,7 @@ impl<'f> Lowerer<'f> {
                 // their full signatures back the Reflection surface.
                 ClassLikeMember::Method(m) => {
                     abstract_methods.push(m.name.value.into());
-                    abstract_sigs.push(self.lower_method(m, line, &mut props)?);
+                    let saved = self.dep_scope.replace(join_ns(&self.cur_namespace, iface.name.value).into()); let r = self.lower_method(m, line, &mut props); self.dep_scope = saved; abstract_sigs.push(r?);
                 }
                 // PHP 8.4 interface properties (`public $p { get; set; }`): a hook
                 // contract every implementer must satisfy. Lowered like an
@@ -1870,6 +1870,7 @@ impl<'f> Lowerer<'f> {
         // Reset the promoted-parameter accumulator for this parameter list; the
         // owning `__construct` drains it right after this call (property promotion).
         self.promoted.clear();
+        self.param_deprecations(plist);
         let mut params = Vec::with_capacity(plist.parameters.len());
         for p in plist.parameters.iter() {
             let by_ref = p.ampersand.is_some();

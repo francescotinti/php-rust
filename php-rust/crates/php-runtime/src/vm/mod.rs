@@ -6298,7 +6298,11 @@ impl<'m> Vm<'m> {
         // unit-load chain so later includes key their cache on it.
         self.unit_chain_fp = fp_mix(self.unit_chain_fp, b"eval", src);
         let mut eval_pure = true;
-        let program = match self.lower_unit(b"eval()'d code", src.to_vec(), &mut eval_pure)? {
+        // Zend names the unit after its call site: `__FILE__`, closure names and
+        // exception locations inside read "<file>(<line>) : eval()'d code".
+        let top = self.frames.len() - 1;
+        let unit_name = [self.frame_file(top), format!("({}) : eval()'d code", self.cur_line(top)).as_bytes()].concat();
+        let program = match self.lower_unit(&unit_name, src.to_vec(), &mut eval_pure)? {
             Ok(p) => p,
             Err(_) => return Ok(Zval::Bool(false)),
         };
@@ -13670,6 +13674,7 @@ impl<'m> Vm<'m> {
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {
                 Some(kw) if frame.func.name.is_empty() => kw.as_bytes(),
+                None if frame.func.name.is_empty() && frame.eval_origin().is_some() => b"eval",
                 _ => &frame.func.name,
             };
             s.extend_from_slice(fname);

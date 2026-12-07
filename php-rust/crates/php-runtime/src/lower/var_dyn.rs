@@ -81,6 +81,9 @@ impl<'f> Lowerer<'f> {
                     _ => None,
                 }
             }
+            // zend_compile: both `${…}` forms in a string are deprecated (8.2).
+            let simple = named(iv.expression).is_some() || matches!(iv.expression, Expression::ArrayAccess(aa) if named(aa.array).is_some());
+            self.compile_deprecated(if simple { "Using ${var} in strings is deprecated, use {$var} instead".into() } else { "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead".into() }, line);
             if let Some(n) = named(iv.expression) {
                 return Ok(Expr { line, kind: self.named_var(n) });
             }

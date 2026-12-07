@@ -39,7 +39,7 @@ mod class;
 mod curl_consts;
 mod expr;
 mod var_dyn;
-mod used_traits; mod line_memo; mod nodiscard; mod std_consts; mod deprecated_consts; pub(crate) use deprecated_consts::deprecated_const_msg;
+mod used_traits; mod line_memo; mod compile_deprecations; mod nodiscard; mod std_consts; mod deprecated_consts; pub(crate) use deprecated_consts::deprecated_const_msg;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -424,6 +424,7 @@ pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax:
     // still carry top-level `use`s); each `namespace` arm re-scopes its own.
     low.collect_uses(stmts);
     let body = low.lower_stmts(stmts)?;
+    let body = compile_deprecations::prologue(name, std::mem::take(&mut low.compile_deprecations), body);
     // Anonymous classes (`new class {…}`) collected during lowering get ids past
     // every named class; register them so `new` resolves each by its synthetic
     // name at compile time (step 51).
@@ -1140,6 +1141,7 @@ struct Lowerer<'f> {
     /// is saved/restored around nested bodies, exactly like `fn_by_ref`.
     cur_class: Option<Box<[u8]>>,
     cur_function: Option<Box<[u8]>>,
+    compile_deprecations: Vec<(String, Line)>, dep_scope: Option<Box<[u8]>>, // compile_deprecations.rs
     cur_trait: Option<Box<[u8]>>,
     /// The namespace currently being lowered, e.g. `b"Foo\\Bar"` (empty = global),
     /// step 50. Names are resolved against this at compile time: PHP namespaces are
@@ -1274,7 +1276,7 @@ impl<'f> Lowerer<'f> {
             used_conditional_seed: std::cell::Cell::new(false),
             traits: TraitTable::default(),
             cur_class: None,
-            cur_function: None,
+            cur_function: None, compile_deprecations: Vec::new(), dep_scope: None,
             cur_trait: None,
             cur_namespace: Vec::new(),
             use_classes: HashMap::default(),

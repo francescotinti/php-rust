@@ -28,7 +28,14 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     fn reg_load_slot_slow(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
         let i = slot as usize;
-        if matches!(self.frames[top].slots[i], Zval::Undef) {
+        // A unit (include/eval) bridges its variables to the includer's as
+        // cells; a cell still holding Undef is a name never assigned there.
+        let undef = match &self.frames[top].slots[i] {
+            Zval::Undef => true,
+            Zval::Ref(c) => matches!(*c.borrow(), Zval::Undef),
+            _ => false,
+        };
+        if undef {
             let msg = format!(
                 "Undefined variable ${}",
                 String::from_utf8_lossy(

@@ -1,7 +1,7 @@
 //! `"${name}"` / `"${name[k]}"` interpolation (deprecated since PHP 8.2, still
 //! valid in 8.5): reads `$name` / `$name[k]`, not a variable variable. The
-//! oracle's compile-time deprecation isn't emitted by phpr (no lowering-time
-//! diagnostics), so this is checked by value rather than in differential.rs.
+//! compile-time deprecations (one per `${…}`, ahead of the output; checked
+//! against php 8.5) come first, then the values.
 use php_builtins::registry;
 use php_runtime::vm::run_source_with;
 
@@ -20,6 +20,15 @@ fn dollar_brace_reads_the_named_variable() {
             echo "${name}s|${a['x']}|${a[2]}|${a[$k]}|${$n}|", f(), <<<EOT
             |${name}
             EOT;"#),
-        "Ws|1|two|1|W|l!|W"
+        concat!(
+            "\nDeprecated: Using ${var} in strings is deprecated, use {$var} instead in t.php on line 2\n",
+            "\nDeprecated: Using ${var} in strings is deprecated, use {$var} instead in t.php on line 3\n",
+            "\nDeprecated: Using ${var} in strings is deprecated, use {$var} instead in t.php on line 3\n",
+            "\nDeprecated: Using ${var} in strings is deprecated, use {$var} instead in t.php on line 3\n",
+            "\nDeprecated: Using ${var} in strings is deprecated, use {$var} instead in t.php on line 3\n",
+            "\nDeprecated: Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead in t.php on line 3\n",
+            "\nDeprecated: Using ${var} in strings is deprecated, use {$var} instead in t.php on line 4\n",
+            "Ws|1|two|1|W|l!|W"
+        )
     );
 }
