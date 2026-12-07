@@ -7622,13 +7622,12 @@ impl<'m> super::Vm<'m> {
         Ok(Zval::Bool(result))
     }
     /// `spl_autoload_register(?callable $callback = null, bool $throw = true,
-    /// bool $prepend = false)` (step 57, Phase 3): register `$callback` as an
-    /// autoloader (prepended when `$prepend`). With no callback PHP registers its
-    /// default file-based loader, which we don't model — a no-op that still
-    /// succeeds. Always returns `true`.
+    /// bool $prepend = false)` (step 57, Phase 3): register `$callback` as an autoloader
+    /// (prepended when `$prepend`); none = the default `spl_autoload` (prelude). Returns `true`.
     pub(super) fn ho_spl_autoload_register(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        match args.first() {
-            None | Some(Zval::Null) => Ok(Zval::Bool(true)),
+        let default = Zval::Str(PhpStr::from_str("spl_autoload"));
+        match args.first().filter(|v| !matches!(v, Zval::Null)).or(Some(&default)) {
+            None => Ok(Zval::Bool(true)),
             Some(cb) => {
                 // S-72.1: an already-registered callable is a no-op that still
                 // returns true (Zend's hash-key dedup: `spl_autoload_functions`

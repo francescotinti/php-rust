@@ -106,6 +106,8 @@ class DateTimeZone {
     }
     public function __toString() { return $this->__name; }
     public static function listAbbreviations() { return timezone_abbreviations_list(); }
+    // Identifier zones only (offset/abbreviation zones: false), from zone.tab.
+    public function getLocation(): array|false { return DateTimeZone::__type($this->__name) === 3 ? __tz_location($this->__name) : false; }
     // The oracle's 419 identifiers (macOS tzdata), comma-packed to keep the
     // prelude compact. ALL_WITH_BC (WP-10: WP's sanitize_option validates
     // timezone_string against it) appends the 179 backward-compat zones and
@@ -568,6 +570,7 @@ function date_create($datetime = "now", $timezone = null) {
         return false;
     }
 }
+function timezone_location_get(DateTimeZone $object): array|false { return $object->getLocation(); }
 function timezone_identifiers_list($timezoneGroup = DateTimeZone::ALL, $countryCode = null) { return DateTimeZone::listIdentifiers($timezoneGroup, $countryCode); }
 // timezone_open() returns false where the constructor throws (WP's
 // wp_timezone_override_offset probes the option value exactly this way).

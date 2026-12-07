@@ -22,6 +22,8 @@ mod date;
 mod date_pbf;
 mod date_tzmap;
 mod date_sun;
+mod date_tzinfo;
+mod hebrev;
 mod dateparse;
 mod encoding;
 mod env;
@@ -175,6 +177,9 @@ pub fn registry() -> Registry {
     add(b"__date_from_format", date_pbf::__date_from_format);
     add(b"date_parse_from_format", date_pbf::date_parse_from_format);
     add(b"date_sun_info", date_sun::date_sun_info);
+    add(b"hebrev", hebrev::hebrev);
+    add(b"timezone_version_get", date_tzinfo::timezone_version_get);
+    add(b"__tz_location", date_tzinfo::__tz_location);
     add(b"__sun_rise_set", date_sun::__sun_rise_set);
     add(b"timezone_name_from_abbr", date_pbf::timezone_name_from_abbr);
     add(b"timezone_abbreviations_list", date_pbf::timezone_abbreviations_list);

@@ -808,3 +808,20 @@ function getmygid(): int { return __script_info(get_included_files()[0] ?? '')[1
 function getmyinode(): int|false { return __script_info(get_included_files()[0] ?? '')[2]; }
 function getlastmod(): int|false { return __script_info(get_included_files()[0] ?? '')[3]; }
 function get_current_user(): string { return __script_info(get_included_files()[0] ?? '')[4]; }
+// The default autoloader: lower-cased class name ('\\' -> '/') + each
+// extension, resolved on the include path and included once.
+function spl_autoload_extensions(?string $file_extensions = null): string {
+    static $exts = '.inc,.php';
+    if ($file_extensions !== null) { $exts = $file_extensions; }
+    return $exts;
+}
+function spl_autoload(string $class, ?string $file_extensions = null): void {
+    $base = strtolower(strtr($class, '\\', '/'));
+    foreach (explode(',', $file_extensions ?? spl_autoload_extensions()) as $ext) {
+        $path = stream_resolve_include_path($base . $ext);
+        if ($path !== false) {
+            include_once $path;
+            if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false) || enum_exists($class, false)) { return; }
+        }
+    }
+}
