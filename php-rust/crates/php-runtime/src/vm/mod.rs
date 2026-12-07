@@ -82,7 +82,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -798,7 +798,7 @@ pub fn vm_new<'m>(
         gc_idle: [true; 2],
         gc_light_demoted: HashSet::default(),
         shutdown_fns: Vec::new(),
-        generators: HashMap::default(),
+        generators: HashMap::default(), gen_watch: Vec::new(), gen_closing: Vec::new(),
         fibers: HashMap::default(),
         fiber_stack: Vec::new(),
         fiber_class_id: module.class_index.get(&b"fiber"[..]).copied(),
@@ -3440,7 +3440,7 @@ pub struct Vm<'m> {
     /// onto the main `frames` stack while running (resumed), and parked back on
     /// `yield`. This side-table is what lets a generator be a frame *outside* the
     /// call stack without the tree-walker's `corosensei`/`unsafe`.
-    generators: HashMap<u32, Frame<'m>>,
+    generators: HashMap<u32, Frame<'m>>, gen_watch: Vec<(u32, std::rc::Weak<RefCell<GenState>>)>, gen_closing: Vec<u32>, // + vm/gen_close.rs
     /// Suspended fiber state (GEN-4), keyed by the fiber's object handle id. An
     /// entry exists once the fiber has been started; its `parked` segment holds
     /// the whole suspended call stack while the fiber is `Suspended`.

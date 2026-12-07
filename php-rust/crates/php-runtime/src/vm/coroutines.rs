@@ -12,7 +12,7 @@ impl<'m> Vm<'m> {
         frame.ext_mut().gen_id = Some(id);
         let func_name = frame.func.name.to_vec().into_boxed_slice();
         self.generators.insert(id, frame);
-        Zval::Generator(Rc::new(RefCell::new(GenState {
+        let z = Zval::Generator(Rc::new(RefCell::new(GenState {
             id,
             func_name,
             status: GenStatus::NotStarted,
@@ -21,7 +21,9 @@ impl<'m> Vm<'m> {
             cur_val: Zval::Null,
             ret: Zval::Null,
             auto_key: 0,
-        })))
+        })));
+        self.gen_watch_new(&z);
+        z
     }
 
     /// Advance a generator one step (GEN): move its parked frame onto the call

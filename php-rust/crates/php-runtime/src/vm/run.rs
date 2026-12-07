@@ -608,7 +608,7 @@ impl<'m> super::Vm<'m> {
     /// solo byte letto, mai le tre clausole.
     #[inline(always)]
     fn sweep_idle(&self, top: usize, main: bool) -> bool {
-        self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) || self.gc_idle[main as usize]
+        self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) || (self.gc_idle[main as usize] && self.gen_watch.is_empty())
     }
 
     /// Vero se `func.ops[at]` è uno `Sweep` inerte (vedi [`Self::sweep_idle`]):
@@ -625,7 +625,7 @@ impl<'m> super::Vm<'m> {
         {
             // gc_idle[1] implies gc_idle[0]: a busy GC answers with one load (a destructor
             // frame then just runs its inert Sweep).
-            self.gc_idle[0] && matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
+            self.gc_idle[0] && self.gen_watch.is_empty() && matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
         }
     }
 
@@ -3021,14 +3021,21 @@ impl<'m> super::Vm<'m> {
                     {
                         return Err(PhpError::Thrown(v));
                     }
+                    // A transfer leaving an enclosing try first runs ITS finally
+                    // (the transfer stays parked; nested try/finally).
+                    let at = self.frames[top].ip - 1;
+                    let outer = |f: &Frame, leaves: &dyn Fn(usize, usize) -> bool| {
+                        f.func.exc_table.iter().find(|r| r.is_finally && at >= r.start as usize && at < r.end as usize && leaves(r.start as usize, r.end as usize)).map(|r| r.target as usize)
+                    };
                     match self.frames[top].ext_opt_mut().and_then(|e| e.pending_transfer.take()) {
-                        Some(Transfer::Return(val)) => {
-                            self.frames[top].stack.push(val);
-                            // fall through to the `Ret` emitted right after this op
-                        }
-                        Some(Transfer::Jump(addr)) => {
-                            self.frames[top].ip = addr as usize;
-                        }
+                        Some(Transfer::Return(val)) => match outer(&self.frames[top], &|_, _| true) {
+                            Some(t) => { self.frames[top].ext_mut().pending_transfer = Some(Transfer::Return(val)); self.frames[top].ip = t; }
+                            None => self.frames[top].stack.push(val), // fall through to the `Ret` emitted right after this op
+                        },
+                        Some(Transfer::Jump(addr)) => match outer(&self.frames[top], &|s, e| (addr as usize) < s || (addr as usize) >= e) {
+                            Some(t) => { self.frames[top].ext_mut().pending_transfer = Some(Transfer::Jump(addr)); self.frames[top].ip = t; }
+                            None => self.frames[top].ip = addr as usize,
+                        },
                         None => {
                             self.frames[top].ip = *after as usize;
                         }
@@ -4316,6 +4323,7 @@ impl<'m> super::Vm<'m> {
                         GenKey::Auto
                     };
                     let gid = self.frames[top].gen_id().expect("Yield outside a generator frame");
+                    if !self.gen_closing.is_empty() { self.gen_yield_check(gid)?; }
                     debug_assert_eq!(top, baseline, "a generator yields at its own baseline");
                     let frame = self.frames.pop().expect("generator frame to park");
                     self.generators.insert(gid, frame);
@@ -6819,6 +6827,7 @@ impl<'m> super::Vm<'m> {
                     scn!(Sweep: op);
                     // A destructor body's statement sweeps no-op — see
                     // Frame::in_destructor (handle-id release order).
+                    if !self.gen_watch.is_empty() { self.gen_reap(false)?; } // dead generators run their finally (vm/gen_close.rs)
                     if !self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) {
                         // WP-39 empty-buffer fast path: nothing was noted since
                         // the last sweep (cursor at the end ⇒ no pending

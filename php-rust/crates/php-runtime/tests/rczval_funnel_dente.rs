@@ -33,6 +33,8 @@ fn rczval_pattern_resta_nel_funnel() {
         ("php-types/src/array.rs", 1, "#[test] set_returning_displaced_equals_composite"),
         ("php-types/src/object.rs", 1, "payload Object (mint principale)"),
         ("php-runtime/src/vm/coroutines.rs", 1, "payload GenState"),
+        ("php-runtime/src/vm/export_hooks.rs", 1, "payload Object (detached id-0 view of a hooked object for var_export)"),
+        ("php-runtime/src/vm/gen_close.rs", 1, "payload GenState (stand-in handle of a dead generator being force-closed)"),
         ("php-runtime/src/vm/host.rs", 6, "payload Resource"),
         ("php-runtime/src/vm/mod.rs", 9, "payload Object/Resource (+1 2026-12-07: id-0 stdClass carrier for a date object's json view)"),
         ("php-runtime/src/vm/clone_op.rs", 2, "payload Object (the clone operator's copy + proxy wrapper, moved from run.rs 2026-12-07)"),

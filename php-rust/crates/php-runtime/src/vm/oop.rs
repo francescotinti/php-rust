@@ -1112,6 +1112,9 @@ impl<'m> Vm<'m> {
     }
 
     pub(super) fn run_shutdown_destructors(&mut self) {
+        if !self.gen_watch.is_empty() {
+            let _ = self.gen_reap(true); // suspended generators run their finally (vm/gen_close.rs)
+        }
         // Phase A (S-72.4, Zend `shutdown_destructors`): repeated
         // `zend_hash_reverse_apply(symbol_table, zend_call_destructors)` —
         // walk the GLOBAL slots in REVERSE order and release only an OBJECT
