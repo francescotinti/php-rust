@@ -186,7 +186,19 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn take_parked_throw(&mut self, top: usize, start: super::Addr) -> Option<Zval> {
         let p = self.frames[top].ext.as_deref_mut()?.parked.as_deref_mut()?;
-        p.throws.pop_if(|t| t.0 >= start).map(|t| t.1)
+        if p.transfers.last().is_none_or(|t| t.0 < start) {
+            return p.throws.pop_if(|t| t.0 >= start).map(|t| t.1);
+        }
+        // A transfer parked for this finally completes now: it left the finallys nested in this try, and the exceptions
+        // they were entered with die with it (a `return` inside a `finally` discards the exception — once it gets out).
+        let mut dead = Vec::new();
+        while let Some((_, x)) = p.throws.pop_if(|t| t.0 >= start) {
+            dead.push(x);
+        }
+        for x in &dead {
+            self.gc_note(x);
+        }
+        None
     }
 
     /// Then the parked `return` / jump (see `take_parked_throw`).
@@ -206,16 +218,11 @@ impl<'m> Vm<'m> {
     }
 
     /// `Op::ParkReturn` / `Op::ParkJump`: park a control transfer while a finally runs, tagged with the address of the
-    /// parking op. A `return` inside a `finally` discards the exceptions the finallys it leaves were entered with.
+    /// parking op.
     #[inline(never)]
     pub(super) fn park(&mut self, top: usize, t: super::Transfer) {
         let at = self.frames[top].ip as super::Addr - 1;
-        let p = self.frames[top].ext_mut().parked.get_or_insert_default();
-        let dead = if matches!(t, super::Transfer::Return(_)) { std::mem::take(&mut p.throws) } else { Vec::new() };
-        p.transfers.push((at, t));
-        for (_, x) in &dead {
-            self.gc_note(x);
-        }
+        self.frames[top].ext_mut().parked.get_or_insert_default().transfers.push((at, t));
     }
 
     /// Find the innermost `try` whose protected range covers the in-flight
@@ -323,9 +330,16 @@ impl<'m> Vm<'m> {
                 let above = f.iters.len().saturating_sub(r.iters as usize);
                 let open = |o: &&Op| matches!(o, Op::IterNext { end, .. } | Op::IterNextRef { end, .. } if faulting < *end as usize);
                 let around = if above == 0 { 0 } else { f.func.ops.get(r.start as usize..=faulting).map_or(0, |s| s.iter().filter(open).count()) };
-                for _ in 0..(if above == around { above } else { 0 }) {
+                let freed = if above == around { above } else { 0 };
+                for _ in 0..freed {
                     let it = self.frames[top].iters.pop().expect("iterator above the try");
                     self.gc_note_iter(&it);
+                }
+                // What they held is destroyed NOW, as Zend's live-range cleanup does — before the handler runs — and in
+                // its order: the outer loop's first (the buffer's own order; measured on PHP 8.5, sonde/r44m_iter_order).
+                // (A destructor that throws here is not carried.)
+                if freed > 0 {
+                    let _ = self.gc_sweep_impl(None, true);
                 }
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats

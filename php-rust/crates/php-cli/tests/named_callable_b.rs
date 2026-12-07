@@ -853,3 +853,140 @@ foreach (['a','b','c','d','e','f'] as $f) { echo "#$f "; try { echo $f(); } catc
 #f FR"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_fourth_review_goto_destroys_the_inner_iterator_first_stays_cured() {
+    let script = r##"class Stop extends Exception {}
+$O=''; $T=0;
+function e($s){ global $O; $O.=$s; }
+function tick(){ global $T; if(++$T>250) throw new Stop('LOOP'); }
+function t($n,$f){ global $T,$O; $T=0; $O=''; echo "#$n "; try { $r=$f(); echo $O,'|',$r; } catch(Throwable $e){ echo $O,'|',get_class($e),':',$e->getMessage(); } echo "\n"; }
+function g($a){ foreach($a as $x){ yield $x; } }
+class AG implements IteratorAggregate { function __construct(public $a){} function getIterator(): Iterator { return new ArrayIterator($this->a); } }
+class DI implements Iterator { private $i=0; function __construct(private $a,private $t){} 
+ function current(): mixed { return $this->a[$this->i]; } function key(): mixed { return $this->i; }
+ function next(): void { $this->i++; } function rewind(): void { $this->i=0; } function valid(): bool { return $this->i<count($this->a); }
+ function __destruct(){ e('~'.$this->t); } }
+
+
+t(1,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ goto L; } } L: return 'E'; });
+t(2,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ foreach(new DI([1,2],'3') as $c){ goto L; } } } L: return 'E'; });
+t(3,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ break 2; } } return 'E'; });
+t(4,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ return 'R'; } } return 'E'; });
+t(5,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ try { goto L; } finally { e('F'); } } } L: return 'E'; });
+t(6,function(){ foreach(new DI([1,2],'1') as $a){ try { foreach(new DI([1,2],'2') as $b){ foreach(new DI([1,2],'3') as $c){ goto L; } } } finally { e('F'); } } L: return 'E'; });
+t(7,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ try { break 2; } finally { e('F'); } } } return 'E'; });
+t(8,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ try { return 'R'; } finally { e('F'); } } } return 'E'; });
+t(9,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ try { continue 2; } finally { e('F'); } } } return 'E'; });
+t(10,function(){ foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ continue 2; } } return 'E'; });
+t(11,function(){ try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ throw new LogicException; } } } catch(LogicException $e){ e('C'); } return 'E'; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ~2~1|E
+#2 ~3~2~1|E
+#3 ~2~1|E
+#4 ~2~1|R
+#5 F~2~1|E
+#6 ~3~2F~1|E
+#7 F~2~1|E
+#8 F~2~1|R
+#9 F~2F~2~1|E
+#10 ~2~2~1|E
+#11 ~1~2C|E"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_fourth_review_a_voided_return_does_not_take_the_exception_with_it_stays_cured() {
+    let script = r##"class Stop extends Exception {}
+$O=''; $T=0;
+function e($s){ global $O; $O.=$s; }
+function tick(){ global $T; if(++$T>250) throw new Stop('LOOP'); }
+function t($n,$f){ global $T,$O; $T=0; $O=''; echo "#$n "; try { $r=$f(); echo $O,'|',$r; } catch(Throwable $e){ echo $O,'|',get_class($e),':',$e->getMessage(); } echo "\n"; }
+function g($a){ foreach($a as $x){ yield $x; } }
+class AG implements IteratorAggregate { function __construct(public $a){} function getIterator(): Iterator { return new ArrayIterator($this->a); } }
+class DI implements Iterator { private $i=0; function __construct(private $a,private $t){} 
+ function current(): mixed { return $this->a[$this->i]; } function key(): mixed { return $this->i; }
+ function next(): void { $this->i++; } function rewind(): void { $this->i=0; } function valid(): bool { return $this->i<count($this->a); }
+ function __destruct(){ e('~'.$this->t); } }
+
+
+t(1,function(){ try { throw new RuntimeException('x'); } finally { e('F');
+  try { try { return 'R1'; } finally { e('f'); throw new LogicException('y'); } } catch(LogicException $e){ e('C'); }
+  e('z'); }
+  return 'E'; });
+t(2,function(){ try { throw new RuntimeException('x'); } finally { e('F');
+  foreach([1,2] as $v){ try { try { return 'R1'; } finally { e('f'); throw new LogicException('y'); } } catch(LogicException $e){ e('C'); } }
+  e('z'); }
+  return 'E'; });
+t(3,function(){ try { try { throw new RuntimeException('x'); } finally { e('F');
+  try { try { return 'R1'; } finally { e('f'); throw new LogicException('y'); } } catch(LogicException $e){ e('C'); }
+  e('z'); } } catch(RuntimeException $e){ e('Q'); }
+  return 'E'; });
+t(4,function(){ try { throw new RuntimeException('x'); } finally { e('F');
+  try { return 'R1'; } finally { e('f'); } }
+  return 'E'; });
+t(5,function(){ foreach([1,2] as $v){ try { throw new RuntimeException('x'); } finally { e('F');
+  try { try { return 'R1'; } finally { e('f'); throw new LogicException('y'); } } catch(LogicException $e){ e('C'); }
+  e('z'); } }
+  return 'E'; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 FfCz|RuntimeException:x
+#2 FfCfCz|RuntimeException:x
+#3 FfCzQ|E
+#4 Ff|R1
+#5 FfCz|RuntimeException:x"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn iterators_released_by_an_exception_are_destroyed_before_the_handler_outer_first() {
+    let script = r##"$O='';
+function e($s){ global $O; $O.=$s; }
+class DI implements Iterator { private $i=0; function __construct(private $a,private $t){}
+ function current(): mixed { return $this->a[$this->i]; } function key(): mixed { return $this->i; }
+ function next(): void { $this->i++; } function rewind(): void { $this->i=0; } function valid(): bool { return $this->i<count($this->a); }
+ function __destruct(){ e('~'.$this->t); } }
+function t($n,$f){ global $O; $O=''; echo "#$n "; try { $r=$f(); echo $O,'|',$r; } catch(Throwable $e){ echo $O,'|',get_class($e); } echo "\n"; }
+t(1,function(){ try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ throw new RuntimeException('x'); } } } catch(RuntimeException $e){ e('C'); } return 'E'; });
+t(2,function(){ try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ throw new RuntimeException('x'); } } } catch(LogicException $e){ e('C'); } return 'E'; });
+t(4,function(){ foreach(new DI([1,2],'1') as $a){ try { foreach(new DI([1,2],'2') as $b){ throw new RuntimeException('x'); } } catch(RuntimeException $e){ e('C'); } e('k'); break; } return 'E'; });
+t(6,function(){ try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ throw new RuntimeException('x'); } } } finally { e('F'); } return 'E'; });
+t(7,function(){ try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ foreach(new DI([1,2],'3') as $c){ throw new RuntimeException('x'); } } } } catch(RuntimeException $e){ e('C'); } return 'E'; });
+t(8,function(){ try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ foreach(new DI([1,2],'3') as $c){ throw new RuntimeException('x'); } } } } catch(LogicException $e){ e('C'); } return 'E'; });
+echo "#9 "; $O=''; try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ throw new RuntimeException('x'); } } } catch(RuntimeException $e){ e('C'); } echo $O, "\n";
+echo "#10 "; $O=''; try { try { foreach(new DI([1,2],'1') as $a){ foreach(new DI([1,2],'2') as $b){ throw new RuntimeException('x'); } } } catch(LogicException $e){ e('C'); } } catch(RuntimeException $e){ e('D'); } echo $O, "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ~1~2C|E
+#2 ~1~2|RuntimeException
+#4 ~2Ck~1|E
+#6 ~1~2F|RuntimeException
+#7 ~1~2~3C|E
+#8 ~1~2~3|RuntimeException
+#9 ~1~2C
+#10 ~1~2D"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

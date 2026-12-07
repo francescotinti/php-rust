@@ -1287,11 +1287,11 @@ impl<'a> FnCompiler<'a> {
                 // crosses a `finally` is patched to `ParkJump(target)` + a jump to the
                 // finally entry (the finally runs, then `EndFinally` performs the
                 // parked jump, EXC-2b); a plain or into-block goto only uses the first.
-                // Room for what the jump may have to do on its way: free the iterator of every `foreach` it leaves and run
-                // every `finally` it crosses (two ops each), then the jump itself.
+                // Room for what the jump may have to do on its way: free the iterator of every `foreach` it leaves (and
+                // sweep) and run every `finally` it crosses — two ops each — then the jump itself.
                 let it = self.loops.iter().filter(|l| l.has_iter).count();
                 let site = self.emit(Op::Jump(Addr::MAX));
-                for _ in 0..(it + 2 * self.finally_scopes.len()).max(1) { self.emit(Op::Jump(self.here() + 1)); }
+                for _ in 0..(2 * it + 2 * self.finally_scopes.len()).max(1) { self.emit(Op::Jump(self.here() + 1)); }
                 self.pending_gotos.push((name.clone(), site, self.scope_path.clone(), it));
             }
             StmtKind::Return(opt) => {
@@ -1490,25 +1490,36 @@ impl<'a> FnCompiler<'a> {
             crossed.sort();
             // Written in the room reserved at the site, innermost finally first: the loops inside a crossed try are
             // freed before its finally, the others after; `EndFinally` resumes at the op after each parked pair.
-            let (mut p, mut open) = (site, it);
+            let (mut p, mut open, sweep) = (site, it, Op::Sweep { main: self.is_main });
+            let pop = |c: &mut Self, p: &mut Addr| {
+                c.patch(*p, Op::IterPop);
+                c.patch(*p + 1, sweep.clone()); *p += 2; // what it held is destroyed now, before anything else is released
+            };
             for (_, entry, its) in crossed {
-                for _ in its.max(label_it)..open { self.patch(p, Op::IterPop); p += 1; }
-                open = open.min(its.max(label_it));
+                for _ in its.max(label_it)..open { pop(self, &mut p); open -= 1; }
                 self.patch(p, Op::ParkJump(p + 2));
                 self.patch(p + 1, Op::Jump(entry));
                 p += 2;
             }
-            for _ in label_it..open { self.patch(p, Op::IterPop); p += 1; }
+            for _ in label_it..open { pop(self, &mut p); }
             self.patch(p, Op::Jump(target));
         }
         Ok(())
+    }
+
+    /// Free one `foreach` iterator on a jump out of its loop; between two of them a sweep, so that what the inner one
+    /// held is destroyed first (Zend frees them one at a time).
+    fn iter_pop(&mut self, again: &mut bool) {
+        if std::mem::replace(again, true) { self.emit(Op::Sweep { main: self.is_main }); }
+        self.emit(Op::IterPop);
     }
 
     /// The tail of a `return` (value on the stack): inside a try-with-finally, park it and run the innermost finally
     /// — after freeing the loops left INSIDE that try (Zend's order); the finally's own tail carries it further out.
     pub(super) fn ret_through_finally(&mut self) {
         let Some(d) = self.finally_scopes.last().map(|s| s.loop_depth) else { self.emit(Op::Ret); return };
-        for _ in 0..self.loops[d.min(self.loops.len())..].iter().filter(|l| l.has_iter).count() { self.emit(Op::IterPop); }
+        let mut again = false;
+        for _ in 0..self.loops[d.min(self.loops.len())..].iter().filter(|l| l.has_iter).count() { self.iter_pop(&mut again); }
         self.emit(Op::ParkReturn);
         let jmp = self.emit(Op::Jump(Addr::MAX));
         self.finally_scopes.last_mut().unwrap().sites.push(jmp);
@@ -1547,19 +1558,19 @@ impl<'a> FnCompiler<'a> {
         // (EXC-2b) — the loops inside a try are freed before its finally, those
         // around it AFTER, as PHP does: its body runs with exactly its own loops
         // open. Every crossed finally runs, innermost first.
-        let mut hi = depth;
+        let (mut hi, mut again) = (depth, false);
         for scope_i in (0..self.finally_scopes.len()).rev() {
             let d = self.finally_scopes[scope_i].loop_depth;
             if idx >= d { break; }
             let lo = d.max(first).min(hi);
-            for _ in 0..self.loops[lo..hi].iter().filter(|l| l.has_iter).count() { self.emit(Op::IterPop); }
+            for _ in 0..self.loops[lo..hi].iter().filter(|l| l.has_iter).count() { self.iter_pop(&mut again); }
             hi = lo;
             self.emit(Op::ParkJump(self.here() + 2));
             let jmp = self.emit(Op::Jump(Addr::MAX));
             self.finally_scopes[scope_i].sites.push(jmp);
         }
         for _ in 0..self.loops[first.min(hi)..hi].iter().filter(|l| l.has_iter).count() {
-            self.emit(Op::IterPop);
+            self.iter_pop(&mut again);
         }
         let at = self.emit(Op::Jump(Addr::MAX));
         if is_break {
