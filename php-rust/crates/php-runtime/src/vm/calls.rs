@@ -1196,6 +1196,9 @@ impl<'m> Vm<'m> {
         // undefined-function message keeps the name as written, as PHP does.
         let written = name;
         let name = name.strip_prefix(b"\\").unwrap_or(name);
+        if let Some(msg) = crate::compile::zpp_arity::arity_error(name, args.len()) {
+            return Err(PhpError::ArgumentCountError(msg)); // Zend ZPP, as at static sites
+        }
         // Only unconditionally-hoisted functions resolve by name eagerly;
         // conditional declarations become callable through `linked_functions`
         // once their `Op::DeclareFn` has run. (WP-29 B2: binary search on the

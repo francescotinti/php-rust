@@ -961,6 +961,8 @@ impl<'a> super::FnCompiler<'a> {
         // Builtins are always global, so resolve them — and the run-time dynamic
         // dispatch below — against the global-fallback name when present.
         let bname: &[u8] = fallback.unwrap_or(name);
+        // Zend ZPP arg count for builtins, prelude-implemented ones included (compile/zpp_arity.rs).
+        if fallback.is_none() && user_idx.is_none_or(|i| &*self.ctx.funcs[i].file == b"prelude") && self.arity_guard(bname, args)? { return Ok(()); }
         if let Some(idx) = user_idx {
             // Named arguments are resolved to parameter slots at compile time
             // (the callee is known), PAR.
