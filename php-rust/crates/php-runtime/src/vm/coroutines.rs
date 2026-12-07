@@ -34,6 +34,18 @@ impl<'m> Vm<'m> {
         gs_rc: &Rc<RefCell<GenState>>,
         sent: Zval,
     ) -> Result<(), PhpError> {
+        self.resume_generator_inj(gs_rc, sent, None)
+    }
+
+    /// [`Self::resume_generator`]; `inject` (`Generator::throw`) is raised AT the
+    /// suspended `yield` instead of delivering `sent`, so the body's own
+    /// try/catch/finally sees it first.
+    fn resume_generator_inj(
+        &mut self,
+        gs_rc: &Rc<RefCell<GenState>>,
+        sent: Zval,
+        inject: Option<PhpError>,
+    ) -> Result<(), PhpError> {
         let was_suspended = {
             let mut gs = gs_rc.borrow_mut();
             match gs.status {
@@ -58,15 +70,20 @@ impl<'m> Vm<'m> {
         let frame = self.generators.remove(&id).expect("parked generator frame");
         let baseline = self.frames.len();
         self.frames.push(frame);
-        if was_suspended {
+        if was_suspended && inject.is_none() {
             // The suspended `yield` expression evaluates to the sent value.
             self.frames[baseline].stack.push(sent);
         }
+        let mut pending = inject;
         // Run the body until it yields/returns; route its *own* exceptions through
         // `unwind` with the generator frame as the floor, so a `try` inside the
         // generator is honoured and an uncaught throw surfaces at the resume site.
         let outcome = loop {
-            match self.run_loop(baseline) {
+            let step = match pending.take() {
+                Some(e) => Err(e),
+                None => self.run_loop(baseline),
+            };
+            match step {
                 Ok(exit) => break Ok(exit),
                 Err(e) => match self.unwind(e, baseline) {
                     None => continue,
@@ -205,6 +222,24 @@ impl<'m> Vm<'m> {
                     self.resume_generator(&gs_rc, Zval::Null)?;
                 }
                 self.resume_generator(&gs_rc, value)?;
+                Ok(gs_rc.borrow().cur_val.clone())
+            }
+            b"throw" => {
+                // zend_generator::throw: prime a fresh generator, then raise the
+                // exception at its current `yield` (a finished one rethrows here).
+                let exc = args.into_iter().next().unwrap_or(Zval::Null);
+                let thr = self.throwable_id;
+                if !matches!((&exc, thr), (Zval::Object(o), Some(t)) if self.is_throwable_class(o.borrow().class_id as ClassId, t)) {
+                    return Err(PhpError::TypeError(format!(
+                        "Generator::throw(): Argument #1 ($exception) must be of type Throwable, {} given",
+                        exc.type_name_for_error()
+                    )));
+                }
+                self.ensure_started(&gs_rc)?;
+                if matches!(gs_rc.borrow().status, GenStatus::Done) {
+                    return Err(PhpError::Thrown(exc));
+                }
+                self.resume_generator_inj(&gs_rc, Zval::Null, Some(PhpError::Thrown(exc)))?;
                 Ok(gs_rc.borrow().cur_val.clone())
             }
             b"getreturn" => {

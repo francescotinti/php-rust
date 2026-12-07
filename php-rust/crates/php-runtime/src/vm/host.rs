@@ -4354,8 +4354,10 @@ impl<'m> super::Vm<'m> {
                     }
                     seen.push(addr);
                     let b = orc.borrow();
-                    if crate::vm::is_opaque_handle_class(b.class_name.as_bytes()) {
-                        return Some(String::from_utf8_lossy(b.class_name.as_bytes()).into_owned());
+                    let cn = b.class_name.as_bytes();
+                    // Anonymous classes are ZEND_ACC_NOT_SERIALIZABLE too (named up to the NUL).
+                    if crate::vm::is_opaque_handle_class(cn) || cn.windows(11).any(|w| w == b"@anonymous\0") {
+                        return Some(String::from_utf8_lossy(cn.split(|&c| c == 0).next().unwrap_or(cn)).into_owned());
                     }
                     let vals: Vec<Zval> = b.props.iter().map(|(_, val)| val.clone()).collect();
                     drop(b);
@@ -7438,6 +7440,8 @@ impl<'m> super::Vm<'m> {
                 n.extend_from_slice(b"::__invoke");
                 n
             }
+            Zval::Generator(_) => b"Generator::__invoke".to_vec(),
+            Zval::WeakHandle(_) => b"WeakReference::__invoke".to_vec(),
             Zval::Array(a) => {
                 if a.len() == 2 {
                     if let (Some(c), Some(Zval::Str(m))) = (
