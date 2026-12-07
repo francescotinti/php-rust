@@ -1159,7 +1159,7 @@ impl<'f> Lowerer<'f> {
                         let val = self.lower_expr(other)?;
                         return Ok(ExprKind::StaticCall {
                             class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                            method: Box::from(&b"fromCallable"[..]),
+                            method: Box::from(&b"__fcc"[..]),
                             args: vec![val],
                             named: vec![],
                         });
@@ -1185,7 +1185,7 @@ impl<'f> Lowerer<'f> {
                 };
                 Ok(ExprKind::StaticCall {
                     class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                    method: Box::from(&b"fromCallable"[..]),
+                    method: Box::from(&b"__fcc"[..]),
                     args: vec![arr],
                     named: vec![],
                 })
@@ -1241,7 +1241,7 @@ impl<'f> Lowerer<'f> {
                 };
                 Ok(ExprKind::StaticCall {
                     class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                    method: Box::from(&b"fromCallable"[..]),
+                    method: Box::from(&b"__fcc"[..]),
                     args: vec![arr],
                     named: vec![],
                 })

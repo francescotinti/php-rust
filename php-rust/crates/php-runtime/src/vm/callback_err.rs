@@ -172,3 +172,24 @@ impl<'m> Vm<'m> {
         }
     }
 }
+
+/// A first-class callable's creation failure (`make_method_closure`'s
+/// zend_is_callable reason) as the `Error` the equivalent call raises.
+pub(super) fn fcc_error(r: String, scope: Option<&str>) -> PhpError {
+    let from = scope.map_or("global scope".to_string(), |c| format!("scope {c}"));
+    for vis in ["private", "protected"] {
+        if let Some(m) = r.strip_prefix(&format!("cannot access {vis} method ")) {
+            return PhpError::Error(format!("Call to {vis} method {m} from {from}"));
+        }
+    }
+    if let Some(rest) = r.strip_prefix("class ").and_then(|x| x.strip_suffix('"')) {
+        if let Some((c, m)) = rest.split_once(" does not have a method \"") {
+            return PhpError::Error(format!("Call to undefined method {c}::{m}()"));
+        }
+    }
+    if let Some(f) = r.strip_prefix("function \"").and_then(|x| x.strip_suffix("\" not found or invalid function name")) {
+        return PhpError::Error(format!("Call to undefined function {f}()"));
+    }
+    let mut c = r.chars();
+    PhpError::Error(c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect()))
+}

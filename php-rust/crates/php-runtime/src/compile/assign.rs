@@ -400,9 +400,8 @@ impl<'a> super::FnCompiler<'a> {
                 self.build_args_array(args)?;
                 self.emit(Op::CallValueArgs);
             } else {
-                for a in args {
-                    self.expr(a)?;
-                }
+                // SEND_VAR_EX, as for any dynamic call (`id(...)` with `&$x`).
+                self.push_dyn_args(args)?;
                 self.emit(Op::CallValue { argc: args.len() as u32 });
             }
             self.emit(Op::BindRefToChecked { base, steps: steps.into() });

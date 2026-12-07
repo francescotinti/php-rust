@@ -2909,6 +2909,10 @@ impl<'m> super::Vm<'m> {
                     // CLO-2: a first-class callable wraps a function *name*. A user
                     // function contributes its `[parameter]` dump; an internal
                     // (registry) callable has none.
+                    let tail = name.rsplit(|&b| b == b'\\').next().unwrap_or(name);
+                    if !self.is_name_callable(name) && !self.is_name_callable(tail) {
+                        return Err(PhpError::Error(format!("Call to undefined function {}()", String::from_utf8_lossy(name))));
+                    }
                     let params = self
                         .module
                         .functions

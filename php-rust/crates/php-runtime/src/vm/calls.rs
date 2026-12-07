@@ -979,17 +979,37 @@ impl<'m> Vm<'m> {
                     "Closure::bind(): Argument #1 ($closure) must be of type Closure".to_string(),
                 )),
             }
-        } else if method.eq_ignore_ascii_case(b"fromCallable") {
+        } else if method.eq_ignore_ascii_case(b"fromCallable") || method == b"__fcc" {
             // The scope creating the closure, governing the accessibility of a
             // private/protected method callable — checked once here; the resulting
             // closure is then invocable from anywhere (D-18.10 / PHP semantics).
             let caller_class = self.frames[self.frames.len() - 1].class;
-            let nc = || {
-                PhpError::Error(
-                    "Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string(),
-                )
+            // `__fcc` is the first-class-callable syntax (`$o->m(...)`, `C::m(...)`):
+            // the same checks, reported as the failed call's `Error`.
+            let fcc = method == b"__fcc";
+            let scope_name = caller_class.map(|c| String::from_utf8_lossy(&self.classes[c].name).into_owned());
+            let nc = |r: String| match fcc {
+                true => super::callback_err::fcc_error(r, scope_name.as_deref()),
+                false => PhpError::TypeError(format!("Failed to create closure from callable: {r}")),
             };
-            match args.into_iter().next().map(|v| v.deref_clone()) {
+            let arg = args.into_iter().next().map(|v| v.deref_clone());
+            if fcc {
+                // `$value(...)`: a value that is no callable shape fails like the call.
+                match &arg {
+                    Some(v @ Zval::Object(_)) if self.callback_reason(v).is_some() => {
+                        let n = String::from_utf8_lossy(&self.classes[object_class_id(v).unwrap_or(0)].name).into_owned();
+                        return Err(PhpError::Error(format!("Object of type {n} is not callable")));
+                    }
+                    Some(Zval::Array(a)) if a.len() != 2 => {
+                        return Err(PhpError::Error("Array callback must have exactly two elements".to_string()));
+                    }
+                    Some(Zval::Closure(_) | Zval::Str(_) | Zval::Array(_) | Zval::Object(_)) | None => {}
+                    Some(v) => return Err(PhpError::Error(format!("Value of type {} is not callable", v.type_name_for_error()))),
+                }
+            } else if let Some(v) = &arg {
+                self.callable_kw_deprecation(v)?;
+            }
+            match arg {
                 // An existing closure passes through unchanged.
                 Some(Zval::Closure(cl)) => Ok(Zval::Closure(cl)),
                 Some(Zval::Str(s)) => {
@@ -998,10 +1018,13 @@ impl<'m> Vm<'m> {
                     if let Some(pos) = b.windows(2).position(|w| w == b"::") {
                         let cls = Zval::Str(PhpStr::new(b[..pos].to_vec()));
                         let m = b[pos + 2..].to_vec();
-                        return self.make_method_closure(&cls, &m, caller_class).ok_or_else(nc);
+                        return self.make_method_closure(&cls, &m, caller_class).map_err(nc);
                     }
                     // A function-name string becomes a named (first-class-callable)
                     // closure, like `Op::MakeFcc`.
+                    if !self.is_name_callable(b) {
+                        return Err(nc(format!("function \"{}\" not found or invalid function name", String::from_utf8_lossy(b))));
+                    }
                     let id = self.next_id();
                     let params = self
                         .module
@@ -1032,7 +1055,7 @@ impl<'m> Vm<'m> {
                 // (ControllerEvent's `$controller(...)` on an invokable
                 // controller lowers to `fromCallable($controller)`).
                 Some(v @ Zval::Object(_)) => {
-                    self.make_method_closure(&v, b"__invoke", caller_class).ok_or_else(nc)
+                    self.make_method_closure(&v, b"__invoke", caller_class).map_err(|_| nc("no array or string given".to_string()))
                 }
                 // `[$object, 'method']` (instance) or `['Class', 'method']` (static).
                 Some(Zval::Array(a)) => {
@@ -1043,17 +1066,17 @@ impl<'m> Vm<'m> {
                                 return Ok(Zval::Closure(Rc::clone(cl)));
                             }
                         }
-                        if let Zval::Str(m) = &elems[1] {
-                            if let Some(c) =
-                                self.make_method_closure(&elems[0], m.as_bytes(), caller_class)
-                            {
-                                return Ok(c);
-                            }
+                        if !matches!(elems[0], Zval::Object(_) | Zval::Str(_)) {
+                            return Err(nc("first array member is not a valid class name or object".to_string()));
                         }
+                        let Zval::Str(m) = &elems[1] else {
+                            return Err(nc("second array member is not a valid method".to_string()));
+                        };
+                        return self.make_method_closure(&elems[0], m.as_bytes(), caller_class).map_err(nc);
                     }
-                    Err(nc())
+                    Err(nc("array callback must have exactly two members".to_string()))
                 }
-                _ => Err(nc()),
+                _ => Err(nc("no array or string given".to_string())),
             }
         } else {
             Err(PhpError::Error(format!(
@@ -1076,37 +1099,53 @@ impl<'m> Vm<'m> {
         target: &Zval,
         method: &[u8],
         caller_class: Option<usize>,
-    ) -> Option<Zval> {
-        let (cid, bound): (usize, Option<Zval>) = match target {
+    ) -> Result<Zval, String> {
+        let (cid, mut bound): (usize, Option<Zval>) = match target {
             Zval::Object(o) => (o.borrow().class_id as usize, Some(target.clone())),
-            Zval::Str(s) => {
-                let b = s.as_bytes();
-                let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
-                (self.class_index.get(&lc[..]).copied()?, None)
-            }
-            _ => return None,
+            Zval::Str(s) => match self.resolve_dynamic_class(target) {
+                Ok(c) => (c, None),
+                Err(_) => return Err(format!("class \"{}\" not found", String::from_utf8_lossy(s.as_bytes()))),
+            },
+            _ => return Err("first array member is not a valid class name or object".to_string()),
         };
-        let (scope, params) = match resolve_method_runtime(&self.classes, cid, method) {
+        let cname = String::from_utf8_lossy(&self.classes[cid].name).into_owned();
+        let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
+        let has_magic = resolve_method_runtime(&self.classes, cid, magic).is_some();
+        let found = resolve_method_runtime(&self.classes, cid, method);
+        let (scope, params) = match found {
             Some((defc, midx)) => {
-                if !visible_from(
-                    &self.classes,
-                    caller_class,
-                    self.classes[defc].methods[midx].visibility,
-                    defc,
-                ) {
-                    return None;
+                let md = &self.classes[defc].methods[midx];
+                let mname = String::from_utf8_lossy(&md.func.name).rsplit("::").next().unwrap_or("").to_string();
+                let is_static = md.is_static;
+                let visible = visible_from(&self.classes, caller_class, md.visibility, defc);
+                if bound.is_none() && !is_static && !(has_magic && !visible) {
+                    // Zend's legacy exception: a compatible calling `$this` binds.
+                    let this = self.frames.last().and_then(|f| f.this.clone());
+                    match this.as_ref().and_then(object_class_id) {
+                        Some(tc) if self.instance_of(tc, cid) => bound = this,
+                        _ => return Err(format!("non-static method {cname}::{mname}() cannot be called statically")),
+                    }
                 }
-                (defc, super::closure_params(&self.classes[defc].methods[midx].func))
+                let md = &self.classes[defc].methods[midx];
+                if !visible {
+                    if !has_magic {
+                        let vis = if matches!(md.visibility, Visibility::Private) { "private" } else { "protected" };
+                        return Err(format!("cannot access {vis} method {cname}::{mname}()"));
+                    }
+                    (cid, Vec::new())
+                } else {
+                    (defc, super::closure_params(&self.classes[defc].methods[midx].func))
+                }
             }
             // No such method, but the class has the magic receiver: PHP builds a
             // *trampoline* closure (0 params, no file/line) that dispatches
             // `__call`/`__callStatic` at call time (`enter_authorized_method`).
             // Scope/called-class are both the callable's class.
-            None => {
-                let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
-                resolve_method_runtime(&self.classes, cid, magic)?;
-                (cid, Vec::new())
+            None if has_magic => (cid, Vec::new()),
+            None if self.classes[cid].abstract_methods.iter().any(|a| a.eq_ignore_ascii_case(method)) => {
+                return Err(format!("cannot call abstract method {cname}::{}()", String::from_utf8_lossy(method)));
             }
+            None => return Err(format!("class {cname} does not have a method \"{}\"", String::from_utf8_lossy(method))),
         };
         let mut disp = self.classes[cid].name.to_vec();
         disp.extend_from_slice(b"::");
@@ -1117,7 +1156,7 @@ impl<'m> Vm<'m> {
             params,
         });
         let id = self.next_id();
-        Some(Zval::Closure(Rc::new(Closure {
+        Ok(Zval::Closure(Rc::new(Closure {
             fn_idx: 0,
             captures: Vec::new(),
             named: Some(ns),
