@@ -3856,32 +3856,32 @@ impl<'m> super::Vm<'m> {
                     // resta il Vec. Corpo (rami freddi inclusi) in
                     // `value_builtin_call`, fuori dal dispatcher.
                     let result = match *argc {
-                        0 => self.value_builtin_fast(top, f, fl, name, &mut [])?,
+                        0 => { let mut a = []; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? },
                         1 => {
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0])?
+                            { let mut a = [a0]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         2 => {
                             let a1 = self.frames[top].stack.pop().expect("builtin args");
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0, a1])?
+                            { let mut a = [a0, a1]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         3 => {
                             let a2 = self.frames[top].stack.pop().expect("builtin args");
                             let a1 = self.frames[top].stack.pop().expect("builtin args");
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0, a1, a2])?
+                            { let mut a = [a0, a1, a2]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         4 => {
                             let a3 = self.frames[top].stack.pop().expect("builtin args");
                             let a2 = self.frames[top].stack.pop().expect("builtin args");
                             let a1 = self.frames[top].stack.pop().expect("builtin args");
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0, a1, a2, a3])?
+                            { let mut a = [a0, a1, a2, a3]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         _ => {
                             let mut args = self.pop_keys(top, *argc);
-                            self.value_builtin_fast(top, f, fl, name, &mut args)?
+                            { let r = self.value_builtin_fast(top, f, fl, name, &mut args); self.native_err(top, name, &args, r)? }
                         }
                     };
                     self.frames[top].stack.push(result);

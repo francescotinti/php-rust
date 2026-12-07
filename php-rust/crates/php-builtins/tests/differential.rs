@@ -250,6 +250,10 @@ var_dump(PropertyHookType::from('set'));"#,
     r#"set_error_handler(function ($n, $m) { echo "W: $m\n"; return true; }); var_dump(array_sum([1, new stdClass, [1], "x", "3a", null, true, 2.5]), array_product([2, "x", [], new ArrayObject, "4"]), array_product(["3", 2.0, true]), array_sum([PHP_INT_MAX, 1]), array_sum([]), array_product([]));"#,
     // several warnings from one builtin call reach the user handler in order; a throwing handler drops the rest
     r#"set_error_handler(function ($n, $m) { echo "W: $m\n"; throw new Exception("t:$m"); }); try { var_dump(array_count_values([[], 1.5, [], true])); } catch (Exception $e) { echo "caught ", $e->getMessage(), "\n"; } set_error_handler(function ($n, $m) { echo "H: $m\n"; return true; }); var_dump(array_sum(["x", [], "y"]), array_count_values(["a", 1.5, null, "a"]));"#,
+    // an engine error raised by a builtin carries its internal-function frame (#0 file(line): max(Array)); a caught one leaves no stale frame
+    r#"function t($e) { return str_replace($e->getFile(), "F", $e->getTraceAsString()); } function f($a) { return str_repeat("x", $a); } try { f(-1); } catch (ValueError $e) { echo t($e), "\n"; var_dump(count($e->getTrace()), $e->getTrace()[0]['function'], $e->getTrace()[0]['args']); }
+try { strlen([]); } catch (TypeError $e) { echo t($e), "\n"; } function g() { try { max([]); } catch (ValueError $e) {} throw new Exception("later"); } try { g(); } catch (Exception $e) { echo t($e), "\n"; }
+for ($i = 0; $i < 2; $i++) { try { if ($i) { intdiv(1, 0); } else { array_combine([1], []); } } catch (Throwable $e) { echo get_class($e), ' ', t($e), "\n"; } }"#,
     // by-reference leaves in a foreach destructuring pattern write back into the element
     r#"$a = [[1, 2], [3, 4]]; foreach ($a as [$x, &$y]) { $y *= 10; } unset($y); echo json_encode($a); $m = [['a' => 1, 'b' => [5]], ['a' => 2, 'b' => [6]]]; foreach ($m as ['a' => $p, 'b' => [&$z]]) { $z += $p; } $z = 100; echo json_encode($m); foreach ($m as $k => list('a' => &$q)) { $q = "k$k"; } unset($q); echo json_encode($m);"#,
 ];

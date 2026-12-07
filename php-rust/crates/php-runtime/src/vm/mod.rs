@@ -45,6 +45,7 @@ use crate::hir::{
 };
 
 mod arrays;
+mod native_frame;
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
 // module — the counters are compiled out of run_loop.
@@ -833,7 +834,7 @@ pub fn vm_new<'m>(
         retired_main: None,
         lazy_init: HashMap::default(),
         lazy_props: HashMap::default(),
-        var_dump_debug: std::collections::HashMap::new(),
+        var_dump_debug: std::collections::HashMap::new(), native_frame: None,
         stringify_args: std::collections::HashMap::new(),
         reflect_method_info_cache: HashMap::default(),
         lazy_options: HashMap::default(),
@@ -3585,6 +3586,7 @@ pub struct Vm<'m> {
     /// otherwise — never observed across ops.
     // (std map: the type crosses into php-builtins' `Ctx`, and the path is cold.)
     var_dump_debug: std::collections::HashMap<u32, Zval>,
+    native_frame: Option<native_frame::NativeFrame>,
     /// Scratch handoff from a string-coercing builtin's arg-walk to the builtin
     /// dispatch: each Stringable object argument's `__toString()` result, keyed
     /// by object id. Populated only while dispatching an unconditionally
@@ -13607,6 +13609,10 @@ impl<'m> Vm<'m> {
         let mut s: Vec<u8> = Vec::new();
         let n = self.frames.len();
         let mut i = 0usize;
+        if self.push_native_frame(&mut s, &mut arr) {
+            s.splice(0..0, b"#0 ".iter().copied());
+            i = 1;
+        }
         for k in (1..n).rev() {
             let frame = &self.frames[k];
             let line = self.cur_line(k - 1) as i64;
