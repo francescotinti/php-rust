@@ -1934,6 +1934,7 @@ impl<'m> super::Vm<'m> {
                 )))
             }
         };
+        if let Some(r) = self.cufa_named(&callee, &args[1])? { return Ok(r); }
         self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
         self.call_callable_site(callee, argv)
     }

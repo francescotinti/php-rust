@@ -1892,6 +1892,11 @@ impl<'m> super::Vm<'m> {
                         let caller = if self.frames.len() >= 2 { self.frames.len() - 2 } else { top };
                         let line = self.cur_line(caller);
                         let qualifier = if *exactly { "exactly" } else { "at least" };
+                        // A prelude function stands in for an internal one: zend_wrong_parameters_count_error.
+                        if self.frames[top].func.file.as_ref() == b"prelude" {
+                            let s = if *required == 1 { "" } else { "s" };
+                            return Err(PhpError::ArgumentCountError(format!("{name}() expects {qualifier} {required} argument{s}, {argc} given")));
+                        }
                         // …and the caller's FILE (an included unit's, not the main script's).
                         let msg = format!(
                             "Too few arguments to function {name}(), {argc} passed in {} on line {line} and {qualifier} {required} expected",
@@ -2941,18 +2946,9 @@ impl<'m> super::Vm<'m> {
                     // array (the callee sits beneath it), expanded in order.
                     let argsval = self.frames[top].stack.pop().expect("CallValueArgs array");
                     let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
-                    // String keys bind as named arguments for a function named
-                    // by a string (PHP 8.1); other callees keep the plain path.
-                    match callee.deref_clone() {
-                        Zval::Str(s) => {
-                            let (args, named) = split_args_from_array_value(argsval);
-                            self.invoke_named_with_names(s.as_bytes(), args, named)?;
-                        }
-                        _ => {
-                            let args = args_from_array_value(argsval);
-                            self.invoke_value(callee, args)?;
-                        }
-                    }
+                    // String keys bind as named arguments (PHP 8.1).
+                    let (args, named) = split_args_from_array_value(argsval);
+                    self.invoke_value_named(callee, args, named)?;
                 }
                 Op::CallNsFallbackArgs { name, fallback } => {
                     // Spread on the two-step namespaced lookup: arguments from a

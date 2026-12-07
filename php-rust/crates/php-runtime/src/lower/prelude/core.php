@@ -53,6 +53,55 @@ function hash_file($algo, $filename, $binary = false) {
     if ($d === false) { return false; }
     return hash($algo, $d, $binary);
 }
+// RFC 8018 PBKDF2 over hash_hmac (php-src ext/hash/hash.c PHP_FUNCTION(hash_pbkdf2)).
+function hash_pbkdf2(string $algo, #[\SensitiveParameter] string $password, string $salt, int $iterations, int $length = 0, bool $binary = false, array $options = []): string {
+    if (!in_array(strtolower($algo), hash_hmac_algos(), true)) {
+        throw new ValueError('hash_pbkdf2(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm');
+    }
+    if ($iterations <= 0) { throw new ValueError('hash_pbkdf2(): Argument #4 ($iterations) must be greater than 0'); }
+    if ($length < 0) { throw new ValueError('hash_pbkdf2(): Argument #5 ($length) must be greater than or equal to 0'); }
+    $size = strlen(hash($algo, '', true));
+    if ($length === 0) { $length = $binary ? $size : $size * 2; }
+    $need = $binary ? $length : (int) ceil($length / 2);
+    $out = '';
+    for ($i = 1; strlen($out) < $need; $i++) {
+        $u = $t = hash_hmac($algo, $salt . pack('N', $i), $password, true);
+        for ($j = 1; $j < $iterations; $j++) { $u = hash_hmac($algo, $u, $password, true); $t ^= $u; }
+        $out .= $t;
+    }
+    return substr($binary ? $out : bin2hex($out), 0, $length);
+}
+// RFC 5869 HKDF (php-src PHP_FUNCTION(hash_hkdf)); an empty salt is HMAC's zero key.
+function hash_hkdf(string $algo, #[\SensitiveParameter] string $key, int $length = 0, string $info = '', string $salt = ''): string {
+    if (!in_array(strtolower($algo), hash_hmac_algos(), true)) {
+        throw new ValueError('hash_hkdf(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm');
+    }
+    if ($key === '') { throw new ValueError('hash_hkdf(): Argument #2 ($key) must not be empty'); }
+    if ($length < 0) { throw new ValueError('hash_hkdf(): Argument #3 ($length) must be greater than or equal to 0'); }
+    $size = strlen(hash($algo, '', true));
+    if ($length > $size * 255) { throw new ValueError('hash_hkdf(): Argument #3 ($length) must be less than or equal to ' . ($size * 255)); }
+    if ($length === 0) { $length = $size; }
+    $prk = hash_hmac($algo, $key, $salt, true);
+    $out = $t = '';
+    for ($i = 1; strlen($out) < $length; $i++) { $t = hash_hmac($algo, $t . $info . chr($i), $prk, true); $out .= $t; }
+    return substr($out, 0, $length);
+}
+// spl_iterator_apply: counts each position, calls with $args (string keys are named), stops on a falsy result.
+function iterator_apply(Traversable $iterator, callable $callback, ?array $args = null): int {
+    $it = $iterator;
+    while ($it instanceof IteratorAggregate) { $it = $it->getIterator(); }
+    $args ??= [];
+    $n = 0;
+    for ($it->rewind(); $it->valid(); $it->next()) { $n++; if (!$callback(...$args)) { break; } }
+    return $n;
+}
+// The property table without ArrayObject/ArrayIterator's array-cast override:
+// for those, the members are the `__serialize()` [flags, storage, members, …]
+// slot (no closures here: a prelude closure resolves in the caller's module).
+function get_mangled_object_vars(object $object): array {
+    if ($object instanceof ArrayObject || $object instanceof ArrayIterator) { return $object->__serialize()[2]; }
+    return (array) $object;
+}
 function fsockopen($hostname, $port = -1, &$error_code = null, &$error_string = null, $timeout = null) {
     $r = __fsockopen((string)$hostname, (int)$port, $timeout === null ? -1.0 : (float)$timeout);
     $error_code = $r[1];

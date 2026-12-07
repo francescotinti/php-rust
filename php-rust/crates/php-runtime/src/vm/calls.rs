@@ -1368,7 +1368,10 @@ impl<'m> Vm<'m> {
                 let frame = build_named_frame(callee, fmod, &display, args, named)?;
                 self.enter_callee(frame)
             }
-            None if self.is_name_callable(name) => Err(unknown_named_param(&named)),
+            None if self.is_name_callable(name) => match Self::builtin_named_positional(name, args, &named)? {
+                Some(a) => self.invoke_named(name, a),
+                None => Err(unknown_named_param(&named)),
+            },
             None => self.invoke_named(name, args),
         }
     }

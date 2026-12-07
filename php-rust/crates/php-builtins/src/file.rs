@@ -14,7 +14,7 @@ use php_types::{convert, Diag, Key, PhpArray, PhpError, PhpStr, ResKind, Resourc
 /// Resolve the `$stream` first argument to its live resource cell, or raise the
 /// PHP TypeError: a non-resource is "must be of type resource, T given", a
 /// closed resource is "must be an open stream resource" (oracle-verified).
-fn stream_arg<'a>(
+pub(crate) fn stream_arg<'a>(
     argv: &'a [Zval],
     fname: &str,
 ) -> Result<&'a Rc<RefCell<Resource>>, PhpError> {

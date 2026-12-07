@@ -25,6 +25,7 @@ mod strip_allow;
 mod substr_arr;
 mod idn;
 mod file;
+mod file_sync;
 mod realpath_cache;
 mod format;
 mod http_timeout; // §3.39 (S-189): http:// wrapper timeout (context `timeout` / default 60 s)
@@ -231,6 +232,8 @@ pub fn registry() -> Registry {
     add(b"ftell", file::ftell);
     add(b"rewind", file::rewind);
     add(b"fflush", file::fflush);
+    add(b"fsync", file_sync::fsync);
+    add(b"fdatasync", file_sync::fdatasync);
     add(b"flock", file::flock);
     add(b"file_get_contents", file::file_get_contents);
     add(b"php_strip_whitespace", file::php_strip_whitespace);
@@ -465,6 +468,7 @@ pub fn registry() -> Registry {
     add(b"trim", string::trim);
     add(b"ltrim", string::ltrim);
     add(b"rtrim", string::rtrim);
+    add(b"chop", string::rtrim);
     add(b"strrev", string::strrev);
     add(b"str_rot13", string::str_rot13);
     add(b"str_contains", string::str_contains);
