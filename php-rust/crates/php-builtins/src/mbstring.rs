@@ -953,7 +953,7 @@ pub fn mb_strcut(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 
 // --- step 42a: encoding (mb_convert_encoding / mb_detect_encoding) ---
 
-use encoding_rs::Encoding as RsEncoding;
+use encoding_rs::Encoding as RsEncoding; mod iconv_str; pub use iconv_str::__iconv_str;
 
 /// Character codec backing the encoding-aware functions.
 enum Codec {

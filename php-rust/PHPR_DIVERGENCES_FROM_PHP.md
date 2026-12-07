@@ -1404,7 +1404,8 @@ spread (`usort($a, ...$x)`).
 `iconv` è in Rust puro (`php-builtins/src/mbstring.rs`): con `//TRANSLIT` un carattere non
 rappresentabile diventa `?`, mentre php con la iconv di glibc (locale C.UTF-8) traslittera
 (`é` → `e`, `Ærøskøbing €` → `AEroskobing EUR`). Servono le tabelle translit di glibc (o una crate
-di normalizzazione Unicode: decisione del proprietario). `iconv_strlen` & co. mancano. Inoltre
+di normalizzazione Unicode: decisione del proprietario). `iconv_strlen`/`substr`/`strpos`/`strrpos` e
+`iconv_get/set_encoding` ci sono (`mbstring/iconv_str.rs` + prelude); manca `iconv_mime_encode`. Inoltre
 `rsort($a, SORT_STRING)` con un elemento array non emette gli avvisi "Array to string conversion"
 (il numero dipende dai confronti di zend_sort).
 

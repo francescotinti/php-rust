@@ -148,6 +148,8 @@ impl IniTable {
         // (always the case under CLI) to decide HTML-ness (WP-17).
         add("default_mimetype", "text/html", INI_ALL, true, false);
         add("default_charset", "UTF-8", INI_ALL, true, false);
+        // ext/iconv charsets ("" = default_charset); iconv_set_encoding writes them.
+        for k in ["iconv.input_encoding", "iconv.output_encoding", "iconv.internal_encoding"] { add(k, "", INI_ALL, true, false); }
         // Wrapped around every displayed diagnostic by the default render
         // (main.c php_error_cb); both empty under `php -n`. Settable: WP's
         // template tests round-trip them (error_prepend_string data sets).

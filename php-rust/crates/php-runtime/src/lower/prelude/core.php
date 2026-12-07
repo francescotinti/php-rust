@@ -826,3 +826,52 @@ function spl_autoload(string $class, ?string $file_extensions = null): void {
         }
     }
 }
+
+// ext/iconv string functions: __iconv_str does the work on an explicit charset
+// and returns [status, value] (1 unknown charset, 2 illegal character, 3 offset).
+function __iconv_call(string $fn, ?string $cs, int $op, string $s, $a = null, $b = null) {
+    $cs ??= iconv_get_encoding('internal_encoding');
+    [$st, $v] = __iconv_str($op, $s, $cs, $a, $b);
+    if ($st === 1) {
+        \__warning_from_caller($fn . '(): Wrong encoding, conversion from "' . $cs . '" to "UCS-4LE" is not allowed');
+    } elseif ($st === 2) {
+        \__notice_from_caller($fn . '(): Detected an illegal character in input string');
+    } elseif ($st === 3) {
+        throw new ValueError($fn . '(): Argument #3 ($offset) must be contained in argument #1 ($haystack)');
+    }
+    return $v;
+}
+function iconv_strlen(string $string, ?string $encoding = null): int|false {
+    return __iconv_call('iconv_strlen', $encoding, 0, $string);
+}
+function iconv_substr(string $string, int $offset, ?int $length = null, ?string $encoding = null): string|false {
+    return __iconv_call('iconv_substr', $encoding, 1, $string, $offset, $length);
+}
+function iconv_strpos(string $haystack, string $needle, int $offset = 0, ?string $encoding = null): int|false {
+    return __iconv_call('iconv_strpos', $encoding, 2, $haystack, $needle, $offset);
+}
+function iconv_strrpos(string $haystack, string $needle, ?string $encoding = null): int|false {
+    return __iconv_call('iconv_strrpos', $encoding, 3, $haystack, $needle);
+}
+function iconv_get_encoding(string $type = 'all'): array|string|false {
+    $t = strtolower($type);
+    if ($t === 'all') {
+        return ['input_encoding' => __iconv_enc('input_encoding'), 'output_encoding' => __iconv_enc('output_encoding'), 'internal_encoding' => __iconv_enc('internal_encoding')];
+    }
+    return in_array($t, ['input_encoding', 'output_encoding', 'internal_encoding'], true) ? __iconv_enc($t) : false;
+}
+function __iconv_enc(string $k): string {
+    $v = ini_get('iconv.' . $k);
+    if ($v === '' || $v === false) { $v = ini_get('default_charset'); }
+    return $v === '' || $v === false ? 'UTF-8' : $v;
+}
+function iconv_set_encoding(string $type, string $encoding): bool {
+    $t = strtolower($type);
+    if (!in_array($t, ['input_encoding', 'output_encoding', 'internal_encoding'], true)) { return false; }
+    if (strlen($encoding) > 64) {
+        \__warning_from_caller('iconv_set_encoding(): Encoding parameter exceeds the maximum allowed length of 64 characters');
+        return false;
+    }
+    if ($encoding !== '') { \__deprecated_from_caller('iconv_set_encoding(): Use of iconv.' . $t . ' is deprecated'); }
+    return ini_set('iconv.' . $t, $encoding) !== false;
+}

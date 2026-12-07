@@ -541,6 +541,7 @@ pub fn registry() -> Registry {
     add(b"mb_strcut", mbstring::mb_strcut);
     add(b"mb_convert_encoding", mbstring::mb_convert_encoding);
     add(b"iconv", mbstring::iconv);
+    add(b"__iconv_str", mbstring::__iconv_str);
     add(b"mb_detect_encoding", mbstring::mb_detect_encoding);
     add(b"mb_detect_order", mbstring::mb_detect_order);
     add(b"mb_internal_encoding", mbstring::mb_internal_encoding);
