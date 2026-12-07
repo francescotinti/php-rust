@@ -1116,3 +1116,23 @@ XE:b>
 XE:b>XE:a>"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_eighth_review_a_superseded_return_value_dies_before_the_locals_stays_cured() {
+    let script = r##"class D { function __construct(public $t){} function __destruct(){ echo '~',$this->t; } }
+function s(){ $l=new D('L'); try { return new D('R'); } finally { return 'x'; } }
+function u(){ $l=new D('L'); foreach([1] as $v){ try { return new D('R'); } finally { return 'y'; } } }
+echo 's '; s(); echo "\nu "; u(); echo "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"s ~R~L
+u ~R~L"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

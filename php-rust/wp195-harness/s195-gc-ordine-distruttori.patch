@@ -1,0 +1,268 @@
+diff --git a/php-rust/crates/php-runtime/src/vm/exceptions.rs b/php-rust/crates/php-runtime/src/vm/exceptions.rs
+index 4ada5aa6..e7f3393b 100644
+--- a/php-rust/crates/php-runtime/src/vm/exceptions.rs
++++ b/php-rust/crates/php-runtime/src/vm/exceptions.rs
+@@ -416,14 +416,14 @@ impl<'m> Vm<'m> {
+                 let open = |o: &&Op| matches!(o, Op::IterNext { end, .. } | Op::IterNextRef { end, .. } if faulting < *end as usize);
+                 let around = if above == 0 { 0 } else { f.func.ops.get(r.start as usize..=faulting).map_or(0, |s| s.iter().filter(open).count()) };
+                 let freed = if above == around { above } else { 0 };
+-                for _ in 0..freed {
+-                    let it = self.frames[top].iters.pop().expect("iterator above the try");
+-                    self.gc_note_iter(&it);
+-                }
+                 // What they held is destroyed NOW, as Zend's live-range cleanup does — before the handler runs — and in
+-                // its order: the outer loop's first (the buffer's own order; measured on PHP 8.5, sonde/r44m_iter_order).
++                // its order: the outer loop's first (noted in that order; measured on PHP 8.5, sonde/r44m_iter_order).
+                 // (A destructor that throws here is not carried.)
+                 if freed > 0 {
++                    let at = self.frames[top].iters.len() - freed;
++                    for it in self.frames[top].iters.drain(at..).collect::<Vec<_>>() {
++                        self.gc_note_iter(&it);
++                    }
+                     self.sweep_at_landing(partial, from);
+                 }
+                 // An exception routed to a handler in this frame crossed (and
+diff --git a/php-rust/crates/php-runtime/src/vm/gc_probe.rs b/php-rust/crates/php-runtime/src/vm/gc_probe.rs
+index 947e0d11..d7a2b796 100644
+--- a/php-rust/crates/php-runtime/src/vm/gc_probe.rs
++++ b/php-rust/crates/php-runtime/src/vm/gc_probe.rs
+@@ -148,6 +148,33 @@ impl<'m> Vm<'m> {
+         true
+     }
+ 
++    /// S-195 p.65: a statement `Sweep` in a function that a DESTRUCTOR called, while the sweep that launched that destructor
++    /// still owns the buffer — no drain since (a drain rewinds the cursor to 0) and nothing buffered since the launch: inert.
++    /// Run, it would go on draining that sweep's candidates from inside the destructor — the next object's destructor
++    /// nested in this one's callee, their effects in reverse order (every pin up to s192).
++    #[inline]
++    pub(super) fn gc_flight_holds(&self, top: usize) -> bool {
++        let (floor, d) = self.gc_flight;
++        self.gc_buf_head != 0 && top > d && self.gc_buf.len() == floor && self.frames[d].flags.get(FrameFlags::IN_DESTRUCTOR)
++    }
++
++    /// S-195 p.65: the note of an array that is dying (its last handle is being released). The objects only it held go
++    /// depth first, like Zend's cascade — a destructor-less one is walked in place, so what IT held is noted before the
++    /// array's next element (`[new C(new G(1)), new G(2)]`: 1 then 2). Everything else is noted as it always was.
++    pub(super) fn gc_note_dying_arr(&mut self, a: &Rc<PhpArray>) {
++        let mut work = Vec::new();
++        for (_, ev) in a.iter() {
++            if matches!(ev, Zval::Object(_)) {
++                self.gc_release_child(ev, &mut work);
++            } else {
++                self.gc_note(ev);
++            }
++            if !work.is_empty() {
++                self.gc_release_walk(std::mem::take(&mut work));
++            }
++        }
++    }
++
+     /// Drop every buffered candidate and rewind both cursors (request reset,
+     /// shutdown). The sweep tail and `collect_cycles` drain in place and reset
+     /// `gc_probe_mark` themselves.
+diff --git a/php-rust/crates/php-runtime/src/vm/mod.rs b/php-rust/crates/php-runtime/src/vm/mod.rs
+index f3099930..4f73ff53 100644
+--- a/php-rust/crates/php-runtime/src/vm/mod.rs
++++ b/php-rust/crates/php-runtime/src/vm/mod.rs
+@@ -780,6 +780,7 @@ pub fn vm_new<'m>(
+         gc_buf: Vec::new(),
+         gc_buf_head: 0,
+         gc_probe_mark: 0,
++        gc_flight: (0, 0),
+         host_weak: false,
+         magic_memo: Default::default(),
+         gc_cycle_roots: HashSet::default(),
+@@ -3325,6 +3326,7 @@ pub struct Vm<'m> {
+     gc_buf_head: usize,
+     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
+     gc_probe_mark: usize,
++    gc_flight: (usize, usize), // buffer length and frame index at the last destructor launch (`gc_flight_holds`)
+     host_weak: bool, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
+     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
+     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
+@@ -4033,12 +4035,9 @@ impl<'m> Vm<'m> {
+                 // the marker is phpr's cheap narrowing of the same rule).
+                 if a.may_hold_containers() {
+                     if Rc::strong_count(a) == 1 {
+-                        for (_, ev) in a.iter() {
+-                            self.gc_note(ev);
+-                        }
++                        self.gc_note_dying_arr(a); // depth first into what only it held (vm/gc_probe)
+                     } else {
+-                        // Zend gc_possible_root(IS_ARRAY): a shared container
+-                        // losing a holder is a possible cycle root (WP-46).
++                        // Zend gc_possible_root(IS_ARRAY): a shared container losing a holder is a possible cycle root (WP-46).
+                         self.gc_root_arr(a);
+                     }
+                 }
+@@ -4164,6 +4163,7 @@ impl<'m> Vm<'m> {
+     /// Body of [`Self::gc_sweep_impl`] — never call directly: the wrapper owns
+     /// the `gc_idle` refresh.
+     fn gc_sweep_body(&mut self, resume: Option<(usize, usize)>, main: bool) -> Result<(), PhpError> {
++        if resume.is_some_and(|(top, _)| self.gc_flight_holds(top)) { return Ok(()); }
+         #[cfg(feature = "gc-census")]
+         gc_census::sweep(main);
+         #[cfg(feature = "mem-census")]
+@@ -4364,9 +4364,8 @@ impl<'m> Vm<'m> {
+                         self.gc_refresh_sweep_bound();
+                     }
+                 }
+-                // Drop the candidate buffer. Selection exhausted it, so every
+-                // slot is spent (`None`) — except a verify-mismatch leftover
+-                // parked behind the cursor, whose marks must clear with it.
++                // Drop the candidate buffer. Selection exhausted it, so every slot is spent (`None`) — except
++                // a verify-mismatch leftover parked behind the cursor, whose marks must clear with it.
+                 for slot in self.gc_buf.drain(..) {
+                     if let Some(o) = slot {
+                         o.borrow().gc.clear();
+@@ -4454,6 +4453,7 @@ impl<'m> Vm<'m> {
+                 match resume {
+                     Some((top, ip)) => {
+                         self.frames[top].ip = ip; // re-run Sweep after it returns
++                        self.gc_flight = (self.gc_buf.len(), self.frames.len());
+                         self.frames.push(frame);
+                         // `o` stays alive via `frame.this`; it is freed (and its
+                         // contents cascaded by the `Ret` hook) when that frame
+@@ -4461,13 +4461,11 @@ impl<'m> Vm<'m> {
+                         break;
+                     }
+                     None => {
+-                        // Synchronous mode: run the destructor to completion and
+-                        // keep sweeping (the `Ret` hook cascades as usual). The
+-                        // return must surface to the bounded drive — a `ret_cell`
+-                        // would swallow the baseline return and the drive would
+-                        // run the caller's ops (the drive_to_return lesson).
++                        // Synchronous mode: run the destructor to completion and keep sweeping (the `Ret` hook cascades as usual). The return must surface
++                        // to the bounded drive — a `ret_cell` would swallow the baseline return and the drive would run the caller's ops (the drive_to_return lesson).
+                         frame.ret_cell = None;
+                         let baseline = self.frames.len();
++                        self.gc_flight = (self.gc_buf.len(), baseline);
+                         self.frames.push(frame);
+                         // The frame's `this` must be the LAST holder when the
+                         // destructor returns: `gc_note_receiver` cascades the
+@@ -4500,27 +4498,31 @@ impl<'m> Vm<'m> {
+     /// buffered path (`gc_note` → next sweep pass), exactly as [`Self::gc_cascade`]
+     /// did for everything.
+     fn gc_release_cascade(&mut self, o: &Rc<RefCell<Object>>) {
+-        // Per-id transient caches (a var_dump's memoized `__debugInfo` array
+-        // clones the object's own containers — tidy 010's `child` list) die
+-        // with the object, not at id reuse: they would otherwise hold the
+-        // subtree's containers shared and defeat the exclusivity checks below.
++        // Per-id transient caches (a var_dump's memoized `__debugInfo` array clones the object's own containers — tidy 010's `child` list) die
++        // with the object, not at id reuse: they would otherwise hold the subtree's containers shared and defeat the exclusivity checks below.
+         let oid = o.borrow().id;
+         if !self.var_dump_debug.is_empty() { self.var_dump_debug.remove(&oid); } // S-195 S1: no hash on the empty map
+         if !self.stringify_args.is_empty() { self.stringify_args.remove(&oid); }
+-        let mut work: Vec<RelItem> = vec![RelItem::Obj(Rc::clone(o))];
++        self.gc_release_walk(vec![RelItem::Obj(Rc::clone(o))]);
++    }
++    #[inline] fn gc_release_walk(&mut self, mut work: Vec<RelItem>) { // S-195 p.65: also the walk of a dying array that holds objects
+         while let Some(item) = work.pop() {
+             match item {
+                 RelItem::Obj(p) => {
+-                    let b = p.borrow();
++                    let (b, at) = (p.borrow(), work.len());
+                     for (_, v) in b.props.iter() {
+                         self.gc_release_child(v, &mut work);
+                     }
++                    if work.len() > at + 1 { work[at..].reverse(); } // popped in property order
+                 }
+                 RelItem::Arr(a) => {
++                    let at = work.len();
+                     for (_, v) in a.iter() {
+                         self.gc_release_child(v, &mut work);
+                     }
++                    if work.len() > at + 1 { work[at..].reverse(); }
+                 }
++                RelItem::Note(o) => self.gc_note(&Zval::Object(o)),
+             }
+         }
+     }
+@@ -4531,16 +4533,13 @@ impl<'m> Vm<'m> {
+     /// exclusively-held array/reference is walked in place (a tidyNode's
+     /// `child` list holds the nodes through an array); everything else keeps
+     /// the buffered path, exactly as `gc_cascade` noted it.
+-    fn gc_release_child(&mut self, v: &Zval, work: &mut Vec<RelItem>) {
++    #[inline] fn gc_release_child(&mut self, v: &Zval, work: &mut Vec<RelItem>) {
+         match v {
+             Zval::Object(rc) => {
+                 let (id, cid, lazy) = {
+                     let b = rc.borrow();
+-                    // A pending BIRTH entry is phpr's own temp-death seed, not
+-                    // a real holder's pending release — consume it (drop the
+-                    // buffer clone in place; the slot goes stale as `None`) so
+-                    // the child frees inside this cascade, like Zend (tidy
+-                    // 010's tree dying as a temp).
++                    // A pending BIRTH entry is phpr's own temp-death seed, not a real holder's pending release — consume it (drop the buffer clone
++                    // in place; the slot goes stale as `None`) so the child frees inside this cascade, like Zend (tidy 010's tree dying as a temp).
+                     if b.gc.birth() {
+                         if let Some(p) = b.gc.pos() {
+                             b.gc.clear();
+@@ -4577,8 +4576,10 @@ impl<'m> Vm<'m> {
+                     if !self.var_dump_debug.is_empty() { self.var_dump_debug.remove(&id); }
+                     if !self.stringify_args.is_empty() { self.stringify_args.remove(&id); }
+                     work.push(RelItem::Obj(Rc::clone(rc)));
++                } else if work.is_empty() {
++                    self.gc_note(v); // nothing waits to be walked: its turn is now
+                 } else {
+-                    self.gc_note(v);
++                    work.push(RelItem::Note(Rc::clone(rc)));
+                 }
+             }
+             Zval::Array(a) if Rc::strong_count(a) == 1 => {
+@@ -4626,6 +4627,12 @@ impl<'m> Vm<'m> {
+     /// their references, so a tracked object reached only through them may now be
+     /// collectable. Not for *parked* frames (a suspended generator keeps these).
+     fn gc_note_frame(&mut self, frame: &Frame<'m>) {
++        if let Some(p) = frame.ext().and_then(|e| e.parked.as_deref()) { // Zend's order: what a discarded transfer held and the live loop variables (inner first) go before the CVs
++            self.gc_note_parked(p);
++        }
++        for it in frame.iters.iter().rev() {
++            self.gc_note_iter(it);
++        }
+         for v in &frame.slots {
+             self.gc_note(v);
+         }
+@@ -4637,13 +4644,8 @@ impl<'m> Vm<'m> {
+                 self.gc_note(v);
+             }
+         }
+-        for it in &frame.iters {
+-            self.gc_note_iter(it);
+-        }
+-        // `$$name` variables die with the frame too (Zend destroys the symbol
+-        // table after the CVs: `[c2][c1]q`). The table is a HashMap, so they
+-        // are noted in name order to keep the destructor order deterministic
+-        // (§3.35 cure, 2026-10-22; was: never noted, freed at a later sweep).
++        // `$$name` variables die with the frame too (Zend destroys the symbol table after the CVs: `[c2][c1]q`). The table is a HashMap, so
++        // they are noted in name order to keep the destructor order deterministic (§3.35 cure, 2026-10-22; was: never noted, freed at a later sweep).
+         if let Some(dv) = frame.dyn_vars.as_deref() {
+             let mut names: Vec<&Vec<u8>> = dv.keys().collect();
+             names.sort();
+@@ -4651,9 +4653,6 @@ impl<'m> Vm<'m> {
+                 self.gc_note(&dv[k]);
+             }
+         }
+-        if let Some(p) = frame.ext().and_then(|e| e.parked.as_deref()) {
+-            self.gc_note_parked(p);
+-        }
+         if let Some(this) = &frame.this {
+             self.gc_note_receiver(this);
+         }
+@@ -4679,7 +4678,7 @@ impl<'m> Vm<'m> {
+                 // OBS-7 (INV-RECV-1): destructed non-created cascade,
+                 // exact count.
+                 if Rc::strong_count(o) == 1 {
+-                    self.gc_cascade(o);
++                    self.gc_release_cascade(o);
+                 }
+             } else {
+                 self.gc_note(this);
+@@ -15426,6 +15425,7 @@ host_builtins! {
+ enum RelItem {
+     Obj(Rc<RefCell<Object>>),
+     Arr(Rc<PhpArray>),
++    Note(Rc<RefCell<Object>>), // S-195 p.65: a child that keeps the buffered path, noted in its turn (depth first, like Zend's cascade)
+ }
+ 
+ /// One reconstructed call-stack entry (see [`Vm::collect_backtrace`]).

@@ -291,9 +291,6 @@ impl<'m> Vm<'m> {
         for (_, x) in &p.throws {
             self.gc_note(x);
         }
-        for (_, t) in &p.transfers {
-            if let super::Transfer::Return(v) = t { self.gc_note(v); }
-        }
     }
 
     /// `Op::ParkReturn` / `Op::ParkJump`: park a control transfer while a finally runs, tagged with the address of the
