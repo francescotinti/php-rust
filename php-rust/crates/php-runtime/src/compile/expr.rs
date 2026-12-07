@@ -979,9 +979,7 @@ impl<'a> super::FnCompiler<'a> {
                     // Traversable" warning, which the CallSpread op does not.
                     // Dynamic dispatch (`$this->m(...)`, unknown callees) keeps
                     // the reference-passing runtime-args path.
-                    return Err(CompileError::Unsupported(
-                        "spread call to a by-reference function".into(),
-                    ));
+                    return self.call_by_name_spread(callee.name.to_vec(), args); // reference elements bind by reference
                 }
                 return self.emit_call_spread(idx, args, named);
             }
@@ -1074,6 +1072,7 @@ impl<'a> super::FnCompiler<'a> {
                 || n.eq_ignore_ascii_case(b"getopt")
                 || n.eq_ignore_ascii_case(b"openssl_encrypt")
         };
+        if let Some(r) = self.spread_byref_builtin(bname, args) { return r; }
         if let Some((canon, out_idx)) = crate::vm::host_builtin_out_param(bname)
             .filter(|&(_, out_idx)| args.len() > out_idx || !count_only_out(bname))
         {
