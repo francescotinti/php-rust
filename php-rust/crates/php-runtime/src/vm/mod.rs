@@ -82,7 +82,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -11561,6 +11561,7 @@ impl<'m> Vm<'m> {
         // A fully-qualified callable (`'\trim'`, `\trim(...)` reaching the
         // dynamic path) resolves like the bare name.
         let name = name.strip_prefix(b"\\").unwrap_or(name);
+        if name.iter().any(u8::is_ascii_uppercase) { return self.is_name_callable(&name.to_ascii_lowercase()); } // builtin tables are lowercase
         // Conditional declarations are callable only once registered in
         // `linked_functions` by their `Op::DeclareFn`. (WP-29 B2: ci-table
         // binary search instead of the whole-table scan.)
@@ -15024,7 +15025,7 @@ host_builtins! {
     b"defined" => vm.ho_defined(args),
     b"constant" => vm.ho_constant(args),
     b"token_get_all" => vm.ho_token_get_all(args),
-    b"__highlight" => vm.ho_highlight(args), b"__unset_var" => vm.ho_unset_var(args), b"__nodiscard" => vm.ho_nodiscard(args), b"__deprecated_fn" => vm.ho_deprecated_fn(args), b"__void" => Ok(Zval::Null), b"popen" => vm.ho_popen(args), b"ob_list_handlers" => vm.ho_ob_list_handlers(), b"ob_implicit_flush" => vm.ho_ob_implicit_flush(args), b"pclose" => vm.ho_pclose(args), b"__deprecated_const" => { let m = args.first().map(|a| convert::to_zstr_cast(a, &mut vm.diags).as_bytes().to_vec()).unwrap_or_default(); vm.diags.push(Diag::Deprecated(String::from_utf8_lossy(&m).into_owned())); Ok(args.get(1).cloned().unwrap_or(Zval::Null)) }, b"get_defined_constants" => vm.ho_get_defined_constants(args), b"__arity_error" => Err(PhpError::ArgumentCountError(args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default())),
+    b"__highlight" => vm.ho_highlight(args), b"__builtin_sig" => Ok(builtin_sigs::sig(&args)), b"__unset_var" => vm.ho_unset_var(args), b"__nodiscard" => vm.ho_nodiscard(args), b"__deprecated_fn" => vm.ho_deprecated_fn(args), b"__void" => Ok(Zval::Null), b"popen" => vm.ho_popen(args), b"ob_list_handlers" => vm.ho_ob_list_handlers(), b"ob_implicit_flush" => vm.ho_ob_implicit_flush(args), b"pclose" => vm.ho_pclose(args), b"__deprecated_const" => { let m = args.first().map(|a| convert::to_zstr_cast(a, &mut vm.diags).as_bytes().to_vec()).unwrap_or_default(); vm.diags.push(Diag::Deprecated(String::from_utf8_lossy(&m).into_owned())); Ok(args.get(1).cloned().unwrap_or(Zval::Null)) }, b"get_defined_constants" => vm.ho_get_defined_constants(args), b"__arity_error" => Err(PhpError::ArgumentCountError(args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default())),
     b"get_included_files" => vm.ho_included_files(), b"get_required_files" => vm.ho_included_files(),
     b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args), b"__date_props" => vm.ho_date_props(args),
     b"forward_static_call" => vm.ho_forward_static_call(args, false), b"forward_static_call_array" => vm.ho_forward_static_call(args, true),

@@ -515,12 +515,12 @@ class ReflectionParameter implements Reflector {
     public $name;
     public $__pos; public $__optional; public $__variadic; public $__byref;
     public $__type; public $__hasDefault; public $__default;
-    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted;
+    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted; public $__lazyConst = false;
     public function __construct($function = null, $param = null) {
         if ($function === null) { return; } // internal factory path (__fromInfo)
         $info = is_array($function)
             ? __reflect_method_info($function[0], $function[1])
-            : __reflect_func_info($function);
+            : (__reflect_func_info($function) ?: __reflect_builtin_info($function));
         if ($info === false) { throw new ReflectionException('The function does not exist'); }
         foreach ($info['params'] as $p) {
             if ((is_int($param) && $p['position'] === $param) || $p['name'] === $param) {
@@ -538,6 +538,7 @@ class ReflectionParameter implements Reflector {
         $this->__defaultConst = $p['defaultConstant'] ?? false;
         $this->__defaultError = $p['defaultError'] ?? false;
         $this->__promoted = $p['promoted'] ?? false;
+        $this->__lazyConst = $p['lazyConst'] ?? false;
     }
     public function isPromoted() { return $this->__promoted; }
     public function isDefaultValueConstant() {
@@ -572,7 +573,7 @@ class ReflectionParameter implements Reflector {
         if ($this->__defaultError !== false) {
             throw new Error($this->__defaultError);
         }
-        return $this->__default;
+        return $this->__lazyConst ? constant($this->__defaultConst) : $this->__default;
     }
     // The declaring function/method of this parameter.
     public function getDeclaringFunction() {
@@ -863,13 +864,21 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
         } else {
             $this->name = is_string($name) ? $name : '{closure}';
             $this->__info = __reflect_func_info($this->name);
-            // A callable INTERNAL builtin (registry/host) has no lowered body
-            // to introspect: reflect it as an internal function with an empty
-            // parameter list (declared residue: real param metadata absent —
-            // the reflection corpus' check_all only needs the walk to not
-            // throw, WP-17).
+            // A registry builtin has no lowered body to introspect: its php
+            // signature comes from the generated table; a builtin absent there
+            // reflects with an empty parameter list (WP-17).
             if ($this->__info === false && function_exists($this->name)) {
-                $this->__info = array('params' => array(), 'returnType' => false);
+                $this->__info = __reflect_builtin_info($this->name)
+                    ?: array('params' => array(), 'returnType' => false);
+                $this->name = $this->__info['name'] ?? $this->name;
+            } elseif ($this->__info !== false && ($this->__info['file'] ?? false) === false) {
+                // A prelude-implemented builtin: php's typed signature when its
+                // parameter list is the same one (names, by-ref, variadic).
+                $b = __reflect_builtin_info($this->name);
+                if ($b !== false && __reflect_same_params($b['params'], $this->__info['params'])) {
+                    $this->__info = $b;
+                    $this->name = $b['name'];
+                }
             }
         }
         if ($this->__info === false) {
@@ -1397,4 +1406,56 @@ class ReflectionExtension implements Reflector {
         }
         return [];
     }
+}
+
+// The descriptor of a registry builtin (see vm/builtin_sigs.rs for the packing).
+function __reflect_builtin_info($name) {
+    $sig = __builtin_sig($name);
+    if ($sig === false) { return false; }
+    $name = strtolower(ltrim($name, '\\'));
+    $parts = explode("\x1e", $sig);
+    $params = [];
+    foreach (array_slice($parts, 1) as $i => $p) {
+        [$pn, $ty, $fl, $def] = explode("\x1f", $p, 4);
+        $const = false; $val = null;
+        if ($def !== '' && $def[0] === 'C') {
+            $const = substr($def, 2); // evaluated by getDefaultValue (lazily, as php)
+        } elseif ($def !== '') {
+            $val = match ($def[0]) {
+                'N' => null, 'T' => true, 'F' => false, 'A' => [],
+                'I' => (int)substr($def, 2), 'D' => (float)substr($def, 2), default => substr($def, 2),
+            };
+        }
+        $params[] = ['name' => $pn, 'position' => $i, 'optional' => str_contains($fl, 'o'),
+            'variadic' => str_contains($fl, 'v'), 'byref' => str_contains($fl, 'r'),
+            'type' => __reflect_builtin_type($ty), 'hasDefault' => $def !== '', 'default' => $val,
+            'defaultError' => false, 'defaultConstant' => $const, 'promoted' => false,
+            'declClass' => '', 'declFunc' => $name, 'lazyConst' => $const !== false];
+    }
+    return ['name' => $name, 'params' => $params, 'returnType' => __reflect_builtin_type($parts[0]),
+        'doc' => false, 'isGenerator' => false, 'byRef' => false];
+}
+function __reflect_builtin_type($t) {
+    if ($t === '') { return false; }
+    if ($t[0] === '?') { return __reflect_builtin_named(substr($t, 1), true); }
+    if (!str_contains($t, '|')) { return __reflect_builtin_named($t, $t === 'mixed' || $t === 'null'); }
+    $types = [];
+    $nullable = false;
+    foreach (explode('|', $t) as $m) { $types[] = __reflect_builtin_named($m, false); if ($m === 'null') { $nullable = true; } }
+    return ['kind' => 'union', 'types' => $types, 'nullable' => $nullable];
+}
+function __reflect_builtin_named($n, $nullable) {
+    static $b = ['int' => 1, 'float' => 1, 'string' => 1, 'bool' => 1, 'array' => 1, 'mixed' => 1,
+        'void' => 1, 'null' => 1, 'false' => 1, 'true' => 1, 'callable' => 1, 'iterable' => 1,
+        'object' => 1, 'never' => 1, 'static' => 1];
+    return ['name' => $n, 'builtin' => isset($b[$n]), 'nullable' => $nullable];
+}
+function __reflect_same_params($a, $b) {
+    if (count($a) !== count($b)) { return false; }
+    foreach ($a as $i => $p) {
+        $q = $b[$i];
+        if ($p['name'] !== $q['name'] || $p['byref'] !== $q['byref'] || $p['variadic'] !== $q['variadic']
+            || $p['optional'] !== $q['optional']) { return false; }
+    }
+    return true;
 }

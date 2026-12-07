@@ -1229,6 +1229,9 @@ impl<'m> Vm<'m> {
         // undefined-function message keeps the name as written, as PHP does.
         let written = name;
         let name = name.strip_prefix(b"\\").unwrap_or(name);
+        // Function names are case-insensitive; the builtin tables are lowercase.
+        let lc;
+        let name = if name.iter().any(u8::is_ascii_uppercase) { lc = name.to_ascii_lowercase(); &lc[..] } else { name };
         if let Some(msg) = crate::compile::zpp_arity::arity_error(name, args.len()) {
             return Err(PhpError::ArgumentCountError(msg)); // Zend ZPP, as at static sites
         }

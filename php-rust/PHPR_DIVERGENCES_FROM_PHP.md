@@ -1473,6 +1473,9 @@ l'oracle e vanno preservati:
 ### 3.49 🟡 `DateInterval::createFromDateString`: modello "from_string" (trovata 2026-12-07, branch perf-2)
 
 PHP 8.3+ conserva la stringa (`var_dump`/`(array)` mostrano solo `from_string`/`date_string`) e `add()` applica la parte relativa di timelib (giorno della settimana, `N weekdays`, `next week` = lunedì successivo; `first/last day of` ignorati), mentre `sub()` lancia `DateInvalidOperationException` per le forme speciali. phpr accetta solo coppie `N unità` (`2 days ago`, `next month`, `monday`, `3 weekdays` → `Unknown or bad format`), non segnala "contains non-relative elements" e materializza un intervallo y/m/d ordinario. Prova: `/tmp/sw/iv2.php` (sessione 2026-12-07). Serve un port del ramo relativo di timelib, con attenzione a CarbonInterval, che estende DateInterval.
+### 3.50 🟢 Firme dei builtin in Reflection: `hash_init`/`hash_file`/`hash_update_file` (trovata 2026-12-07, branch perf-2)
+
+`ReflectionFunction`/`ReflectionParameter` su un builtin riportano la firma di php 8.5 (nomi, tipi, default — costanti valutate pigramente da `getDefaultValue()` —, by-ref, variadici) dalla tabella generata `vm/builtin_sigs_data.rs` (`scripts/gen-builtin-sigs.php`). Per un builtin scritto nel prelude la tabella vale solo se la lista dei parametri coincide (nomi, by-ref, variadico, opzionale); altrimenti resta la firma del prelude, non tipizzata. Oggi differiscono solo `hash_init`/`hash_file` (manca `array $options = []`) e `hash_update_file` (manca `$stream_context`). Nota: il prelude non supporta closure (gli indici delle closure sono per unità e collidono con quelli dello script utente): usare funzioni.
 ### Changelog di questo documento
 
 Storico congelato: `doc/archive/DIVERGENCES_CHANGELOG_2026-07.md` (07-09 →

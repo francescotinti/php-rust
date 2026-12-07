@@ -2309,7 +2309,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"INFO_ENVIRONMENT" => ExprKind::Int(16),
         b"INFO_VARIABLES" => ExprKind::Int(32),
         b"INFO_LICENSE" => ExprKind::Int(64),
-        b"INFO_ALL" => ExprKind::Int(0x7FFF_FFFF),
+        b"INFO_ALL" => ExprKind::Int(0xFFFF_FFFF),
         // Nominal platform-library versions. phpr does not link these C libraries
         // (it uses Rust crates for regex, mbstring, and TLS via rustls), so these
         // are representative constants for consumers that read them (e.g. Composer's
@@ -2553,7 +2553,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         // htmlspecialchars / htmlentities flags (step 56b).
         b"ENT_NOQUOTES" => ExprKind::Int(0),
         b"ENT_HTML401" => ExprKind::Int(0),
-        b"ENT_COMPAT" => ExprKind::Int(2),
+        b"ENT_COMPAT" => ExprKind::Int(2), b"HTML_SPECIALCHARS" => ExprKind::Int(0), b"HTML_ENTITIES" => ExprKind::Int(1),
         b"ENT_QUOTES" => ExprKind::Int(3),
         b"ENT_IGNORE" => ExprKind::Int(4),
         b"ENT_SUBSTITUTE" => ExprKind::Int(8),

@@ -1115,7 +1115,7 @@ function xml_get_error_code($parser) { return $parser->__err; }
 function xml_get_current_line_number($parser) { return $parser->__line; }
 function xml_get_current_column_number($parser) { return $parser->__col; }
 function xml_get_current_byte_index($parser) { return $parser->__byte; }
-function xml_error_string($code) {
+function xml_error_string($error_code) {
     // ext/xml/compat.c error_mapping, verbatim (indexed by libxml errNo).
     static $strings = array(
         'No error', 'No memory', 'Invalid document start', 'Empty document',
@@ -1164,7 +1164,7 @@ function xml_error_string($code) {
         'XML_WAR_LANG_VALUE', 'XML_WAR_NS_URI', 'XML_WAR_NS_URI_RELATIVE',
         'Missing encoding in text declaration',
     );
-    $code = (int)$code;
+    $code = (int)$error_code;
     return isset($strings[$code]) ? $strings[$code] : 'Unknown';
 }
 

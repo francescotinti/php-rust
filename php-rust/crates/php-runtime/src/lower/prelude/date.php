@@ -607,8 +607,8 @@ function date_create_immutable($datetime = "now", $timezone = null) {
 }
 function date_format($object, $format) { return $object->format($format); }
 function date_timestamp_get($object) { return $object->getTimestamp(); }
-function date_diff($base, $target, $absolute = false) {
-    $r = $base->diff($target);
+function date_diff($baseObject, $targetObject, $absolute = false) {
+    $r = $baseObject->diff($targetObject);
     if ($absolute) { $r->invert = 0; }
     return $r;
 }
@@ -621,7 +621,7 @@ function date_modify(DateTime $object, string $modifier): DateTime|false {
     }
 }
 function date_date_set($object, $year, $month, $day) { return $object->setDate($year, $month, $day); }
-function date_time_set($object, $hour, $minute, $second = 0) { return $object->setTime($hour, $minute, $second); }
+function date_time_set($object, $hour, $minute, $second = 0, $microsecond = 0) { return $object->setTime($hour, $minute, $second, $microsecond); }
 function date_timestamp_set($object, $timestamp) { return $object->setTimestamp($timestamp); }
 function date_isodate_set(DateTime $object, int $year, int $week, int $dayOfWeek = 1): DateTime { return $object->setISODate($year, $week, $dayOfWeek); }
 function date_offset_get(DateTimeInterface $object): int { return $object->getOffset(); }

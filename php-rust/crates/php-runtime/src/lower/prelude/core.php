@@ -109,17 +109,17 @@ function get_mangled_object_vars(object $object): array {
     if ($object instanceof ArrayObject || $object instanceof ArrayIterator) { return $object->__serialize()[2]; }
     return (array) $object;
 }
-function fsockopen($hostname, $port = -1, &$error_code = null, &$error_string = null, $timeout = null) {
+function fsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) {
     $r = __fsockopen((string)$hostname, (int)$port, $timeout === null ? -1.0 : (float)$timeout);
     $error_code = $r[1];
-    $error_string = $r[2];
+    $error_message = $r[2];
     return $r[0];
 }
 // phpr has no persistent-connection pool: pfsockopen connects fresh.
-function pfsockopen($hostname, $port = -1, &$error_code = null, &$error_string = null, $timeout = null) {
+function pfsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) {
     $r = __fsockopen((string)$hostname, (int)$port, $timeout === null ? -1.0 : (float)$timeout);
     $error_code = $r[1];
-    $error_string = $r[2];
+    $error_message = $r[2];
     return $r[0];
 }
 // ext/zlib incremental contexts: opaque PHP 8 objects wrapping an id into the
