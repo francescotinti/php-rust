@@ -1699,7 +1699,7 @@ impl<'m> super::Vm<'m> {
             let b = obj.borrow();
             (b.id, b.class_id as usize)
         };
-        let key = self.host_prop_key(cid, b"callable");
+        let key = self.host_prop_key(cid, b"__callable");
         let callable = obj.borrow().props.get(key.as_slice()).cloned().unwrap_or(Zval::Null);
         let mut out = PhpArray::new();
         match self.fibers.get(&id).and_then(|s| s.parked.last()) {

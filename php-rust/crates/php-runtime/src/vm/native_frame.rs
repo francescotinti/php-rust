@@ -101,7 +101,7 @@ impl Vm<'_> {
         let mut fr = PhpArray::new();
         fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file)));
         fr.insert(Key::from_bytes(b"line"), Zval::Long(line));
-        fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(name.to_vec())));
+        insert_fn_name(&mut fr, name);
         let mut a = PhpArray::new();
         for v in args {
             let _ = a.append(v.clone());
@@ -156,7 +156,7 @@ impl Vm<'_> {
         let mut fr = PhpArray::new();
         fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file.to_vec())));
         fr.insert(Key::from_bytes(b"line"), Zval::Long(line));
-        fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(name.to_vec())));
+        insert_fn_name(&mut fr, name);
         let mut a = PhpArray::new();
         for v in args {
             let _ = a.append(v.clone());
@@ -168,17 +168,36 @@ impl Vm<'_> {
 
     /// The `debug_backtrace` entry of builtin `h` (see [`Self::push_host_frame`]).
     pub(super) fn host_bt_frame(h: &HostCall, file: php_types::ZStr, line: Line, ignore_args: bool) -> BtFrame {
+        let (class, function) = split_method(h.1);
         BtFrame {
             internal: false,
-            function: PhpStr::new(h.1.to_vec()),
+            function: PhpStr::new(function.to_vec()),
             file,
             line,
-            class: None,
+            class: class.map(PhpStr::new),
             is_static: false,
             object: None,
             args: if ignore_args { Vec::new() } else { h.2.clone() },
             is_eval: false,
         }
+    }
+}
+
+/// A shown builtin name `Class->method` as (class, function).
+fn split_method(name: &[u8]) -> (Option<&[u8]>, &[u8]) {
+    match name.windows(2).position(|w| w == b"->") {
+        Some(p) => (Some(&name[..p]), &name[p + 2..]),
+        None => (None, name),
+    }
+}
+
+/// The `function` (and `class`/`type`) keys of a builtin's trace frame.
+fn insert_fn_name(fr: &mut PhpArray, name: &[u8]) {
+    let (class, function) = split_method(name);
+    fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(function.to_vec())));
+    if let Some(c) = class {
+        fr.insert(Key::from_bytes(b"class"), Zval::Str(PhpStr::new(c.to_vec())));
+        fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(b"->".to_vec())));
     }
 }
 

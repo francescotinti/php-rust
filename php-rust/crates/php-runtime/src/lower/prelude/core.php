@@ -599,8 +599,11 @@ final class FiberError extends Error {
     public function __construct() { throw new Error('The "FiberError" class is reserved for internal use and cannot be manually instantiated'); }
 }
 final class Fiber {
-    private $callable;
-    public function __construct($callable) { $this->callable = $callable; }
+    private $__callable;
+    public function __construct($callback) {
+        if ($this->__callable !== null) { __fiber_error('Cannot call constructor twice'); }
+        $this->__callable = $callback;
+    }
 }
 final class WeakReference {
     // `__h` is an internal weak handle (see __weak_create/__weak_get): it does

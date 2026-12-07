@@ -1479,6 +1479,9 @@ PHP 8.3+ conserva la stringa (`var_dump`/`(array)` mostrano solo `from_string`/`
 ### 3.51 🟡 Metodi delle classi del prelude: arità massima e `new Directory` (trovata 2026-12-07, branch perf-2)
 
 Un metodo interno di php lancia `ArgumentCountError` («Directory::read() expects exactly 0 arguments, 1 given») con argomenti in eccesso; i metodi scritti nel prelude li accettano in silenzio come un metodo utente. `new Directory()` in php lancia «Cannot directly construct Directory, use dir() instead» (handler get_constructor); phpr non ha il meccanismo e costruisce l'oggetto. Le firme riflesse invece coincidono (§3.50, `vm/builtin_msigs_data.rs`); restano assenti in phpr vari metodi (ArrayObject::getFlags/setFlags/serialize, SplFileInfo::getATime… — vedi `/tmp/sw/msw.php` della sessione).
+### 3.52 🟡 `Fiber::suspend()` da un driver annidato (trovata 2026-12-07, branch perf-2)
+
+Le fiber di phpr non hanno uno stack proprio: `suspend` parcheggia i frame VM sopra la base della fiber, cosa possibile solo dal `run_loop` che guida la fiber. Una sospensione da un distruttore, da un generatore ripreso (`foreach`/`yield from`/`->next()`) o da una callback di un builtin (`array_map`…) dentro la fiber lancia `FiberError: Cannot switch fibers in current execution context` (prima: panic). php 8.5 la consente (Zend/tests/fibers/destructors_*, gh15108-*).
 ### Changelog di questo documento
 
 Storico congelato: `doc/archive/DIVERGENCES_CHANGELOG_2026-07.md` (07-09 →

@@ -394,7 +394,7 @@ impl<'m> Vm<'m> {
         }
         let callable = match obj {
             Zval::Object(o) => {
-                let key = self.host_prop_key(o.borrow().class_id as usize, b"callable");
+                let key = self.host_prop_key(o.borrow().class_id as usize, b"__callable");
                 o.borrow().props.get(key.as_slice()).cloned().unwrap_or(Zval::Null)
             }
             _ => Zval::Null,
@@ -478,7 +478,38 @@ impl<'m> Vm<'m> {
             Zval::Object(o) => o.borrow().id,
             _ => unreachable!("fiber_method on a non-object"),
         };
-        match method.to_ascii_lowercase().as_slice() {
+        let lc = method.to_ascii_lowercase();
+        // Zend's trace shows the method as an internal frame (`Fiber->start()`),
+        // and the fiber's own first frame as called from `[internal function]`.
+        let shown: Option<&'static [u8]> = match lc.as_slice() {
+            b"start" => Some(b"Fiber->start"),
+            b"resume" => Some(b"Fiber->resume"),
+            b"throw" => Some(b"Fiber->throw"),
+            b"getreturn" => Some(b"Fiber->getReturn"),
+            b"__construct" => Some(b"Fiber->__construct"),
+            _ => None,
+        };
+        let Some(shown) = shown else { return self.fiber_method_inner(obj, id, &lc, args) };
+        let top = self.frames.len() - 1;
+        self.record_native_frame(top, shown, &args);
+        self.host_calls.push((self.frames.len(), shown, args.iter().map(Zval::deref_clone).collect()));
+        let r = self.fiber_method_inner(obj, id, &lc, args);
+        self.host_calls.pop();
+        self.native_frame = None;
+        r
+    }
+
+    fn fiber_method_inner(&mut self, obj: &Zval, id: u32, lc: &[u8], args: Vec<Zval>) -> Result<Zval, PhpError> {
+        match lc {
+            b"__construct" => {
+                let Zval::Object(o) = obj else { unreachable!("fiber_method on a non-object") };
+                let key = self.host_prop_key(o.borrow().class_id as usize, b"__callable");
+                if !matches!(o.borrow().props.get(key.as_slice()), None | Some(Zval::Null)) {
+                    return Err(self.fiber_error("Cannot call constructor twice"));
+                }
+                o.borrow_mut().props.set(&key, args.into_iter().next().unwrap_or(Zval::Null));
+                Ok(Zval::Null)
+            }
             b"start" => self.fiber_start(obj, args),
             b"resume" => self.fiber_resume(obj, args),
             b"getreturn" => match self.fibers.get(&id) {

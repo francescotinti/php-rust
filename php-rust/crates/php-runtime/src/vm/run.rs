@@ -5778,12 +5778,16 @@ impl<'m> super::Vm<'m> {
                     // dispatch (GEN-4), handled before normal method resolution.
                     if self.fiber_class_id == Some(start) {
                         if method.eq_ignore_ascii_case(b"suspend") {
-                            let (id, baseline) = match self.fiber_stack.last() {
+                            let (id, fb_base) = match self.fiber_stack.last() {
                                 Some(c) => (c.id, c.baseline),
                                 None => {
                                     return Err(self.fiber_error("Cannot suspend outside of a fiber"))
                                 }
                             };
+                            // The fiber's frames can only be parked from the loop that
+                            // drives it: a nested driver (destructor, generator, builtin
+                            // callback) keeps Rust state phpr cannot suspend.
+                            if baseline != fb_base { return Err(self.fiber_error("Cannot switch fibers in current execution context")); }
                             // Decay a reference pushed by a dynamic call (SEND_VAR_EX);
                             // a deferred place argument reads by value (native callee).
                             if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
@@ -5791,7 +5795,7 @@ impl<'m> super::Vm<'m> {
                             }
                             let value = args.into_iter().next().map(decay_arg).unwrap_or(Zval::Null);
                             // Park the whole fiber segment; it is restored by resume.
-                            let parked = self.frames.split_off(baseline);
+                            let parked = self.frames.split_off(fb_base);
                             self.fibers.get_mut(&id).expect("running fiber state").parked = parked;
                             return Ok(RunExit::Suspended { value });
                         }
