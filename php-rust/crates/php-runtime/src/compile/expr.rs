@@ -1012,7 +1012,7 @@ impl<'a> super::FnCompiler<'a> {
             // Only a *contiguous* combined list is expressible (a hole would
             // need the builtin's default value); anything else keeps the error.
             if let Some(pnames) = builtin_param_names(bname) {
-                if let Some(combined) = reorder_named_args(bname, args, named, pnames) {
+                if let Some(combined) = reorder_named_args(bname, args, named, &pnames) {
                     return self.call(name, fallback, &combined, &[]);
                 }
             }
@@ -1042,10 +1042,10 @@ impl<'a> super::FnCompiler<'a> {
             // when the call executes, not the whole function at compile time
             // — Laravel's Console Kernel has `stream_socket_client(..., timeout: 2)`
             // on a cloud-only path. The pushed null keeps the stack balanced.
-            let msg = format!(
+            let msg = super::builtin_params::named_arg_error(bname, args.len(), named).unwrap_or_else(|| format!(
                 "VM: {}() with these named arguments is not supported yet",
                 String::from_utf8_lossy(bname)
-            );
+            ));
             let k = self.konst(Const::Str(php_types::PhpStr::new(msg.into_bytes())));
             self.emit(Op::Fatal(k));
             let null = self.konst(Const::Null);

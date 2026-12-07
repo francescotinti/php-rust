@@ -37,7 +37,7 @@ use crate::hir::{
 
 mod names;
 mod named_defaults;
-mod ref_spread; mod byref_temp; pub(crate) mod zpp_arity;
+mod ref_spread; mod byref_temp; pub(crate) mod zpp_arity; mod builtin_params;
 mod class;
 mod func;
 pub(crate) mod reg_lower;
@@ -1707,8 +1707,8 @@ fn local_slot(place: &Place) -> crate::hir::Slot {
 /// arguments (php.net signatures), for the compile-time named→positional
 /// rewrite in [`FnCompiler::call`]. By-reference and variadic builtins stay
 /// out — their argument handling is positional-only.
-pub(crate) fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
-    Some(match name.to_ascii_lowercase().as_slice() {
+pub(crate) fn builtin_param_names(name: &[u8]) -> Option<Vec<&'static [u8]>> {
+    let lc = name.to_ascii_lowercase(); let hand: &'static [&'static [u8]] = match lc.as_slice() {
         b"debug_backtrace" => &[b"options", b"limit"],
         b"strlen" => &[b"string"],
         b"assert" => &[b"assertion", b"description"],
@@ -1770,8 +1770,8 @@ pub(crate) fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]
             &[b"class", b"autoload"]
         }
         b"str_getcsv" => &[b"string", b"separator", b"enclosure", b"escape"],
-        _ => return None,
-    })
+        lc => return builtin_params::names(lc),
+    }; Some(hand.to_vec())
 }
 
 /// Combine positional and named arguments against a builtin's declared

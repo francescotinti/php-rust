@@ -28,7 +28,7 @@ pub(super) fn builtin_param_default(name: &[u8], idx: usize) -> Option<ExprKind>
         (b"debug_backtrace", 0) => i(1),
         (b"http_build_query", 1) => s(b""),
         (b"http_build_query", 2) => Some(ExprKind::Null),
-        _ => None,
+        (lc, i) => super::builtin_params::default(lc, i),
     }
 }
 
