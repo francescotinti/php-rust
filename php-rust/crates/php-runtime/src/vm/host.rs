@@ -1900,7 +1900,7 @@ impl<'m> super::Vm<'m> {
         let callee = callee.deref_clone();
         // `call_user_func` always passes by value, so every by-ref parameter warns.
         self.warn_trampoline_byref(&callee, argv.len(), &[])?;
-        self.call_callable_site(callee, argv)
+        self.call_callable_site(callee.clone(), argv).map_err(|e| self.callback_err(e, &callee, "call_user_func"))
     }
     /// `call_user_func_array($callable, $args)`: the second argument is an array
     /// whose *values* become the positional arguments (string-keyed named
@@ -1936,7 +1936,7 @@ impl<'m> super::Vm<'m> {
         };
         if let Some(r) = self.cufa_named(&callee, &args[1])? { return Ok(r); }
         self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
-        self.call_callable_site(callee, argv)
+        self.call_callable_site(callee.clone(), argv).map_err(|e| self.callback_err(e, &callee, "call_user_func_array"))
     }
     /// `array_map($callback, ...$arrays)` (Session C): a single array preserves
     /// keys; several arrays re-index 0..max and pass one element from each per row

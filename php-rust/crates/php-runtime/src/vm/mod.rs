@@ -81,7 +81,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod included; mod forward_static; mod callback_err; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -722,7 +722,7 @@ pub fn vm_new<'m>(
         seed_globals: main_hir.map(|p| p.slots.clone()).unwrap_or_default(),
         linked_functions: HashMap::default(),
         bound_fns: Vec::new(), ic_epoch: crate::bytecode::ic_epoch(),
-        included_files: HashSet::default(),
+        included_files: Default::default(),
         #[cfg(feature = "relbase-probe")]
         relbase_remap: (0..module.classes.len().max(65536)).collect(),
         #[cfg(feature = "relbase-probe")]
@@ -3120,7 +3120,7 @@ pub struct Vm<'m> {
     /// Resolved (canonical) paths already loaded by `include_once`/`require_once`
     /// (step 57, Phase 2), so a repeat `_once` of the same file no-ops and returns
     /// `true` without re-running it.
-    included_files: HashSet<Vec<u8>>,
+    included_files: included::IncludedFiles,
     /// Hash chain of every unit-load event so far (main identity, then each
     /// include's path+mtime+size and each eval's source): part of the unit-cache
     /// fingerprint ([`Vm::unit_fp`]) — two VMs with equal chains loaded the same
@@ -15011,10 +15011,10 @@ host_builtins! {
     b"defined" => vm.ho_defined(args),
     b"constant" => vm.ho_constant(args),
     b"token_get_all" => vm.ho_token_get_all(args),
-    b"__highlight" => vm.ho_highlight(args),
-    b"__unset_var" => vm.ho_unset_var(args),
-    b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args),
-    b"__date_props" => vm.ho_date_props(args),
+    b"__highlight" => vm.ho_highlight(args), b"__unset_var" => vm.ho_unset_var(args),
+    b"get_included_files" => vm.ho_included_files(), b"get_required_files" => vm.ho_included_files(),
+    b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args), b"__date_props" => vm.ho_date_props(args),
+    b"forward_static_call" => vm.ho_forward_static_call(args, false), b"forward_static_call_array" => vm.ho_forward_static_call(args, true),
     b"__date_props_set" => vm.ho_date_props_set(args),
     b"__static_prop_quiet" => vm.ho_static_prop_quiet(args),
     b"token_name" => vm.ho_token_name(args),
