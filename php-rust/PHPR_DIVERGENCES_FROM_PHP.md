@@ -1399,6 +1399,15 @@ diventa riferimento e riceve il valore (`$c = [1]; g(...$c)` modifica `$c[0]`), 
 errore di compilazione le forme miste con un argomento esplicito in posizione by-ref prima dello
 spread (`usort($a, ...$x)`).
 
+### 3.44 🟡 `iconv` `//TRANSLIT` e `iconv_strlen` (trovata 2026-12-07, branch perf-2)
+
+`iconv` è in Rust puro (`php-builtins/src/mbstring.rs`): con `//TRANSLIT` un carattere non
+rappresentabile diventa `?`, mentre php con la iconv di glibc (locale C.UTF-8) traslittera
+(`é` → `e`, `Ærøskøbing €` → `AEroskobing EUR`). Servono le tabelle translit di glibc (o una crate
+di normalizzazione Unicode: decisione del proprietario). `iconv_strlen` & co. mancano. Inoltre
+`rsort($a, SORT_STRING)` con un elemento array non emette gli avvisi "Array to string conversion"
+(il numero dipende dai confronti di zend_sort).
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con
