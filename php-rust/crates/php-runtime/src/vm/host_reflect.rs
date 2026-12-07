@@ -428,6 +428,9 @@ impl<'m> super::Vm<'m> {
         let Some((m, decl, is_abstract)) = self.find_method_reflect(cid, &mname) else {
             return Ok(Zval::Bool(false));
         };
+        if prelude_helper_method(&self.classes[decl].file, &mname) {
+            return Ok(Zval::Bool(false));
+        }
         // WP-54 (owner della cardinalità, WP-47/53): il descrittore è funzione
         // PURA di (declaring class, metodo) — la chiave è (decl, mname), non
         // (cid, mname): i duplicati ereditati (ogni mock PHPUnit = un cid
@@ -757,7 +760,9 @@ impl<'m> super::Vm<'m> {
                 while let Some((c, depth)) = queue.pop() {
                     let cls = &self.classes[c];
                     for m in cls.methods.iter().chain(cls.abstract_sigs.iter()) {
-                        if depth > 0 && matches!(m.visibility, crate::hir::Visibility::Private) {
+                        if depth > 0 && matches!(m.visibility, crate::hir::Visibility::Private)
+                            || prelude_helper_method(&cls.file, &m.name)
+                        {
                             continue;
                         }
                         if seen.insert(m.name.to_ascii_lowercase()) {
@@ -1744,4 +1749,13 @@ fn magic_trampoline_descriptor(name: &[u8]) -> php_types::PhpArray {
     put(b"startLine", Zval::Bool(false));
     put(b"endLine", Zval::Bool(false));
     d
+}
+
+/// A `__name` method of a prelude class that is not a PHP magic method is a
+/// phpr implementation helper: invisible to reflection and method_exists().
+pub(super) fn prelude_helper_method(file: &[u8], name: &[u8]) -> bool {
+    const MAGIC: &[&[u8]] = &[b"__construct", b"__destruct", b"__call", b"__callstatic", b"__get", b"__set", b"__isset",
+        b"__unset", b"__sleep", b"__wakeup", b"__serialize", b"__unserialize", b"__tostring", b"__invoke", b"__set_state",
+        b"__clone", b"__debuginfo"];
+    file == b"prelude" && name.starts_with(b"__") && !MAGIC.iter().any(|m| name.eq_ignore_ascii_case(m))
 }

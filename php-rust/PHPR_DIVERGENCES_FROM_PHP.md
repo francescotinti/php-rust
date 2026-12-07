@@ -1476,6 +1476,9 @@ PHP 8.3+ conserva la stringa (`var_dump`/`(array)` mostrano solo `from_string`/`
 ### 3.50 🟢 Firme dei builtin in Reflection: `hash_init`/`hash_file`/`hash_update_file` (trovata 2026-12-07, branch perf-2)
 
 `ReflectionFunction`/`ReflectionParameter` su un builtin riportano la firma di php 8.5 (nomi, tipi, default — costanti valutate pigramente da `getDefaultValue()` —, by-ref, variadici) dalla tabella generata `vm/builtin_sigs_data.rs` (`scripts/gen-builtin-sigs.php`). Per un builtin scritto nel prelude la tabella vale solo se la lista dei parametri coincide (nomi, by-ref, variadico, opzionale); altrimenti resta la firma del prelude, non tipizzata. Oggi differiscono solo `hash_init`/`hash_file` (manca `array $options = []`) e `hash_update_file` (manca `$stream_context`). Nota: il prelude non supporta closure (gli indici delle closure sono per unità e collidono con quelli dello script utente): usare funzioni.
+### 3.51 🟡 Metodi delle classi del prelude: arità massima e `new Directory` (trovata 2026-12-07, branch perf-2)
+
+Un metodo interno di php lancia `ArgumentCountError` («Directory::read() expects exactly 0 arguments, 1 given») con argomenti in eccesso; i metodi scritti nel prelude li accettano in silenzio come un metodo utente. `new Directory()` in php lancia «Cannot directly construct Directory, use dir() instead» (handler get_constructor); phpr non ha il meccanismo e costruisce l'oggetto. Le firme riflesse invece coincidono (§3.50, `vm/builtin_msigs_data.rs`); restano assenti in phpr vari metodi (ArrayObject::getFlags/setFlags/serialize, SplFileInfo::getATime… — vedi `/tmp/sw/msw.php` della sessione).
 ### Changelog di questo documento
 
 Storico congelato: `doc/archive/DIVERGENCES_CHANGELOG_2026-07.md` (07-09 →

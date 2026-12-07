@@ -1115,6 +1115,18 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->__info === false) {
             throw new ReflectionException(sprintf('Method %s::%s() does not exist', $this->class, $method));
         }
+        // A method a builtin class declares: php's typed signature when the
+        // parameter list is the same one (see ReflectionFunction).
+        if (($this->__info['file'] ?? false) === false && ($sig = __builtin_msig($this->__info['declaringClass'], $method)) !== false) {
+            $old = $this->__info['params'];
+            [$params, $ret] = __reflect_unpack_sig($sig, $old[0]['declClass'] ?? $this->__info['declaringClass'], $old[0]['declFunc'] ?? $method);
+            if (__reflect_same_params($params, $old)) {
+                $this->__info['params'] = $params;
+                $tentative = $ret !== '' && $ret[0] === '!';
+                $this->__info['returnType'] = $tentative ? false : __reflect_builtin_type($ret);
+                $this->__info['tentative'] = $tentative ? __reflect_builtin_type(substr($ret, 1)) : false;
+            }
+        }
     }
     public function isConstructor() { return strcasecmp($this->name, '__construct') === 0; }
     // Named constructor (8.3): build from a "Class::method" string.
@@ -1139,8 +1151,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
     public function getStaticVariables() { return __reflect_static_vars($this->class, $this->name); }
     public function isGenerator() { return $this->__info['isGenerator'] ?? false; }
-    public function hasTentativeReturnType() { return false; }
-    public function getTentativeReturnType() { return null; }
+    public function hasTentativeReturnType() { return ($this->__info['tentative'] ?? false) !== false; }
+    public function getTentativeReturnType() { return ReflectionNamedType::__fromInfo($this->__info['tentative'] ?? false); }
     public function isUserDefined() { return ($this->__info['file'] ?? false) !== false; }
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
     public function isDestructor() { return strcasecmp($this->name, '__destruct') === 0; }
@@ -1413,6 +1425,12 @@ function __reflect_builtin_info($name) {
     $sig = __builtin_sig($name);
     if ($sig === false) { return false; }
     $name = strtolower(ltrim($name, '\\'));
+    [$params, $ret] = __reflect_unpack_sig($sig, '', $name);
+    return ['name' => $name, 'params' => $params, 'returnType' => __reflect_builtin_type($ret),
+        'doc' => false, 'isGenerator' => false, 'byRef' => false];
+}
+// [params descriptors, return type text] of a packed builtin signature.
+function __reflect_unpack_sig($sig, $declClass, $declFunc) {
     $parts = explode("\x1e", $sig);
     $params = [];
     foreach (array_slice($parts, 1) as $i => $p) {
@@ -1430,10 +1448,9 @@ function __reflect_builtin_info($name) {
             'variadic' => str_contains($fl, 'v'), 'byref' => str_contains($fl, 'r'),
             'type' => __reflect_builtin_type($ty), 'hasDefault' => $def !== '', 'default' => $val,
             'defaultError' => false, 'defaultConstant' => $const, 'promoted' => false,
-            'declClass' => '', 'declFunc' => $name, 'lazyConst' => $const !== false];
+            'declClass' => $declClass, 'declFunc' => $declFunc, 'lazyConst' => $const !== false];
     }
-    return ['name' => $name, 'params' => $params, 'returnType' => __reflect_builtin_type($parts[0]),
-        'doc' => false, 'isGenerator' => false, 'byRef' => false];
+    return [$params, $parts[0]];
 }
 function __reflect_builtin_type($t) {
     if ($t === '') { return false; }

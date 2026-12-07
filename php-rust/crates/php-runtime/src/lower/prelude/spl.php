@@ -4,18 +4,15 @@
 // rewind()/close() delegate to the procedural readdir/rewinddir/closedir over a
 // stored opendir() handle. Property order (path, handle) and the exposed handle
 // resource match the internal class var_dump byte-for-byte.
-class Directory {
-    public $path = '';
-    public $handle;
-    public function read($dir_handle = null) {
-        return readdir($dir_handle ?? $this->handle);
-    }
-    public function rewind($dir_handle = null) {
-        rewinddir($dir_handle ?? $this->handle);
-    }
-    public function close($dir_handle = null) {
-        closedir($dir_handle ?? $this->handle);
-    }
+final class Directory {
+    public readonly string $path;
+    public readonly mixed $handle;
+    // dir()'s constructor path (readonly properties initialise in class scope).
+    public static function __open($path, $handle) { $d = new Directory(); $d->path = $path; $d->handle = $handle; return $d; }
+    public function read(): string|false { return readdir($this->handle); }
+    public function rewind(): void { rewinddir($this->handle); }
+    public function close(): void { closedir($this->handle); }
+}
 }
 interface SeekableIterator extends Iterator {
     public function seek(int $offset);

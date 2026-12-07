@@ -3250,6 +3250,7 @@ impl<'m> super::Vm<'m> {
         let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
         // Abstract/interface-declared methods exist in Zend's function table
         // even without a body — the reflect walk covers them.
+        if let Some((_, decl, _)) = self.find_method_reflect(cid, m.as_bytes()) { if super::host_reflect::prelude_helper_method(&self.classes[decl].file, m.as_bytes()) { return Ok(Zval::Bool(false)); } }
         Ok(Zval::Bool(
             resolve_method_runtime(&self.classes, cid, m.as_bytes()).is_some()
                 || self.find_method_reflect(cid, m.as_bytes()).is_some(),

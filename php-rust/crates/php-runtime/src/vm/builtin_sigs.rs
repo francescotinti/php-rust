@@ -7,6 +7,7 @@
 use php_types::{PhpStr, Zval};
 
 include!("builtin_sigs_data.rs");
+include!("builtin_msigs_data.rs");
 
 pub(super) fn sig(args: &[Zval]) -> Zval {
     let name = match args.first().map(|v| v.deref_clone()) {
@@ -20,10 +21,29 @@ pub(super) fn sig(args: &[Zval]) -> Zval {
     }
 }
 
+/// `__builtin_msig($class, $method)`: the packed signature of a method a
+/// builtin class declares itself (a tentative return type starts with `!`).
+pub(super) fn msig(args: &[Zval]) -> Zval {
+    let arg = |i: usize| match args.get(i).map(|v| v.deref_clone()) {
+        Some(Zval::Str(s)) => Some(s.as_bytes().to_ascii_lowercase()),
+        _ => None,
+    };
+    let (Some(class), Some(method)) = (arg(0), arg(1)) else { return Zval::Bool(false) };
+    let class = class.strip_prefix(b"\\").unwrap_or(&class);
+    let Ok(i) = MSIGS.binary_search_by(|(n, _)| (*n).cmp(class)) else { return Zval::Bool(false) };
+    for m in MSIGS[i].1.split(|&b| b == 0x1d) {
+        if let Some(rest) = m.strip_prefix(method.as_slice()).and_then(|r| r.strip_prefix(b"\x1c")) {
+            return Zval::Str(PhpStr::new(rest.to_vec()));
+        }
+    }
+    Zval::Bool(false)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn sorted_for_binary_search() {
         assert!(super::SIGS.windows(2).all(|w| w[0].0 < w[1].0));
+        assert!(super::MSIGS.windows(2).all(|w| w[0].0 < w[1].0));
     }
 }

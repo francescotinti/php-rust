@@ -174,10 +174,7 @@ function dir($directory, $context = null) {
     if ($handle === false) {
         return false;
     }
-    $d = new Directory();
-    $d->path = $directory;
-    $d->handle = $handle;
-    return $d;
+    return Directory::__open($directory, $handle);
 }
 function stream_select(&$read, &$write, &$except, $seconds, $microseconds = null) {
     $r = __stream_select($read ?? [], $write ?? [], $except ?? [], $seconds, $microseconds);
