@@ -104,7 +104,6 @@ class DateTimeZone {
         }
         return $out;
     }
-    public function __toString() { return $this->__name; }
     public static function listAbbreviations() { return timezone_abbreviations_list(); }
     // Identifier zones only (offset/abbreviation zones: false), from zone.tab.
     public function getLocation(): array|false { return DateTimeZone::__type($this->__name) === 3 ? __tz_location($this->__name) : false; }

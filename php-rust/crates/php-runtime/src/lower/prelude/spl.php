@@ -582,7 +582,7 @@ class RecursiveIteratorIterator implements OuterIterator {
 // a plain array kept dense via array_splice; the iteration cursor is a plain
 // index that runs bottom-up (FIFO) or top-down (LIFO). Offsets index from the
 // iteration head: $stack[0] is the most recently pushed element (oracle).
-class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess {
+class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess, Serializable {
     const IT_MODE_LIFO = 2;
     const IT_MODE_FIFO = 0;
     const IT_MODE_DELETE = 1;
@@ -590,6 +590,32 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess {
     protected $__items = [];
     protected $__pos = 0;
     protected $__mode = 0; // FIFO|KEEP; SplStack flips to LIFO
+    // `__serialize` shape of spl_dllist.c: [flags, items, members].
+    public function __serialize(): array {
+        $m = get_object_vars($this);
+        unset($m['__items'], $m['__pos'], $m['__mode']);
+        return [$this->__mode | ($this instanceof SplQueue || $this instanceof SplStack ? 4 : 0), $this->__items, $m];
+    }
+    public function __unserialize(array $data): void {
+        $this->__mode = ((int)($data[0] ?? 0)) & 3;
+        $this->__items = array_values((array)($data[1] ?? []));
+        foreach ($data[2] ?? [] as $k => $v) { $this->$k = $v; }
+    }
+    // Serializable (spl_dllist.c): `i:<flags>;` then `:<value>` per element.
+    public function serialize() {
+        $out = 'i:' . ($this->__mode | ($this instanceof SplQueue || $this instanceof SplStack ? 4 : 0)) . ';';
+        foreach ($this->__items as $v) { $out .= ':' . serialize($v); }
+        return $out;
+    }
+    public function unserialize($data) {
+        if (!preg_match('/^i:(\d+);/', $data, $m)) { throw new UnexpectedValueException('Error at offset 0 of ' . strlen($data) . ' bytes'); }
+        $this->__mode = ((int)$m[1]) & 3; $this->__items = []; $o = strlen($m[0]);
+        while ($o < strlen($data)) {
+            $r = $data[$o] === ':' ? __unserialize_prefix($data, $o + 1) : false;
+            if ($r === false) { throw new UnexpectedValueException("Error at offset $o of " . strlen($data) . ' bytes'); }
+            $this->__items[] = $r[0]; $o = $r[1];
+        }
+    }
     private function __lifo() { return ($this->__mode & self::IT_MODE_LIFO) === self::IT_MODE_LIFO; }
     private function __real($index, $method) {
         $n = count($this->__items);
@@ -815,11 +841,47 @@ class SplMinHeap extends SplHeap {
 class SplMaxHeap extends SplHeap {
     protected function compare($value1, $value2) { return $value1 <=> $value2; }
 }
-class SplObjectStorage implements Countable, Iterator, ArrayAccess {
+class SplObjectStorage implements Countable, SeekableIterator, Serializable, ArrayAccess {
     private $__objs = [];  // spl_object_id => object (strong ref, as ext/spl)
     private $__data = [];  // spl_object_id => attached info
     private $__pos = 0;
     private $__ids = [];   // iteration snapshot (rewind)
+    // `__serialize` shape of spl_observer.c: [[obj, info, ...], members].
+    public function __serialize(): array {
+        $flat = [];
+        foreach ($this->__objs as $id => $o) { $flat[] = $o; $flat[] = $this->__data[$id]; }
+        $m = get_object_vars($this);
+        unset($m['__objs'], $m['__data'], $m['__pos'], $m['__ids']);
+        return [$flat, $m];
+    }
+    public function __unserialize(array $data): void {
+        $flat = array_values((array)($data[0] ?? []));
+        for ($i = 0; $i + 1 < count($flat); $i += 2) { $this->__attach($flat[$i], $flat[$i + 1]); }
+        foreach ($data[1] ?? [] as $k => $v) { $this->$k = $v; }
+    }
+    // Serializable (spl_observer.c): `x:i:<n>` then `;<obj>,<info>` per entry, `;m:<members>`.
+    public function serialize() {
+        $out = 'x:i:' . count($this->__objs);
+        foreach ($this->__objs as $id => $o) { $out .= ';' . serialize($o) . ',' . serialize($this->__data[$id]); }
+        $m = get_object_vars($this);
+        unset($m['__objs'], $m['__data'], $m['__pos'], $m['__ids']);
+        return $out . ';m:' . serialize($m);
+    }
+    public function unserialize($data) {
+        $bad = 'Error at offset %d of ' . strlen($data) . ' bytes';
+        if (!preg_match('/^x:i:(\d+)/', $data, $m)) { throw new UnexpectedValueException(sprintf($bad, 0)); }
+        $o = strlen($m[0]);
+        for ($n = (int)$m[1]; $n > 0; $n--) {
+            $r = ($data[$o] ?? '') === ';' ? __unserialize_prefix($data, $o + 1) : false;
+            if ($r === false || !is_object($r[0]) || ($data[$r[1]] ?? '') !== ',') { throw new UnexpectedValueException(sprintf($bad, $o)); }
+            $i = __unserialize_prefix($data, $r[1] + 1);
+            if ($i === false) { throw new UnexpectedValueException(sprintf($bad, $r[1])); }
+            $this->__attach($r[0], $i[0]); $o = $i[1];
+        }
+        $r = substr($data, $o, 3) === ';m:' ? __unserialize_prefix($data, $o + 3) : false;
+        if ($r === false || !is_array($r[0])) { throw new UnexpectedValueException(sprintf($bad, $o)); }
+        foreach ($r[0] as $k => $v) { $this->$k = $v; }
+    }
     private function __attach($object, $info) {
         $id = spl_object_id($object);
         $this->__objs[$id] = $object;
@@ -887,7 +949,7 @@ class SplObjectStorage implements Countable, Iterator, ArrayAccess {
         return $this->__data[$id];
     }
 }
-class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
+class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Countable {
     private $storage = [];
     private $__keys = [];
     private $__pos = 0;
@@ -908,6 +970,9 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         foreach ($data[2] ?? [] as $k => $v) { $this->$k = $v; }
         $this->__keys = array_keys($this->storage);
     }
+    // Serializable (spl_array.c): `x:i:<flags>;<storage>;m:<members>`.
+    public function serialize() { $d = $this->__serialize(); return 'x:i:' . $d[0] . ';' . serialize($d[1]) . ';m:' . serialize($d[2]); }
+    public function unserialize($data) { $this->__unserialize(__spl_unser_array(static::class, $data)); }
     public function rewind() { $this->__keys = array_keys($this->storage); $this->__pos = 0; }
     public function valid() { return $this->__pos < count($this->__keys); }
     public function current() { return $this->storage[$this->__keys[$this->__pos]]; }
@@ -952,7 +1017,7 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
         return new static($cur);
     }
 }
-class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
+class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Countable {
     private $storage = [];
     public function __construct($array = []) { $this->storage = (array)$array; }
     // `__serialize` shape of spl_array.c: [flags, storage, members, iteratorClass]
@@ -967,6 +1032,9 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         $this->storage = (array)($data[1] ?? []);
         foreach ($data[2] ?? [] as $k => $v) { $this->$k = $v; }
     }
+    // Serializable (spl_array.c): `x:i:<flags>;<storage>;m:<members>`.
+    public function serialize() { $d = $this->__serialize(); return 'x:i:' . $d[0] . ';' . serialize($d[1]) . ';m:' . serialize($d[2]); }
+    public function unserialize($data) { $this->__unserialize(__spl_unser_array(static::class, $data)); }
     // The iterator class lives off-object (no extra property in dumps / casts).
     private static $__iterClass;
     public function getIterator() { $c = $this->getIteratorClass(); return new $c($this->storage); }
@@ -1506,4 +1574,16 @@ class SplFixedArray implements IteratorAggregate, ArrayAccess, Countable, JsonSe
         return $it;
     }
     public function jsonSerialize(): array { return $this->__storage; }
+}
+
+// `x:i:<flags>;<storage>;m:<members>` (ArrayObject/ArrayIterator::unserialize)
+// as the `__unserialize` data array.
+function __spl_unser_array($cls, $data) {
+    $bad = 'Error at offset %d of ' . strlen($data) . ' bytes';
+    if (!preg_match('/^x:i:(\d+);/', $data, $m)) { throw new UnexpectedValueException(sprintf($bad, 0)); }
+    $s = __unserialize_prefix($data, strlen($m[0]));
+    if ($s === false || substr($data, $s[1], 3) !== ';m:') { throw new UnexpectedValueException(sprintf($bad, strlen($m[0]))); }
+    $mem = __unserialize_prefix($data, $s[1] + 3);
+    if ($mem === false || !is_array($mem[0])) { throw new UnexpectedValueException(sprintf($bad, $s[1])); }
+    return [(int)$m[1], $s[0], $mem[0], null];
 }

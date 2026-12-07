@@ -6,6 +6,9 @@
 //! A class declaring `__toString` itself declares `Stringable` last; a class
 //! declaring no interface takes its parent's table REVERSED (oracle: A = [I,
 //! Stringable], `B extends A` = [Stringable, I], `C extends B` = [I, Stringable]).
+//! An internal (prelude) class always starts from its parent's table reversed,
+//! adds each declared interface followed by that interface's table reversed,
+//! and a `__toString` puts Stringable first (zend_register_internal_class).
 
 use super::{ClassId, Vm};
 
@@ -21,6 +24,21 @@ impl Vm<'_> {
             if own && !declared.contains(&sid) {
                 declared.push(sid);
             }
+        }
+        if self.classes[c].file.as_ref() == b"prelude" && !self.classes[c].interfaces.is_empty() {
+            out.reverse();
+            if let Some(sid) = self.stringable_id.filter(|s| declared.contains(s) && !out.contains(s)) {
+                declared.retain(|&d| d != sid);
+                out.insert(0, sid);
+            }
+            for d in declared {
+                for x in std::iter::once(d).chain(self.zend_iface_order(d).into_iter().rev()) {
+                    if !out.contains(&x) {
+                        out.push(x);
+                    }
+                }
+            }
+            return out;
         }
         if declared.is_empty() {
             out.reverse();

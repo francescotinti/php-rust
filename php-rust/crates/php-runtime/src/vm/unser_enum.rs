@@ -35,4 +35,18 @@ impl<'m> Vm<'m> {
         ctx.failed = true;
         Ok(Zval::Bool(false))
     }
+
+    /// `__unserialize_prefix($s, $offset)`: the value serialized at `$offset`
+    /// and the offset after it, `[value, end]`, or false (the SPL
+    /// `Serializable::unserialize` formats concatenate several values).
+    pub(super) fn ho_unserialize_prefix(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let s = convert::to_zstr_cast(&args.first().map(Zval::deref_clone).unwrap_or(Zval::Null), &mut self.diags);
+        let off = convert::to_long_cast(&args.get(1).map(Zval::deref_clone).unwrap_or(Zval::Long(0)), &mut self.diags).max(0) as usize;
+        let Some((ser, n)) = s.as_bytes().get(off..).and_then(crate::unserialize::parse_prefix) else { return Ok(Zval::Bool(false)) };
+        let v = self.vm_ser_to_zval(ser)?;
+        let mut a = PhpArray::new();
+        let _ = a.append(v);
+        let _ = a.append(Zval::Long((off + n) as i64));
+        Ok(Zval::Array(Rc::new(a)))
+    }
 }

@@ -434,7 +434,7 @@ class PhpToken implements Stringable {
 interface Stringable {
     public function __toString(): string;
 }
-interface Throwable {}
+interface Throwable extends Stringable {}
 interface Traversable {}
 interface Iterator extends Traversable {
     public function current(): mixed;

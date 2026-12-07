@@ -1122,12 +1122,11 @@ impl<'f> Lowerer<'f> {
             None => None,
         };
         // Marker interfaces (D-23.7: global `UnitEnum`/`BackedEnum`) + user `implements` (in-namespace).
-        let mut iface_names: Vec<Box<[u8]>> = vec![(b"UnitEnum" as &[u8]).into()];
+        // Zend's order: the declared interfaces, then UnitEnum, BackedEnum.
+        let mut iface_names: Vec<Box<[u8]>> = en.implements.iter().flat_map(|imp| imp.types.iter().map(|id| self.resolve_class(id))).collect();
+        iface_names.push((b"UnitEnum" as &[u8]).into());
         if enum_backing.is_some() {
             iface_names.push((b"BackedEnum" as &[u8]).into());
-        }
-        if let Some(imp) = &en.implements {
-            iface_names.extend(imp.types.iter().map(|id| self.resolve_class(id)));
         }
         let interfaces = self.resolve_interfaces(&iface_names, line)?;
 
