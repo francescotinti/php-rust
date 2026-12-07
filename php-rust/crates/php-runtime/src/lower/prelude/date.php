@@ -21,6 +21,11 @@ class DateException extends Exception {}
 class DateInvalidTimeZoneException extends DateException {}
 class DateMalformedPeriodStringException extends DateException {}
 class DateMalformedIntervalStringException extends DateException {}
+class DateMalformedStringException extends DateException {}
+class DateInvalidOperationException extends DateException {}
+class DateError extends Error {}
+class DateObjectError extends DateError {}
+class DateRangeError extends DateError {}
 // phpr models instants as UTC unix timestamps; the carried zone label (IANA
 // name or "±HH:MM" offset) resolves through the __tz_* host builtins (TZif
 // reader, D-DT3) for construction, formatting and calendar arithmetic.
@@ -139,7 +144,7 @@ class DateTime implements DateTimeInterface {
             }
             $r = __strtotime_tz($parse, null, $this->__tz);
             if ($r === false) {
-                throw new Exception("DateTime::__construct(): Failed to parse time string ($datetime)");
+                throw new DateMalformedStringException("Failed to parse time string ($datetime)");
             }
             $this->__ts = $r[0];
             if ($r[1] !== null) { $this->__tz = $r[1]; }
@@ -249,6 +254,11 @@ class DateTime implements DateTimeInterface {
         $this->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year));
         return $this;
     }
+    // ISO-8601 week date: week 1 holds January 4th; days overflow like setDate.
+    public function setISODate($year, $week, $dayOfWeek = 1) {
+        $dow = (int) gmdate('N', gmmktime(0, 0, 0, 1, 4, $year));
+        return $this->setDate($year, 1, 4 - ($dow - 1) + ($week - 1) * 7 + ($dayOfWeek - 1));
+    }
     public function setTime($hour, $minute, $second = 0) {
         $w = $this->__ts + $this->getOffset();
         $this->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)));
@@ -274,7 +284,8 @@ class DateTime implements DateTimeInterface {
         // Relative math runs on this instance's zone (wall-clock preserving
         // across DST), not the process default.
         $r = __strtotime_tz($modifier, $this->__ts, $this->__tz);
-        if ($r !== false) { $this->__ts = $r[0]; }
+        if ($r === false) { throw new DateMalformedStringException("DateTime::modify(): Failed to parse time string ($modifier)"); }
+        $this->__ts = $r[0];
         return $this;
     }
     public function add($interval) { $this->__ts = $this->__apply($interval, 1); return $this; }
@@ -369,6 +380,12 @@ class DateTime implements DateTimeInterface {
     }
 }
 class DateInterval {
+    public static function createFromDateString(string $datetime): DateInterval {
+        if (__interval_from_date_string($datetime) === false) {
+            throw new DateMalformedIntervalStringException("Unknown or bad format ($datetime)");
+        }
+        return @date_interval_create_from_date_string($datetime);
+    }
     public $y = 0;
     public $m = 0;
     public $d = 0;
@@ -408,7 +425,7 @@ class DateTimeImmutable implements DateTimeInterface {
             }
             $r = __strtotime_tz($parse, null, $this->__tz);
             if ($r === false) {
-                throw new Exception("DateTimeImmutable::__construct(): Failed to parse time string ($datetime)");
+                throw new DateMalformedStringException("Failed to parse time string ($datetime)");
             }
             $this->__ts = $r[0];
             if ($r[1] !== null) { $this->__tz = $r[1]; }
@@ -485,6 +502,10 @@ class DateTimeImmutable implements DateTimeInterface {
         $c->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year));
         return $c;
     }
+    public function setISODate($year, $week, $dayOfWeek = 1) {
+        $dow = (int) gmdate('N', gmmktime(0, 0, 0, 1, 4, $year));
+        return $this->setDate($year, 1, 4 - ($dow - 1) + ($week - 1) * 7 + ($dayOfWeek - 1));
+    }
     public function setTime($hour, $minute, $second = 0, $microsecond = 0) {
         $c = clone $this;
         $w = $this->__ts + $this->getOffset();
@@ -509,7 +530,7 @@ class DateTimeImmutable implements DateTimeInterface {
     public function modify($modifier) {
         // Relative math runs on this instance's zone (see DateTime::modify).
         $r = __strtotime_tz($modifier, $this->__ts, $this->__tz);
-        if ($r === false) { return false; }
+        if ($r === false) { throw new DateMalformedStringException("DateTimeImmutable::modify(): Failed to parse time string ($modifier)"); }
         $c = clone $this; $c->__ts = $r[0]; return $c;
     }
     public function add($interval) { $c = clone $this; $c->__ts = $this->__apply($interval, 1); return $c; }
@@ -589,16 +610,29 @@ function date_diff($base, $target, $absolute = false) {
 }
 function date_add($object, $interval) { return $object->add($interval); }
 function date_sub($object, $interval) { return $object->sub($interval); }
-function date_modify($object, $modifier) { return $object->modify($modifier); }
+function date_modify(DateTime $object, string $modifier): DateTime|false {
+    try { return $object->modify($modifier); } catch (DateMalformedStringException $e) {
+        \__warning_from_caller('date_modify(): ' . substr($e->getMessage(), strlen('DateTime::modify(): ')));
+        return false;
+    }
+}
 function date_date_set($object, $year, $month, $day) { return $object->setDate($year, $month, $day); }
 function date_time_set($object, $hour, $minute, $second = 0) { return $object->setTime($hour, $minute, $second); }
 function date_timestamp_set($object, $timestamp) { return $object->setTimestamp($timestamp); }
+function date_isodate_set(DateTime $object, int $year, int $week, int $dayOfWeek = 1): DateTime { return $object->setISODate($year, $week, $dayOfWeek); }
+function date_offset_get(DateTimeInterface $object): int { return $object->getOffset(); }
+function date_timezone_get(DateTimeInterface $object): DateTimeZone|false { return $object->getTimezone(); }
+function date_timezone_set(DateTime $object, DateTimeZone $timezone): DateTime { return $object->setTimezone($timezone); }
+function date_get_last_errors(): array|false { return DateTime::getLastErrors(); }
 function date_create_from_format($format, $datetime, $timezone = null) { return DateTime::createFromFormat($format, $datetime, $timezone); }
 function date_create_immutable_from_format($format, $datetime, $timezone = null) { return DateTimeImmutable::createFromFormat($format, $datetime, $timezone); }
 function date_interval_format($object, $format) { return $object->format($format); }
 function date_interval_create_from_date_string($datetime) {
     $p = __interval_from_date_string($datetime);
-    if ($p === false) { return false; }
+    if ($p === false) {
+        \__warning_from_caller("date_interval_create_from_date_string(): Unknown or bad format ($datetime)");
+        return false;
+    }
     $iv = new DateInterval("PT0S");
     $iv->y = $p['y']; $iv->m = $p['m']; $iv->d = $p['d'];
     $iv->h = $p['h']; $iv->i = $p['i']; $iv->s = $p['s'];
@@ -620,6 +654,7 @@ class DatePeriod implements IteratorAggregate {
     public $include_end_date = false;
     public function __construct($start, $interval = null, $end = null, $options = 0) {
         if (is_string($start)) {
+            \__deprecated_from_caller('Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead');
             $options = is_int($interval) ? $interval : 0;
             $p = DatePeriod::__iso($start);
             $start = $p[0]; $interval = $p[1]; $end = $p[2];
@@ -648,11 +683,13 @@ class DatePeriod implements IteratorAggregate {
         foreach ($parts as $part) {
             if ($part !== '' && $part[0] === 'R') { $rec = (int) substr($part, 1); }
             elseif ($part !== '' && $part[0] === 'P') { $iv = new DateInterval($part); }
-            elseif ($start === null) { $start = new DateTime($part); }
-            else { $end = new DateTime($part); }
+            else {
+                try { $d = new DateTime($part); } catch (DateMalformedStringException $e) { $d = null; $iv = null; break; }
+                if ($start === null) { $start = $d; } else { $end = $d; }
+            }
         }
         if ($start === null || $iv === null || ($rec === null && $end === null)) {
-            throw new DateMalformedPeriodStringException("DatePeriod::__construct(): Unknown or bad format ($iso)");
+            throw new DateMalformedPeriodStringException("Unknown or bad format ($iso)");
         }
         return [$start, $iv, $end ?? $rec];
     }

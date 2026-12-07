@@ -281,14 +281,15 @@ impl<'m> Vm<'m> {
         let caller_depth = std::mem::take(&mut self.suppress_depth);
         let caller_marks = std::mem::take(&mut self.suppress_marks);
         let caller_silence = std::mem::take(&mut self.silence_saved);
-        if let Some(&outer) = caller_silence.first() {
+        if let Some(&(outer, _)) = caller_silence.first() {
             self.error_level = outer;
         }
         if let Some(st) = self.fibers.get_mut(&id) {
             let (d, m, s) = std::mem::take(&mut st.suppress);
             self.suppress_depth = d;
             self.suppress_marks = m;
-            self.silence_saved = s;
+            // Parked frame indices are relative to the fiber's baseline.
+            self.silence_saved = s.into_iter().map(|(l, f)| (l, f + baseline)).collect();
             if !self.silence_saved.is_empty() && self.error_level & !4437 != 0 {
                 self.error_level &= 4437;
             }
@@ -310,8 +311,9 @@ impl<'m> Vm<'m> {
         // error_reporting() write inside the fiber still propagates out.
         let fiber_depth = std::mem::replace(&mut self.suppress_depth, caller_depth);
         let fiber_marks = std::mem::replace(&mut self.suppress_marks, caller_marks);
-        let fiber_silence = std::mem::replace(&mut self.silence_saved, caller_silence);
-        if let Some(&outer) = fiber_silence.first() {
+        let fiber_silence: Vec<(i64, usize)> =
+            std::mem::replace(&mut self.silence_saved, caller_silence).into_iter().map(|(l, f)| (l, f.saturating_sub(baseline))).collect();
+        if let Some(&(outer, _)) = fiber_silence.first() {
             if self.error_level & !4437 == 0 && outer & !4437 != 0 {
                 self.error_level = outer;
             }

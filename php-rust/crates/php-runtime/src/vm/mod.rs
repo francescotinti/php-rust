@@ -211,7 +211,7 @@ struct FiberState<'m> {
     /// error_reporting levels), parked at suspend: error suppression is
     /// per-execution-context in PHP, so the caller's `@$fiber->start()` must
     /// not silence diagnostics raised inside the fiber body (and vice versa).
-    suppress: (u32, Vec<usize>, Vec<i64>),
+    suppress: (u32, Vec<usize>, Vec<(i64, usize)>),
 }
 
 /// The currently-running fiber context (GEN-4), pushed while a fiber executes.
@@ -3236,7 +3236,7 @@ pub struct Vm<'m> {
     /// restores conditionally, END_SILENCE style: only when the current level
     /// is still fatal-only and the saved one was not (an `error_reporting($x)`
     /// call inside the region survives it — bug27731/bug33771).
-    silence_saved: Vec<i64>,
+    silence_saved: Vec<(i64, usize)>, // (saved level, frame index of the `@`)
     /// The data superglobals (`$_SERVER`, …), indexed by
     /// [`crate::bytecode::SUPERGLOBAL_NAMES`]. Stored VM-wide (not per-frame) so a
     /// superglobal resolves by name from any unit/frame — an included file reads

@@ -185,6 +185,30 @@ impl<'m> Vm<'m> {
     /// today); a generator resume passes the parked frame's depth, so an
     /// exception uncaught inside the generator surfaces at the resume site (the
     /// resumer then pops the dead generator frame).
+    /// A throwable leaving `@` regions abandons them (their `Op::SuppressEnd`
+    /// is skipped): those opened at frame `from` or deeper — the frames the
+    /// exception unwinds out of (in the catching frame itself, an open region
+    /// must lie inside the `try`). Outer regions stay active, like Zend's
+    /// live-range cleanup. Drops the diagnostics raised under the abandoned
+    /// regions and restores the level END_SILENCE style, innermost first: a
+    /// level changed inside the region survives (bug33771). `@` silences
+    /// warnings, not engine errors / thrown objects (step 48).
+    fn abandon_silence(&mut self, from: usize) {
+        let keep = self.silence_saved.iter().position(|&(_, f)| f >= from).unwrap_or(self.silence_saved.len());
+        if let Some(&outer) = self.suppress_marks.get(keep) {
+            self.diags.truncate(outer);
+            self.diags_rendered = self.diags_rendered.min(outer);
+        }
+        self.suppress_marks.truncate(keep);
+        self.suppress_depth = self.suppress_depth.min(keep as u32);
+        while self.silence_saved.len() > keep {
+            let (saved, _) = self.silence_saved.pop().expect("len > keep");
+            if self.error_level & !4437 == 0 && saved & !4437 != 0 {
+                self.error_level = saved;
+            }
+        }
+    }
+
     pub(super) fn unwind(&mut self, e: PhpError, floor: usize) -> Option<PhpError> {
         log::debug!(
             target: "phpr::exc",
@@ -194,25 +218,6 @@ impl<'m> Vm<'m> {
             floor,
             self.frames.len()
         );
-        // A throwable propagating out of an `@` abandons that suppression region
-        // (its `Op::SuppressEnd` is skipped): drop the diagnostics raised under it
-        // and reset, so a later `catch` resumes with suppression cleared (step 48;
-        // `@` silences warnings, not engine errors / thrown objects).
-        if let Some(&outer) = self.suppress_marks.first() {
-            self.diags.truncate(outer);
-            self.diags_rendered = self.diags_rendered.min(outer);
-            self.suppress_marks.clear();
-            self.suppress_depth = 0;
-        }
-        // Unwind the abandoned silence regions innermost-first, each with
-        // END_SILENCE's conditional restore: a level changed inside the
-        // region survives the exception (bug33771: 30711 set before the
-        // throw is what error_reporting() reads after the catch).
-        while let Some(saved) = self.silence_saved.pop() {
-            if self.error_level & !4437 == 0 && saved & !4437 != 0 {
-                self.error_level = saved;
-            }
-        }
         // The in-flight Throwable object. A user `throw` of an object is itself
         // (EXC-1). An engine error (EXC-3a) is resolved to its prelude class by
         // name and a Throwable is synthesized carrying its message; if the class
@@ -230,9 +235,15 @@ impl<'m> Vm<'m> {
                 match self.class_index.get(name.as_bytes()).copied() {
                     Some(cid) => match self.synthesize_throwable_at(cid, &msg, loc) {
                         Ok(v) => v,
-                        Err(_) => return Some(e),
+                        Err(_) => {
+                            self.abandon_silence(0);
+                            return Some(e);
+                        }
                     },
-                    None => return Some(e),
+                    None => {
+                        self.abandon_silence(0);
+                        return Some(e);
+                    }
                 }
             }
         };
@@ -307,6 +318,7 @@ impl<'m> Vm<'m> {
                 if let PhpError::Thrown(v) = &e {
                     self.gc_note(v);
                 }
+                self.abandon_silence(top);
                 return None;
             }
             if top == floor {
@@ -319,6 +331,7 @@ impl<'m> Vm<'m> {
                 if self.uncaught_throwable.is_none() {
                     self.uncaught_throwable = Some(obj);
                 }
+                self.abandon_silence(floor);
                 return Some(e);
             }
             // An unwound frame drops its locals/stack/iterators without running

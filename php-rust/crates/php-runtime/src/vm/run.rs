@@ -6912,7 +6912,7 @@ impl<'m> super::Vm<'m> {
                     // down to the fatal-only bits (never silence fatals). The
                     // masked value is what error_reporting() reads inside the
                     // region — PHPUnit's handler declines diagnostics on it.
-                    self.silence_saved.push(self.error_level);
+                    self.silence_saved.push((self.error_level, top));
                     if self.error_level & !4437 != 0 {
                         self.error_level &= 4437;
                     }
@@ -6931,7 +6931,7 @@ impl<'m> super::Vm<'m> {
                     // still fatal-only and the saved one was not — an
                     // error_reporting($x) inside the region survives it
                     // (bug27731).
-                    if let Some(saved) = self.silence_saved.pop() {
+                    if let Some((saved, _)) = self.silence_saved.pop() {
                         if self.error_level & !4437 == 0 && saved & !4437 != 0 {
                             self.error_level = saved;
                         }
