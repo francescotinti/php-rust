@@ -44,12 +44,16 @@ impl<'a> super::FnCompiler<'a> {
         // Snapshot the scope depth outside the try (its own level) so the goto router
         // can tell an outside-the-body target from an inside-the-body one.
         let outer_scope_len = self.scope_path.len();
+        // `Nop` delivers the pending diagnostics (S-195): what an earlier statement raised must reach a throwing
+        // error handler OUTSIDE this try, and what the body raised INSIDE it — not at a later flush point.
+        self.emit(Op::Nop);
         let start = self.here();
         if has_finally {
             // Route control transfers in the body/catches through this finally.
             self.finally_scopes.push(FinallyScope { sites: Vec::new(), loop_depth: self.loops.len() });
         }
         self.block(body)?;
+        self.emit(Op::Nop);
         let body_end = self.here();
         let after_body = self.emit(Op::Jump(Addr::MAX)); // normal completion → finally / after
         let catch_addr = self.here();

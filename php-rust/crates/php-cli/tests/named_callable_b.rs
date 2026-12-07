@@ -427,3 +427,31 @@ t(4, function(){ $c=(new A)->m(...); try { $r = @$u1 . 'x'; return $c->bindTo(nu
 #4 "caught:Undefined variable $u1""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 37 (S-195): a pending diagnostic is delivered at the `try` boundary — outside the try that follows it, inside the one it arose in.
+#[test]
+fn the_thirty_seventh_review_pending_diagnostic_meets_a_try_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s) { throw new ErrorException(substr($s, 0, 22)); });
+class A { function m() { return 1; } }
+function w() { return "5 apples" + 1; }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()), "\n"; } catch (\Throwable $e) { echo 'outside: ', $e->getMessage(), "\n"; } }
+t(1, function () { $x = "5 apples" + 1; try { $r = (new A)->m(...)->bindTo(null); } catch (ErrorException $e) { return 'CAUGHT IN BIND TRY'; } return 'no'; });
+t(2, function () { $x = w(); try { $r = (fn() => 1)->bindTo(null, 'ArrayObject'); } finally { echo '[finally ran]'; } return 'no'; });
+t(3, function () { try { $x = w(); } catch (ErrorException $e) { echo '[origin]'; } try { return (new A)->m(...)->bindTo(null) === null; } catch (ErrorException $e) { return 'bind:' . $e->getMessage(); } });
+t(4, function () { try { $x = [$u1, (new A)->m(...)->bindTo(null)]; } catch (ErrorException $e) { return ['c', $e->getMessage()]; } });
+t(5, function () { $x = w(); try { echo '<in>'; } catch (ErrorException $e) { return 'caught in echo try'; } return 'r'; });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 outside: A non-numeric value en
+#2 outside: A non-numeric value en
+#3 [origin]"bind:Cannot unbind $this of"
+#4 ["c","Undefined variable $u1"]
+#5 outside: A non-numeric value en"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

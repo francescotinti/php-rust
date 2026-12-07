@@ -1015,8 +1015,8 @@ impl<'m> Vm<'m> {
         } else {
             return Ok(false);
         };
-        // At once (a throwing handler is caught around the bind itself), and alone in the queue: what was pending goes
-        // first, or the handler's own output would render this one raw.
+        // At once (a throwing handler is caught around the bind itself), and alone in the queue: what this statement
+        // left pending goes first (an older statement's was delivered at the `try` boundary, see `try_stmt`).
         let line = self.cur_line(self.frames.len() - 1);
         self.flush_diags(line)?;
         self.diags.push(Diag::Warning(msg + ", this will be an error in PHP 9"));

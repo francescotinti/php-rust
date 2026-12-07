@@ -7015,7 +7015,7 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                 }
-                Op::Nop => {}
+                Op::Nop => if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; },
             }
         }
     }
