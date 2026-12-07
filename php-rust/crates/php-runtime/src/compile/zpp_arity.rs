@@ -851,6 +851,7 @@ static ARITY: &[(&[u8], u8, u8)] = &[
     (b"spl_autoload_functions", 0, 0),
     (b"spl_autoload_register", 0, 3),
     (b"spl_autoload_unregister", 1, 1),
+    (b"spl_classes", 0, 0),
     (b"spl_object_hash", 1, 1),
     (b"spl_object_id", 1, 1),
     (b"sprintf", 1, 255),
