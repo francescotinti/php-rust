@@ -1469,6 +1469,10 @@ l'oracle e vanno preservati:
 ### 3.48 🟡 Riflessione delle proprietà 8.4: hook, final (trovata 2026-12-07, branch perf-2)
 
 `getProperties()` elenca anche le statiche, nell'ordine di Zend (dichiarazioni proprie prima delle ereditate; per le classi interne prima il genitore) e applica `$filter`; `isVirtual/hasHooks/hasHook/isPrivateSet/isProtectedSet/isAbstract` e i bit 512/2048/4096/64 di `getModifiers()` seguono PHP, e una proprietà astratta (`abstract public int $p { get; }`) non ha più uno slot. Restano: `getHooks()`/`getHook()` danno `[]`/`null` (i corpi degli hook non sono ReflectionMethod in phpr); `final` esplicito su una proprietà non è modellato (`isFinal()` vale solo per l'implicito di `private(set)`); i privati del prelude di Exception/Error si chiamano `previous, trace, traceString` (PHP: `string, trace, previous`) e ArrayObject/ArrayIterator espongono `storage`.
+
+### 3.49 🟡 `DateInterval::createFromDateString`: modello "from_string" (trovata 2026-12-07, branch perf-2)
+
+PHP 8.3+ conserva la stringa (`var_dump`/`(array)` mostrano solo `from_string`/`date_string`) e `add()` applica la parte relativa di timelib (giorno della settimana, `N weekdays`, `next week` = lunedì successivo; `first/last day of` ignorati), mentre `sub()` lancia `DateInvalidOperationException` per le forme speciali. phpr accetta solo coppie `N unità` (`2 days ago`, `next month`, `monday`, `3 weekdays` → `Unknown or bad format`), non segnala "contains non-relative elements" e materializza un intervallo y/m/d ordinario. Prova: `/tmp/sw/iv2.php` (sessione 2026-12-07). Serve un port del ramo relativo di timelib, con attenzione a CarbonInterval, che estende DateInterval.
 ### Changelog di questo documento
 
 Storico congelato: `doc/archive/DIVERGENCES_CHANGELOG_2026-07.md` (07-09 →
