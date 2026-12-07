@@ -1479,6 +1479,12 @@ impl<'m> super::Vm<'m> {
                 args.len()
             )));
         }
+        for i in args.len() - n_callbacks..args.len() { // ZPP "+f(f)": comparators are checked before the arrays
+            let cb = args[i].deref_clone();
+            if let Some(r) = (!matches!(cb, Zval::Closure(_))).then(|| self.callback_reason(&cb)).flatten() {
+                return Err(PhpError::TypeError(format!("{name}(): Argument #{} must be a valid callback, {r}", i + 1)));
+            }
+        }
         // Peel off the comparators from the end: the last is the key comparator
         // when the key uses USER, otherwise the value comparator; a second one
         // (the `_uassoc` forms) is always the value comparator.
@@ -4825,7 +4831,10 @@ impl<'m> super::Vm<'m> {
             Key::from_bytes(b"stream_type"),
             Zval::Str(PhpStr::new(stream_type.as_bytes().to_vec())),
         );
-        arr.insert(Key::from_bytes(b"mode"), Zval::Str(PhpStr::new(s.mode.clone())));
+        let mode = if s.uri.starts_with(b"php://memory") || s.uri.starts_with(b"php://temp") { // temp-stream modes (strpbrk "wa+")
+            if s.mode.contains(&b'a') { b"a+b".to_vec() } else if s.mode.iter().any(|c| matches!(c, b'w' | b'+')) { b"w+b".to_vec() } else { b"rb".to_vec() }
+        } else { s.mode.clone() };
+        arr.insert(Key::from_bytes(b"mode"), Zval::Str(PhpStr::new(mode)));
         arr.insert(Key::from_bytes(b"unread_bytes"), Zval::Long(0));
         arr.insert(Key::from_bytes(b"seekable"), Zval::Bool(seekable));
         if !is_gz || via_zlib_wrapper {
