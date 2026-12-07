@@ -13,12 +13,49 @@ use super::*;
 /// its call site, name, args.
 pub(super) type NativeFrame = (usize, usize, usize, Box<[u8]>, Vec<Zval>);
 
+/// A running builtin that may call back into PHP: the depth its callees'
+/// frames get, its name and args. Zend renders such a callee's call site as
+/// `[internal function]` followed by the builtin's own frame.
+pub(super) type HostCall = (usize, &'static [u8], Vec<Zval>);
+
+/// The builtins whose callbacks/magic methods get a builtin frame in traces
+/// (`call_user_func(_array)` compile to direct calls in Zend: none).
+fn calls_back(name: &[u8]) -> Option<&'static [u8]> {
+    const NAMES: &[&[u8]] = &[
+        b"array_all", b"array_any", b"array_diff_uassoc", b"array_diff_ukey", b"array_filter", b"array_find",
+        b"array_find_key", b"array_intersect_uassoc", b"array_intersect_ukey", b"array_map", b"array_reduce",
+        b"array_udiff", b"array_udiff_assoc", b"array_udiff_uassoc", b"array_uintersect", b"array_uintersect_assoc",
+        b"array_uintersect_uassoc", b"array_walk", b"array_walk_recursive", b"class_exists", b"enum_exists",
+        b"forward_static_call", b"forward_static_call_array", b"interface_exists", b"iterator_apply",
+        b"iterator_count", b"iterator_to_array", b"json_encode", b"mb_ereg_replace_callback",
+        b"preg_replace_callback", b"preg_replace_callback_array", b"serialize", b"spl_autoload_call",
+        b"trait_exists", b"uasort", b"uksort", b"unserialize", b"usort",
+    ];
+    NAMES.iter().copied().find(|n| *n == name)
+}
+
 impl Vm<'_> {
     /// Pass `r` through; an engine error (not a user throw, exit or fatal)
     /// first records the builtin's frame for the trace.
     pub(super) fn native_err(&mut self, top: usize, name: &[u8], args: &[Zval], r: Result<Zval, PhpError>) -> Result<Zval, PhpError> {
         if let Err(e) = &r {
             if !matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) {
+                // Zend compiles call_user_func(_array) to a direct call: no frame.
+                if matches!(name, b"call_user_func" | b"call_user_func_array") {
+                    return r;
+                }
+                // A compile-time arity error names the builtin in its message;
+                // the call's own args are gone (exact for the common 0-arg case).
+                if name == b"__arity_error" {
+                    let msg = match e { PhpError::ArgumentCountError(m) | PhpError::Error(m) | PhpError::TypeError(m) => m.as_bytes(), _ => b"" };
+                    let Some(p) = msg.windows(2).position(|w| w == b"()") else { return r };
+                    let (shown, func) = (msg[..p].to_vec().into_boxed_slice(), &*self.frames[top].func as *const _ as usize);
+                    self.native_frame = Some((top + 1, self.frames[top].ip, func, shown, Vec::new()));
+                    return r;
+                }
+                if name.starts_with(b"__") {
+                    return r;
+                }
                 let display = name.rsplit(|&b| b == b'\\').next().unwrap_or(name);
                 let func = &*self.frames[top].func as *const _ as usize;
                 self.native_frame = Some((top + 1, self.frames[top].ip, func, display.into(), args.iter().map(Zval::deref_clone).collect()));
@@ -66,5 +103,75 @@ impl Vm<'_> {
         fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(a)));
         let _ = arr.append(Zval::Array(Rc::new(fr)));
         true
+    }
+
+    /// Record a running builtin that may call back (see [`HostCall`]); returns
+    /// whether it was recorded (the caller pops it after the call).
+    pub(super) fn host_call_enter(&mut self, name: &[u8], args: &[Zval]) -> bool {
+        let Some(name) = calls_back(name) else { return false };
+        self.host_calls.push((self.frames.len(), name, args.iter().map(Zval::deref_clone).collect()));
+        true
+    }
+
+    /// The running builtin whose callee is frame `k`, if any.
+    pub(super) fn host_call_at(&self, k: usize) -> Option<&HostCall> {
+        self.host_calls.iter().rev().find(|h| h.0 == k)
+    }
+
+    /// [`Self::host_call_enter`] for a by-reference-first builtin (`usort`):
+    /// the shown first arg is the array in the caller's slot.
+    pub(super) fn host_call_enter_ref(&mut self, name: &[u8], slot: Slot, rest: &[Zval]) -> bool {
+        if calls_back(name).is_none() {
+            return false;
+        }
+        let top = self.frames.len() - 1;
+        let mut shown = vec![self.frames[top].slots.get(slot as usize).map(Zval::deref_clone).unwrap_or(Zval::Null)];
+        shown.extend(rest.iter().cloned());
+        self.host_call_enter(name, &shown)
+    }
+
+    /// Pop the record [`Self::host_call_enter`] pushed (if it did), passing `r` through.
+    pub(super) fn host_call_leave<T>(&mut self, rec: bool, r: T) -> T {
+        if rec {
+            self.host_calls.pop();
+        }
+        r
+    }
+
+    /// Trace entry `#i` for the builtin `h` that called the previous entry back.
+    pub(super) fn push_host_frame(s: &mut Vec<u8>, arr: &mut PhpArray, i: &mut usize, file: &[u8], line: i64, h: &HostCall) {
+        let (_, name, args) = h;
+        let joined = args.iter().map(format_bt_arg).collect::<Vec<_>>().join(", ");
+        s.extend_from_slice(format!("#{i} ").as_bytes());
+        s.extend_from_slice(file);
+        s.extend_from_slice(format!("({line}): ").as_bytes());
+        s.extend_from_slice(name);
+        s.extend_from_slice(format!("({joined})\n").as_bytes());
+        let mut fr = PhpArray::new();
+        fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file.to_vec())));
+        fr.insert(Key::from_bytes(b"line"), Zval::Long(line));
+        fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(name.to_vec())));
+        let mut a = PhpArray::new();
+        for v in args {
+            let _ = a.append(v.clone());
+        }
+        fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(a)));
+        let _ = arr.append(Zval::Array(Rc::new(fr)));
+        *i += 1;
+    }
+
+    /// The `debug_backtrace` entry of builtin `h` (see [`Self::push_host_frame`]).
+    pub(super) fn host_bt_frame(h: &HostCall, file: php_types::ZStr, line: Line, ignore_args: bool) -> BtFrame {
+        BtFrame {
+            internal: false,
+            function: PhpStr::new(h.1.to_vec()),
+            file,
+            line,
+            class: None,
+            is_static: false,
+            object: None,
+            args: if ignore_args { Vec::new() } else { h.2.clone() },
+            is_eval: false,
+        }
     }
 }

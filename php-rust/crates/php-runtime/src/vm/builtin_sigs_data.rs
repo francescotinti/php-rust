@@ -110,6 +110,7 @@ pub(super) static SIGS: &[(&[u8], &[u8])] = &[
     (b"class_parents", b"array|false\x1eobject_or_class\x1f\x1f\x1f\x1eautoload\x1fbool\x1fo\x1fT"),
     (b"class_uses", b"array|false\x1eobject_or_class\x1f\x1f\x1f\x1eautoload\x1fbool\x1fo\x1fT"),
     (b"clearstatcache", b"void\x1eclear_realpath_cache\x1fbool\x1fo\x1fF\x1efilename\x1fstring\x1fo\x1fS:"),
+    (b"clone", b"object\x1eobject\x1fobject\x1f\x1f\x1ewithProperties\x1farray\x1fo\x1fA"),
     (b"closedir", b"void\x1edir_handle\x1f\x1fo\x1fN"),
     (b"compact", b"array\x1evar_name\x1f\x1f\x1f\x1evar_names\x1f\x1fov\x1f"),
     (b"connection_aborted", b"int"),

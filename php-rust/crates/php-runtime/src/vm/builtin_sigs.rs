@@ -8,6 +8,7 @@ use php_types::{PhpStr, Zval};
 
 include!("builtin_sigs_data.rs");
 include!("builtin_msigs_data.rs");
+include!("builtin_ext_data.rs");
 
 pub(super) fn sig(args: &[Zval]) -> Zval {
     let name = match args.first().map(|v| v.deref_clone()) {
@@ -17,6 +18,19 @@ pub(super) fn sig(args: &[Zval]) -> Zval {
     let name = name.strip_prefix(b"\\").unwrap_or(&name);
     match SIGS.binary_search_by(|(n, _)| (*n).cmp(name)) {
         Ok(i) => Zval::Str(PhpStr::new(SIGS[i].1.to_vec())),
+        Err(_) => Zval::Bool(false),
+    }
+}
+
+/// `__builtin_ext($name)`: the extension php reports for a registry builtin, or false.
+pub(super) fn ext(args: &[Zval]) -> Zval {
+    let name = match args.first().map(|v| v.deref_clone()) {
+        Some(Zval::Str(s)) => s.as_bytes().to_ascii_lowercase(),
+        _ => return Zval::Bool(false),
+    };
+    let name = name.strip_prefix(b"\\").unwrap_or(&name);
+    match EXTS.binary_search_by(|(n, _)| (*n).cmp(name)) {
+        Ok(i) => Zval::Str(PhpStr::new(EXT_NAMES[EXTS[i].1 as usize].as_bytes().to_vec())),
         Err(_) => Zval::Bool(false),
     }
 }

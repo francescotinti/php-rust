@@ -120,6 +120,7 @@ static PARAMS: &[Row] = &[
     (b"class_parents", false, &[(b"object_or_class", X), (b"autoload", B(true))]),
     (b"class_uses", false, &[(b"object_or_class", X), (b"autoload", B(true))]),
     (b"clearstatcache", false, &[(b"clear_realpath_cache", B(false)), (b"filename", S(b""))]),
+    (b"clone", false, &[(b"object", X), (b"withProperties", X)]),
     (b"closedir", false, &[(b"dir_handle", N)]),
     (b"compact", true, &[(b"var_name", X)]),
     (b"constant", false, &[(b"name", X)]),

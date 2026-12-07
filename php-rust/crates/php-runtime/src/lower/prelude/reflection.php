@@ -636,7 +636,7 @@ class ReflectionParameter implements Reflector {
             elseif (is_object($v)) {
                 $d = ($v instanceof UnitEnum) ? '\\' . get_class($v) . '::' . $v->name : 'new \\' . get_class($v) . '(...)';
             }
-            elseif (is_array($v)) { $d = str_replace("\n", '', var_export($v, true)); }
+            elseif (is_array($v)) { $d = __reflect_fmt_array($v); }
             else { $d = var_export($v, true); }
             $s .= ' = ' . $d;
         }
@@ -909,6 +909,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public function getEndLine() { return $this->__info['endLine'] ?? false; }
     public function isUserDefined() { return ($this->__info['file'] ?? false) !== false; }
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
+    public function getExtensionName() { return $this->isInternal() && !$this instanceof ReflectionMethod ? __builtin_ext($this->name) : false; }
     public function isClosure() { return $this->__closure !== null; }
     // Anonymous = a genuine `function () {}` literal; a first-class callable
     // or method-backed closure reports the named function (Zend checks the
@@ -960,7 +961,8 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     }
     // The PHP `Reflection::export` string for a function (ext/reflection golden output).
     public function __toString() {
-        $src = ($this->__info['file'] ?? false) !== false ? '<user>' : '<internal>';
+        $ext = ($this->__info['file'] ?? false) !== false ? false : $this->getExtensionName();
+        $src = ($this->__info['file'] ?? false) !== false ? '<user>' : ($ext === false ? '<internal>' : "<internal:$ext>");
         $kind = $this->__closure !== null ? 'Closure' : 'Function';
         $s = "$kind [ $src function {$this->name} ] {\n";
         if (($this->__info['file'] ?? false) !== false) {
@@ -1430,6 +1432,17 @@ function __reflect_builtin_info($name) {
         'doc' => false, 'isGenerator' => false, 'byRef' => false];
 }
 // [params descriptors, return type text] of a packed builtin signature.
+// An array default as Zend's format_default_value prints it: `[a, b]` for a
+// list, `[k => v, ...]` otherwise, nested the same way.
+function __reflect_fmt_array($v) {
+    $list = array_is_list($v);
+    $out = [];
+    foreach ($v as $k => $e) {
+        $es = is_array($e) ? __reflect_fmt_array($e) : ($e === null ? 'NULL' : var_export($e, true));
+        $out[] = $list ? $es : var_export($k, true) . ' => ' . $es;
+    }
+    return '[' . implode(', ', $out) . ']';
+}
 function __reflect_unpack_sig($sig, $declClass, $declFunc) {
     $parts = explode("\x1e", $sig);
     $params = [];

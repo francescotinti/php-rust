@@ -25,7 +25,14 @@ impl<'p> Vm<'p> {
             return f(self, args);
         }
         let saved = self.json_last_error;
+        // The JsonException's trace starts at the json call (native_frame.rs),
+        // like Zend's internal-function frame.
+        let top = self.frames.len() - 1;
+        let name: &[u8] = if flags_at == 1 { b"json_encode" } else { b"json_decode" };
+        let func = &*self.frames[top].func as *const _ as usize;
+        self.native_frame = Some((top + 1, self.frames[top].ip, func, name.into(), args.iter().map(Zval::deref_clone).collect()));
         let r = f(self, args);
+        self.native_frame = None;
         if let Err(PhpError::Thrown(Zval::Object(o))) = &r {
             let cid = o.borrow().class_id as usize;
             if self.class_index.get(&b"jsonexception"[..]).copied() == Some(cid) {

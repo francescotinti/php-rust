@@ -2537,7 +2537,7 @@ impl<'m> super::Vm<'m> {
         if self.first_arg_is_trait_name(&args) {
             return Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_parents")) else {
+        let Some(cid) = self.class_arg_or_warn(args.into_iter().next(), "class_parents")? else {
             return Ok(Zval::Bool(false));
         };
         let mut arr = php_types::PhpArray::new();
@@ -2582,7 +2582,7 @@ impl<'m> super::Vm<'m> {
             }
             return Ok(Zval::Array(Rc::new(arr)));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_implements")) else {
+        let Some(cid) = self.class_arg_or_warn(args.into_iter().next(), "class_implements")? else {
             return Ok(Zval::Bool(false));
         };
         let mut arr = php_types::PhpArray::new();
@@ -2637,7 +2637,7 @@ impl<'m> super::Vm<'m> {
         if args.first().and_then(Self::engine_special_class_name).is_some() {
             return Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_uses"))
+        let Some(cid) = self.class_arg_or_warn(args.into_iter().next(), "class_uses")?
         else {
             return Ok(Zval::Bool(false));
         };
@@ -4459,8 +4459,10 @@ impl<'m> super::Vm<'m> {
             let mut outer = PhpArray::new();
             for bt in frames {
                 let mut e = PhpArray::new();
-                e.insert(k.k_file.clone(), Zval::Str(bt.file));
-                e.insert(k.k_line.clone(), Zval::Long(bt.line as i64));
+                if !bt.internal {
+                    e.insert(k.k_file.clone(), Zval::Str(bt.file));
+                    e.insert(k.k_line.clone(), Zval::Long(bt.line as i64));
+                }
                 e.insert(k.k_function.clone(), Zval::Str(bt.function));
                 if let Some(cls) = bt.class {
                     e.insert(k.k_class.clone(), Zval::Str(cls));
@@ -4506,7 +4508,11 @@ impl<'m> super::Vm<'m> {
                 .map(format_bt_arg)
                 .collect::<Vec<_>>()
                 .join(", ");
-            s.push_str(&format!("#{n} {file}({}): {callee}({argstr})\n", bt.line));
+            if bt.internal {
+                s.push_str(&format!("#{n} [internal function]: {callee}({argstr})\n"));
+            } else {
+                s.push_str(&format!("#{n} {file}({}): {callee}({argstr})\n", bt.line));
+            }
         }
         // Flush pending diagnostics first so the trace lands in output order, then
         // append to both streams (this is ordinary output, like an echo).

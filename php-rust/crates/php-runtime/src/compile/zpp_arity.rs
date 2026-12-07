@@ -118,6 +118,7 @@ static ARITY: &[(&[u8], u8, u8)] = &[
     (b"class_parents", 1, 2),
     (b"class_uses", 1, 2),
     (b"clearstatcache", 0, 2),
+    (b"clone", 1, 2),
     (b"closedir", 0, 1),
     (b"compact", 1, 255),
     (b"connection_aborted", 0, 0),

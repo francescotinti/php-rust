@@ -35,7 +35,7 @@ fn rczval_pattern_resta_nel_funnel() {
         ("php-runtime/src/vm/coroutines.rs", 1, "payload GenState"),
         ("php-runtime/src/vm/host.rs", 6, "payload Resource"),
         ("php-runtime/src/vm/mod.rs", 9, "payload Object/Resource (+1 2026-12-07: id-0 stdClass carrier for a date object's json view)"),
-        ("php-runtime/src/vm/run.rs", 2, "payload Object"),
+        ("php-runtime/src/vm/clone_op.rs", 2, "payload Object (the clone operator's copy + proxy wrapper, moved from run.rs 2026-12-07)"),
     ];
     let mut files = Vec::new();
     rs_files(crates, &mut files);

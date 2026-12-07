@@ -82,7 +82,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -834,7 +834,7 @@ pub fn vm_new<'m>(
         retired_main: None,
         lazy_init: HashMap::default(),
         lazy_props: HashMap::default(),
-        var_dump_debug: std::collections::HashMap::new(), native_frame: None,
+        var_dump_debug: std::collections::HashMap::new(), native_frame: None, host_calls: Vec::new(),
         stringify_args: std::collections::HashMap::new(),
         reflect_method_info_cache: HashMap::default(),
         lazy_options: HashMap::default(),
@@ -3587,6 +3587,7 @@ pub struct Vm<'m> {
     // (std map: the type crosses into php-builtins' `Ctx`, and the path is cold.)
     var_dump_debug: std::collections::HashMap<u32, Zval>,
     native_frame: Option<native_frame::NativeFrame>,
+    host_calls: Vec<native_frame::HostCall>,
     /// Scratch handoff from a string-coercing builtin's arg-walk to the builtin
     /// dispatch: each Stringable object argument's `__toString()` result, keyed
     /// by object id. Populated only while dispatching an unconditionally
@@ -8927,34 +8928,6 @@ impl<'m> Vm<'m> {
 
 
 
-    /// "object or class-name string" -> [`ClassId`] for `class_parents` /
-    /// `class_implements`: an object yields its class; a string is resolved against
-    /// the class table, and an unresolved one warns ("Class X does not exist and
-    /// could not be loaded") and yields `None` (the caller returns `false`). A
-    /// non-object/non-string also yields `None`.
-    fn class_arg_or_warn(&mut self, v: Zval, fname: &str) -> Option<ClassId> {
-        match v.deref_clone() {
-            Zval::Object(o) => Some(o.borrow().class_id as usize),
-            Zval::Str(s) => {
-                let raw = s.as_bytes();
-                let name = raw.strip_prefix(b"\\").unwrap_or(raw);
-                // These builtins autoload (their `$autoload` param defaults to
-                // true) — a swallowed autoloader throw degrades to not-found.
-                match self.resolve_class_autoload(name).ok().flatten() {
-                    Some(c) => Some(c),
-                    None => {
-                        self.diags.push(Diag::Warning(format!(
-                            "{fname}(): Class {} does not exist and could not be loaded",
-                            String::from_utf8_lossy(name)
-                        )));
-                        None
-                    }
-                }
-            }
-            _ => None,
-        }
-    }
-
     /// The name of the special engine class an argument denotes, if any:
     /// `Generator` / `Closure` are modelled as bare zvals with no `ClassId`, so
     /// the class-registry lookups (`class_parents` / `class_implements`) miss them
@@ -9902,8 +9875,14 @@ impl<'m> Vm<'m> {
         &mut self,
         name: &[u8],
         args: Vec<Zval>,
-        _out_index: usize,
+        out_index: usize,
     ) -> Result<(Zval, Zval, Option<Zval>), PhpError> {
+        let rec = self.host_call_enter(name, &args);
+        let r = self.dispatch_host_builtin_out_inner(name, args, out_index);
+        self.host_call_leave(rec, r)
+    }
+
+    fn dispatch_host_builtin_out_inner(&mut self, name: &[u8], args: Vec<Zval>, _: usize) -> Result<(Zval, Zval, Option<Zval>), PhpError> {
         let mut args = args;
         self.preg_coerce_stringables(name, &mut args)?;
         let (result, out) = match name {
@@ -10605,10 +10584,13 @@ impl<'m> Vm<'m> {
                 Some(cid) => (Some(PhpStr::new(&self.classes[cid].name[..])), f.this.clone()),
                 None => (None, None),
             };
+            let host = self.host_call_at(i);
+            let line = self.cur_line(i - 1);
             out.push(BtFrame {
+                internal: host.is_some(),
                 function,
-                file,
-                line: self.cur_line(i - 1),
+                file: file.clone(),
+                line,
                 class,
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(),
@@ -10616,6 +10598,11 @@ impl<'m> Vm<'m> {
                 args: if ignore_args { Vec::new() } else { self.unit_frame_args(i) },
                 is_eval: f.eval_origin().is_some(),
             });
+            if let Some(h) = host {
+                if limit == 0 || out.len() < limit {
+                    out.push(Self::host_bt_frame(h, file, line, ignore_args));
+                }
+            }
         }
         out
     }
@@ -11049,6 +11036,12 @@ impl<'m> Vm<'m> {
         slot: Slot,
         rest: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        let rec = self.host_call_enter_ref(name, slot, &rest);
+        let r = self.dispatch_host_builtin_ref_inner(name, slot, rest);
+        self.host_call_leave(rec, r)
+    }
+
+    fn dispatch_host_builtin_ref_inner(&mut self, name: &[u8], slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         match name {
             b"usort" => self.ho_usort(slot, rest),
             b"uasort" => self.ho_uasort(slot, rest),
@@ -13659,6 +13652,8 @@ impl<'m> Vm<'m> {
                 .map(|cid| self.classes[cid].name.as_ref());
             let is_static = frame.this.is_none();
 
+            let host = self.host_call_at(k);
+            let callsite_prelude = callsite_prelude || host.is_some();
             s.extend_from_slice(format!("#{i} ").as_bytes());
             if callsite_prelude {
                 s.extend_from_slice(b"[internal function]: ");
@@ -13708,6 +13703,10 @@ impl<'m> Vm<'m> {
             fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(argsarr)));
             let _ = arr.append(Zval::Array(Rc::new(fr)));
             i += 1;
+            // The builtin that called frame `k` back, at its own call site.
+            if let Some(h) = host {
+                Self::push_host_frame(&mut s, &mut arr, &mut i, file, line, h);
+            }
         }
         s.extend_from_slice(format!("#{i} {{main}}").as_bytes());
         (Zval::Array(Rc::new(arr)), s)
@@ -14955,11 +14954,13 @@ macro_rules! host_builtins {
                 $name: &[u8],
                 $args: &mut [Zval],
             ) -> Option<Result<Zval, PhpError>> {
-                let $vm = self;
-                match $name {
+                let rec = self.host_call_enter($name, $args);
+                let $vm = &mut *self;
+                let r = match $name {
                     $( $( $slit )|+ => Some($sbody) , )+
                     _ => None,
-                }
+                };
+                self.host_call_leave(rec, r)
             }
 
             /// Dispatch an evaluator-only *host* builtin emitted as
@@ -14975,11 +14976,13 @@ macro_rules! host_builtins {
                 if let Some(r) = self.dispatch_host_builtin_slice($name, &mut $args[..]) {
                     return r;
                 }
-                let $vm = self;
-                match $name {
+                let rec = self.host_call_enter($name, &$args);
+                let $vm = &mut *self;
+                let r = match $name {
                     $( $( $lit )|+ => $body , )+
                     _ => Err(undefined_builtin($name)),
-                }
+                };
+                self.host_call_leave(rec, r)
             }
         }
     };
@@ -15025,7 +15028,7 @@ host_builtins! {
     b"defined" => vm.ho_defined(args),
     b"constant" => vm.ho_constant(args),
     b"token_get_all" => vm.ho_token_get_all(args),
-    b"__highlight" => vm.ho_highlight(args), b"__builtin_sig" => Ok(builtin_sigs::sig(&args)), b"__builtin_msig" => Ok(builtin_sigs::msig(&args)), b"__unset_var" => vm.ho_unset_var(args), b"__nodiscard" => vm.ho_nodiscard(args), b"__deprecated_fn" => vm.ho_deprecated_fn(args), b"__void" => Ok(Zval::Null), b"popen" => vm.ho_popen(args), b"ob_list_handlers" => vm.ho_ob_list_handlers(), b"ob_implicit_flush" => vm.ho_ob_implicit_flush(args), b"pclose" => vm.ho_pclose(args), b"__deprecated_const" => { let m = args.first().map(|a| convert::to_zstr_cast(a, &mut vm.diags).as_bytes().to_vec()).unwrap_or_default(); vm.diags.push(Diag::Deprecated(String::from_utf8_lossy(&m).into_owned())); Ok(args.get(1).cloned().unwrap_or(Zval::Null)) }, b"get_defined_constants" => vm.ho_get_defined_constants(args), b"__arity_error" => Err(PhpError::ArgumentCountError(args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default())),
+    b"__highlight" => vm.ho_highlight(args), b"__builtin_sig" => Ok(builtin_sigs::sig(&args)), b"__builtin_ext" => Ok(builtin_sigs::ext(&args)), b"__builtin_msig" => Ok(builtin_sigs::msig(&args)), b"__unset_var" => vm.ho_unset_var(args), b"__nodiscard" => vm.ho_nodiscard(args), b"__deprecated_fn" => vm.ho_deprecated_fn(args), b"__void" => Ok(Zval::Null), b"popen" => vm.ho_popen(args), b"ob_list_handlers" => vm.ho_ob_list_handlers(), b"ob_implicit_flush" => vm.ho_ob_implicit_flush(args), b"pclose" => vm.ho_pclose(args), b"__deprecated_const" => { let m = args.first().map(|a| convert::to_zstr_cast(a, &mut vm.diags).as_bytes().to_vec()).unwrap_or_default(); vm.diags.push(Diag::Deprecated(String::from_utf8_lossy(&m).into_owned())); Ok(args.get(1).cloned().unwrap_or(Zval::Null)) }, b"get_defined_constants" => vm.ho_get_defined_constants(args), b"__arity_error" => Err(PhpError::ArgumentCountError(args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default())),
     b"get_included_files" => vm.ho_included_files(), b"get_required_files" => vm.ho_included_files(),
     b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args), b"__date_props" => vm.ho_date_props(args),
     b"forward_static_call" => vm.ho_forward_static_call(args, false), b"forward_static_call_array" => vm.ho_forward_static_call(args, true),
@@ -15198,6 +15201,7 @@ host_builtins! {
     b"__reflect_const_attr_new" => vm.ho_reflect_const_attr_new(args),
     b"__reflect_const_attr_args" => vm.ho_reflect_const_attr_args(args),
     b"get_object_vars" => vm.ho_get_object_vars(args),
+    b"clone" => vm.ho_clone(args),
     b"get_class_vars" => vm.ho_get_class_vars(args),
     b"register_shutdown_function" => vm.ho_register_shutdown_function(args),
     b"get_class_methods" => vm.ho_get_class_methods(args),
@@ -15506,7 +15510,9 @@ enum RelItem {
 }
 
 /// One reconstructed call-stack entry (see [`Vm::collect_backtrace`]).
-struct BtFrame {
+pub(super) struct BtFrame {
+    /// Called back by a builtin: no file/line (`[internal function]`).
+    internal: bool,
     // L-BT2 (S-153): the string fields are ZStr built ONCE at collect time —
     // the array form moves them into `Zval::Str` with no further copy (the
     // old Vec fields paid a second block copy in `ho_debug_backtrace`).

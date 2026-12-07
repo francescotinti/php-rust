@@ -422,6 +422,8 @@ impl<'m> Vm<'m> {
             }
         };
         let (trace, trace_string) = self.capture_trace();
+        // Consumed: a kept record would hold the call's args (object lifetimes, ids).
+        self.native_frame = None;
         if let Zval::Object(o) = &value {
             let mut b = o.borrow_mut();
             b.props
