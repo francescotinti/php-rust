@@ -81,7 +81,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -2961,6 +2961,7 @@ struct UnserCtx {
     targets: std::collections::HashSet<i64>,
     objs: std::collections::HashMap<i64, Zval>,
     cells: std::collections::HashMap<i64, Rc<RefCell<Zval>>>,
+    failed: bool, // a record failing the whole call (bad `E:` enum case): unserialize() is false
 }
 
 /// A container buffered in [`Vm::gc_ctr_roots`] as a possible cycle root
@@ -10289,7 +10290,8 @@ impl<'m> Vm<'m> {
         // `Zval::Ref` cell the `R:` occurrences then alias.
         let mut ctx = UnserCtx::default();
         crate::unserialize::collect_alias_targets(&s, &mut ctx.targets);
-        self.vm_ser_to_zval_slot(s, &mut ctx)
+        let v = self.vm_ser_to_zval_slot(s, &mut ctx)?;
+        Ok(if ctx.failed { Zval::Bool(false) } else { v })
     }
 
     /// Number one wire slot, resolve `R:`, and cell-wrap alias targets.
@@ -10418,6 +10420,7 @@ impl<'m> Vm<'m> {
                 }
                 obj
             }
+            Ser::Enum(spec) => return self.unser_enum(&spec, slot, ctx),
             Ser::CObject(class, payload) => {
                 // Legacy `Serializable` record: instantiate without the
                 // constructor and hand the raw payload to `->unserialize()`.

@@ -144,6 +144,18 @@ fn ser_body(out: &mut Vec<u8>, v: &Zval, sc: &mut SerCtx) -> Result<(), PhpError
         Zval::Object(o) => {
             let obj = o.borrow();
             let cname = obj.class_name.as_bytes();
+            // An enum case: `E:<len>:"Class:Case";` (no properties).
+            if obj.info.is_enum_case {
+                let mut s = cname.to_vec();
+                s.push(b':');
+                if let Some(Zval::Str(c)) = obj.props.get(b"name".as_slice()) {
+                    s.extend_from_slice(c.as_bytes());
+                }
+                out.extend_from_slice(format!("E:{}:\"", s.len()).as_bytes());
+                out.extend_from_slice(&s);
+                out.extend_from_slice(b"\";");
+                return Ok(());
+            }
             // A record staged by the VM for a legacy `Serializable` object
             // (its `serialize()` already produced the raw payload): emit
             // `C:<len>:"<class>":<len>:{<payload>}`; a missing payload (PHP:
