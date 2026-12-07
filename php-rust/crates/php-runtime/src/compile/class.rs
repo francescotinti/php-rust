@@ -35,6 +35,9 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
     // for the prop-init thunk (whose `PropSet` ops carry names, not keys).
     let mut flat_defaults: Vec<(Box<[u8]>, Box<[u8]>, Option<&Expr>, Option<&crate::hir::TypeHint>, Option<&crate::hir::ReflectType>)> = Vec::new();
     let mut vis_entries: Vec<(Box<[u8]>, PropVis)> = Vec::new();
+    // `__*` properties declared by prelude classes are engine state, invisible
+    // to userland views of the object (ObjectInfo::is_internal).
+    let mut internal_keys: Vec<Box<[u8]>> = Vec::new();
     // Property hooks (step 50), flattened parent-first like the layout: a
     // most-derived `get`/`set` overrides the inherited one. A *virtual* hooked
     // property (no backing) is excluded from the object layout below.
@@ -53,6 +56,9 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             } else {
                 p.name.clone()
             };
+            if ctx.classes[x].file.as_ref() == b"prelude" && p.name.starts_with(b"__") && !internal_keys.contains(&skey) {
+                internal_keys.push(skey.clone());
+            }
             if p.get_hook.is_some() || p.set_hook.is_some() {
                 let inherited_backed = backed_seen.contains(p.name.as_ref());
                 let entry = prop_hooks.entry(p.name.clone()).or_insert(PropHooks {
@@ -450,7 +456,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         is_abstract: cd.is_abstract,
         props_layout,
         prop_defaults,
-        info: Rc::new(ObjectInfo::from_entries_typed(vis_entries, prop_type_displays)),
+        info: Rc::new(ObjectInfo::from_entries_typed(vis_entries, prop_type_displays).with_internal(internal_keys)),
         methods,
         methods_ci,
         abstract_methods: cd.abstract_methods.clone(),

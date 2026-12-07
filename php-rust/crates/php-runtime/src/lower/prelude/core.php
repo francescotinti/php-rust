@@ -12,6 +12,7 @@ final class HashContext {
     public $__algo = '';
     public $__buf = '';
     public $__key = null;
+    public function __debugInfo() { return ['algo' => $this->__algo]; }
 }
 function hash_init($algo, $flags = 0, $key = '') {
     try { hash($algo, ''); } catch (ValueError $e) {

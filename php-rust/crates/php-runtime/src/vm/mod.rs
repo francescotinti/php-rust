@@ -9805,7 +9805,7 @@ impl<'m> Vm<'m> {
             // The scope's view of the declared name: its resolved slot, a plain
             // dynamic slot (a parent's private is invisible here), or denied.
             let slot = match resolve_prop_access(&self.classes, cid, name, cur) {
-                PropAccess::Slot { key: k, .. } => Some(k),
+                PropAccess::Slot { key: k, .. } => if o.borrow().info.is_internal(&k) { continue } else { Some(k) },
                 PropAccess::Dynamic => None,
                 PropAccess::Denied { .. } => continue,
             };
@@ -18788,7 +18788,7 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
                 let mut arr = PhpArray::new();
                 for (key, val) in ob.props.iter() {
                     // An uninitialized typed property is absent from the cast.
-                    if matches!(val, Zval::Undef) {
+                    if matches!(val, Zval::Undef) || ob.info.is_internal(key) {
                         continue;
                     }
                     // Zend keys: public plain, private `\0Class\0name` (the raw

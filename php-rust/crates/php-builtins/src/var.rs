@@ -367,11 +367,11 @@ pub(crate) fn dump(
             let count = obj
                 .props
                 .iter()
-                .filter(|(k, v)| !matches!(v, Zval::Undef) && !pdo_hidden_prop(k))
+                .filter(|(k, v)| !matches!(v, Zval::Undef) && !pdo_hidden_prop(k) && !obj.info.is_internal(k))
                 .count();
             out.extend_from_slice(format!(")#{} ({}) {{\n", obj.id, count).as_bytes());
             for (k, val) in obj.props.iter() {
-                if pdo_hidden_prop(k) {
+                if pdo_hidden_prop(k) || obj.info.is_internal(k) {
                     continue;
                 }
                 let (disp, vis) = php_types::unmangle_prop_key(k, &obj.info);
@@ -557,6 +557,9 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
             // An opaque handle class (GdImage) exports none at all.
             if !php_types::is_opaque_handle_class(obj.class_name.as_bytes()) {
                 for (k, val) in obj.props.iter() {
+                    if obj.info.is_internal(k) {
+                        continue;
+                    }
                     let (disp, _) = php_types::unmangle_prop_key(k, &obj.info);
                     spaces(out, level + 2);
                     export_str(out, disp);
@@ -745,7 +748,7 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
                 return;
             }
             for (k, val) in obj.props.iter() {
-                if pdo_hidden_prop(k) || opaque {
+                if pdo_hidden_prop(k) || obj.info.is_internal(k) || opaque {
                     continue;
                 }
                 let (disp, vis) = php_types::unmangle_prop_key(k, &obj.info);

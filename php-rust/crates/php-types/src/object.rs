@@ -584,11 +584,26 @@ pub struct ObjectInfo {
     /// payload: its "property" keys are actually array keys, so a canonical
     /// integer key serializes as `i:N` (array semantics) rather than `s:…`.
     pub opaque_array_keys: bool,
+    /// Storage keys of engine-internal properties (`__*` slots declared by
+    /// prelude classes): kept for clone/serialize, hidden from every userland
+    /// view (var_dump, print_r, var_export, `(array)`, get_object_vars, …).
+    internal: Vec<Box<[u8]>>,
 }
 
 impl ObjectInfo {
+    /// Mark `keys` as engine-internal (see the `internal` field).
+    pub fn with_internal(mut self, keys: Vec<Box<[u8]>>) -> Self {
+        self.internal = keys;
+        self
+    }
+
+    /// Whether storage key `key` is an engine-internal property.
+    pub fn is_internal(&self, key: &[u8]) -> bool {
+        !self.internal.is_empty() && self.internal.iter().any(|k| k.as_ref() == key)
+    }
+
     pub fn from_entries(entries: Vec<(Box<[u8]>, PropVis)>) -> Self {
-        ObjectInfo { entries, types: Vec::new(), is_enum_case: false, opaque_array_keys: false }
+        ObjectInfo { entries, types: Vec::new(), is_enum_case: false, opaque_array_keys: false, internal: Vec::new() }
     }
 
     /// Like [`Self::from_entries`] but carrying the declared property type displays
@@ -597,13 +612,13 @@ impl ObjectInfo {
         entries: Vec<(Box<[u8]>, PropVis)>,
         types: Vec<(Box<[u8]>, Box<[u8]>)>,
     ) -> Self {
-        ObjectInfo { entries, types, is_enum_case: false, opaque_array_keys: false }
+        ObjectInfo { entries, types, is_enum_case: false, opaque_array_keys: false, internal: Vec::new() }
     }
 
     /// `ObjectInfo` for an enum case singleton (step 23, D-23.5). The synthetic
     /// `name`/`value` properties are public.
     pub fn enum_case(entries: Vec<(Box<[u8]>, PropVis)>) -> Self {
-        ObjectInfo { entries, types: Vec::new(), is_enum_case: true, opaque_array_keys: false }
+        ObjectInfo { entries, types: Vec::new(), is_enum_case: true, opaque_array_keys: false, internal: Vec::new() }
     }
 
     /// `ObjectInfo` for the synthetic carrier of an object's `__serialize()`
@@ -614,6 +629,7 @@ impl ObjectInfo {
             types: Vec::new(),
             is_enum_case: false,
             opaque_array_keys: true,
+            internal: Vec::new(),
         }
     }
 

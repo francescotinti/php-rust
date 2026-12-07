@@ -626,6 +626,12 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess {
     public function setIteratorMode($mode) { $this->__mode = (int)$mode; }
     public function getIteratorMode() { return $this->__mode; }
     public function toArray() { return $this->__items; }
+    // spl_dllist_object_get_debug_info: the iterator flags (SplStack/SplQueue
+    // carry the fixed-mode bit 4) and the elements in list order.
+    public function __debugInfo() {
+        $fix = ($this instanceof SplStack || $this instanceof SplQueue) ? 4 : 0;
+        return ["\0SplDoublyLinkedList\0flags" => $this->__mode | $fix, "\0SplDoublyLinkedList\0dllist" => $this->__items];
+    }
     public function rewind(): void { $this->__pos = $this->__lifo() ? count($this->__items) - 1 : 0; }
     public function valid(): bool { return $this->__pos >= 0 && $this->__pos < count($this->__items); }
     public function current(): mixed { return $this->valid() ? $this->__items[$this->__pos] : null; }
