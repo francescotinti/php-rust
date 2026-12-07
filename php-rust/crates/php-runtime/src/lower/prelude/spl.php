@@ -1005,7 +1005,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
 // `IteratorIterator` wraps any Traversable as a concrete `Iterator`, resolving an
 // `IteratorAggregate` to its inner iterator once at construction; protocol calls
 // delegate to the inner. `getInnerIterator()` returns the wrapped iterator.
-class IteratorIterator implements Iterator {
+class IteratorIterator implements OuterIterator {
     private $__it;
     public function __construct($iterator) {
         if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
@@ -1402,48 +1402,111 @@ class AppendIterator implements OuterIterator {
 }
 // `SplFixedArray`: a fixed-size, integer-indexed array. Backed by `$__storage`
 // filled with nulls to `$__size`; out-of-range offsets throw RuntimeException.
-class SplFixedArray implements ArrayAccess, Countable, Iterator {
-    private $__storage = [];
-    private $__size = 0;
-    private $__pos = 0;
-    public function __construct($size = 0) {
-        $this->__size = $size;
-        for ($i = 0; $i < $size; $i++) { $this->__storage[$i] = null; }
+final class InternalIterator implements Iterator {
+    public $__src;
+    private $__i = 0;
+    private function __construct() {}
+    public function current(): mixed {
+        if ($this->__i >= $this->__src->__size) { throw new OutOfBoundsException('Index invalid or out of range'); }
+        return $this->__src->__storage[$this->__i];
     }
-    public function getSize() { return $this->__size; }
-    public function setSize($size) {
+    public function key(): mixed { return $this->__i; }
+    public function next(): void { $this->__i++; }
+    public function valid(): bool { return $this->__i < $this->__src->__size; }
+    public function rewind(): void { $this->__i = 0; }
+}
+
+class SplFixedArray implements IteratorAggregate, ArrayAccess, Countable, JsonSerializable {
+    // Public only for InternalIterator's live reads; hidden like every prelude `__` property.
+    public $__storage = [];
+    public $__size = 0;
+    public function __construct(int $size = 0) {
+        if ($size < 0) { throw new ValueError('SplFixedArray::__construct(): Argument #1 ($size) must be greater than or equal to 0'); }
+        $this->__size = $size;
+        $this->__storage = $size > 0 ? array_fill(0, $size, null) : [];
+    }
+    // spl_offset_convert_to_long: canonical integer strings, bools and floats
+    // (deprecated when fractional) index; anything else is a TypeError.
+    private static function __index($i) {
+        if (is_int($i)) { return $i; }
+        if (is_bool($i)) { return (int) $i; }
+        if (is_float($i)) {
+            if ($i != (int) $i) { \__deprecated_from_caller('Implicit conversion from float ' . var_export($i, true) . ' to int loses precision'); }
+            return (int) $i;
+        }
+        if (is_string($i) && (string) (int) $i === $i) { return (int) $i; }
+        if (is_resource($i)) {
+            \__warning_from_caller('Resource ID#' . (int) $i . ' used as offset, casting to integer (' . (int) $i . ')');
+            return (int) $i;
+        }
+        throw new TypeError('Cannot access offset of type ' . get_debug_type($i) . ' on SplFixedArray');
+    }
+    public function __wakeup(): void {}
+    public function __serialize(): array {
+        $out = $this->__storage;
+        foreach (get_object_vars($this) as $k => $v) { $out[$k] = $v; }
+        return $out;
+    }
+    public function __unserialize(array $data): void {
+        $this->__storage = [];
+        foreach ($data as $k => $v) {
+            if (is_int($k)) { $this->__storage[] = $v; } else { $this->$k = $v; }
+        }
+        $this->__size = count($this->__storage);
+    }
+    public function __debugInfo() { return $this->__serialize(); }
+    public function count(): int { return $this->__size; }
+    public function toArray(): array { return $this->__storage; }
+    public static function fromArray(array $array, bool $preserveKeys = true): SplFixedArray {
+        if (!$preserveKeys) {
+            $a = new SplFixedArray(count($array));
+            $a->__storage = array_values($array);
+            return $a;
+        }
+        $n = 0;
+        foreach ($array as $k => $v) {
+            if (!is_int($k) || $k < 0) { throw new InvalidArgumentException('array must contain only positive integer keys'); }
+            if ($k + 1 > $n) { $n = $k + 1; }
+        }
+        $a = new SplFixedArray($n);
+        foreach ($array as $k => $v) { $a->__storage[$k] = $v; }
+        return $a;
+    }
+    public function getSize(): int { return $this->__size; }
+    public function setSize(int $size) {
+        if ($size < 0) { throw new ValueError('SplFixedArray::setSize(): Argument #1 ($size) must be greater than or equal to 0'); }
         if ($size < $this->__size) {
-            for ($i = $size; $i < $this->__size; $i++) { unset($this->__storage[$i]); }
+            $this->__storage = array_slice($this->__storage, 0, $size);
         } else {
             for ($i = $this->__size; $i < $size; $i++) { $this->__storage[$i] = null; }
         }
         $this->__size = $size;
         return true;
     }
-    public function count() { return $this->__size; }
-    public function toArray() { return $this->__storage; }
-    public function offsetExists($i) { return $i >= 0 && $i < $this->__size; }
-    public function offsetGet($i) {
-        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException("Index invalid or out of range"); }
+    public function offsetExists($index): bool {
+        $i = self::__index($index);
+        return $i >= 0 && $i < $this->__size && $this->__storage[$i] !== null;
+    }
+    public function offsetGet($index): mixed {
+        $i = self::__index($index);
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException('Index invalid or out of range'); }
         return $this->__storage[$i];
     }
-    public function offsetSet($i, $v) {
-        if ($i === null) { throw new Error("[] operator not supported for SplFixedArray"); }
-        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException("Index invalid or out of range"); }
-        $this->__storage[$i] = $v;
+    public function offsetSet($index, mixed $value): void {
+        if ($index === null) { throw new Error('[] operator not supported for SplFixedArray'); }
+        $i = self::__index($index);
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException('Index invalid or out of range'); }
+        $this->__storage[$i] = $value;
     }
-    public function offsetUnset($i) {
-        if ($i >= 0 && $i < $this->__size) { $this->__storage[$i] = null; }
+    public function offsetUnset($index): void {
+        $i = self::__index($index);
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException('Index invalid or out of range'); }
+        $this->__storage[$i] = null;
     }
-    public function rewind() { $this->__pos = 0; }
-    public function valid() { return $this->__pos < $this->__size; }
-    public function current() { return $this->__storage[$this->__pos]; }
-    public function key() { return $this->__pos; }
-    public function next() { $this->__pos++; }
-    public static function fromArray($array) {
-        $a = new SplFixedArray(count($array));
-        $i = 0;
-        foreach ($array as $v) { $a[$i] = $v; $i++; }
-        return $a;
+    public function getIterator(): Iterator {
+        $it = unserialize('O:16:"InternalIterator":0:{}'); // skips the private constructor
+        $it->__src = $this;
+        return $it;
     }
+    public function jsonSerialize(): array { return $this->__storage; }
 }

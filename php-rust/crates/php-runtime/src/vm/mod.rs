@@ -13569,11 +13569,10 @@ impl<'m> Vm<'m> {
         if !self.instance_of(cid, throwable_id) {
             return;
         }
-        let top = self.frames.len() - 1;
+        let mut top = self.frames.len() - 1; // prelude frames are internals: locate at the innermost user frame
+        while top > 0 && self.frames[top].func.file.as_ref() == b"prelude" { top -= 1; }
         let line = self.cur_line(top);
-        // The throwable's file is the defining file of the function where it was
-        // constructed (`new` site), not the entry module — so `getFile()` and the
-        // uncaught "in F:L" report the right file across includes.
+        // File: the defining file of the `new` site's function, not the entry module (includes, uncaught "in F:L").
         let file = self.frame_file(top).to_vec();
         let (trace, trace_string) = self.capture_trace();
         let mut b = o.borrow_mut();

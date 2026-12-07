@@ -1408,6 +1408,15 @@ di normalizzazione Unicode: decisione del proprietario). `iconv_strlen` & co. ma
 `rsort($a, SORT_STRING)` con un elemento array non emette gli avvisi "Array to string conversion"
 (il numero dipende dai confronti di zend_sort).
 
+### 3.45 🟡 Classi SPL interne: `Serializable`, ordine delle interfacce, viste di SplFixedArray (trovata 2026-12-07, branch perf-2)
+
+ArrayObject, ArrayIterator, SplObjectStorage e SplDoublyLinkedList non implementano `Serializable`
+(niente `serialize()`/`unserialize()` con i formati `x:i:0;…;m:…`). Per le classi interne
+`class_implements()`/`getInterfaceNames()` seguono l'ordine delle classi utente, non quello di
+`zend_class_implements` (es. ArrayIterator: php `SeekableIterator,Traversable,Iterator,…`). Di
+SplFixedArray, `(array)` e `var_export` non mostrano gli elementi (var_dump/print_r/serialize sì).
+`(new C)[k] = v` compila in phpr, in php è "Cannot use temporary expression in write context".
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con
