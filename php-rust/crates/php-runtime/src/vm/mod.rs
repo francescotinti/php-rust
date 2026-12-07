@@ -5803,7 +5803,7 @@ impl<'m> Vm<'m> {
     /// `error_reporting`. A handler that throws propagates out (the caller `?`s it,
     /// so it surfaces from the statement that raised the diagnostic).
     fn raise_diagnostic(&mut self, errno: i64, message: &str, line: Line) -> Result<(), PhpError> {
-        // 1. Offer the diagnostic to the active user handler.
+        let message = &*exceptions::cut_anon_names(message); // Zend's %s; 1. offer it to the active user handler.
         if let Some(true) = self.route_to_handler(errno, message, line)? {
             return Ok(()); // handled (truthy return) — suppressed entirely.
         }
@@ -11358,6 +11358,7 @@ impl<'m> Vm<'m> {
                     Err(v.type_name_for_error())
                 }
             }
+            HintKind::Literal(b) => if matches!(v, Zval::Bool(x) if x == b) { Ok(value) } else { Err(v.type_name_for_error()) },
             HintKind::Union(members) => {
                 // zend_verify_arg_type on a union: an exact (check-only or
                 // same-scalar) member accepts as-is; only then weak mode tries
@@ -11382,6 +11383,7 @@ impl<'m> Vm<'m> {
                                 || self.value_satisfies_class(v, b"Traversable")
                         }
                         HintKind::Class(name) => self.value_satisfies_class(v, name),
+                        HintKind::Literal(b) => matches!(v, Zval::Bool(x) if x == b),
                         HintKind::Union(_) => false, // unions do not nest
                     }
                 };
@@ -13665,7 +13667,7 @@ impl<'m> Vm<'m> {
                 s.extend_from_slice(format!("({line}): ").as_bytes());
             }
             if let Some(c) = class {
-                s.extend_from_slice(c);
+                s.extend_from_slice(c.split(|&b| b == 0).next().unwrap_or(c)); // Zend's %s
                 s.extend_from_slice(if is_static { b"::" } else { b"->" });
             }
             // PHP renders each frame's call arguments inline (`f(42, 'x')`),
@@ -14819,6 +14821,7 @@ fn typehint_descriptor(hint: &Option<TypeHint>) -> Zval {
         HintKind::Iterable => (b"iterable", true),
         HintKind::Object => (b"object", true),
         HintKind::Class(c) => (c, false),
+        HintKind::Literal(b) => (if *b { b"true" } else { b"false" }, true),
         // Composite hints reflect through `reflect_type_descriptor` (the
         // side-carried `ReflectType`), not this single-type descriptor.
         HintKind::Union(_) => return Zval::Bool(false),

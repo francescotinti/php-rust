@@ -587,6 +587,7 @@ class ReflectionParameter implements Reflector {
     }
     // Deprecated (pre-8.0): the ReflectionClass of a class-typed parameter, else
     // null. `self`/`parent`/`static` resolve against the declaring class.
+    #[\Deprecated(since: "8.0", message: "use ReflectionParameter::getType() instead")]
     public function getClass() {
         $t = $this->__type;
         if ($t === false || isset($t['kind']) || $t['builtin']) { return null; }
@@ -596,10 +597,12 @@ class ReflectionParameter implements Reflector {
         return $n === '' || $n === false ? null : new ReflectionClass($n);
     }
     // Deprecated type predicates (pre-8.0): true for a bare `array`/`callable` hint.
+    #[\Deprecated(since: "8.0", message: "use ReflectionParameter::getType() instead")]
     public function isArray() {
         return $this->__type !== false && !isset($this->__type['kind'])
             && strcasecmp($this->__type['name'], 'array') === 0;
     }
+    #[\Deprecated(since: "8.0", message: "use ReflectionParameter::getType() instead")]
     public function isCallable() {
         return $this->__type !== false && !isset($this->__type['kind'])
             && strcasecmp($this->__type['name'], 'callable') === 0;
@@ -849,6 +852,8 @@ class ReflectionEnum extends ReflectionClass {
 }
 abstract class ReflectionFunctionAbstract implements Reflector {}
 class ReflectionFunction extends ReflectionFunctionAbstract {
+    #[\Deprecated(since: "8.0", message: "as ReflectionFunction can no longer be constructed for disabled functions")]
+    public function isDisabled(): bool { return false; }
     public $name;
     public $__info;
     public $__closure;
@@ -1168,6 +1173,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isPublic() { return $this->__info['visibility'] === 'public'; }
     public function isProtected() { return $this->__info['visibility'] === 'protected'; }
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
+    #[\Deprecated(since: "8.5", message: "as it has no effect since PHP 8.1")]
     public function setAccessible($accessible) {}
     public function invoke($object, ...$args) {
         return __reflect_invoke($object, $this->class, $this->name, $args);
@@ -1225,6 +1231,7 @@ class ReflectionProperty implements Reflector {
     }
     // Without asymmetric visibility modelled, the settable type equals the type.
     public function getSettableType() { return $this->getType(); }
+    #[\Deprecated(since: "8.5", message: "as it has no effect since PHP 8.1")]
     public function setAccessible($accessible) {}
     public function isLazy($object = null) {
         return $object !== null && __lazy_prop_is_lazy($object, $this->class, $this->name);

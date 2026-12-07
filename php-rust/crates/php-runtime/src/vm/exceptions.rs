@@ -409,6 +409,7 @@ impl<'m> Vm<'m> {
         message: &str,
         loc: Option<(Vec<u8>, u32)>,
     ) -> Result<Zval, PhpError> {
+        let message = &cut_anon_names(message);
         let value = self.alloc_object(cid)?;
         // The line of the op that faulted (`ip-1` in the faulting frame), the
         // module's file, and the current stack trace — mirroring
@@ -437,4 +438,25 @@ impl<'m> Vm<'m> {
         }
         Ok(value)
     }
+}
+
+/// Zend formats engine messages with C `%s`, which stops an anonymous class's
+/// name at its NUL: `class@anonymous\0/file.php:3$0` reads `class@anonymous`.
+pub(super) fn cut_anon_names(msg: &str) -> std::borrow::Cow<'_, str> {
+    if !msg.contains("@anonymous\0") {
+        return std::borrow::Cow::Borrowed(msg);
+    }
+    let mut out = String::with_capacity(msg.len());
+    let mut rest = msg;
+    while let Some(p) = rest.find("@anonymous\0") {
+        out.push_str(&rest[..p + "@anonymous".len()]);
+        let tail = &rest[p + "@anonymous\0".len()..];
+        // The generated suffix is `<file>:<line>$<hex>`.
+        rest = match tail.find('$') {
+            Some(d) => tail[d + 1..].trim_start_matches(|c: char| c.is_ascii_hexdigit()),
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
 }

@@ -762,6 +762,7 @@ class DatePeriod implements IteratorAggregate {
             if (array_key_exists($k, $data)) { $this->$k = $data[$k]; }
         }
     }
+    #[\Deprecated(since: "8.5", message: "this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()")]
     public function __wakeup(): void {}
     public static function __set_state(array $array) {
         $p = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();

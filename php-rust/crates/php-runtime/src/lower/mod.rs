@@ -3556,7 +3556,7 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
         Hint::Integer(_) => HintKind::Scalar(ScalarType::Int),
         Hint::Float(_) => HintKind::Scalar(ScalarType::Float),
         Hint::String(_) => HintKind::Scalar(ScalarType::String),
-        Hint::Bool(_) => HintKind::Scalar(ScalarType::Bool),
+        Hint::Bool(_) => HintKind::Scalar(ScalarType::Bool), Hint::False(_) => HintKind::Literal(false), Hint::True(_) => HintKind::Literal(true),
         Hint::Array(_) => HintKind::Array,
         Hint::Callable(_) => HintKind::Callable,
         Hint::Iterable(_) => HintKind::Iterable,
@@ -3595,7 +3595,7 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
                 _ => Some(TypeHint { kind: HintKind::Union(members), nullable }),
             };
         }
-        // Intersection / `self`/`parent` / `mixed` / `void` / literal types stay unenforced (lowered to `None`) for now.
+        // Intersection / `self`/`parent` / `mixed` / `void` stay unenforced (lowered to `None`) for now.
         _ => return None,
     };
     Some(TypeHint { kind, nullable: false })

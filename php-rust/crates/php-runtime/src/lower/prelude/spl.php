@@ -1506,6 +1506,7 @@ class SplFixedArray implements IteratorAggregate, ArrayAccess, Countable, JsonSe
         }
         throw new TypeError('Cannot access offset of type ' . get_debug_type($i) . ' on SplFixedArray');
     }
+    #[\Deprecated(since: "8.4", message: "this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()")]
     public function __wakeup(): void {}
     public function __serialize(): array {
         $out = $this->__storage;

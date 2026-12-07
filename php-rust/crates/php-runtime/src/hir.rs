@@ -574,6 +574,9 @@ pub enum HintKind {
     /// value — an exact/check match first, then (weak mode) scalar coercion in
     /// declared order. `null` membership is folded into `TypeHint.nullable`.
     Union(Vec<HintKind>),
+    /// Literal `false` / `true` (PHP 8.0 / 8.2): accepts exactly that bool,
+    /// never coerced.
+    Literal(bool),
 }
 
 /// One member of a union / intersection [`ReflectType`]: a named type with its
@@ -622,7 +625,7 @@ impl TypeHint {
                     HintKind::Scalar(ScalarType::String) => 5,
                     HintKind::Scalar(ScalarType::Int) => 6,
                     HintKind::Scalar(ScalarType::Float) => 7,
-                    HintKind::Scalar(ScalarType::Bool) => 8,
+                    HintKind::Scalar(ScalarType::Bool) | HintKind::Literal(_) => 8,
                     HintKind::Union(_) => 9,
                 }
             };
@@ -647,6 +650,7 @@ impl TypeHint {
             HintKind::Iterable => "Traversable|array".into(),
             HintKind::Object => "object".into(),
             HintKind::Class(name) => String::from_utf8_lossy(name).into_owned().into(),
+            HintKind::Literal(b) => if *b { "true" } else { "false" }.into(),
             HintKind::Union(_) => unreachable!("handled above"),
         };
         if self.nullable && matches!(self.kind, HintKind::Iterable) {
