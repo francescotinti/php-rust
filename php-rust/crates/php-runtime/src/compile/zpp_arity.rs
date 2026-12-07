@@ -730,6 +730,7 @@ static ARITY: &[(&[u8], u8, u8)] = &[
     (b"phpinfo", 0, 1),
     (b"phpversion", 0, 1),
     (b"pi", 0, 0),
+    (b"pos", 1, 1),
     (b"posix_geteuid", 0, 0),
     (b"posix_getpid", 0, 0),
     (b"posix_kill", 2, 2),

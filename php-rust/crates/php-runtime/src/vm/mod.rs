@@ -15729,7 +15729,7 @@ pub(crate) fn host_builtin_scanf(name: &[u8]) -> Option<&'static [u8]> {
 pub(crate) const HOST_SCANF: &[&[u8]] = &[b"sscanf", b"fscanf"];
 
 pub(crate) fn host_builtin_ref_first(name: &[u8]) -> Option<&'static [u8]> {
-    HOST_REF.iter().copied().find(|h| name.eq_ignore_ascii_case(h))
+    HOST_REF.iter().copied().find(|h| name.eq_ignore_ascii_case(h)).or_else(|| name.eq_ignore_ascii_case(b"pos").then_some(b"current".as_slice())) // pos(): alias of current()
 }
 
 pub(crate) const HOST_REF: &[&[u8]] = &[
