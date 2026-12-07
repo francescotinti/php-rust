@@ -2983,8 +2983,15 @@ impl<'m> super::Vm<'m> {
                     }
                 }
                 Op::Throw => {
-                    let v = self.frames[top].stack.pop().expect("throw operand");
-                    return Err(PhpError::Thrown(v.deref_clone()));
+                    let v = self.frames[top].stack.pop().expect("throw operand").deref_clone();
+                    match (&v, self.throwable_id) {
+                        (Zval::Object(o), Some(t)) if !self.is_throwable_class(o.borrow().class_id as ClassId, t) => {
+                            return Err(PhpError::Error("Cannot throw objects that do not implement Throwable".into()));
+                        }
+                        (Zval::Object(_), _) => {}
+                        _ => return Err(PhpError::Error("Can only throw objects".into())),
+                    }
+                    return Err(PhpError::Thrown(v));
                 }
                 Op::Rethrow => {
                     let v = self.frames[top].stack.pop().expect("rethrow operand");

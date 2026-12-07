@@ -1546,6 +1546,14 @@ impl<'m> Vm<'m> {
                     (_, true) => continue,
                     (v, false) => v.clone(),
                 };
+                // A prelude function stands in for an internal one: a weak-mode
+                // null for a scalar parameter is coerced with PHP 8.1's deprecation.
+                let val = match (&val, &hint.kind) {
+                    (Zval::Null, crate::hir::HintKind::Scalar(st)) if !strict && !hint.nullable && func.file.as_ref() == b"prelude" => {
+                        self.prelude_null_arg(func, i, *st)
+                    }
+                    _ => val,
+                };
                 match self.coerce_or_check_hint(val, &hint, strict) {
                     // The frame stays pushed on the error path so the unwind's trace
                     // capture includes this call; unwind then pops it.
@@ -1735,6 +1743,23 @@ impl<'m> Vm<'m> {
     /// The callee's name as PHP renders it in a type error: `Class::method` for a
     /// method (the running callee frame's class), or the bare function name
     /// otherwise. The callee frame is the current top frame at both error sites.
+    /// The deprecation + coerced value of a null passed to scalar parameter
+    /// `i` of prelude function `f` (an internal function in PHP).
+    #[cold]
+    fn prelude_null_arg(&mut self, f: &Func, i: usize, st: crate::hir::ScalarType) -> Zval {
+        use crate::hir::ScalarType as S;
+        let (ty, v) = match st {
+            S::String => ("string", Zval::Str(PhpStr::new(Vec::new()))),
+            S::Int => ("int", Zval::Long(0)),
+            S::Float => ("float", Zval::Double(0.0)),
+            S::Bool => ("bool", Zval::Bool(false)),
+        };
+        let pname = f.param_names.get(i).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default();
+        let msg = format!("{}(): Passing null to parameter #{} (${}) of type {} is deprecated", self.qualified_callee_name(f), i + 1, pname, ty);
+        self.diags.push(Diag::Deprecated(msg));
+        v
+    }
+
     pub(super) fn qualified_callee_name(&self, f: &Func) -> String {
         let fname = String::from_utf8_lossy(&f.name);
         match self.frames.last().and_then(|fr| fr.class) {

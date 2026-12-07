@@ -497,7 +497,7 @@ class Exception implements Throwable {
     private $previous = null;
     private $trace = [];
     private $traceString = "#0 {main}";
-    public function __construct($message = "", $code = 0, $previous = null) {
+    public function __construct(string $message = "", int $code = 0, ?Throwable $previous = null) {
         // Zend (zend_exceptions.c ctor): each slot is written ONLY when the
         // argument was supplied (message) or is non-zero/non-null (code,
         // previous) — a subclass redeclaring a property default keeps it
@@ -532,7 +532,7 @@ class Error implements Throwable {
     private $previous = null;
     private $trace = [];
     private $traceString = "#0 {main}";
-    public function __construct($message = "", $code = 0, $previous = null) {
+    public function __construct(string $message = "", int $code = 0, ?Throwable $previous = null) {
         // Zend (zend_exceptions.c ctor): each slot is written ONLY when the
         // argument was supplied (message) or is non-zero/non-null (code,
         // previous) — a subclass redeclaring a property default keeps it
@@ -561,7 +561,7 @@ class Error implements Throwable {
 }
 class ErrorException extends Exception {
     protected $severity = E_ERROR;
-    public function __construct($message = "", $code = 0, $severity = E_ERROR, $filename = null, $line = null, $previous = null) {
+    public function __construct(string $message = "", int $code = 0, int $severity = E_ERROR, ?string $filename = null, ?int $line = null, ?Throwable $previous = null) {
         parent::__construct($message, $code, $previous);
         $this->severity = $severity;
         // Absent filename/line keep the engine-stamped creation site.
