@@ -257,8 +257,10 @@ pub fn htmlentities(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 
 /// Resolve a single entity body (the chars between `&` and `;`) to its bytes, or
 /// `None` to leave the `&` literal. `full` enables named Latin-1 + numeric forms.
-fn decode_entity(ent: &[u8], full: bool, single: bool, double: bool) -> Option<Vec<u8>> {
+fn decode_entity(ent: &[u8], full: bool, single: bool, double: bool, doctype: i64) -> Option<Vec<u8>> {
     match ent {
+        // `&apos;` only outside HTML 4.01 (ENT_XML1/XHTML/HTML5) under ENT_QUOTES.
+        b"apos" if single && doctype != 0 => return Some(vec![b'\'']),
         b"amp" => return Some(vec![b'&']),
         b"lt" => return Some(vec![b'<']),
         b"gt" => return Some(vec![b'>']),
@@ -266,16 +268,19 @@ fn decode_entity(ent: &[u8], full: bool, single: bool, double: bool) -> Option<V
         b"#039" | b"#39" if single => return Some(vec![b'\'']),
         _ => {}
     }
+    // Numeric entities (traverse_for_entities): a `'`/`"` only under its quote
+    // flag; htmlspecialchars_decode (`!full`) only the five specials.
+    if let Some(num) = ent.strip_prefix(b"#") {
+        let cp = match num.strip_prefix(b"x").or_else(|| num.strip_prefix(b"X")) {
+            Some(hex) => u32::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?,
+            None => std::str::from_utf8(num).ok()?.parse::<u32>().ok()?,
+        };
+        let quote_ok = !((cp == 39 && !single) || (cp == 34 && !double));
+        let special = matches!(cp, 34 | 38 | 39 | 60 | 62);
+        return (quote_ok && (full || special) && cp_allowed(cp, doctype)).then(|| encode_utf8(cp));
+    }
     if !full {
         return None;
-    }
-    if let Some(rest) = ent.strip_prefix(b"#x").or_else(|| ent.strip_prefix(b"#X")) {
-        let cp = u32::from_str_radix(std::str::from_utf8(rest).ok()?, 16).ok()?;
-        return Some(encode_utf8(cp));
-    }
-    if let Some(rest) = ent.strip_prefix(b"#") {
-        let cp = std::str::from_utf8(rest).ok()?.parse::<u32>().ok()?;
-        return Some(encode_utf8(cp));
     }
     // Named Latin-1 entity → its code point.
     if let Some(idx) = LATIN1.iter().position(|&name| name == ent) {
@@ -288,14 +293,25 @@ fn decode_entity(ent: &[u8], full: bool, single: bool, double: bool) -> Option<V
         .map(|&(_, cp)| encode_utf8(cp))
 }
 
-fn decode_all(s: &[u8], full: bool, single: bool, double: bool) -> Vec<u8> {
+/// `unicode_cp_is_allowed` for a numeric entity, per doctype (0 HTML401,
+/// 16 XML1, 32 XHTML, 48 HTML5, which also refuses a numeric CR).
+fn cp_allowed(cp: u32, doctype: i64) -> bool {
+    match doctype {
+        0 => matches!(cp, 0x09 | 0x0A | 0x0D | 0x20..=0x7E | 0xA0..=0xD7FF | 0xE000..=0x10FFFF),
+        48 => matches!(cp, 0x09 | 0x0A | 0x0C | 0x20..=0x7E | 0xA0..=0xD7FF)
+            || (matches!(cp, 0xE000..=0x10FFFF) && (cp & 0xFFFF) < 0xFFFE && !(0xFDD0..=0xFDEF).contains(&cp)),
+        _ => matches!(cp, 0x09 | 0x0A | 0x0D | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF),
+    }
+}
+
+fn decode_all(s: &[u8], full: bool, single: bool, double: bool, doctype: i64) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
         if s[i] == b'&' {
             if let Some(rel) = s[i + 1..].iter().position(|&b| b == b';') {
                 let semi = i + 1 + rel;
-                if let Some(repl) = decode_entity(&s[i + 1..semi], full, single, double) {
+                if let Some(repl) = decode_entity(&s[i + 1..semi], full, single, double, doctype) {
                     out.extend_from_slice(&repl);
                     i = semi + 1;
                     continue;
@@ -311,14 +327,16 @@ fn decode_all(s: &[u8], full: bool, single: bool, double: bool) -> Vec<u8> {
 /// `htmlspecialchars_decode($string, $flags = …)`: reverse the five specials.
 pub fn htmlspecialchars_decode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = super::string::str_at(args, ctx, 0, "htmlspecialchars_decode", 1)?;
-    let (single, double, _apos_named) = flags_of(args, 1, ctx);
-    Ok(Zval::Str(PhpStr::new(decode_all(&s, false, single, double))))
+    let (single, double, _) = flags_of(args, 1, ctx);
+    let doctype = doctype_of(args, ctx);
+    Ok(Zval::Str(PhpStr::new(decode_all(&s, false, single, double, doctype))))
 }
 
 /// `html_entity_decode($string, $flags = …)`: reverse named (Latin-1) + numeric
 /// entities as well as the five specials.
 pub fn html_entity_decode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = super::string::str_at(args, ctx, 0, "html_entity_decode", 1)?;
-    let (single, double, _apos_named) = flags_of(args, 1, ctx);
-    Ok(Zval::Str(PhpStr::new(decode_all(&s, true, single, double))))
+    let (single, double, _) = flags_of(args, 1, ctx);
+    let doctype = doctype_of(args, ctx);
+    Ok(Zval::Str(PhpStr::new(decode_all(&s, true, single, double, doctype))))
 }
