@@ -908,3 +908,43 @@ pub(crate) fn dst_at(zr: &ZoneRef, epoch: i64) -> bool {
         _ => false,
     }
 }
+
+/// A trailing numeric zone correction (timelib `timelib_parse_tz_cor`, with the
+/// `GMT` prefix `timelib_parse_zone` skips): `10:00 +05:00`, `10:00+0500`,
+/// `tomorrow GMT-3`. Returns the rest, the offset in seconds and PHP's label
+/// (`+05:00`). An attached correction must follow a time (`HH:MM`), so a date's
+/// own dashes (`2024-03-03`) never split.
+pub(crate) fn split_trailing_offset(s: &str) -> Option<(&str, i64, String)> {
+    let t = s.trim_end();
+    let b = t.as_bytes();
+    let sign_at = t.rfind(['+', '-'])?;
+    let digits = &t[sign_at + 1..];
+    let (h, m) = match digits.len() {
+        1 | 2 if digits.bytes().all(|c| c.is_ascii_digit()) => (digits.parse::<i64>().ok()?, 0),
+        3 | 4 if digits.bytes().all(|c| c.is_ascii_digit()) => {
+            let n: i64 = digits.parse().ok()?;
+            (n / 100, n % 100)
+        }
+        5 if digits.as_bytes()[2] == b':' && digits.bytes().enumerate().all(|(i, c)| i == 2 || c.is_ascii_digit()) => {
+            (digits[..2].parse().ok()?, digits[3..].parse().ok()?)
+        }
+        _ => return None,
+    };
+    let mut rest = &t[..sign_at];
+    if rest.len() >= 3 && rest[rest.len() - 3..].eq_ignore_ascii_case("gmt") {
+        rest = &rest[..rest.len() - 3];
+    } else if !rest.ends_with([' ', '\t']) {
+        // Attached to the preceding token: only after a time of day.
+        let tail = rest.rsplit([' ', '\t', 'T', 't']).next().unwrap_or("");
+        let p: Vec<&str> = tail.split(':').collect();
+        if !(2..=3).contains(&p.len()) || !p.iter().all(|x| !x.is_empty() && x.len() <= 2 && x.bytes().all(|c| c.is_ascii_digit())) {
+            return None;
+        }
+    }
+    let rest = rest.trim_end();
+    if rest.is_empty() || m >= 60 || h > 24 || b.is_empty() {
+        return None;
+    }
+    let off = (h * 3600 + m * 60) * if t.as_bytes()[sign_at] == b'-' { -1 } else { 1 };
+    Some((rest, off, format!("{}{:02}:{:02}", if off < 0 { '-' } else { '+' }, h, m)))
+}

@@ -1868,6 +1868,11 @@ fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef, dst: Option<bool>) -> Op
             }
         }
     }
+    // A trailing numeric correction (`10:00 +05:00`): the rest runs on the default zone's wall clock read at that offset.
+    if let Some((rest, off, label)) = crate::date_pbf::split_trailing_offset(trimmed) {
+        let fixed = ZoneRef::Fixed { off, label: label.clone() };
+        if let Some((ts, _)) = strtotime_in(rest, base + zone_view(zr, base).off - off, &fixed, None) { return Some((ts, Some(label))); }
+    }
     if let Some((wall, zone)) = parse_absolute(trimmed).or_else(|| parse_textual(trimmed)) {
         return Some(match zone {
             Some(z) => (wall - z.off, Some(z.label)),
