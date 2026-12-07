@@ -100,7 +100,7 @@ fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
     match op {
         Op::FillDefault { skip, .. } | Op::StaticGuard { skip, .. } => f(skip),
         Op::CatchMatch { body, .. } => f(body),
-        Op::EndFinally { after } => f(after),
+        Op::EndFinally { after, start } => { f(after); f(start) }
         Op::ParkJump(a)
         | Op::Jump(a)
         | Op::JumpIfFalse(a)

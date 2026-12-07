@@ -324,7 +324,7 @@ fn effect(op: &Op, park_targets: &[usize]) -> Effect {
             e.fall_defs.extend(key.iter().copied());
             e.edges.push((*end as usize, Vec::new()));
         }
-        Op::EndFinally { after } => {
+        Op::EndFinally { after, .. } => {
             e.edges.push((*after as usize, Vec::new()));
             for t in park_targets {
                 e.edges.push((*t, Vec::new()));

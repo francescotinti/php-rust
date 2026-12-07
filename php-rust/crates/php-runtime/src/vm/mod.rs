@@ -2232,7 +2232,7 @@ fn census_walk_frame(f: &Frame<'_>, seen: &mut rustc_hash::FxHashSet<usize>) -> 
         for v in &ext.extra_args {
             b += mc::deep_size(v, seen, 0);
         }
-        if let Some(t) = &ext.pending_throw {
+        for (_, t) in ext.parked.iter().flat_map(|p| &p.throws) {
             b += mc::deep_size(t, seen, 0);
         }
     }
@@ -2630,14 +2630,14 @@ struct FrameExt {
     /// when this frame returns (OOP-3b). Usually zero or one; a guard
     /// transferred across proxy forwarding (gh18038) appends here too.
     guard_release: Vec<(u32, MagicKind, Vec<u8>)>,
-    /// An exception parked while a `finally` block runs (EXC-2): set when an
-    /// exception propagates into a finally region, re-raised at [`Op::EndFinally`].
-    pending_throw: Option<Zval>,
-    /// A `return` / `break` / `continue` parked while a `finally` block runs
-    /// (EXC-2b): a control transfer crossing a finally is delayed until the finally
-    /// completes, then resumed at [`Op::EndFinally`] — unless the finally itself
-    /// transfers control (which executes directly and discards this).
-    pending_transfer: Option<Transfer>,
+    /// What is parked while a `finally` block runs (EXC-2/2b), each entry tagged so that [`Op::EndFinally`] takes only
+    /// its own: the exceptions that propagated into a finally region (re-raised at its end) and the `return` /
+    /// `break` / `continue` / `goto` crossing one (resumed at its end) — unless the finally itself throws or returns,
+    /// which discards them. Behind one pointer, allocated on first use: a closure or generator frame has a
+    /// `FrameExt` on every call and must not pay for this (S-195 p.60: two inline `Vec`s cost +5 % on callbacks).
+    /// See `Vm::end_finally`, `Vm::park` and the landing in `Vm::unwind` (vm/exceptions.rs).
+    /// `_pad` keeps the allocation in the size class it had with the two inline fields: one class down cost +1.2 % on magic calls.
+    parked: Option<Box<exceptions::Parked>>, _pad: [u64; 4],
     /// The generator handle id this frame belongs to (GEN), or `None` for an
     /// ordinary frame. Set when a generator frame is created; read by
     /// [`Op::Yield`] to park the frame back into [`Vm::generators`] under its id.
@@ -4651,8 +4651,8 @@ impl<'m> Vm<'m> {
                 self.gc_note(&dv[k]);
             }
         }
-        if let Some(exc) = frame.ext().and_then(|e| e.pending_throw.as_ref()) {
-            self.gc_note(exc);
+        if let Some(p) = frame.ext().and_then(|e| e.parked.as_deref()) {
+            self.gc_note_parked(p);
         }
         if let Some(this) = &frame.this {
             self.gc_note_receiver(this);

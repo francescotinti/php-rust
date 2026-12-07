@@ -122,16 +122,16 @@ impl<'a> super::FnCompiler<'a> {
                 iters,
             });
             // Record the protected range for `goto`-through-finally routing (EXC-2b).
-            self.goto_finally_meta.push((start..finally_entry, finally_entry, outer_scope_len));
+            self.goto_finally_meta.push((start..finally_entry, finally_entry, outer_scope_len, iters as usize));
             self.opaque_block(finally)?;
             // On normal completion `EndFinally` jumps to `after` (skipping the
             // trailing `Ret`); for a parked return it pushes the value and falls
             // through to that `Ret`; for a parked break/continue it jumps to the
             // loop target.
-            let endf = self.emit(Op::EndFinally { after: Addr::MAX });
-            self.emit(Op::Ret);
+            let endf = self.emit(Op::EndFinally { after: Addr::MAX, start });
+            self.ret_through_finally();
             after = self.here();
-            self.patch(endf, Op::EndFinally { after });
+            self.patch(endf, Op::EndFinally { after, start });
         } else {
             after = self.here();
         }

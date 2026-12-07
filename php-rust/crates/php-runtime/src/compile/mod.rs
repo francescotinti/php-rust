@@ -647,12 +647,12 @@ struct FnCompiler<'a> {
     /// Resolved `label:` positions in this function body (step 45), by name: the
     /// op address and the block-scope path (innermost last) where the label sits,
     /// used to detect a `goto` *into* a transparent block (D-45.1).
-    labels: HashMap<Vec<u8>, (Addr, Vec<u32>)>,
+    labels: HashMap<Vec<u8>, (Addr, Vec<u32>, usize)>,
     /// `goto` jump sites awaiting their label, patched once the whole body is
     /// compiled (labels may be forward references). Each records the two-op site
     /// (a placeholder + a trailing slot for finally routing) and the goto's
     /// block-scope path.
-    pending_gotos: Vec<(Box<[u8]>, Addr, Vec<u32>)>,
+    pending_gotos: Vec<(Box<[u8]>, Addr, Vec<u32>, usize)>,
     /// Block-nesting path of the statement currently being compiled (a fresh id per
     /// `block()`), innermost last. A `goto` may only target a label whose scope is a
     /// prefix of the goto's (same block or an enclosing one); a deeper/divergent
@@ -673,7 +673,7 @@ struct FnCompiler<'a> {
     /// `resolve_gotos` uses it to route a `goto` that leaves the protected region
     /// through the finally — the target is "outside" iff its scope depth is `<=` the
     /// outer depth (an address test breaks on a label marker at the try's boundary).
-    goto_finally_meta: Vec<(std::ops::Range<Addr>, Addr, usize)>,
+    goto_finally_meta: Vec<(std::ops::Range<Addr>, Addr, usize, usize)>,
     /// Function-local `static $v` declarations seen in this body (name, cell id,
     /// initial value), collected for `Func::static_vars` / `getStaticVariables()`.
     static_vars: Vec<crate::bytecode::StaticVarDecl>,
@@ -699,11 +699,6 @@ struct FinallyScope {
 struct LoopCtx {
     break_sites: Vec<Addr>,
     continue_sites: Vec<Addr>,
-    /// `Op::ParkJump` sites (break/continue that cross a finally): patched to the
-    /// loop target like the plain sites, but with `ParkJump` so the jump runs
-    /// after the finally (EXC-2b).
-    parked_break_sites: Vec<Addr>,
-    parked_continue_sites: Vec<Addr>,
     /// `true` for a `foreach`: a `break`/`continue` that leaves this loop must
     /// first emit an [`Op::IterPop`] to free the iterator (Zend's `FE_FREE`).
     has_iter: bool,
@@ -1283,7 +1278,8 @@ impl<'a> FnCompiler<'a> {
                 // validated that no `goto` jumps *into* a loop/switch. Record the
                 // scope so `resolve_gotos` can reject a jump into a transparent block.
                 let here = self.here();
-                self.labels.insert(name.to_vec(), (here, self.scope_path.clone()));
+                let it = self.loops.iter().filter(|l| l.has_iter).count();
+                self.labels.insert(name.to_vec(), (here, self.scope_path.clone(), it));
             }
             StmtKind::Goto(name) => {
                 // Unconditional jump to a (possibly forward) label, patched once the
@@ -1291,9 +1287,12 @@ impl<'a> FnCompiler<'a> {
                 // crosses a `finally` is patched to `ParkJump(target)` + a jump to the
                 // finally entry (the finally runs, then `EndFinally` performs the
                 // parked jump, EXC-2b); a plain or into-block goto only uses the first.
+                // Room for what the jump may have to do on its way: free the iterator of every `foreach` it leaves and run
+                // every `finally` it crosses (two ops each), then the jump itself.
+                let it = self.loops.iter().filter(|l| l.has_iter).count();
                 let site = self.emit(Op::Jump(Addr::MAX));
-                self.emit(Op::Jump(Addr::MAX));
-                self.pending_gotos.push((name.clone(), site, self.scope_path.clone()));
+                for _ in 0..(it + 2 * self.finally_scopes.len()).max(1) { self.emit(Op::Jump(self.here() + 1)); }
+                self.pending_gotos.push((name.clone(), site, self.scope_path.clone(), it));
             }
             StmtKind::Return(opt) => {
                 // A plain `return <expr>;` (or bare `return;`) inside a `function
@@ -1320,13 +1319,7 @@ impl<'a> FnCompiler<'a> {
                 // A `return` inside a try-with-finally runs the (innermost) finally
                 // first: park the value, jump to the finally entry; `EndFinally`
                 // then performs the return (EXC-2b).
-                if !self.finally_scopes.is_empty() {
-                    self.emit(Op::ParkReturn);
-                    let jmp = self.emit(Op::Jump(Addr::MAX));
-                    self.finally_scopes.last_mut().unwrap().sites.push(jmp);
-                } else {
-                    self.emit(Op::Ret);
-                }
+                self.ret_through_finally();
             }
             StmtKind::ReturnRef(place) => {
                 // `function &f()` returning an lvalue (REF-4b): push a reference
@@ -1449,8 +1442,8 @@ impl<'a> FnCompiler<'a> {
     /// been caught at lowering, but is surfaced defensively (step 45).
     fn resolve_gotos(&mut self) -> R<()> {
         let gotos = std::mem::take(&mut self.pending_gotos);
-        for (name, site, goto_scope) in gotos {
-            let Some((target, label_scope)) = self.labels.get(name.as_ref()).cloned() else {
+        for (name, site, goto_scope, it) in gotos {
+            let Some((target, label_scope, label_it)) = self.labels.get(name.as_ref()).cloned() else {
                 return Err(CompileError::Unsupported(format!(
                     "goto to undefined label '{}'",
                     String::from_utf8_lossy(&name)
@@ -1491,23 +1484,34 @@ impl<'a> FnCompiler<'a> {
             // just before the try shares the try's start address (it emits no op), so
             // an address test would wrongly read it as inside. The label is outside
             // the body iff its scope is at or above the try's own level.
-            let crossed = self
-                .goto_finally_meta
-                .iter()
-                .filter(|(protected, _entry, outer_len)| {
-                    protected.contains(&site) && label_scope.len() <= *outer_len
-                })
-                .min_by_key(|(protected, _, _)| protected.end - protected.start)
-                .map(|(_, entry, _)| *entry);
-            match crossed {
-                Some(finally_entry) => {
-                    self.patch(site, Op::ParkJump(target));
-                    self.patch(site + 1, Op::Jump(finally_entry));
-                }
-                None => self.patch(site, Op::Jump(target)),
+            let mut crossed: Vec<(Addr, Addr, usize)> = self.goto_finally_meta.iter()
+                .filter(|(protected, _entry, outer_len, _)| protected.contains(&site) && label_scope.len() <= *outer_len)
+                .map(|(protected, entry, _, its)| (protected.end - protected.start, *entry, *its)).collect();
+            crossed.sort();
+            // Written in the room reserved at the site, innermost finally first: the loops inside a crossed try are
+            // freed before its finally, the others after; `EndFinally` resumes at the op after each parked pair.
+            let (mut p, mut open) = (site, it);
+            for (_, entry, its) in crossed {
+                for _ in its.max(label_it)..open { self.patch(p, Op::IterPop); p += 1; }
+                open = open.min(its.max(label_it));
+                self.patch(p, Op::ParkJump(p + 2));
+                self.patch(p + 1, Op::Jump(entry));
+                p += 2;
             }
+            for _ in label_it..open { self.patch(p, Op::IterPop); p += 1; }
+            self.patch(p, Op::Jump(target));
         }
         Ok(())
+    }
+
+    /// The tail of a `return` (value on the stack): inside a try-with-finally, park it and run the innermost finally
+    /// — after freeing the loops left INSIDE that try (Zend's order); the finally's own tail carries it further out.
+    pub(super) fn ret_through_finally(&mut self) {
+        let Some(d) = self.finally_scopes.last().map(|s| s.loop_depth) else { self.emit(Op::Ret); return };
+        for _ in 0..self.loops[d.min(self.loops.len())..].iter().filter(|l| l.has_iter).count() { self.emit(Op::IterPop); }
+        self.emit(Op::ParkReturn);
+        let jmp = self.emit(Op::Jump(Addr::MAX));
+        self.finally_scopes.last_mut().unwrap().sites.push(jmp);
     }
 
     /// Pop the just-compiled loop and resolve its `break`/`continue` jump sites.
@@ -1518,14 +1522,6 @@ impl<'a> FnCompiler<'a> {
         }
         for at in ctx.continue_sites {
             self.patch(at, Op::Jump(continue_target));
-        }
-        // Sites that cross a `finally` resume at the loop target via `ParkJump`,
-        // run by `EndFinally` after the finally completes (EXC-2b).
-        for at in ctx.parked_break_sites {
-            self.patch(at, Op::ParkJump(break_target));
-        }
-        for at in ctx.parked_continue_sites {
-            self.patch(at, Op::ParkJump(continue_target));
         }
     }
 
@@ -1545,24 +1541,25 @@ impl<'a> FnCompiler<'a> {
         // the target loop itself (idx..depth); for `continue`, only the inner
         // loops fully exited (idx+1..depth) — we stay inside the target.
         let first = if is_break { idx } else { idx + 1 };
-        let pops = self.loops[first..depth].iter().filter(|l| l.has_iter).count();
-        for _ in 0..pops {
-            self.emit(Op::IterPop);
-        }
         // If this jump exits past an enclosing `finally` (the target loop sits
-        // outside it), route it through that finally: park the loop target, then
-        // jump to the finally entry; `EndFinally` performs the jump afterwards
-        // (EXC-2b). Single-finally crossing; the innermost crossed finally runs.
-        if let Some(scope_i) = self.finally_scopes.iter().rposition(|s| idx < s.loop_depth) {
-            let park = self.emit(Op::ParkJump(Addr::MAX));
-            if is_break {
-                self.loops[idx].parked_break_sites.push(park);
-            } else {
-                self.loops[idx].parked_continue_sites.push(park);
-            }
+        // outside it), route it through that finally: park the address of what
+        // follows, jump to the finally entry; `EndFinally` resumes here afterwards
+        // (EXC-2b) — the loops inside a try are freed before its finally, those
+        // around it AFTER, as PHP does: its body runs with exactly its own loops
+        // open. Every crossed finally runs, innermost first.
+        let mut hi = depth;
+        for scope_i in (0..self.finally_scopes.len()).rev() {
+            let d = self.finally_scopes[scope_i].loop_depth;
+            if idx >= d { break; }
+            let lo = d.max(first).min(hi);
+            for _ in 0..self.loops[lo..hi].iter().filter(|l| l.has_iter).count() { self.emit(Op::IterPop); }
+            hi = lo;
+            self.emit(Op::ParkJump(self.here() + 2));
             let jmp = self.emit(Op::Jump(Addr::MAX));
             self.finally_scopes[scope_i].sites.push(jmp);
-            return Ok(());
+        }
+        for _ in 0..self.loops[first.min(hi)..hi].iter().filter(|l| l.has_iter).count() {
+            self.emit(Op::IterPop);
         }
         let at = self.emit(Op::Jump(Addr::MAX));
         if is_break {

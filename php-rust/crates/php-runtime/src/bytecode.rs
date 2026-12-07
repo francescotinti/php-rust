@@ -560,7 +560,7 @@ pub enum Op {
     /// fall through to the function `Ret` that immediately follows; (3) a parked
     /// `break`/`continue` → jump to its loop target; (4) nothing → jump to `after`
     /// (the code past the `try`, skipping that trailing `Ret`).
-    EndFinally { after: Addr },
+    EndFinally { after: Addr, start: Addr },
     /// `[v] -> []` — park `v` as a pending `return` value while a `finally` runs
     /// (EXC-2b): a `return` inside a try-with-finally compiles to this plus a jump
     /// to the finally; [`Op::EndFinally`] performs the actual return afterwards.

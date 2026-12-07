@@ -3036,20 +3036,16 @@ impl<'m> super::Vm<'m> {
                     }
                     // else: fall through to the next CatchMatch / Rethrow.
                 }
-                Op::EndFinally { after } => {
-                    // EXC-2/2b: resolve the finally's pending action. A propagating
-                    // exception wins; then a parked return (push the value and fall
-                    // through to the trailing `Ret`); then a parked break/continue
-                    // (jump to its loop target); otherwise skip past the `try`.
-                    if let Some(v) =
-                        self.frames[top].ext_opt_mut().and_then(|e| e.pending_throw.take())
-                    {
+                // EXC-2/2b, bodies in vm/exceptions.rs (out of the hot loop: these handlers hold `Vec` pushes).
+                Op::EndFinally { after, start } => {
+                    // A propagating exception wins; then a parked return (push the value and fall through to the
+                    // return tail emitted after this op); then a parked jump; otherwise skip past the `try`.
+                    if let Some(v) = self.take_parked_throw(top, *start) {
                         return Err(PhpError::Thrown(v));
                     }
-                    match self.frames[top].ext_opt_mut().and_then(|e| e.pending_transfer.take()) {
+                    match self.take_parked_transfer(top, *start) {
                         Some(Transfer::Return(val)) => {
                             self.frames[top].stack.push(val);
-                            // fall through to the `Ret` emitted right after this op
                         }
                         Some(Transfer::Jump(addr)) => {
                             self.frames[top].ip = addr as usize;
@@ -3061,11 +3057,9 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::ParkReturn => {
                     let v = self.frames[top].stack.pop().unwrap_or(Zval::Null);
-                    self.frames[top].ext_mut().pending_transfer = Some(Transfer::Return(v));
+                    self.park(top, Transfer::Return(v));
                 }
-                Op::ParkJump(addr) => {
-                    self.frames[top].ext_mut().pending_transfer = Some(Transfer::Jump(*addr));
-                }
+                Op::ParkJump(addr) => self.park(top, Transfer::Jump(*addr)),
                 Op::DerefTop => {
                     // REF-4b: copy a by-ref return used in value context.
                     if let Some(Zval::Ref(_)) = self.frames[top].stack.last() {

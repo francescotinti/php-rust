@@ -10,6 +10,14 @@ fn esc_html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
+/// What a frame holds parked while its `finally` blocks run (see `FrameExt::parked`): exceptions tagged with their
+/// region's start, control transfers tagged with the address of the parking op. Stacks: finallys nest.
+#[derive(Default)]
+pub(super) struct Parked {
+    pub(super) throws: Vec<(super::Addr, Zval)>,
+    pub(super) transfers: Vec<(super::Addr, super::Transfer)>,
+}
+
 impl<'m> Vm<'m> {
     /// Render an uncaught fatal at the tail of `rendered` (E1; mirrors
     /// `eval::render_fatal`). A user-thrown object carries its own class, message,
@@ -173,6 +181,43 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// `Op::EndFinally` (EXC-2/2b) takes only what was parked FOR THIS finally — tagged at or after its `try`'s start;
+    /// what an enclosing finally parked is older and stays for its own `EndFinally`. The exception first.
+    #[inline(never)]
+    pub(super) fn take_parked_throw(&mut self, top: usize, start: super::Addr) -> Option<Zval> {
+        let p = self.frames[top].ext.as_deref_mut()?.parked.as_deref_mut()?;
+        p.throws.pop_if(|t| t.0 >= start).map(|t| t.1)
+    }
+
+    /// Then the parked `return` / jump (see `take_parked_throw`).
+    #[inline(never)]
+    pub(super) fn take_parked_transfer(&mut self, top: usize, start: super::Addr) -> Option<super::Transfer> {
+        let p = self.frames[top].ext.as_deref_mut()?.parked.as_deref_mut()?;
+        p.transfers.pop_if(|t| t.0 >= start).map(|t| t.1)
+    }
+
+    /// The exceptions a dying frame still held parked lose their holder (out of line: `gc_note_frame` runs at every return).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn gc_note_parked(&mut self, p: &Parked) {
+        for (_, x) in &p.throws {
+            self.gc_note(x);
+        }
+    }
+
+    /// `Op::ParkReturn` / `Op::ParkJump`: park a control transfer while a finally runs, tagged with the address of the
+    /// parking op. A `return` inside a `finally` discards the exceptions the finallys it leaves were entered with.
+    #[inline(never)]
+    pub(super) fn park(&mut self, top: usize, t: super::Transfer) {
+        let at = self.frames[top].ip as super::Addr - 1;
+        let p = self.frames[top].ext_mut().parked.get_or_insert_default();
+        let dead = if matches!(t, super::Transfer::Return(_)) { std::mem::take(&mut p.throws) } else { Vec::new() };
+        p.transfers.push((at, t));
+        for (_, x) in &dead {
+            self.gc_note(x);
+        }
+    }
+
     /// Find the innermost `try` whose protected range covers the in-flight
     /// exception and route control to its catch-dispatch block, popping frames
     /// with no handler. Returns `None` once control is parked at a `catch`, or
@@ -263,6 +308,11 @@ impl<'m> Vm<'m> {
                 for v in &partial {
                     self.gc_note(v);
                 }
+                // A `return`/`break`/`continue` parked for a `finally` that this exception is leaving is void (PHP drops it):
+                // it was parked inside the region landed on. One parked for a finally the handler lies in stays.
+                while let Some((_, t)) = self.frames[top].ext_opt_mut().and_then(|e| e.parked.as_mut()).and_then(|p| p.transfers.pop_if(|t| t.0 >= r.start)) {
+                    if let super::Transfer::Return(v) = t { self.gc_note(&v); }
+                }
                 // S-195 p.58: so are the iterators of the `foreach` loops the exception left inside the `try` — kept, the
                 // enclosing loop would go on with the inner one's iterator (it never ended, on every pin up to s192).
                 // Counted twice, and released only when the two counts AGREE — the stack is not always what the compiler
@@ -298,18 +348,14 @@ impl<'m> Vm<'m> {
                     }
                     None => {}
                 }
+                // A new in-flight exception supersedes the one parked by a finally it is leaving (e.g. a finally that
+                // threw); one parked for a finally the handler lies in stays, for its own `EndFinally`.
+                while let Some((_, old)) = self.frames[top].ext_opt_mut().and_then(|e| e.parked.as_mut()).and_then(|p| p.throws.pop_if(|t| t.0 >= r.start)) {
+                    self.gc_note(&old);
+                }
                 if r.is_finally {
-                    if let Some(old) = self.frames[top].ext_mut().pending_throw.replace(obj) {
-                        self.gc_note(&old);
-                    }
+                    self.frames[top].ext_mut().parked.get_or_insert_default().throws.push((r.start, obj));
                 } else {
-                    // A new in-flight exception supersedes any exception parked by
-                    // an earlier finally in this frame (e.g. a finally that threw).
-                    if let Some(old) =
-                        self.frames[top].ext_opt_mut().and_then(|e| e.pending_throw.take())
-                    {
-                        self.gc_note(&old);
-                    }
                     self.frames[top].stack.push(obj);
                 }
                 self.frames[top].ip = r.target as usize;

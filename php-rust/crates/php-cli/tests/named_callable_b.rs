@@ -744,3 +744,112 @@ echo "#3 ", h(), "\n";
 #3 xy7C9"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_third_review_a_parked_jump_dies_with_the_finally_that_throws_stays_cured() {
+    let script = r##"function t($n,$f){ echo "#$n "; try { echo $f(); } catch(Throwable $e){ echo get_class($e),':',$e->getMessage(); } echo "\n"; }
+t(1,function(){ $o=''; try { foreach([1,2] as $v){ $o.='('; try { continue; } finally { throw new LogicException('x'); } } } catch(LogicException $e){ $o.='C'; } finally { $o.='F'; } return $o; });
+t(2,function(){ $o=''; try { foreach([1,2] as $v){ $o.='('; try { continue; } finally { throw new LogicException('x'); } } } catch(LogicException $e){ $o.='C'; } try { $o.='t'; } finally { $o.='F'; } return $o; });
+t(3,function(){ $o=''; try { foreach([1,2] as $v){ $o.='('; try { continue; } finally { if($v==1) throw new LogicException('x'); } } } catch(LogicException $e){ $o.='C'; } finally { $o.='F'; } return $o; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 (CF
+#2 (CtF
+#3 (CF"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_third_review_goto_frees_the_iterators_it_leaves_stays_cured() {
+    let script = r##"function t($n,$f){ echo "#$n "; try { echo $f(); } catch(Throwable $e){ echo get_class($e),':',$e->getMessage(); } echo "\n"; }
+t(1,function(){ $o=''; foreach([1,2] as $a){ goto out; } out: foreach([7,8,9] as $v){ try { foreach(['x','y'] as $b){ try { break; } finally { if($v==8) throw new LogicException('f'); } } $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 7C9"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_third_review_goto_out_of_a_loop_from_a_catch_stays_cured() {
+    let script = r##"class Stop extends Exception {}
+function tick(){ static $c=0; global $T; if(++$T>300) throw new Stop('LOOP'); }
+function t($n,$f){ global $T; $T=0; echo "#$n "; try { echo $f(); } catch(Throwable $e){ echo get_class($e),':',$e->getMessage(); } echo "\n"; }
+function g($a){ foreach($a as $x){ yield $x; } }
+class AG implements IteratorAggregate { function __construct(public $a){} function getIterator(): Iterator { return new ArrayIterator($this->a); } }
+t(1,function(){ $o=''; $n=0;
+foreach([1,2,3] as $v0){ tick(); $o.='('; foreach([1,2] as $v1){ tick(); $o.='('; try { foreach([7,8,9] as $v2){ tick(); $o.='('; if(++$n % 5 == 4) throw new LogicException('x');
+if(++$n % 4 == 1) throw new LogicException('x');
+ $o.=')'; }
+if(++$n % 4 == 1) throw new LogicException('x');
+if(++$n % 5 == 1) throw new LogicException('x');
+} catch(LogicException $e){ $o.='C'; goto L1;
+}
+if(++$n % 5 == 3) throw new LogicException('x');
+ $o.=')'; } L1: 
+ $o.=')'; } L0: 
+ return $o; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ((()()())(()(C)(((C)((()()(C)"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn a_return_inside_a_finally_discards_its_exception_and_runs_the_outer_finallys() {
+    let script = r##"function a() { $o='';
+  try { try { throw new LogicException('x'); } finally { $o.='F'; foreach ([1,2,3] as $v) { $o.='('; if ($v == 2) return $o.'R'; $o.=')'; } } } finally { $o.='G'; }
+  return $o.'end'; }
+function b() { $o='';
+  try { try { throw new LogicException('x'); } finally { $o.='F'; return $o.'R'; } } finally { $o.='G'; }
+  return $o.'end'; }
+function c() { $o='';
+  try { throw new LogicException('x'); } finally { $o.='F'; foreach ([1,2,3] as $v) { return $o.'R'; } }
+  return $o.'end'; }
+function d() { $o='';
+  try { try { try { throw new LogicException('x'); } finally { $o.='F'; } } finally { $o.='G'; return $o.'R'; } } finally { $o.='H'; }
+  return $o.'end'; }
+function e() { $o='';
+  try { try { return $o.'R1'; } finally { $o.='F'; throw new LogicException('x'); } } catch (LogicException $e) { $o.='C'; } finally { $o.='G'; }
+  return $o.'end'; }
+function f() { $o='';
+  try { try { throw new LogicException('x'); } finally { $o.='F'; try { return $o.'R'; } finally { $o.='I'; } } } finally { $o.='G'; }
+  return $o.'end'; }
+foreach (['a','b','c','d','e','f'] as $f) { echo "#$f "; try { echo $f(); } catch (Throwable $e) { echo get_class($e); } echo "\n"; }
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#a F()(R
+#b FR
+#c FR
+#d FGR
+#e FCGend
+#f FR"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
