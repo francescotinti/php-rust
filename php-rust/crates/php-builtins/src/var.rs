@@ -5,7 +5,7 @@ use super::*;
 
 pub(crate) fn var_dump(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     if args.is_empty() {
-        return Err(PhpError::Error(
+        return Err(PhpError::ArgumentCountError(
             "var_dump() expects at least 1 argument, 0 given".to_string(),
         ));
     }
@@ -1472,7 +1472,7 @@ pub(crate) fn filter_var_array(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "filter_var_array() expects at least 1 argument, 0 given".to_string(),
             ))
         }

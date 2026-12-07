@@ -57,7 +57,7 @@ const B64_ALPHABET: &[u8; 64] =
 pub fn base64_encode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("base64_encode() expects exactly 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("base64_encode() expects exactly 1 argument, 0 given".to_string())
         })?,
     );
     let data = s.as_bytes();
@@ -113,7 +113,7 @@ fn b64_reverse(c: u8) -> i16 {
 pub fn base64_decode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("base64_decode() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("base64_decode() expects at least 1 argument, 0 given".to_string())
         })?,
     );
     let strict = binary_flag(args, 1);
@@ -183,7 +183,7 @@ pub fn base64_decode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 fn arg_str(args: &[Zval], ctx: &mut Ctx, name: &str) -> Result<php_types::ZStr, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error(format!("{name}() expects at least 1 argument, 0 given")))?;
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{name}() expects at least 1 argument, 0 given")))?;
     Ok(ctx.to_zstr(v))
 }
 
@@ -439,12 +439,12 @@ fn crc_be(crc: u32) -> [u8; 4] {
 pub fn hash(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let algo = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("hash() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("hash() expects at least 2 arguments, 0 given".to_string())
         })?,
     );
     let data = ctx.to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("hash() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("hash() expects at least 2 arguments, 1 given".to_string())
         })?,
     );
     let binary = binary_flag(args, 2);
@@ -595,17 +595,17 @@ pub(crate) fn hmac_raw(algo: &[u8], key: &[u8], data: &[u8]) -> Option<Vec<u8>> 
 pub fn hash_hmac(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let algo = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("hash_hmac() expects at least 3 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("hash_hmac() expects at least 3 arguments, 0 given".to_string())
         })?,
     );
     let data = ctx.to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("hash_hmac() expects at least 3 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("hash_hmac() expects at least 3 arguments, 1 given".to_string())
         })?,
     );
     let key = ctx.to_zstr(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("hash_hmac() expects at least 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("hash_hmac() expects at least 3 arguments, 2 given".to_string())
         })?,
     );
     let binary = binary_flag(args, 3);
@@ -632,7 +632,7 @@ pub fn hash_equals(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "hash_equals() expects exactly 2 arguments, 0 given".to_string(),
             ))
         }
@@ -646,7 +646,7 @@ pub fn hash_equals(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "hash_equals() expects exactly 2 arguments, 1 given".to_string(),
             ))
         }

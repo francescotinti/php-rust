@@ -679,7 +679,7 @@ pub fn registry() -> Registry {
 /// First positional argument, or an `ArgumentCountError`-style fatal.
 fn arg1<'a>(args: &'a [Zval], fname: &str) -> Result<&'a Zval, PhpError> {
     args.first()
-        .ok_or_else(|| PhpError::Error(format!("{fname}() expects exactly 1 argument, 0 given")))
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{fname}() expects exactly 1 argument, 0 given")))
 }
 
 // --- output ---

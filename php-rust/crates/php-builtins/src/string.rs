@@ -38,7 +38,7 @@ pub fn implode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             }
         }
         [] => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "implode() expects at least 1 argument, 0 given".to_string(),
             ))
         }
@@ -66,7 +66,7 @@ pub fn implode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn explode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let sep = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("explode() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("explode() expects at least 2 arguments, 0 given".to_string())
         })?,
     );
     let sep = sep.as_bytes();
@@ -79,7 +79,7 @@ pub fn explode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     // subject (`explode("\r\n", $response)` on a symfony Response).
     let string = {
         let arg = args.get(1).ok_or_else(|| {
-            PhpError::Error("explode() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("explode() expects at least 2 arguments, 1 given".to_string())
         })?;
         ctx.to_zstr(arg)
     };
@@ -125,7 +125,7 @@ pub fn explode(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// window is clamped into `[0, len]`; an empty window yields "".
 pub fn substr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let a0 = args.first().ok_or_else(|| {
-        PhpError::Error("substr() expects at least 2 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("substr() expects at least 2 arguments, 0 given".to_string())
     })?;
     crate::null_arg_deprecation(ctx, a0, "substr", 1, "string", "string");
     let s = ctx.to_zstr(a0);
@@ -133,7 +133,7 @@ pub fn substr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let len = bytes.len() as i64;
     let offset = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("substr() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("substr() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -167,12 +167,12 @@ pub fn substr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// offset outside the string is a `ValueError`.
 pub fn strpos(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let h = args.first().ok_or_else(|| {
-        PhpError::Error("strpos() expects at least 2 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("strpos() expects at least 2 arguments, 0 given".to_string())
     })?;
     crate::null_arg_deprecation(ctx, h, "strpos", 1, "haystack", "string");
     let haystack = ctx.to_zstr(h);
     let n = args.get(1).ok_or_else(|| {
-        PhpError::Error("strpos() expects at least 2 arguments, 1 given".to_string())
+        PhpError::ArgumentCountError("strpos() expects at least 2 arguments, 1 given".to_string())
     })?;
     crate::null_arg_deprecation(ctx, n, "strpos", 2, "needle", "string");
     let needle = ctx.to_zstr(n);
@@ -203,13 +203,13 @@ pub fn strpos(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// and an array is returned. The optional by-reference `$count` is unsupported.
 pub fn str_replace(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let search = args.first().ok_or_else(|| {
-        PhpError::Error("str_replace() expects at least 3 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("str_replace() expects at least 3 arguments, 0 given".to_string())
     })?;
     let replace = args.get(1).ok_or_else(|| {
-        PhpError::Error("str_replace() expects at least 3 arguments, 1 given".to_string())
+        PhpError::ArgumentCountError("str_replace() expects at least 3 arguments, 1 given".to_string())
     })?;
     let subject = args.get(2).ok_or_else(|| {
-        PhpError::Error("str_replace() expects at least 3 arguments, 2 given".to_string())
+        PhpError::ArgumentCountError("str_replace() expects at least 3 arguments, 2 given".to_string())
     })?;
     crate::null_arg_deprecation(ctx, subject, "str_replace", 3, "subject", "array|string");
 
@@ -318,13 +318,13 @@ fn replace_all_ci(s: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
 /// ASCII-case-insensitive. The optional by-reference `$count` is unsupported.
 pub fn str_ireplace(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let search = args.first().ok_or_else(|| {
-        PhpError::Error("str_ireplace() expects at least 3 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("str_ireplace() expects at least 3 arguments, 0 given".to_string())
     })?;
     let replace = args.get(1).ok_or_else(|| {
-        PhpError::Error("str_ireplace() expects at least 3 arguments, 1 given".to_string())
+        PhpError::ArgumentCountError("str_ireplace() expects at least 3 arguments, 1 given".to_string())
     })?;
     let subject = args.get(2).ok_or_else(|| {
-        PhpError::Error("str_ireplace() expects at least 3 arguments, 2 given".to_string())
+        PhpError::ArgumentCountError("str_ireplace() expects at least 3 arguments, 2 given".to_string())
     })?;
 
     let pairs = replacement_pairs(search, replace, ctx);
@@ -355,7 +355,7 @@ pub fn str_ireplace(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 fn str_arg(args: &[Zval], ctx: &mut Ctx, fname: &str) -> Result<Vec<u8>, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error(format!("{fname}() expects exactly 1 argument, 0 given")))?;
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{fname}() expects exactly 1 argument, 0 given")))?;
     Ok(ctx.to_zstr(v).as_bytes().to_vec())
 }
 
@@ -413,12 +413,12 @@ pub fn ucwords(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn str_repeat(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("str_repeat() expects exactly 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("str_repeat() expects exactly 2 arguments, 0 given".to_string())
         })?,
     );
     let times = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("str_repeat() expects exactly 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("str_repeat() expects exactly 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -460,7 +460,7 @@ fn zend_strcmp(a: &[u8], b: &[u8], cap: Option<usize>, ci: bool) -> i64 {
 
 fn cmp_arg_str(args: &[Zval], i: usize, name: &str, ctx: &mut Ctx) -> Result<php_types::ZStr, PhpError> {
     let v = args.get(i).ok_or_else(|| {
-        PhpError::Error(format!("{name}() expects at least {} arguments, {} given", i + 1, args.len()))
+        PhpError::ArgumentCountError(format!("{name}() expects at least {} arguments, {} given", i + 1, args.len()))
     })?;
     Ok(ctx.to_zstr(v))
 }
@@ -486,7 +486,7 @@ pub fn strncmp(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let b = cmp_arg_str(args, 1, "strncmp", ctx)?;
     let length = convert::to_long_cast(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("strncmp() expects exactly 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("strncmp() expects exactly 3 arguments, 2 given".to_string())
         })?,
         ctx.diags,
     );
@@ -504,7 +504,7 @@ pub fn strncasecmp(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let b = cmp_arg_str(args, 1, "strncasecmp", ctx)?;
     let length = convert::to_long_cast(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("strncasecmp() expects exactly 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("strncasecmp() expects exactly 3 arguments, 2 given".to_string())
         })?,
         ctx.diags,
     );
@@ -675,13 +675,13 @@ pub fn strnatcasecmp(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn str_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("str_pad() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("str_pad() expects at least 2 arguments, 0 given".to_string())
         })?,
     );
     let s = s.as_bytes();
     let length = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("str_pad() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("str_pad() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -719,7 +719,7 @@ pub fn str_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn chr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let n = convert::to_long_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("chr() expects exactly 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("chr() expects exactly 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -731,7 +731,7 @@ pub fn chr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn ord(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("ord() expects exactly 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("ord() expects exactly 1 argument, 0 given".to_string())
         })?,
     );
     Ok(Zval::Long(s.as_bytes().first().copied().unwrap_or(0) as i64))
@@ -768,7 +768,7 @@ fn trim_mask(chars: &[u8]) -> [bool; 256] {
 fn do_trim(args: &[Zval], ctx: &mut Ctx, fname: &str, left: bool, right: bool) -> Result<Zval, PhpError> {
     let arg0 = args
         .first()
-        .ok_or_else(|| PhpError::Error(format!("{fname}() expects at least 1 argument, 0 given")))?;
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{fname}() expects at least 1 argument, 0 given")))?;
     crate::null_arg_deprecation(ctx, arg0, fname, 1, "string", "string");
     let s = ctx.to_zstr(arg0);
     let bytes = s.as_bytes();
@@ -864,7 +864,7 @@ pub fn str_rot13(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// null through str_contains/stripslashes and expect the deprecation).
 pub(crate) fn str_at(args: &[Zval], ctx: &mut Ctx, idx: usize, fname: &str, expected: usize) -> Result<Vec<u8>, PhpError> {
     let v = args.get(idx).ok_or_else(|| {
-        PhpError::Error(
+        PhpError::ArgumentCountError(
             format!("{fname}() expects exactly {expected} arguments, {} given", args.len()),
         )
     })?;
@@ -1011,7 +1011,7 @@ pub fn substr_count(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// in threes. A result that rounds to zero never carries a minus sign.
 pub fn number_format(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let num = convert::to_double(args.first().ok_or_else(|| {
-        PhpError::Error("number_format() expects at least 1 argument, 0 given".to_string())
+        PhpError::ArgumentCountError("number_format() expects at least 1 argument, 0 given".to_string())
     })?);
     let decimals = match args.get(1) {
         Some(v) => convert::to_long_cast(v, ctx.diags).max(0) as usize,
@@ -1133,12 +1133,12 @@ fn decimal_parts(v: f64) -> (Vec<u8>, Vec<u8>) {
 pub fn strstr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let haystack = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("strstr() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("strstr() expects at least 2 arguments, 0 given".to_string())
         })?,
     );
     let needle = ctx.to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("strstr() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("strstr() expects at least 2 arguments, 1 given".to_string())
         })?,
     );
     let before = matches!(args.get(2), Some(v) if convert::to_bool(v, ctx.diags));
@@ -1157,12 +1157,12 @@ pub fn strstr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn stristr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let haystack = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("stristr() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("stristr() expects at least 2 arguments, 0 given".to_string())
         })?,
     );
     let needle = ctx.to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("stristr() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("stristr() expects at least 2 arguments, 1 given".to_string())
         })?,
     );
     let before = matches!(args.get(2), Some(v) if convert::to_bool(v, ctx.diags));
@@ -1183,12 +1183,12 @@ pub fn stristr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn strrchr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let haystack = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("strrchr() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("strrchr() expects at least 2 arguments, 0 given".to_string())
         })?,
     );
     let needle = ctx.to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("strrchr() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("strrchr() expects at least 2 arguments, 1 given".to_string())
         })?,
     );
     let hay = haystack.as_bytes();
@@ -1223,7 +1223,7 @@ pub fn random_bytes(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     use std::io::Read;
     let len = convert::to_long_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("random_bytes() expects exactly 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("random_bytes() expects exactly 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -1741,7 +1741,7 @@ pub fn substr_replace(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let len_i = s.len() as i64;
     let offset = convert::to_long_cast(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("substr_replace() expects at least 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("substr_replace() expects at least 3 arguments, 2 given".to_string())
         })?,
         ctx.diags,
     );
@@ -1875,14 +1875,14 @@ fn haystack_needle(
 ) -> Result<(Vec<u8>, Vec<u8>), PhpError> {
     let hay = ctx.to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error(format!("{fname}() expects at least 2 arguments, 0 given"))
+            PhpError::ArgumentCountError(format!("{fname}() expects at least 2 arguments, 0 given"))
         })?,
     )
     .as_bytes()
     .to_vec();
     let needle = ctx.to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error(format!("{fname}() expects at least 2 arguments, 1 given"))
+            PhpError::ArgumentCountError(format!("{fname}() expects at least 2 arguments, 1 given"))
         })?,
     )
     .as_bytes()
@@ -2053,7 +2053,7 @@ pub fn strcspn(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn escapeshellarg(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = convert::to_zstr_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("escapeshellarg() expects exactly 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("escapeshellarg() expects exactly 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -2082,7 +2082,7 @@ pub fn escapeshellarg(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn escapeshellcmd(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = convert::to_zstr_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("escapeshellcmd() expects exactly 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("escapeshellcmd() expects exactly 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );

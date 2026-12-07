@@ -13,7 +13,7 @@ use php_types::{convert, PhpArray, PhpError, PhpStr, Zval, ZStr};
 fn arg_str(args: &[Zval], func: &str, ctx: &mut Ctx) -> Result<ZStr, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error(format!("{func}() expects at least 1 argument, 0 given")))?;
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{func}() expects at least 1 argument, 0 given")))?;
     if let Zval::Object(o) = v {
         if !ctx.stringify.contains_key(&o.borrow().id) {
             let ty = if func == "mb_convert_encoding" { "array|string" } else { "string" };
@@ -117,7 +117,7 @@ fn scalar_len(bytes: &[u8], i: usize) -> usize {
 /// mb_strlen($string[, $encoding]): number of code points.
 pub fn mb_strlen(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(args.first().ok_or_else(|| {
-            PhpError::Error("mb_strlen() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_strlen() expects at least 1 argument, 0 given".to_string())
         })?);
     if is_8bit_arg(args, 1, ctx) {
         return Ok(Zval::Long(s.as_bytes().len() as i64));
@@ -175,11 +175,11 @@ fn strict_scalar_len(bytes: &[u8], i: usize) -> usize {
 /// to the end. Mirrors `substr` but on code-point units.
 pub fn mb_substr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(args.first().ok_or_else(|| {
-            PhpError::Error("mb_substr() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_substr() expects at least 2 arguments, 0 given".to_string())
         })?);
     let offset = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_substr() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_substr() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -265,7 +265,7 @@ pub fn mb_convert_case(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_convert_case", ctx)?;
     let mode = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_convert_case() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_convert_case() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -349,7 +349,7 @@ pub fn mb_lcfirst(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// `$length` (default 1). A non-positive length is a `ValueError`.
 pub fn mb_str_split(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = ctx.to_zstr(args.first().ok_or_else(|| {
-            PhpError::Error("mb_str_split() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_str_split() expects at least 1 argument, 0 given".to_string())
         })?);
     let chunk = match args.get(1) {
         None | Some(Zval::Null) => 1,
@@ -430,7 +430,7 @@ fn rfind(hay: &[char], needle: &[char], ci: bool) -> Option<usize> {
 fn two_strs(args: &[Zval], func: &str, ctx: &mut Ctx) -> Result<(ZStr, ZStr), PhpError> {
     let hay = arg_str(args, func, ctx)?;
     let needle = ctx.to_zstr(args.get(1).ok_or_else(|| {
-            PhpError::Error(format!("{func}() expects at least 2 arguments, 1 given"))
+            PhpError::ArgumentCountError(format!("{func}() expects at least 2 arguments, 1 given"))
         })?);
     Ok((hay, needle))
 }
@@ -589,7 +589,7 @@ pub fn mb_ord(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn mb_chr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let cp = convert::to_long_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("mb_chr() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_chr() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -620,7 +620,7 @@ pub fn mb_str_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_str_pad", ctx)?;
     let length = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_str_pad() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_str_pad() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -846,13 +846,13 @@ pub fn mb_strimwidth(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_strimwidth", ctx)?;
     let start = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_strimwidth() expects at least 3 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_strimwidth() expects at least 3 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
     let width = convert::to_long_cast(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("mb_strimwidth() expects at least 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("mb_strimwidth() expects at least 3 arguments, 2 given".to_string())
         })?,
         ctx.diags,
     );
@@ -914,7 +914,7 @@ pub fn mb_strcut(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_strcut", ctx)?;
     let start = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_strcut() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_strcut() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -1282,7 +1282,7 @@ fn build_convmap(args: &[Zval], func: &str) -> Result<Vec<u32>, PhpError> {
             )))
         }
         None => {
-            return Err(PhpError::Error(format!(
+            return Err(PhpError::ArgumentCountError(format!(
                 "{func}() expects at least 2 arguments, {} given",
                 args.len()
             )))
@@ -1820,7 +1820,7 @@ pub fn mb_convert_encoding(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpErro
     }
     let s = arg_str(args, "mb_convert_encoding", ctx)?;
     let to_raw = ctx.to_zstr(args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_convert_encoding() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_convert_encoding() expects at least 2 arguments, 1 given".to_string())
         })?);
     let to = resolve_encoding_tracked(to_raw.as_bytes(), "mb_convert_encoding", ctx).ok_or_else(|| {
         PhpError::ValueError(format!(
