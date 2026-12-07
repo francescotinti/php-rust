@@ -710,6 +710,22 @@ function preg_replace_callback_array($pattern, $subject, $limit = -1, &$count = 
     }
     return $subject;
 }
+// `preg_filter`: preg_replace that keeps only the subjects where something
+// matched (an unmatched string subject is null). A malformed pattern's
+// warning names preg_replace(), not preg_filter() (declared residue).
+function preg_filter($pattern, $replacement, $subject, $limit = -1, &$count = null) {
+    $count = 0;
+    if (!is_array($subject)) {
+        $r = preg_replace($pattern, $replacement, $subject, $limit, $count);
+        return $count > 0 ? $r : null;
+    }
+    $out = [];
+    foreach ($subject as $k => $s) {
+        $r = preg_replace($pattern, $replacement, $s, $limit, $c);
+        if ($c > 0) { $out[$k] = $r; $count += $c; }
+    }
+    return $out;
+}
 function is_countable($value) { return is_array($value) || $value instanceof Countable; }
 
 // ext/intl's Normalizer (subset): the FORM_* constants use ICU's values and
