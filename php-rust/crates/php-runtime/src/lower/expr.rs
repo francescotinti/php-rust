@@ -256,6 +256,7 @@ impl<'f> Lowerer<'f> {
                 // `[$a, $b] = rhs` / `list($a, $b) = rhs` array destructuring: the
                 // LHS is an array/list *pattern*, only valid with plain `=` (step 51).
                 if let AssignmentOperator::Assign(_) = a.operator {
+                    super::list_mix::check(a.lhs, line)?;
                     match a.lhs {
                         Expression::Array(arr) => {
                             return Ok(Expr {

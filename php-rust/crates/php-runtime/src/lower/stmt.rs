@@ -133,6 +133,7 @@ impl<'f> Lowerer<'f> {
                 };
                 // `as [$a,$b]` / `as list(...)` / a writable place: bind the
                 // element to a temp and assign at the top of the body (step 51).
+                super::list_mix::check(value_target, line)?;
                 let (value, by_ref, value_prelude) =
                     match self.foreach_destructure(value_target, line)? {
                         Some((temp, stmt, r)) => (temp, r, Some(stmt)),
