@@ -700,13 +700,13 @@ function enum_exists($enum, $autoload = true) {
 }
 
 // `preg_replace_callback_array(['/rx/' => cb, ...], $subject)`: sequential
-// preg_replace_callback over the pattern map (the replacement-count out-param
-// stays unreported, matching phpr's preg_replace_callback).
+// preg_replace_callback over the pattern map, summing the replacement counts.
 function preg_replace_callback_array($pattern, $subject, $limit = -1, &$count = null, $flags = 0) {
     $count = 0;
     foreach ($pattern as $rx => $cb) {
-        $subject = preg_replace_callback($rx, $cb, $subject, $limit);
+        $subject = preg_replace_callback($rx, $cb, $subject, $limit, $c, $flags);
         if ($subject === null) { return null; }
+        $count += $c;
     }
     return $subject;
 }

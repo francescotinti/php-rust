@@ -3312,6 +3312,8 @@ impl<'m> super::Vm<'m> {
                 "preg_replace_callback() expects at least 3 arguments".to_string(),
             ));
         }
+        // Array pattern / subject forms (vm/preg_cb.rs).
+        if let Some(r) = self.preg_cb_arrays(&args)? { return Ok(r); }
         let pat = convert::to_zstr_cast(&args[0].deref_clone(), &mut self.diags).as_bytes().to_vec();
         let callback = args[1].deref_clone();
         let subject =
@@ -3329,6 +3331,7 @@ impl<'m> super::Vm<'m> {
         };
         let latin1 = txt.is_latin1();
         let subj = txt.as_str().to_owned();
+        let flags = args.get(5).map_or(0, |v| convert::to_long_cast(&v.deref_clone(), &mut self.diags)); // OFFSET_CAPTURE / UNMATCHED_AS_NULL
         // Collect (range, match-array) up front so the regex borrow of `subj` ends
         // before we re-enter the VM via the callback.
         let hits: Vec<(usize, usize, Zval)> = re
@@ -3342,7 +3345,7 @@ impl<'m> super::Vm<'m> {
                     let m0 = caps.get(0).expect("match has group 0");
                     (m0.start, m0.end)
                 };
-                (s0, e0, crate::preg::captures_array(&re, caps, 0))
+                (s0, e0, crate::preg::captures_array(&re, caps, flags))
             })
             .collect();
         // `$limit`: maximum replacements; negative = unlimited (default -1),
