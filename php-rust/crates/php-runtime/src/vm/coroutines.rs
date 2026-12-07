@@ -283,6 +283,12 @@ impl<'m> Vm<'m> {
     /// value to hand back to the caller (the `Fiber::suspend` value, or NULL on
     /// termination); an exception that escapes the fiber propagates to the caller.
     pub(super) fn drive_fiber(&mut self, id: u32, obj: &Zval, baseline: usize) -> Result<Zval, PhpError> {
+        self.drive_fiber_inj(id, obj, baseline, None)
+    }
+
+    /// [`Self::drive_fiber`], first raising `inject` at the fiber's suspend
+    /// point (`Fiber::throw`).
+    fn drive_fiber_inj(&mut self, id: u32, obj: &Zval, baseline: usize, mut inject: Option<PhpError>) -> Result<Zval, PhpError> {
         self.fiber_stack.push(FiberContext { id, baseline, obj: obj.clone() });
         // `@` is per-execution-context: park the caller's suppression state and
         // run the fiber body under its OWN (restored from its last suspend), so
@@ -307,7 +313,11 @@ impl<'m> Vm<'m> {
             }
         }
         let outcome = loop {
-            match self.run_loop(baseline) {
+            let step = match inject.take() {
+                Some(e) => Err(e),
+                None => self.run_loop(baseline),
+            };
+            match step {
                 Ok(exit) => break Ok(exit),
                 Err(e) => match self.unwind(e, baseline) {
                     None => continue,
@@ -437,6 +447,24 @@ impl<'m> Vm<'m> {
         self.drive_fiber(id, obj, baseline)
     }
 
+    /// `$fiber->throw($e)`: resume the suspended fiber by throwing `$e` from
+    /// its `Fiber::suspend()` call.
+    fn fiber_throw(&mut self, obj: &Zval, id: u32, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let exc = args.into_iter().next().unwrap_or(Zval::Null);
+        let thr = self.throwable_id;
+        if !matches!((&exc, thr), (Zval::Object(o), Some(t)) if self.is_throwable_class(o.borrow().class_id as ClassId, t)) {
+            return Err(PhpError::TypeError(format!(
+                "Fiber::throw(): Argument #1 ($exception) must be of type Throwable, {} given",
+                exc.type_name_for_error()
+            )));
+        }
+        let parked = std::mem::take(&mut self.fibers.get_mut(&id).expect("fiber state").parked);
+        let baseline = self.frames.len();
+        self.frames.extend(parked);
+        self.fibers.get_mut(&id).expect("fiber state").status = FiberStatus::Running;
+        self.drive_fiber_inj(id, obj, baseline, Some(PhpError::Thrown(exc)))
+    }
+
     /// Dispatch a `Fiber` instance method (GEN-4), returning the value to leave on
     /// the caller's stack. `Fiber::suspend`/`getCurrent` are static and handled at
     /// the `StaticCall` site instead.
@@ -472,9 +500,7 @@ impl<'m> Vm<'m> {
             b"throw" if self.fiber_status(id) != Some(FiberStatus::Suspended) => {
                 Err(self.fiber_error("Cannot resume a fiber that is not suspended"))
             }
-            b"throw" => Err(PhpError::Error(
-                "VM: Fiber::throw() is not yet supported".to_string(),
-            )),
+            b"throw" => self.fiber_throw(obj, id, args),
             other => Err(PhpError::Error(format!(
                 "Call to undefined method Fiber::{}()",
                 String::from_utf8_lossy(other)
