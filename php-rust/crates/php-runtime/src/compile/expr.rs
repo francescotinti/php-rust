@@ -862,6 +862,9 @@ impl<'a> super::FnCompiler<'a> {
                 // for a bare `yield`) and, if present, the key beneath it, then
                 // suspend. `Op::Yield` leaves the `send()` value on the stack, so
                 // the `yield` expression yields it (and `StmtKind::Expr` pops it).
+                // S-195: a delivery point before suspending; YIELD reads a plain variable itself (its warning is the resumer's).
+                let plain = matches!(value.as_deref(), Some(Expr { kind: ExprKind::Var(_), .. }));
+                if plain { self.diag_point(); }
                 if let Some(k) = key {
                     self.expr(k)?;
                 }
@@ -872,10 +875,7 @@ impl<'a> super::FnCompiler<'a> {
                         self.emit(Op::PushConst(null));
                     }
                 }
-                // S-195: in a function with delivery points (`Vm::diag_point`), what the body raised goes before suspending.
-                if self.ops.iter().any(|o| matches!(o, Op::Nop)) && !matches!(self.ops.last(), Some(Op::Nop)) {
-                    self.emit(Op::Nop);
-                }
+                if !plain { self.diag_point(); }
                 self.emit(Op::Yield { has_key: key.is_some() });
             }
             ExprKind::YieldFrom(delegate) => {

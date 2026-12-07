@@ -48,13 +48,7 @@ impl<'m> Vm<'m> {
             msg.push_str(", ");
             msg.push_str(&t);
         }
-        // S-195 p.56: what the caller left pending goes first, through the handler — but an "Undefined variable"
-        // (soft-stamped) waits behind: PHP reads a plain variable operand when the operation executes, after the call.
-        let soft = |(i, l): &(usize, Line)| *i >= self.diags_rendered && l & (1 << 31) != 0;
-        let k = self.diag_line_marks.iter().filter(|m| soft(m)).map(|m| m.0).min().unwrap_or(self.diags.len());
-        self.with_diags_held(k, |vm| {
-            vm.flush_diags(line)?;
-            vm.raise_diagnostic(16384, &msg, line)
-        })
+        self.flush_diags(line)?; // S-195 p.56: what the caller left pending goes first, through the handler
+        self.raise_diagnostic(16384, &msg, line)
     }
 }

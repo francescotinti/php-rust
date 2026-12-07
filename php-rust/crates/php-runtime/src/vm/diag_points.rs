@@ -71,22 +71,10 @@ impl<'m> Vm<'m> {
         let f = &self.frames[top];
         if top > 0 && matches!(f.func.ops.get(f.ip), Some(crate::bytecode::Op::Nop)) {
             let (k, n) = (self.diags_rendered, self.diags.len());
-            let first = |bit: Line| self.diag_line_marks.iter().filter(|(i, l)| *i >= k && l & bit != 0).map(|m| m.0).min().unwrap_or(n);
-            let own = first(DIAG_CALLEE);
-            // The caller's late-read ones ("Undefined variable", soft-stamped) wait behind the callee's own, as in PHP.
-            let late = if own < n { first(1 << 31).min(own) } else { own };
-            if late < own {
-                self.diags[late..].rotate_left(own - late);
-                for m in self.diag_line_marks.iter_mut().filter(|m| m.0 >= late) {
-                    m.0 = if m.0 < own { m.0 + n - own } else { m.0 - (own - late) };
-                }
+            let own = self.diag_line_marks.iter().filter(|(i, l)| *i >= k && l & DIAG_CALLEE != 0).map(|m| m.0).min().unwrap_or(n);
+            if own > k {
+                self.flush_at_caller(top, own)?;
             }
-            if late > k {
-                self.flush_at_caller(top, late)?;
-            }
-            let (b, line) = (self.diags_rendered + (n - own), self.cur_line(top));
-            self.with_diags_held(b, |vm| vm.flush_diags(line))?;
-            return if self.diags_pending() { self.flush_at_caller(top, self.diags.len()) } else { Ok(()) };
         }
         let line = self.cur_line(top);
         self.flush_diags(line)

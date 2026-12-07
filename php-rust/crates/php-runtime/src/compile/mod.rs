@@ -1305,6 +1305,10 @@ impl<'a> FnCompiler<'a> {
                     )));
                     self.emit(Op::EmitNotice(k));
                 }
+                // S-195: in a function with delivery points (`Vm::diag_point`), what the body raised goes before it leaves —
+                // but PHP's RETURN reads a plain variable itself, on the way out: its "Undefined variable" is the caller's.
+                let plain = matches!(opt, Some(Expr { kind: ExprKind::Var(_), .. }));
+                if plain { self.diag_point(); }
                 match opt {
                     Some(e) => self.expr(e)?,
                     None => {
@@ -1312,10 +1316,7 @@ impl<'a> FnCompiler<'a> {
                         self.emit(Op::PushConst(null));
                     }
                 }
-                // S-195: in a function with delivery points (`Vm::diag_point`), what the body raised goes before it leaves.
-                if self.ops.iter().any(|o| matches!(o, Op::Nop)) && !matches!(self.ops.last(), Some(Op::Nop)) {
-                    self.emit(Op::Nop);
-                }
+                if !plain { self.diag_point(); }
                 // A `return` inside a try-with-finally runs the (innermost) finally
                 // first: park the value, jump to the finally entry; `EndFinally`
                 // then performs the return (EXC-2b).

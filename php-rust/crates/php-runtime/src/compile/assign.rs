@@ -36,6 +36,13 @@ impl<'a> super::FnCompiler<'a> {
     /// — so normal, caught, and propagating exits all run `finally`, and nesting
     /// works via re-raise. EXC-2 scope: a `return`/`break`/`continue`/`goto`
     /// crossing a `finally` is out of slice (falls back to the evaluator).
+    /// S-195: a delivery point (`Vm::diag_point`) in a function that has them; never two in a row (a pair is the entry's).
+    pub(super) fn diag_point(&mut self) {
+        if self.ops.iter().any(|o| matches!(o, Op::Nop)) && !matches!(self.ops.last(), Some(Op::Nop)) {
+            self.emit(Op::Nop);
+        }
+    }
+
     pub(super) fn try_stmt(&mut self, body: &[Stmt], catches: &[CatchClause], finally: &[Stmt]) -> R<()> {
         let has_finally = !finally.is_empty();
         // `return`/`break`/`continue` and now `goto` crossing a finally are handled
