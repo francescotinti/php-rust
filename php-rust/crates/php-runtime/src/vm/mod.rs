@@ -81,7 +81,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -8801,7 +8801,7 @@ impl<'m> Vm<'m> {
         {
             return Some(pack(f));
         }
-        let &(fmod, idx) = self.linked_functions.get(LcKey::new(name).as_slice())?;
+        let Some(&(fmod, idx)) = self.linked_functions.get(LcKey::new(name).as_slice()) else { return self.builtin_byref_sig(name) };
         Some(pack(&fmod.functions[idx]))
     }
 
@@ -11050,7 +11050,7 @@ impl<'m> Vm<'m> {
             b"end" => self.ho_array_pointer(slot, PtrOp::End),
             b"next" => self.ho_array_pointer(slot, PtrOp::Next),
             b"prev" => self.ho_array_pointer(slot, PtrOp::Prev),
-            b"current" => self.ho_array_pointer(slot, PtrOp::Current),
+            b"current" => self.ho_array_pointer(slot, PtrOp::Current), b"pos" => self.ho_array_pointer(slot, PtrOp::Pos),
             b"key" => self.ho_array_pointer(slot, PtrOp::Key),
             _ => Err(undefined_builtin(name)),
         }
@@ -11130,7 +11130,7 @@ impl<'m> Vm<'m> {
     fn named_first_by_ref(&self, name: &[u8]) -> bool {
         self.user_function_with_mod(name)
             .and_then(|(f, _)| f.param_by_ref.first().copied())
-            .unwrap_or(false)
+            .unwrap_or_else(|| self.builtin_byref_sig(name).is_some())
     }
 
 
@@ -15554,7 +15554,7 @@ fn format_bt_arg(v: &Zval) -> String {
 /// One array internal-pointer operation (see [`Vm::ho_array_pointer`]).
 #[derive(Clone, Copy)]
 enum PtrOp {
-    Current,
+    Current, Pos,
     Key,
     Reset,
     End,
@@ -15565,7 +15565,7 @@ enum PtrOp {
 impl PtrOp {
     fn name(self) -> &'static str {
         match self {
-            PtrOp::Current => "current",
+            PtrOp::Current => "current", PtrOp::Pos => "pos",
             PtrOp::Key => "key",
             PtrOp::Reset => "reset",
             PtrOp::End => "end",
@@ -15592,7 +15592,7 @@ fn array_pointer_apply(target: &mut Zval, op: PtrOp) -> Result<Zval, PhpError> {
     // ArrayHydrator turned `$first` into an alias, and the next iteration's
     // plain assignment wrote *through* it, building a self-referential cell).
     Ok(match op {
-        PtrOp::Current => rc.ptr_current().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
+        PtrOp::Current | PtrOp::Pos => rc.ptr_current().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
         PtrOp::Key => rc.ptr_key().map(|k| key_to_zval(&k)).unwrap_or(Zval::Null),
         PtrOp::Reset => Rc::make_mut(rc).ptr_reset().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
         PtrOp::End => Rc::make_mut(rc).ptr_end().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
@@ -15728,7 +15728,7 @@ pub(crate) fn host_builtin_scanf(name: &[u8]) -> Option<&'static [u8]> {
 pub(crate) const HOST_SCANF: &[&[u8]] = &[b"sscanf", b"fscanf"];
 
 pub(crate) fn host_builtin_ref_first(name: &[u8]) -> Option<&'static [u8]> {
-    HOST_REF.iter().copied().find(|h| name.eq_ignore_ascii_case(h)).or_else(|| name.eq_ignore_ascii_case(b"pos").then_some(b"current".as_slice())) // pos(): alias of current()
+    HOST_REF.iter().copied().find(|h| name.eq_ignore_ascii_case(h)).or_else(|| name.eq_ignore_ascii_case(b"pos").then_some(b"pos".as_slice())) // pos(): alias of current()
 }
 
 pub(crate) const HOST_REF: &[&[u8]] = &[

@@ -1276,7 +1276,7 @@ impl<'a> super::FnCompiler<'a> {
                         // BY VALUE (they only read the pointer) — no notice. A
                         // call result elsewhere (`end(explode(…))`) works on the
                         // temp after PHP's notice; other non-places: byref_temp.
-                        let quiet = canon.as_ref() == b"current" || canon.as_ref() == b"key";
+                        let quiet = matches!(canon.as_ref(), b"current" | b"pos" | b"key");
                         if quiet || Self::byref_temp_applies(&canon, first) {
                             let tmp = self.byref_temp(&canon, first, quiet)?;
                             self.push_value_args(rest)?;

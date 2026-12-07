@@ -1376,6 +1376,20 @@ in php, `+02:00` in phpr. strtotime/`new DateTime`/`date_parse` riconoscono il t
 (abbreviazione o identificatore); `date_parse` con un identificatore minuscolo (`america/new_york`)
 non riproduce ancora gli errori di timelib.
 
+### 3.43 🟡 Parametri by-reference nelle chiamate dinamiche e nelle callback (trovata 2026-12-07, branch perf-2)
+
+Le builtin con primo argomento by-reference (`sort`, `next`, `usort`, `array_walk`, …) funzionano come
+string-callable: `$f($a)` lega la variabile, `call_user_func` avvisa ("must be passed by reference,
+value given") e lavora su una copia, `array_walk($w, 'sort')` passa l'elemento per riferimento
+(`vm/dyn_ref.rs`). Restano tre scarti: (1) `$f(5)` con un parametro by-ref, utente o builtin, in php è
+`Error: f(): Argument #1 ($x) could not be passed by reference`, in phpr esegue sul valore senza
+diagnostica (la chiamata dinamica non distingue un letterale da un valore del trampolino);
+(2) le callback invocate da builtin (`array_map('g', …)`, `array_filter($a, 'end')`) non emettono
+l'avviso "must be passed by reference" di `zend_call_function` (si eviterebbe solo con un controllo
+per chiamata sui percorsi caldi); (3) `current/key/next/prev/reset/end/pos` su un oggetto: php
+emette "Calling X() on an object is deprecated" e scorre la tabella delle proprietà, phpr lancia il
+TypeError (gli oggetti non hanno un cursore interno).
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con
