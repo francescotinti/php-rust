@@ -267,7 +267,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     ),
                 },
             };
-            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, init, after: sp.after }
+            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, init, after: sp.after, hint: sp.hint.clone() }
         })
         .collect();
 

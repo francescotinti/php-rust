@@ -5226,7 +5226,20 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if let Some(ocid) = object_class_id(&obj) {
-                        newv = self.coerce_typed_prop_write(ocid, &name, newv)?;
+                        let overflow = matches!(old.deref_clone(), Zval::Long(_)) && matches!(newv, Zval::Double(_));
+                        let r = match self.coerce_typed_prop_write(ocid, &name, newv) {
+                            // -2^63 survives the float round trip: re-ask with a non-int float for the message.
+                            Ok(Zval::Long(_)) if overflow => self.coerce_typed_prop_write(ocid, &name, Zval::Double(f64::NAN)),
+                            r => r,
+                        };
+                        newv = match r {
+                            // An int that overflowed to float on an int-only type.
+                            Err(PhpError::TypeError(m)) if matches!(old.deref_clone(), Zval::Long(_)) && m.starts_with("Cannot assign float to property ") => {
+                                let (verb, bound) = if *inc { ("increment", "maximal") } else { ("decrement", "minimal") };
+                                return Err(PhpError::TypeError(format!("Cannot {verb} property {} past its {bound} value", &m["Cannot assign float to property ".len()..])));
+                            }
+                            r => r?,
+                        };
                     }
                     if let Some(dropped) = write_property_at(&obj, &key, slot_idx, newv.clone())? {
                         self.gc_note(&dropped);
@@ -6203,6 +6216,7 @@ impl<'m> super::Vm<'m> {
                         None => continue,
                     };
                     let value = self.frames[top].stack.pop().expect("StaticPropSet value");
+                    let value = self.static_typed(*target, &name, top, value, None)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6227,6 +6241,7 @@ impl<'m> super::Vm<'m> {
                         crate::vm::census::census_concat_site(2, &old, &rhs);
                     }
                     let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                    let result = self.static_typed(*target, &name, top, result, None)?;
                     *cell.borrow_mut() = result.clone();
                     self.frames[top].stack.push(result);
                 }
@@ -6242,6 +6257,7 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
+                    let newv = self.static_typed(*target, &name, top, newv, Some((&old, *inc)))?;
                     *cell.borrow_mut() = newv.clone();
                     self.frames[top].stack.push(if *pre { newv } else { old });
                 }
@@ -6277,6 +6293,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.pop(); // name
                     self.frames[top].stack.pop(); // class
                     let value = self.frames[top].stack.pop().expect("StaticPropSetDynName value");
+                    let value = self.static_typed(ClassTarget::Class(cid), &name, top, value, None)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6302,6 +6319,7 @@ impl<'m> super::Vm<'m> {
                     };
                     self.frames[top].stack.pop(); // class
                     let value = self.frames[top].stack.pop().expect("StaticPropSetDynamic value");
+                    let value = self.static_typed(ClassTarget::Class(cid), &name, top, value, None)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6320,6 +6338,7 @@ impl<'m> super::Vm<'m> {
                         crate::vm::census::census_concat_site(3, &old, &rhs);
                     }
                     let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                    let result = self.static_typed(ClassTarget::Class(cid), &name, top, result, None)?;
                     *cell.borrow_mut() = result.clone();
                     self.frames[top].stack.push(result);
                 }
@@ -6340,6 +6359,7 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
+                    let newv = self.static_typed(ClassTarget::Class(cid), &name, top, newv, Some((&old, *inc)))?;
                     *cell.borrow_mut() = newv.clone();
                     self.frames[top].stack.push(if *pre { newv } else { old });
                 }

@@ -323,6 +323,8 @@ pub struct StaticPropDecl {
     pub default: Option<Expr>,
     /// Instance properties the class declared before this one (reflection order).
     pub after: u32,
+    /// The declared type, enforced on writes (vm/static_types.rs).
+    pub hint: Option<TypeHint>,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).

@@ -82,7 +82,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod sealed; mod deprecated_const; mod assert; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod sealed; mod deprecated_const; mod assert; mod static_types; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -11397,6 +11397,7 @@ impl<'m> Vm<'m> {
                     // produce "10", not true: symfony's
                     // addCacheControlDirective(bool|string) relies on it).
                     use crate::hir::ScalarType as St;
+                    if let (Zval::Str(s), true) = (v, [St::Int, St::Float].iter().all(|t| members.contains(&HintKind::Scalar(*t)))) { if let Some(php_types::numstr::Num::Double(d)) = php_types::numstr::parse_numeric(s.as_bytes()) { return Ok(Zval::Double(d)); } } // int|float: a float-string stays float
                     for want in [St::Int, St::Float, St::String, St::Bool] {
                         if !members.iter().any(|k| matches!(k, HintKind::Scalar(s) if *s == want))
                         {

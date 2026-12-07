@@ -1930,7 +1930,7 @@ pub struct CompiledStaticProp {
     pub visibility: Visibility,
     pub init: StaticInit,
     /// Instance properties the class declared before this one (reflection order).
-    pub after: u32,
+    pub after: u32, pub hint: Option<crate::hir::TypeHint>, // enforced: vm/static_types.rs
 }
 
 /// A class constant compiled onto a class (same index space as the source
