@@ -1418,6 +1418,15 @@ ArrayObject, ArrayIterator, SplObjectStorage e SplDoublyLinkedList non implement
 SplFixedArray, `(array)` e `var_export` non mostrano gli elementi (var_dump/print_r/serialize sì).
 `(new C)[k] = v` compila in phpr, in php è "Cannot use temporary expression in write context".
 
+### 3.46 🟡 PCRE: verbi di newline e limite di backtracking (trovata 2026-12-07, branch perf-2)
+
+I verbi iniziali `(*UTF)`, `(*UTF8)`, `(*UCP)`, `(*LF)`, `(*BSR_UNICODE)`, `(*NO_*)` e `(*LIMIT_*=n)` sono
+riconosciuti (`preg/verbs.rs`); `(*CR)`, `(*CRLF)`, `(*ANYCRLF)`, `(*ANY)`, `(*NUL)`, `(*BSR_ANYCRLF)` e
+`(*NOTEMPTY…)` no: il pattern non compila (false). Con `/u` le classi POSIX sono Unicode come con PCRE2_UCP,
+salvo le negazioni multi-proprietà (`[:^alnum:]`, `[:^word:]`, `[:^blank:]`), che restano ASCII. I motori Rust
+non fanno backtracking catastrofico: dove php esaurisce `pcre.backtrack_limit` (false, "Backtrack limit
+exhausted") phpr risponde col match vero.
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con

@@ -11,7 +11,7 @@
 
 use regex::RegexBuilder;
 mod clamp;
-mod ascii_fold; mod dollar;
+mod ascii_fold; mod dollar; mod verbs;
 mod syntax; pub(crate) mod header;
 use syntax::{opens_capture, parse_call, x_class_literals};
 use clamp::{asciify_class_escapes, clamp_negated_classes};
@@ -82,7 +82,7 @@ pub fn pattern_is_unicode(pattern: &[u8]) -> bool {
         d => d,
     };
     match pattern.iter().rposition(|&c| c == close) {
-        Some(end) => pattern[end + 1..].contains(&b'u'),
+        Some(end) => pattern[end + 1..].contains(&b'u') || (end > 0 && verbs::strip(&pattern[1..end]).1),
         None => false,
     }
 }
@@ -754,17 +754,17 @@ fn compile_mode(pattern: &[u8], dollar_z: bool, hit: &std::cell::Cell<bool>) -> 
     if end == 0 {
         return None;
     }
-    let flags = &pattern[end + 1..];
-    // Without `/u` PCRE is byte-oriented: a body with high bytes gets the
-    // same 1-byte-per-char Latin1 view the subject does (see subject_text),
-    // so multibyte literals and `[\x80-\xff]` classes both match per byte.
+    let (raw, flags_v) = verbs::split(&pattern[1..end], &pattern[end + 1..]); let flags: &[u8] = &flags_v; // leading PCRE2 verbs: (*UTF) = `u`
+    // Without `/u` the body gets the subject's 1-byte-per-char Latin1 view (see subject_text).
     let body_owned: String;
-    let body: &str = if flags.contains(&b'u') || pattern[1..end].is_ascii() {
-        std::str::from_utf8(&pattern[1..end]).ok()?
+    let body: &str = if flags.contains(&b'u') || raw.is_ascii() {
+        std::str::from_utf8(raw).ok()?
     } else {
-        body_owned = latin1_decode(&pattern[1..end]);
+        body_owned = latin1_decode(raw);
         &body_owned
     };
+    let posix: String; // `/u` implies PCRE2_UCP: Unicode-aware POSIX classes
+    let body: &str = match flags.contains(&b'u').then(|| verbs::ucp_posix(body)).flatten() { Some(rw) => { posix = rw; &posix } None => body };
 
     // Branch-reset groups `(?|…)` (WP duotone) rewrite FIRST — later rewriters
     // neither add nor remove capturing groups, so the physical→logical map
