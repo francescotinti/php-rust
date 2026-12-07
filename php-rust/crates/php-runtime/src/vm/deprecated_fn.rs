@@ -32,11 +32,11 @@ impl Vm<'_> {
                 a.get(&php_types::Key::Int(i)).or_else(|| a.get(&php_types::Key::from_bytes(n))).map(|m| m.deref_clone())
             };
             let (message, since) = (arg(0, b"message"), arg(1, b"since"));
-            if let Some(s) = since.filter(|m| !matches!(m, Zval::Null)) {
+            if let Some(s) = since.filter(|m| !matches!(m, Zval::Null) && !matches!(m, Zval::Str(ref s) if s.is_empty())) {
                 msg.push_str(" since ");
                 msg.push_str(&String::from_utf8_lossy(convert::to_zstr_cast(&s, &mut self.diags).as_bytes()));
             }
-            if let Some(m) = message.filter(|m| !matches!(m, Zval::Null)) {
+            if let Some(m) = message.filter(|m| !matches!(m, Zval::Null) && !matches!(m, Zval::Str(ref s) if s.is_empty())) {
                 msg.push_str(", ");
                 msg.push_str(&String::from_utf8_lossy(convert::to_zstr_cast(&m, &mut self.diags).as_bytes()));
             }

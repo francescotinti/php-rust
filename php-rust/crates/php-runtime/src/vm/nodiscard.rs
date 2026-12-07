@@ -44,14 +44,16 @@ impl Vm<'_> {
         );
         if let Some(Zval::Array(a)) = args.first().map(|a| a.deref_clone()) {
             let m = a.get(&php_types::Key::Int(0)).or_else(|| a.get(&php_types::Key::from_bytes(b"message")));
-            if let Some(m) = m.map(|m| m.deref_clone()).filter(|m| !matches!(m, Zval::Null)) {
+            if let Some(m) = m.map(|m| m.deref_clone()).filter(|m| !matches!(m, Zval::Null) && !matches!(m, Zval::Str(ref s) if s.is_empty())) {
                 msg.push_str(", ");
                 msg.push_str(&String::from_utf8_lossy(convert::to_zstr_cast(&m, &mut self.diags).as_bytes()));
             }
         }
         let line = self.cur_line(caller);
         self.flush_diags(line)?;
-        self.raise_diagnostic(2, &msg, line)?;
+        // E_USER_WARNING for user code, E_WARNING for prelude (internal) functions.
+        let level = if self.frames[top].func.file.as_ref() == b"prelude" { 2 } else { 512 };
+        self.raise_diagnostic(level, &msg, line)?;
         Ok(Zval::Null)
     }
 }

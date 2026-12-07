@@ -437,6 +437,7 @@ class DateTimeImmutable implements DateTimeInterface {
         $zi = __tz_offset($this->__tz, $this->__ts);
         return $zi === false ? 0 : $zi[0];
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::setTimezone() does not modify the object itself")]
     public function setTimezone($timezone) {
         // `clone` keeps the runtime class, so a userland subclass (monolog's
         // JsonSerializableDateTimeImmutable) survives, like PHP's `static`.
@@ -494,19 +495,23 @@ class DateTimeImmutable implements DateTimeInterface {
     // Every "wither" clones: the runtime class survives (PHP returns `static`,
     // monolog's JsonSerializableDateTimeImmutable relies on it), and so do
     // the timezone label and (where PHP keeps them) the microseconds.
+    #[\NoDiscard(message: "as DateTimeImmutable::setTimestamp() does not modify the object itself")]
     public function setTimestamp($timestamp) {
         $c = clone $this; $c->__ts = $timestamp; $c->__us = 0; return $c;
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::setDate() does not modify the object itself")]
     public function setDate($year, $month, $day) {
         $c = clone $this;
         $w = $this->__ts + $this->getOffset();
         $c->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year), $this->__ts);
         return $c;
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::setISODate() does not modify the object itself")]
     public function setISODate($year, $week, $dayOfWeek = 1) {
         $dow = (int) gmdate('N', gmmktime(0, 0, 0, 1, 4, $year));
         return $this->setDate($year, 1, 4 - ($dow - 1) + ($week - 1) * 7 + ($dayOfWeek - 1));
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::setTime() does not modify the object itself")]
     public function setTime($hour, $minute, $second = 0, $microsecond = 0) {
         $c = clone $this;
         $w = $this->__ts + $this->getOffset();
@@ -529,13 +534,16 @@ class DateTimeImmutable implements DateTimeInterface {
     }
     // Warnings/errors of the last createFromFormat parse; false when clean.
     public static function getLastErrors() { return __date_get_last_errors(); }
+    #[\NoDiscard(message: "as DateTimeImmutable::modify() does not modify the object itself")]
     public function modify($modifier) {
         // Relative math runs on this instance's zone (see DateTime::modify).
         $r = __dt_modify($modifier, $this->__ts, $this->__tz);
         if ($r === false) { throw new DateMalformedStringException("DateTimeImmutable::modify(): Failed to parse time string ($modifier)"); }
         $c = clone $this; [$c->__ts, $c->__tz] = $r; return $c;
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::add() does not modify the object itself")]
     public function add($interval) { $c = clone $this; $c->__ts = $this->__apply($interval, 1); return $c; }
+    #[\NoDiscard(message: "as DateTimeImmutable::sub() does not modify the object itself")]
     public function sub($interval) { $c = clone $this; $c->__ts = $this->__apply($interval, -1); return $c; }
     private function __apply($iv, $dir) {
         // timelib_add: Y/M/D wall-calendar re-anchored in the zone, then
