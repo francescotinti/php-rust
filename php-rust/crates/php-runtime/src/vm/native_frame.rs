@@ -27,6 +27,16 @@ impl Vm<'_> {
         r
     }
 
+    /// A frame's backtrace args; an include/require unit frame (no params)
+    /// carries the included file, like Zend's ZEND_INCLUDE_OR_EVAL frame.
+    pub(super) fn unit_frame_args(&self, k: usize) -> Vec<Zval> {
+        let f = &self.frames[k];
+        match f.unit_call() {
+            Some(_) if f.func.name.is_empty() => vec![Zval::Str(PhpStr::new(f.func.file.to_vec()))],
+            _ => self.current_frame_args(k),
+        }
+    }
+
     /// The recorded builtin frame, if it belongs to the op now faulting.
     pub(super) fn native_frame_here(&self) -> Option<&NativeFrame> {
         let n = self.frames.len();

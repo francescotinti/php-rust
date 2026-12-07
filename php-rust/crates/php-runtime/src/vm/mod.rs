@@ -10580,6 +10580,8 @@ impl<'m> Vm<'m> {
             // `{closure}`; otherwise its own name.
             let function = if f.eval_origin().is_some() {
                 PhpStr::new(&b"eval"[..])
+            } else if let (Some(kw), true) = (f.unit_call(), f.func.name.is_empty()) {
+                PhpStr::new(kw.as_bytes()) // include/require: arg = the included file (below)
             } else if f.func.name.is_empty() {
                 PhpStr::new(&b"{closure}"[..])
             } else {
@@ -10611,7 +10613,7 @@ impl<'m> Vm<'m> {
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(),
                 object,
-                args: if ignore_args { Vec::new() } else { self.current_frame_args(i) },
+                args: if ignore_args { Vec::new() } else { self.unit_frame_args(i) },
                 is_eval: f.eval_origin().is_some(),
             });
         }
@@ -13669,7 +13671,7 @@ impl<'m> Vm<'m> {
             }
             // PHP renders each frame's call arguments inline (`f(42, 'x')`),
             // scalars literal and strings quoted/truncated (`format_bt_arg`).
-            let frame_args = self.current_frame_args(k);
+            let frame_args = self.unit_frame_args(k);
             // An include/require unit frame renders as its construct keyword
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {

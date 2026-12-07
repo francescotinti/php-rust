@@ -4149,6 +4149,11 @@ impl<'m> super::Vm<'m> {
                     let result = builtin_ref_call(f.0, &mut self.frames[top].slots[*slot as usize], &rest, &mut produced, &mut self.diags, &stringify);
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
                     if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
+                    let result = if result.is_err() { // trace frame `array_push(NULL, 1)` (native_frame.rs)
+                        let first = match self.frames[top].slots[*slot as usize].deref_clone() { Zval::Undef => Zval::Null, v => v };
+                        let args: Vec<Zval> = std::iter::once(first).chain(rest.iter().cloned()).collect();
+                        self.native_err(top, name, &args, result)
+                    } else { result };
                     let result = result?;
                     self.frames[top].stack.push(result);
                 }
