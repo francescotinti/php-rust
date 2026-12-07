@@ -1572,6 +1572,10 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             ))
                         })?;
+                    if !self.module.const_attributes.is_empty() {
+                        let hit = if self.constants.contains_key(&name[..]) { &name[..] } else { fallback.as_deref().unwrap_or(&name[..]) };
+                        self.deprecated_global_const(&hit.to_vec())?;
+                    }
                     self.frames[top].stack.push(v);
                 }
                 Op::DefineConst { name } => {
@@ -5979,6 +5983,7 @@ impl<'m> super::Vm<'m> {
                             self.cur_line(top)
                         )));
                     }
+                    self.deprecated_class_const(*class, *idx as usize)?;
                     let thunk = &self.classes[*class].consts[*idx as usize].func;
                     let mut frame = Frame::new(thunk, self.class_mod(*class));
                     frame.class = Some(*class);
@@ -6007,6 +6012,7 @@ impl<'m> super::Vm<'m> {
                             String::from_utf8_lossy(&name)
                         )));
                     };
+                    self.deprecated_class_const(decl, idx)?;
                     let thunk = &self.classes[decl].consts[idx].func;
                     let mut frame = Frame::new(thunk, self.class_mod(decl));
                     frame.class = Some(decl);
@@ -6061,6 +6067,7 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             )));
                         };
+                        self.deprecated_class_const(decl, idx)?;
                         let thunk = &self.classes[decl].consts[idx].func;
                         let mut frame = Frame::new(thunk, self.class_mod(decl));
                         frame.class = Some(decl);

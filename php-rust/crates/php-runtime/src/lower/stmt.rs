@@ -338,11 +338,17 @@ impl<'f> Lowerer<'f> {
                     // lowered fresh, so its conditional `Op::DeclareClass`
                     // either registers it (seed copy never declared) or
                     // raises Zend's redeclaration fatal when reached.
-                    return Ok(None);
+                    return Ok(self.trait_deprecations(class.span(), class.name.value, class.members.iter()));
                 }
                 let ctx = self.save_body_ctx();
                 match self.lower_class(class) {
-                    Ok(decl) => StmtKind::DeclareClass(self.push_conditional_class(decl)),
+                    Ok(decl) => {
+                        let d = StmtKind::DeclareClass(self.push_conditional_class(decl));
+                        match self.trait_deprecations(class.span(), class.name.value, class.members.iter()) {
+                            Some(dep) => StmtKind::Block(vec![Stmt { line: dep.line, kind: d }, dep]),
+                            None => d,
+                        }
+                    }
                     // An unresolvable (post-autoload) supertype: bind at this
                     // statement's execution instead, exactly as Zend skips early
                     // binding then (a hoisted declaration lands here too — its
@@ -417,7 +423,8 @@ impl<'f> Lowerer<'f> {
                 // S-72.6: chiave FQN come in lower_traits.
                 let key = join_ns(&self.cur_namespace, t.name.value).to_ascii_lowercase();
                 if self.traits.contains_key(&key) {
-                    return Ok(None); // top-level, already hoisted
+                    // top-level, already hoisted
+                    return Ok(self.trait_deprecations(t.span(), t.name.value, t.members.iter()));
                 }
                 let mut asts: rustc_hash::FxHashMap<Vec<u8>, &Trait> = Default::default();
                 asts.insert(key.clone(), t);

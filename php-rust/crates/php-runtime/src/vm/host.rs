@@ -1870,8 +1870,8 @@ impl<'m> super::Vm<'m> {
             ));
         };
         let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec();
-        if let Some(v) = self.constants.get(&cname) {
-            return Ok(v.clone());
+        if let Some(v) = self.constants.get(&cname).cloned() {
+            self.deprecated_global_const(&cname)?; return Ok(v);
         }
         if let Some(z) = crate::lower::resolve_constant(&cname).and_then(const_literal_to_zval) {
             if let Some(m) = crate::lower::deprecated_const_msg(&cname) { self.diags.push(Diag::Deprecated(m)); }
@@ -1882,7 +1882,7 @@ impl<'m> super::Vm<'m> {
         // class's context (the thunk ref is `'m`, so it survives `&mut self`).
         self.class_const_class_autoload(&cname);
         if let Some((decl, idx)) = self.class_const_ref(&cname) {
-            let thunk: &'m Func = &self.classes[decl].consts[idx].func;
+            let thunk: &'m Func = &self.classes[decl].consts[idx].func; self.deprecated_class_const(decl, idx)?;
             return self.run_value_thunk(thunk, Some(decl));
         }
         // `constant("Enum::Case")` materialises the case singleton.

@@ -145,6 +145,9 @@ pub struct LoweredTrait {
     /// True when this trait was seeded from another unit (so its closures are NOT
     /// in the current unit's table and must be re-appended on flatten).
     pub external: bool,
+    /// The `#[\Deprecated]` attribute's argument array, if the trait has one:
+    /// each class using it directly raises the deprecation (lower/deprecated_traits.rs).
+    pub deprecated: Option<Expr>,
 }
 
 /// Index into [`Program::classes`] (step 19, D-19.3).

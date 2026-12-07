@@ -15,8 +15,19 @@ impl Vm<'_> {
             }
             _ => format!("Function {func_name}() is deprecated"),
         };
-        // Deprecated(message, since): positional or named.
-        if let Some(Zval::Array(a)) = args.first().map(|a| a.deref_clone()) {
+        msg.push_str(&self.deprecation_suffix(args.first()));
+        let level = if self.frames[top].func.file.as_ref() == b"prelude" { 8192 } else { 16384 };
+        let line = top.checked_sub(1).map_or(0, |c| self.cur_line(c));
+        self.flush_diags(line)?;
+        self.raise_diagnostic(level, &msg, line)?;
+        Ok(Zval::Null)
+    }
+
+    /// `#[\Deprecated(message, since)]` arguments (positional or named, an
+    /// array) as Zend's message tail: ` since S`, then `, M`.
+    pub(super) fn deprecation_suffix(&mut self, args: Option<&Zval>) -> String {
+        let mut msg = String::new();
+        if let Some(Zval::Array(a)) = args.map(|a| a.deref_clone()) {
             let arg = |i: i64, n: &[u8]| {
                 a.get(&php_types::Key::Int(i)).or_else(|| a.get(&php_types::Key::from_bytes(n))).map(|m| m.deref_clone())
             };
@@ -30,10 +41,6 @@ impl Vm<'_> {
                 msg.push_str(&String::from_utf8_lossy(convert::to_zstr_cast(&m, &mut self.diags).as_bytes()));
             }
         }
-        let level = if self.frames[top].func.file.as_ref() == b"prelude" { 8192 } else { 16384 };
-        let line = top.checked_sub(1).map_or(0, |c| self.cur_line(c));
-        self.flush_diags(line)?;
-        self.raise_diagnostic(level, &msg, line)?;
-        Ok(Zval::Null)
+        msg
     }
 }

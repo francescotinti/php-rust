@@ -179,7 +179,7 @@ impl<'f> Lowerer<'f> {
         static_props.extend(t_static);
         consts.extend(t_consts);
         in_progress.remove(key);
-        self.defer = saved_defer;
+        self.defer = saved_defer; let deprecated = self.deprecated_attr_args(&t.attribute_lists, line)?;
         self.traits.insert(
             key.to_vec(),
             std::rc::Rc::new(LoweredTrait {
@@ -191,7 +191,7 @@ impl<'f> Lowerer<'f> {
                 abstract_methods,
                 closures: trait_closures,
                 closure_base: clo_start as u32,
-                external: false,
+                external: false, deprecated,
             }),
         );
         Ok(())
