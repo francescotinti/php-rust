@@ -230,7 +230,7 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_iterator_to_array(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let src = args.first().cloned().unwrap_or(Zval::Null);
         let preserve = args.get(1).is_none_or(|v| convert::to_bool(v, &mut self.diags));
-        let pairs = self.iter_pairs(src)?;
+        let pairs = self.iter_pairs_skip(src, if preserve { 0 } else { iter_mode::SKIP_KEY })?;
         let mut out = PhpArray::new();
         for (k, v) in pairs {
             if preserve {
@@ -244,7 +244,7 @@ impl<'m> super::Vm<'m> {
     /// `iterator_count(iterable $it): int` (step 56b).
     pub(super) fn ho_iterator_count(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let src = args.first().cloned().unwrap_or(Zval::Null);
-        Ok(Zval::Long(self.iter_pairs(src)?.len() as i64))
+        Ok(Zval::Long(self.iter_pairs_skip(src, iter_mode::SKIP_ALL)?.len() as i64))
     }
     /// `json_encode($value, $flags = 0)` (step 56c): first normalise the value so
     /// every `JsonSerializable` object is replaced by its `jsonSerialize()` result

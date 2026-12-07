@@ -82,7 +82,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod sealed; mod deprecated_const; mod assert; mod static_types; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod sealed; mod deprecated_const; mod assert; mod static_types; mod iter_mode; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -8066,9 +8066,7 @@ impl<'m> Vm<'m> {
             if !convert::to_bool(&valid, &mut self.diags) {
                 break;
             }
-            let val = self.call_method_sync(obj.clone(), b"current", Vec::new())?;
-            let key = self.call_method_sync(obj.clone(), b"key", Vec::new())?;
-            let k = coerce_key_silent(&key).unwrap_or(Key::Int(0));
+            let (val, k) = self.iter_step(&obj)?; // iter_mode.rs: current(), then key()
             out.push((k, val));
             self.call_method_sync(obj.clone(), b"next", Vec::new())?;
         }

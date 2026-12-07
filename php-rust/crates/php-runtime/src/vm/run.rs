@@ -3431,6 +3431,12 @@ impl<'m> super::Vm<'m> {
                             }
                             ObjStage::AfterCurrent => {
                                 let v = self.take_obj_pending(top);
+                                // Zend calls key() only for a `foreach ($it as $k => $v)`.
+                                if key.is_none() {
+                                    self.set_obj_stage(top, ObjStage::NeedNext);
+                                    store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
+                                    continue; // ip is already past IterNext: run the body
+                                }
                                 if let Some(IterState::Object { cur_val, stage, .. }) = self.frames[top].iters.last_mut() {
                                     *cur_val = Some(v);
                                     *stage = ObjStage::NeedKey;
@@ -5775,9 +5781,7 @@ impl<'m> super::Vm<'m> {
                             let (id, baseline) = match self.fiber_stack.last() {
                                 Some(c) => (c.id, c.baseline),
                                 None => {
-                                    return Err(PhpError::Error(
-                                        "Cannot suspend outside of a fiber".to_string(),
-                                    ))
+                                    return Err(self.fiber_error("Cannot suspend outside of a fiber"))
                                 }
                             };
                             // Decay a reference pushed by a dynamic call (SEND_VAR_EX);
