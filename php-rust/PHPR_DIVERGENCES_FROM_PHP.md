@@ -1433,8 +1433,8 @@ Risolti (branch perf-2): gli orari ambigui/saltati al cambio d'ora seguono `do_a
 (`tz::wall_to_epoch_timelib`, con il suggerimento `dst`: nessuno per le stringhe senza zona, UNSET=vero per un
 ID di zona nella stringa, il DST dell'oggetto per modify/setTime/add, quello di "adesso" per mktime);
 `modify('@N')` passa a +00:00, un'altra zona nel modificatore è ignorata e una data senza ora conserva l'ora
-dell'oggetto. Restano: un'ora o un'espressione relativa seguita da offset/abbreviazione (`10:00 +05:00`,
-`tomorrow EST`, `+1 day UTC`) non si analizza; gli errori di `date_parse('2024-13-45 25:61')` hanno
+dell'oggetto; un'espressione relativa seguita da abbreviazione o identificatore (`tomorrow EST`, `+1 day UTC`)
+si analizza. Restano: un'ora seguita da un offset numerico (`10:00 +05:00`) non si analizza; gli errori di `date_parse('2024-13-45 25:61')` hanno
 posizioni diverse (php: 6, 11, 15).
 
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)

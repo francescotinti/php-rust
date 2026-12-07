@@ -1881,6 +1881,7 @@ fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef, dst: Option<bool>) -> Op
             let wb = base.saturating_add(zone_view(zr, base).off);
             wb - wb.rem_euclid(86_400) + h * 3600 + mi * 60 + s
         }));
+        let wall = wall.or_else(|| parse_relative(&rest.to_ascii_lowercase(), base.saturating_add(zone_view(zr, base).off)));
         if let Some(wall) = wall {
             return Some((crate::date_pbf::wall_to_epoch_dst(&tz, wall, Some(true)), Some(label)));
         }
