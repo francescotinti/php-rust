@@ -20,6 +20,7 @@ mod html5_tables;
 mod curl;
 mod date;
 mod date_pbf;
+mod date_tzmap;
 mod dateparse;
 mod encoding;
 mod env;
@@ -172,6 +173,8 @@ pub fn registry() -> Registry {
     add(b"__interval_format", date::__interval_format);
     add(b"__date_from_format", date_pbf::__date_from_format);
     add(b"date_parse_from_format", date_pbf::date_parse_from_format);
+    add(b"timezone_name_from_abbr", date_pbf::timezone_name_from_abbr);
+    add(b"timezone_abbreviations_list", date_pbf::timezone_abbreviations_list);
     add(b"__date_get_last_errors", date::__date_get_last_errors);
     add(b"__tz_offset", date::__tz_offset);
     add(b"__tz_wall_ts", date::__tz_wall_ts);

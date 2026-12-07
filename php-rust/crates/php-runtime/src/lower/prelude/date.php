@@ -105,6 +105,7 @@ class DateTimeZone {
         return $out;
     }
     public function __toString() { return $this->__name; }
+    public static function listAbbreviations() { return timezone_abbreviations_list(); }
     // The oracle's 419 identifiers (macOS tzdata), comma-packed to keep the
     // prelude compact. ALL_WITH_BC (WP-10: WP's sanitize_option validates
     // timezone_string against it) appends the 179 backward-compat zones and

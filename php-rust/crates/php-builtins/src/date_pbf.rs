@@ -13,58 +13,65 @@ use std::rc::Rc;
 use php_runtime::Ctx;
 use php_types::{convert, Key, PhpArray, PhpError, PhpStr, Zval};
 
+use crate::date_tzmap::{FALLBACK, TZMAP};
 use crate::date::{resolve_zone, zone_wall_to_epoch, LastDateErrors, ZoneRef, LAST_DATE_ERRORS};
 
 const UNSET: i64 = -9_999_999;
 
-/// timelib's abbreviation table (timezonemap.h): the FIRST row per name,
-/// which is what `abbr_search(word, -1, 0)` returns — (name, dst, gmtoffset).
-#[rustfmt::skip]
-static ABBR: &[(&[u8], i64, i64)] = &[
-    (b"acdt", 1, 37800), (b"acst", 0, 34200), (b"addt", 1, -7200), (b"adt", 1, -10800),
-    (b"aedt", 1, 39600), (b"aest", 0, 36000), (b"ahdt", 1, -32400), (b"ahst", 0, -36000),
-    (b"akdt", 1, -28800), (b"akst", 0, -32400), (b"amt", 0, -13840), (b"apt", 1, -10800),
-    (b"ast", 0, -14400), (b"awdt", 1, 32400), (b"awst", 0, 28800), (b"awt", 1, -10800),
-    (b"bdst", 1, 7200), (b"bdt", 1, -36000), (b"bmt", 0, -14309), (b"bst", 1, 3600),
-    (b"cast", 0, 34200), (b"cat", 0, 7200), (b"cddt", 1, -14400), (b"cdt", 1, -18000),
-    (b"cemt", 1, 10800), (b"cest", 1, 7200), (b"cet", 0, 3600), (b"cmt", 0, -15408),
-    (b"cpt", 1, -18000), (b"cst", 0, -21600), (b"cwt", 1, -18000), (b"chst", 0, 36000),
-    (b"dmt", 0, -1521), (b"eat", 0, 10800), (b"eddt", 1, -10800), (b"edt", 1, -14400),
-    (b"eest", 1, 10800), (b"eet", 0, 7200), (b"emt", 0, -26248), (b"ept", 1, -14400),
-    (b"est", 0, -18000), (b"ewt", 1, -14400), (b"ffmt", 0, -14660), (b"fmt", 0, -4056),
-    (b"gdt", 1, 39600), (b"gmt", 0, 0), (b"gst", 0, 36000), (b"hdt", 1, -34200),
-    (b"hkst", 1, 32400), (b"hkt", 0, 28800), (b"hmt", 0, -19776), (b"hpt", 1, -34200),
-    (b"hst", 0, -36000), (b"hwt", 1, -34200), (b"iddt", 1, 14400), (b"idt", 1, 10800),
-    (b"imt", 0, 25025), (b"ist", 1, 2079), (b"jdt", 1, 36000), (b"jmt", 0, 8440),
-    (b"jst", 0, 32400), (b"kdt", 1, 36000), (b"kmt", 0, 5736), (b"kst", 0, 30600),
-    (b"lst", 1, 9394), (b"mddt", 1, -18000), (b"mdst", 1, 16279), (b"mdt", 1, -21600),
-    (b"mest", 1, 7200), (b"met", 0, 3600), (b"mmt", 0, 9017), (b"mpt", 1, -21600),
-    (b"msd", 1, 14400), (b"msk", 0, 10800), (b"mst", 0, -25200), (b"mwt", 1, -21600),
-    (b"nddt", 1, -5400), (b"ndt", 1, -9052), (b"npt", 1, -9000), (b"nst", 0, -12600),
-    (b"nwt", 1, -9000), (b"nzdt", 1, 46800), (b"nzmt", 0, 41400), (b"nzst", 0, 43200),
-    (b"pddt", 1, -21600), (b"pdt", 1, -25200), (b"pkst", 1, 21600), (b"pkt", 0, 18000),
-    (b"plmt", 0, 25590), (b"pmt", 0, -13236), (b"ppmt", 0, -17340), (b"ppt", 1, -25200),
-    (b"pst", 0, -28800), (b"pwt", 1, -25200), (b"qmt", 0, -18840), (b"rmt", 0, 5794),
-    (b"sast", 0, 7200), (b"sdmt", 0, -16800), (b"sjmt", 0, -20173), (b"smt", 0, -13884),
-    (b"sst", 0, -39600), (b"tbmt", 0, 10751), (b"tmt", 0, 12344), (b"uct", 0, 0),
-    (b"utc", 0, 0), (b"wast", 1, 7200), (b"wat", 0, 3600), (b"wemt", 1, 7200),
-    (b"west", 1, 3600), (b"wet", 0, 0), (b"wib", 0, 25200), (b"wita", 0, 28800),
-    (b"wit", 0, 32400), (b"wmt", 0, 5040), (b"yddt", 1, -25200), (b"ydt", 1, -28800),
-    (b"ypt", 1, -28800), (b"yst", 0, -32400), (b"ywt", 1, -28800), (b"a", 0, 3600),
-    (b"b", 0, 7200), (b"c", 0, 10800), (b"d", 0, 14400), (b"e", 0, 18000),
-    (b"f", 0, 21600), (b"g", 0, 25200), (b"h", 0, 28800), (b"i", 0, 32400),
-    (b"k", 0, 36000), (b"l", 0, 39600), (b"m", 0, 43200), (b"n", 0, -3600),
-    (b"o", 0, -7200), (b"p", 0, -10800), (b"q", 0, -14400), (b"r", 0, -18000),
-    (b"s", 0, -21600), (b"t", 0, -25200), (b"u", 0, -28800), (b"v", 0, -32400),
-    (b"w", 0, -36000), (b"x", 0, -39600), (b"y", 0, -43200), (b"z", 0, 0),
-];
-
-/// `abbr_search(word, -1, 0)`: (dst, gmtoffset) of a known abbreviation.
+/// `abbr_search(word, -1, 0)`: (dst, gmtoffset) of a known abbreviation
+/// (the first timezonemap.h row of that name).
 pub(crate) fn abbr_lookup(word: &[u8]) -> Option<(i64, i64)> {
     if word.eq_ignore_ascii_case(b"utc") || word.eq_ignore_ascii_case(b"gmt") {
         return Some((0, 0));
     }
-    ABBR.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(word)).map(|&(_, d, o)| (d, o))
+    TZMAP.iter().find(|r| r.0.as_bytes().eq_ignore_ascii_case(word)).map(|r| (i64::from(r.1), r.2))
+}
+
+/// timelib's abbr_search: by name (preferring a row with `off`), else the
+/// fallback map by offset + DST flag. The UTC row stands for utc/gmt.
+fn abbr_search(word: &[u8], off: i64, isdst: i64) -> Option<(u8, i64, Option<&'static str>)> {
+    if word.eq_ignore_ascii_case(b"utc") || word.eq_ignore_ascii_case(b"gmt") {
+        return Some((0, 0, Some("UTC")));
+    }
+    let mut named = TZMAP.iter().filter(|r| r.0.as_bytes().eq_ignore_ascii_case(word));
+    let first = named.clone().next();
+    let hit = if off == -1 { first } else { named.find(|r| r.2 == off).or(first) };
+    hit.or_else(|| FALLBACK.iter().find(|r| r.2 == off && i64::from(r.1) == isdst)).map(|r| (r.1, r.2, r.3))
+}
+
+/// `timezone_name_from_abbr(string $abbr, int $utcOffset = -1, int $isDST = -1)`.
+pub fn timezone_name_from_abbr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let abbr = convert::to_zstr(args.first().unwrap_or(&Zval::Null), ctx.diags);
+    let off = args.get(1).map_or(-1, |v| convert::to_long_cast(v, ctx.diags));
+    let isdst = args.get(2).map_or(-1, |v| convert::to_long_cast(v, ctx.diags));
+    Ok(match abbr_search(abbr.as_bytes(), off, isdst).and_then(|r| r.2) {
+        Some(id) => Zval::Str(PhpStr::from_str(id)),
+        None => Zval::Bool(false),
+    })
+}
+
+/// `timezone_abbreviations_list(): array` — timezonemap.h grouped by name.
+pub fn timezone_abbreviations_list(_args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let mut out = PhpArray::new();
+    let mut groups: Vec<(&str, PhpArray)> = Vec::new();
+    for &(name, dst, off, id) in TZMAP {
+        let mut e = PhpArray::new();
+        e.insert(Key::from_bytes(b"dst"), Zval::Bool(dst != 0));
+        e.insert(Key::from_bytes(b"offset"), Zval::Long(off));
+        e.insert(Key::from_bytes(b"timezone_id"), id.map_or(Zval::Null, |i| Zval::Str(PhpStr::from_str(i))));
+        match groups.iter_mut().find(|g| g.0 == name) {
+            Some(g) => drop(g.1.append(Zval::Array(Rc::new(e)))),
+            None => {
+                let mut g = PhpArray::new();
+                let _ = g.append(Zval::Array(Rc::new(e)));
+                groups.push((name, g));
+            }
+        }
+    }
+    for (name, g) in groups {
+        out.insert(Key::from_bytes(name.as_bytes()), Zval::Array(Rc::new(g)));
+    }
+    Ok(Zval::Array(Rc::new(out)))
 }
 
 /// timelib_relunit_lookup: what `D`/`l` accept (any relative unit, not only
