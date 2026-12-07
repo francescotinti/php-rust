@@ -428,7 +428,7 @@ impl<'f> Lowerer<'f> {
                         Identifier::Qualified(_) => false,
                     };
                 if let Some(kind) = foldable.then(|| resolve_constant(bare)).flatten() {
-                    kind
+                    super::deprecated_consts::wrap(bare, kind, line)
                 } else {
                     // Otherwise a runtime read. An *unqualified* name inside a
                     // namespace resolves to `CURNS\NAME`, falling back to the global

@@ -39,7 +39,7 @@ mod class;
 mod curl_consts;
 mod expr;
 mod var_dyn;
-mod used_traits; mod line_memo; mod nodiscard;
+mod used_traits; mod line_memo; mod nodiscard; mod std_consts; mod deprecated_consts; pub(crate) use deprecated_consts::deprecated_const_msg;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3465,7 +3465,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"M_EULER" => ExprKind::Float(0.577_215_664_901_532_9),
         // The 689 ext/curl constants live in a generated sorted table
         // (lower/curl_consts.rs) rather than as match arms here.
-        _ => return curl_consts::curl_constant(name).map(ExprKind::Int),
+        _ => return curl_consts::curl_constant(name).map(ExprKind::Int).or_else(|| std_consts::std_constant(name)),
     })
 }
 

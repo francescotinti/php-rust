@@ -592,6 +592,8 @@ pub fn is_infinite(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 struct Mt19937 {
     state: [u32; 624],
     idx: usize,
+    /// MT_RAND_PHP: the pre-7.1 twist (`loBit(u)`) and range scaling.
+    php: bool,
 }
 
 impl Mt19937 {
@@ -604,7 +606,7 @@ impl Mt19937 {
                 .wrapping_mul(prev ^ (prev >> 30)))
                 .wrapping_add(i as u32);
         }
-        Mt19937 { state, idx: 624 }
+        Mt19937 { state, idx: 624, php: false }
     }
 
     fn next(&mut self) -> u32 {
@@ -612,7 +614,8 @@ impl Mt19937 {
             for i in 0..624 {
                 let y = (self.state[i] & 0x8000_0000) | (self.state[(i + 1) % 624] & 0x7fff_ffff);
                 let mut n = self.state[(i + 397) % 624] ^ (y >> 1);
-                if y & 1 != 0 {
+                let lo = if self.php { self.state[i] } else { y };
+                if lo & 1 != 0 {
                     n ^= 0x9908_b0df;
                 }
                 self.state[i] = n;
@@ -675,6 +678,11 @@ pub fn mt_rand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             "mt_rand(): Argument #1 ($min) must be less than or equal to argument #2 ($max)"
         )));
     }
+    if MT.with(|c| c.borrow().as_ref().is_some_and(|m| m.php)) {
+        // RAND_RANGE_BADSCALING over the 31-bit word (legacy mode only).
+        let n = (mt_next() >> 1) as f64;
+        return Ok(Zval::Long(min.wrapping_add(((max as f64 - min as f64 + 1.0) * (n / (2147483647.0 + 1.0))) as i64)));
+    }
     let umax = (max as i128 - min as i128) as u128;
     if umax <= u32::MAX as u128 {
         Ok(Zval::Long(min.wrapping_add(mt_range(umax as u32) as i64)))
@@ -686,8 +694,29 @@ pub fn mt_rand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     }
 }
 
+/// `rand()`: mt_rand's generator, but a reversed range is swapped instead of
+/// rejected (PHP_FUNCTION(rand)); errors name rand().
+pub fn rand(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let ren = |e: PhpError| match e {
+        PhpError::TypeError(m) => PhpError::TypeError(m.replacen("mt_rand()", "rand()", 1)),
+        e => e,
+    };
+    if args.len() >= 2 {
+        let min = to_int_arg(args, 0, "rand", 1, "min")?;
+        let max = to_int_arg(args, 1, "rand", 2, "max")?;
+        if max < min {
+            return mt_rand(&[Zval::Long(max), Zval::Long(min)], ctx).map_err(ren);
+        }
+    }
+    mt_rand(args, ctx).map_err(ren)
+}
+
 /// mt_srand($seed = unset) / srand: (re)seed the shared MT19937 state.
-pub fn mt_srand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+pub fn mt_srand(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let php = matches!(args.get(1), Some(Zval::Long(1)));
+    if php {
+        ctx.diags.push(php_types::Diag::Deprecated("The MT_RAND_PHP variant of Mt19937 is deprecated".into()));
+    }
     let seed = match args.first() {
         Some(v) => match v {
             Zval::Long(n) => *n as u32,
@@ -701,7 +730,7 @@ pub fn mt_srand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             u32::from_le_bytes(b)
         }
     };
-    MT.with(|c| *c.borrow_mut() = Some(Mt19937::seeded(seed)));
+    MT.with(|c| *c.borrow_mut() = Some(Mt19937 { php, ..Mt19937::seeded(seed) }));
     Ok(Zval::Null)
 }
 

@@ -1558,7 +1558,7 @@ impl<'m> super::Vm<'m> {
                         .or_else(|| {
                             fallback
                                 .as_ref()
-                                .and_then(|g| crate::lower::resolve_constant(g))
+                                .and_then(|g| { if let Some(m) = crate::lower::deprecated_const_msg(g) { self.diags.push(Diag::Deprecated(m)); } crate::lower::resolve_constant(g) })
                                 .and_then(super::calls::const_literal_to_zval)
                         })
                         .ok_or_else(|| {
@@ -1579,7 +1579,7 @@ impl<'m> super::Vm<'m> {
                             String::from_utf8_lossy(&name)
                         )));
                     } else {
-                        self.constants.insert(name.to_vec(), value);
+                        self.user_consts.push(name.to_vec()); self.constants.insert(name.to_vec(), value);
                     }
                 }
                 Op::Pop => {

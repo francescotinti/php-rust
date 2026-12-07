@@ -584,7 +584,7 @@ pub fn registry() -> Registry {
     add(b"is_finite", math::is_finite);
     add(b"is_infinite", math::is_infinite);
     add(b"mt_rand", math::mt_rand);
-    add(b"rand", math::mt_rand);
+    add(b"rand", math::rand);
     add(b"mt_srand", math::mt_srand);
     add(b"srand", math::mt_srand);
     add(b"mt_getrandmax", math::mt_getrandmax);

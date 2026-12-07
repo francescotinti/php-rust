@@ -1849,7 +1849,7 @@ impl<'m> super::Vm<'m> {
             )));
             return Ok(Zval::Bool(false));
         }
-        self.constants.insert(cname, value);
+        self.user_consts.push(cname.clone()); self.constants.insert(cname, value);
         Ok(Zval::Bool(true))
     }
     /// `defined($name)` (B3): whether `name` is a known user or engine constant.
@@ -1874,6 +1874,7 @@ impl<'m> super::Vm<'m> {
             return Ok(v.clone());
         }
         if let Some(z) = crate::lower::resolve_constant(&cname).and_then(const_literal_to_zval) {
+            if let Some(m) = crate::lower::deprecated_const_msg(&cname) { self.diags.push(Diag::Deprecated(m)); }
             return Ok(z);
         }
         // `constant("Class::CONST")`: resolve the class constant through the
