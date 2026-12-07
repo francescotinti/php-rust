@@ -1091,3 +1091,28 @@ c !5XE:12 XE:11 ^12^11
 d ^11R"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_seventh_review_an_exception_discarded_by_return_in_finally_is_not_chained_stays_cured() {
+    let script = r##"class XE extends LogicException {}
+function ch($e){ $s=''; for($p=$e; $p; $p=$p->getPrevious()) $s.=get_class($p).':'.$p->getMessage().'>'; return $s; }
+function a(){ try { try { throw new XE('a'); } finally { return 1; } } finally { throw new XE('b'); } }
+function b(){ try { try { try { throw new XE('a'); } finally { return 1; } } finally { throw new XE('b'); } } catch(XE $q){ return ch($q); } }
+function c(){ try { throw new XE('a'); } finally { try { return 1; } finally { throw new XE('b'); } } }
+try { a(); } catch(XE $e){ echo ch($e), "\n"; }
+echo b(), "\n";
+try { c(); } catch(XE $e){ echo ch($e), "\n"; }
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"XE:b>
+XE:b>
+XE:b>XE:a>"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
