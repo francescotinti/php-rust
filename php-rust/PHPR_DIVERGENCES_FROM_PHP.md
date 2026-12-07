@@ -1372,8 +1372,9 @@ militari) e identificatori case-insensitive sono byte-identici. phpr però conse
 solo l'etichetta della zona, quindi un nome che è insieme abbreviazione (tipo 2, offset fisso) e
 identificatore IANA (CET, EET, MET, WET; `utc` minuscolo) si risolve sempre come identificatore.
 Repro: `DateTime::createFromFormat('Y-m-d H:i T', '2024-07-05 10:00 cet')->format('P')` → `+01:00`
-in php, `+02:00` in phpr. Inoltre `new DateTime('… CEST')` (percorso strtotime) non conosce ancora
-le abbreviazioni.
+in php, `+02:00` in phpr. strtotime/`new DateTime`/`date_parse` riconoscono il token di zona finale
+(abbreviazione o identificatore); `date_parse` con un identificatore minuscolo (`america/new_york`)
+non riproduce ancora gli errori di timelib.
 
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 

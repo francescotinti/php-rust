@@ -836,3 +836,48 @@ pub fn date_parse_from_format(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpE
     }
     Ok(Zval::Array(Rc::new(a)))
 }
+
+/// strtotime's trailing `tz` token (parse_date.re: `"("? [A-Za-z]{1,6} ")"?`
+/// or `[A-Z][a-z]+([_/-][A-Za-z]+)+`) resolved like timelib_parse_zone:
+/// abbreviation first (fixed offset), then identifier. Returns the text
+/// before the token, the zone to anchor the wall time in, and its label.
+pub(crate) fn split_trailing_zone(s: &str) -> Option<(&str, ZoneRef, String)> {
+    let t = s.trim_end();
+    let start = t.rfind([' ', '\t'])? + 1;
+    let tok = &t[start..];
+    let inner = tok.strip_prefix('(').unwrap_or(tok);
+    let inner = inner.strip_suffix(')').unwrap_or(inner);
+    let short = (1..=6).contains(&inner.len()) && inner.bytes().all(|b| b.is_ascii_alphabetic());
+    let long = {
+        let b = inner.as_bytes();
+        let mut i = 1;
+        while i < b.len() && b[i].is_ascii_lowercase() {
+            i += 1;
+        }
+        let mut groups = 0;
+        let mut ok = !b.is_empty() && b[0].is_ascii_uppercase() && i > 1;
+        while ok && i < b.len() {
+            ok = matches!(b[i], b'_' | b'/' | b'-') && b.get(i + 1).is_some_and(u8::is_ascii_alphabetic);
+            i += 1;
+            while i < b.len() && b[i].is_ascii_alphabetic() {
+                i += 1;
+            }
+            groups += 1;
+        }
+        ok && groups > 0
+    };
+    if !short && !long {
+        return None;
+    }
+    let rest = t[..start].trim_end();
+    if inner.len() < 6 && inner != "UTC" {
+        if let Some((dst, off)) = abbr_lookup(inner.as_bytes()) {
+            let label = inner.to_ascii_uppercase();
+            return Some((rest, ZoneRef::Abbr { off, dst: dst != 0, label: label.clone() }, label));
+        }
+    }
+    if php_types::tz::is_valid_zone(inner) {
+        return Some((rest, resolve_zone(inner)?, inner.to_string()));
+    }
+    None
+}

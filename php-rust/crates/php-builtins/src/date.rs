@@ -1864,6 +1864,17 @@ fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef) -> Option<(i64, Option<S
             None => (zone_wall_to_epoch(zr, wall), None),
         });
     }
+    // An absolute date/time followed by a zone abbreviation or identifier.
+    if let Some((rest, tz, label)) = crate::date_pbf::split_trailing_zone(trimmed) {
+        let wall = parse_absolute(rest).or_else(|| parse_textual(rest)).filter(|(_, z)| z.is_none()).map(|(w, _)| w);
+        let wall = wall.or_else(|| parse_bare_time(&rest.to_ascii_lowercase()).map(|(h, mi, s)| {
+            let wb = base.saturating_add(zone_view(zr, base).off);
+            wb - wb.rem_euclid(86_400) + h * 3600 + mi * 60 + s
+        }));
+        if let Some(wall) = wall {
+            return Some((zone_wall_to_epoch(&tz, wall), Some(label)));
+        }
+    }
     // A bare time of day ("19:13", "18:54:46" — mysql_to_rfc3339 feeds H:i):
     // today's date in the zone at that wall-clock time (timelib timeshort/long).
     if let Some((h, mi, s)) = parse_bare_time(&lower) {
