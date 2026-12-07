@@ -195,6 +195,7 @@ impl<'m> Vm<'m> {
 
     /// A synthesized throwable of the (lowercase) prelude class `lc`.
     fn engine_throwable(&mut self, lc: &[u8], msg: &str) -> PhpError {
+        self.note_host_frame();
         match self.class_index.get(lc).copied() {
             Some(cid) => match self.synthesize_throwable(cid, msg) {
                 Ok(obj) => PhpError::Thrown(obj),
@@ -212,7 +213,46 @@ impl<'m> Vm<'m> {
         method: &[u8],
         args: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
-        match method.to_ascii_lowercase().as_slice() {
+        let lc = method.to_ascii_lowercase();
+        // Zend's trace shows the method as an internal frame
+        // (`Generator->rewind()`) and the resumed body as called from
+        // `[internal function]` (like `fiber_method`).
+        let shown: &'static [u8] = match lc.as_slice() {
+            b"current" => b"Generator->current",
+            b"key" => b"Generator->key",
+            b"next" => b"Generator->next",
+            b"valid" => b"Generator->valid",
+            b"rewind" => b"Generator->rewind",
+            b"send" => b"Generator->send",
+            b"throw" => b"Generator->throw",
+            b"getreturn" => b"Generator->getReturn",
+            _ => return self.generator_method_inner(gs_rc, &lc, args),
+        };
+        // Reading a started generator runs no PHP code: no frames to show.
+        if matches!(lc.as_slice(), b"current" | b"key" | b"valid") && !matches!(gs_rc.borrow().status, GenStatus::NotStarted) {
+            return self.generator_method_inner(gs_rc, &lc, args);
+        }
+        self.host_calls.push((self.frames.len(), shown, args.iter().map(Zval::deref_clone).collect()));
+        let mut r = self.generator_method_inner(gs_rc, &lc, args);
+        if matches!(&r, Err(e) if !matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. })) {
+            self.note_host_frame(); // an engine error of the method itself
+        }
+        r = self.host_call_leave(true, r);
+        self.native_frame = None;
+        r
+    }
+
+    /// A builtin method raising its own error (no frame pushed since it was
+    /// entered): its recorded host call becomes the trace's builtin frame.
+    fn note_host_frame(&mut self) {
+        let n = self.frames.len();
+        if let Some((_, name, args)) = self.host_calls.last().filter(|h| h.0 == n && n > 0).cloned() {
+            self.record_native_frame(n - 1, name, &args);
+        }
+    }
+
+    fn generator_method_inner(&mut self, gs_rc: Rc<RefCell<GenState>>, lc: &[u8], args: Vec<Zval>) -> Result<Zval, PhpError> {
+        match lc {
             b"current" => {
                 self.ensure_started(&gs_rc)?;
                 Ok(gs_rc.borrow().cur_val.clone())
