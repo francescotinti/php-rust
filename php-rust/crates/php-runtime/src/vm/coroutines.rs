@@ -29,6 +29,31 @@ impl<'m> Vm<'m> {
     /// exception. Mirrors `eval::resume_generator` for the status guards and
     /// auto-key resolution. `sent` is the value the suspended `yield` expression
     /// evaluates to (NULL for `next()`/`foreach`).
+    /// S-195 p.58: what `yield $plainVar` raised reading its operand (the compiler put the delivery point BEFORE it) is
+    /// delivered with the generator's frame back on the stack — its frame and line, like PHP — but outside the run of
+    /// its body: a throwing handler reaches the resumer, never a `try` or `finally` of the generator, whose frame is
+    /// dropped (the caller marks it done). Still `Running` meanwhile.
+    #[cold]
+    #[inline(never)]
+    fn diag_after_yield(&mut self, id: u32) -> Result<(), PhpError> {
+        let Some(frame) = self.generators.remove(&id) else { return Ok(()) };
+        if !frame.func.ops.iter().any(|o| matches!(o, Op::Nop)) {
+            self.generators.insert(id, frame);
+            return Ok(());
+        }
+        self.frames.push(frame);
+        let line = self.cur_line(self.frames.len() - 1);
+        let r = self.flush_diags(line);
+        let frame = self.frames.pop().expect("generator frame");
+        if r.is_ok() {
+            self.generators.insert(id, frame);
+        } else {
+            self.gc_note_frame(&frame);
+            self.recycle_frame(frame);
+        }
+        r
+    }
+
     pub(super) fn resume_generator(
         &mut self,
         gs_rc: &Rc<RefCell<GenState>>,
@@ -86,6 +111,18 @@ impl<'m> Vm<'m> {
         match outcome {
             Ok(RunExit::Yielded { key, value }) => {
                 // The frame was already parked by `Op::Yield` / `Op::YieldFrom`.
+                if self.diags_pending() && !self.in_error_handler {
+                    if let Err(e) = self.diag_after_yield(id) {
+                        // The handler threw: the generator is over, like one whose body threw (the arm below).
+                        let mut gs = gs_rc.borrow_mut();
+                        gs.status = GenStatus::Done;
+                        let (k, v) = (std::mem::replace(&mut gs.cur_key, Zval::Null), std::mem::replace(&mut gs.cur_val, Zval::Null));
+                        drop(gs);
+                        self.gc_note(&k);
+                        self.gc_note(&v);
+                        return Err(e);
+                    }
+                }
                 let mut gs = gs_rc.borrow_mut();
                 let resolved = match key {
                     GenKey::Auto => {

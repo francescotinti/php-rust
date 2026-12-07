@@ -6962,7 +6962,7 @@ impl<'m> super::Vm<'m> {
                     self.suppress_depth = self.suppress_depth.saturating_sub(1);
                     if let Some(saved) = self.suppress_marks.pop() {
                         self.diags.truncate(saved);
-                        self.diags_rendered = self.diags_rendered.min(saved);
+                        self.diags_rendered = self.diags_rendered.min(saved); self.diag_line_marks.retain(|(i, _)| *i < saved);
                     }
                 }
                 Op::MatchError(slot) => {

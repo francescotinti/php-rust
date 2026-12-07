@@ -614,3 +614,73 @@ echo "#4 "; try { echo g()->current(), "\n"; } catch (ErrorException $e) { echo 
 #4 escaped Undefined variable $"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_first_review_no_line_mark_outlives_its_diagnostic_stays_cured() {
+    let script = r##"function tn(?int $a, int $b, $c = null) { try { return $b; } finally { } }
+function tt(int $x) { try { return $x; } catch (LogicException $e) { return 'c'; } }
+function k() { try { $z = 1; } catch (Exception $e) { } return 'ok'; }
+$o = new stdClass;
+echo "#1 "; try { @tn(null, 1.5, $o->np); } catch (TypeError $e) { } echo k(), "\n";
+echo "#2 "; try { @tt($u); } catch (TypeError $e) { }
+$a = 1;
+echo $o->np, "\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ok
+#2 
+Warning: Undefined property: stdClass::$np in Command line code on line 8"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_first_review_yield_of_a_plain_variable_is_read_in_the_generator_frame_stays_cured() {
+    let script = r##"function g1() { try { yield $u; } finally { echo '[fi]'; } }
+function g2() { try { yield $u => 1; } catch (ErrorException $e) { echo '[c-in-gen]'; } }
+set_error_handler(function ($n, $s, $f, $l) { echo "[", substr($s, 0, 21), " L$l ", debug_backtrace()[1]['function'] ?? '-', "]"; return true; });
+echo "#1 "; foreach (g1() as $k => $v) { echo json_encode([$k, $v]); } echo "\n";
+set_error_handler(function ($n, $s, $f, $l) { throw new ErrorException($s, 0, $n, $f, $l); });
+foreach (['g1', 'g2'] as $i => $fn) {
+    echo "#", $i + 2, " "; $g = $fn();
+    try { $g->current(); echo 'no throw'; } catch (ErrorException $e) { echo 'escaped L', $e->getLine(); }
+    echo ' valid=', json_encode($g->valid()), "\n";
+}"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [Undefined variable $u L1 g1][0,null][fi]
+#2 escaped L1 valid=false
+#3 escaped L2 valid=false"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn an_exception_leaving_an_inner_foreach_frees_its_iterator() {
+    let script = r##"function thr() { throw new LogicException('y'); }
+function gt() { yield 1; throw new LogicException('x'); }
+function a1() { $o = ''; foreach (['a', 'b'] as $x) { $o .= $x; try { foreach ([1, 2] as $v) { thr(); } } catch (LogicException $e) { $o .= 'X'; if (strlen($o) > 9) { return $o . '!LOOP'; } } } return $o; }
+function a2() { $o = ''; foreach (['a', 'b'] as $x) { $o .= $x; try { foreach (gt() as $v) { $o .= $v; } } catch (LogicException $e) { $o .= 'X'; } finally { $o .= 'F'; } if (strlen($o) > 20) { return $o . '!LOOP'; } } return $o; }
+function a3() { $o = ''; foreach ([1, 2] as $x) { try { foreach ([3, 4] as $y) { foreach ([5, 6] as $v) { throw new LogicException('z'); } } } catch (LogicException $e) { $o .= $x; } foreach ([7] as $w) { $o .= $w; } if (strlen($o) > 9) { return $o . '!LOOP'; } } return $o; }
+echo a1(), ' ', a2(), ' ', a3(), "\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"aXbX a1XFb1XF 1727"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

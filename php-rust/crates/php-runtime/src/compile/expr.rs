@@ -863,7 +863,7 @@ impl<'a> super::FnCompiler<'a> {
                 // suspend. `Op::Yield` leaves the `send()` value on the stack, so
                 // the `yield` expression yields it (and `StmtKind::Expr` pops it).
                 // S-195: a delivery point before suspending; YIELD reads a plain variable itself (its warning is the resumer's).
-                let plain = matches!(value.as_deref(), Some(Expr { kind: ExprKind::Var(_), .. }));
+                let plain = key.iter().chain(value.iter()).all(|e| matches!(e.kind, ExprKind::Var { .. } | ExprKind::Null { .. } | ExprKind::Bool { .. } | ExprKind::Int { .. } | ExprKind::Float { .. } | ExprKind::Str { .. })) && key.iter().chain(value.iter()).any(|e| matches!(e.kind, ExprKind::Var { .. }));
                 if plain { self.diag_point(); }
                 if let Some(k) = key {
                     self.expr(k)?;

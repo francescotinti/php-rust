@@ -1804,7 +1804,7 @@ pub struct ExcRegion {
     pub start: Addr,
     pub end: Addr,
     pub target: Addr,
-    pub is_finally: bool,
+    pub is_finally: bool, pub iters: u16, // S-195 p.58: the foreach-iterator depth at the `try` — `Vm::unwind` drops what an inner loop left above it
 }
 
 /// The root of a mixed property/index write path ([`Op::FieldAssign`] &c.): a

@@ -42,6 +42,7 @@ impl<'m> Vm<'m> {
     /// Run `f` with the diagnostics from index `k0` on set aside; they come back in place, behind what `f` consumed.
     /// When `f` fails they are dropped — PHP would not have got there.
     pub(super) fn with_diags_held(&mut self, k0: usize, f: impl FnOnce(&mut Self) -> Result<(), PhpError>) -> Result<(), PhpError> {
+        let k0 = k0.min(self.diags.len());
         let held = self.diags.split_off(k0);
         let (mut held_marks, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.diag_line_marks).into_iter().partition(|(i, _)| *i >= k0);
         self.diag_line_marks = kept;
@@ -71,7 +72,7 @@ impl<'m> Vm<'m> {
         let f = &self.frames[top];
         if top > 0 && matches!(f.func.ops.get(f.ip), Some(crate::bytecode::Op::Nop)) {
             let (k, n) = (self.diags_rendered, self.diags.len());
-            let own = self.diag_line_marks.iter().filter(|(i, l)| *i >= k && l & DIAG_CALLEE != 0).map(|m| m.0).min().unwrap_or(n);
+            let own = self.diag_line_marks.iter().filter(|(i, l)| (k..n).contains(i) && l & DIAG_CALLEE != 0).map(|m| m.0).min().unwrap_or(n);
             if own > k {
                 self.flush_at_caller(top, own)?;
             }

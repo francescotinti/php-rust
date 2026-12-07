@@ -201,6 +201,7 @@ impl<'m> Vm<'m> {
         if let Some(&outer) = self.suppress_marks.first() {
             self.diags.truncate(outer);
             self.diags_rendered = self.diags_rendered.min(outer);
+            self.diag_line_marks.retain(|(i, _)| *i < outer); // S-195 p.58: no mark outlives its diagnostic
             self.suppress_marks.clear();
             self.suppress_depth = 0;
         }
@@ -261,6 +262,12 @@ impl<'m> Vm<'m> {
                 let partial = std::mem::take(&mut self.frames[top].stack);
                 for v in &partial {
                     self.gc_note(v);
+                }
+                // S-195 p.58: so are the iterators of the `foreach` loops the exception left inside the `try` — kept, the
+                // enclosing loop would go on with the inner one's iterator (it never ended, on every pin up to s192).
+                while self.frames[top].iters.len() > r.iters as usize {
+                    let it = self.frames[top].iters.pop().expect("iterator above the try");
+                    self.gc_note_iter(&it);
                 }
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats
