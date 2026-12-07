@@ -480,7 +480,9 @@ pub(super) fn build_named_frame<'m>(
         None => n_params,
     };
     let has_variadic = callee.variadic_slot.is_some();
-    let passed = positional.len() + named.len();
+    // PHP's argument count: the positionals, extended to the highest declared
+    // slot a named argument binds (named extras collected into `...$rest` don't count).
+    let mut passed = positional.len();
     let mut frame = Frame::new(callee, module);
     let mut variadic = PhpArray::new();
     // Positional args fill the leading fixed slots; surplus goes to the variadic.
@@ -500,7 +502,10 @@ pub(super) fn build_named_frame<'m>(
                     String::from_utf8_lossy(&name)
                 )))
             }
-            Some(j) => frame.slots[j] = val,
+            Some(j) => {
+                frame.slots[j] = val;
+                passed = passed.max(j + 1);
+            }
             None if has_variadic => {
                 variadic.insert(Key::Str(PhpStr::new(name.to_vec())), val);
             }

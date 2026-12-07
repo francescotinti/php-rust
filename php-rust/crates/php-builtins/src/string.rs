@@ -2618,30 +2618,31 @@ pub fn metaphone(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Str(PhpStr::new(do_metaphone(&word, phones as usize))))
 }
 
-/// levenshtein($string1, $string2): byte-oriented edit distance with unit
-/// insert/replace/delete costs (the default two-argument form). The weighted
-/// five-argument form is not implemented (scope-out D-57.2).
+/// levenshtein(): byte-oriented weighted edit distance (ins/rep/del costs),
+/// a port of ext/standard/levenshtein.c reference_levdist.
 pub fn levenshtein(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let a = str_at(args, ctx, 0, "levenshtein", 2)?;
     let b = str_at(args, ctx, 1, "levenshtein", 2)?;
+    let mut cost = |i: usize| args.get(i).map_or(1, |z| convert::to_long_cast(z, ctx.diags));
+    let (ins, rep, del) = (cost(2), cost(3), cost(4));
     let lb = b.len();
     if a.is_empty() {
-        return Ok(Zval::Long(lb as i64));
+        return Ok(Zval::Long((lb as i64).wrapping_mul(ins)));
     }
     if lb == 0 {
-        return Ok(Zval::Long(a.len() as i64));
+        return Ok(Zval::Long((a.len() as i64).wrapping_mul(del)));
     }
-    let mut prev: Vec<usize> = (0..=lb).collect();
-    let mut cur = vec![0usize; lb + 1];
-    for (i, &ca) in a.iter().enumerate() {
-        cur[0] = i + 1;
+    let mut prev: Vec<i64> = (0..=lb as i64).map(|j| j.wrapping_mul(ins)).collect();
+    let mut cur = vec![0i64; lb + 1];
+    for &ca in a.iter() {
+        cur[0] = prev[0].wrapping_add(del);
         for (j, &cb) in b.iter().enumerate() {
-            let cost = usize::from(ca != cb);
-            cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + cost);
+            let c0 = prev[j].wrapping_add(if ca == cb { 0 } else { rep });
+            cur[j + 1] = c0.min(prev[j + 1].wrapping_add(del)).min(cur[j].wrapping_add(ins));
         }
         std::mem::swap(&mut prev, &mut cur);
     }
-    Ok(Zval::Long(prev[lb] as i64))
+    Ok(Zval::Long(prev[lb]))
 }
 
 

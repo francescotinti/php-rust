@@ -111,6 +111,12 @@ const CORPUS: &[&str] = &[
     r#"preg_match_all('/\B@(\w+)([ \t]*)(\( ( [\S\s]*? ) \))?/x', "@foreach (\$a as \$b) @if(\$c)", $m); echo json_encode($m); preg_match_all('/[# ]+/x', 'a #b', $m); echo json_encode($m);"#,
     // named groups + numbered/relative subroutine calls (Blade component tags)
     r#"var_dump(preg_match('/(?<n>a)(\((?:(?>[^()]+)|(?-1))*\))(x)?/', 'a(b(c)d)', $m)); echo json_encode($m); var_dump(preg_match('/(?<n>a)(\((?:[^()]|(?2))*\))/', 'a(())', $m)); echo json_encode($m);"#,
+    // weighted levenshtein (insertion / replacement / deletion costs)
+    r#"echo levenshtein('ab', 'b', 2, 3, 4), levenshtein('b', 'ab', 2, 3, 4), levenshtein('kitten', 'sitting', 1, 5, 2), levenshtein('', 'abc', 7), levenshtein('abc', ''), levenshtein('a', 'b', 2, 3, 4);"#,
+    // named arguments: func_num_args counts up to the highest bound slot, not named extras in ...$rest
+    r#"function f($a = 1, $b = 0, ...$r) { return func_num_args() . json_encode(func_get_args()) . json_encode($r) . '|'; } echo f(b: 2), f(a: 5), f(), f(1, 2, 3, x: 4), f(r: 1), f(1, q: 9); function g($a = 1, $b = 0) { return func_num_args() . json_encode(func_get_args()) . '|'; } echo g(b: 2), g(a: 5), g(1, b: 3); class K { function __construct($a = 1, $b = 2) { echo func_num_args(); } static function s($a = 1, $b = 2) { echo func_num_args(); } } new K(a: 0); K::s(b: 0); K::s(a: 0);"#,
+    // by-reference leaves in a foreach destructuring pattern write back into the element
+    r#"$a = [[1, 2], [3, 4]]; foreach ($a as [$x, &$y]) { $y *= 10; } unset($y); echo json_encode($a); $m = [['a' => 1, 'b' => [5]], ['a' => 2, 'b' => [6]]]; foreach ($m as ['a' => $p, 'b' => [&$z]]) { $z += $p; } $z = 100; echo json_encode($m); foreach ($m as $k => list('a' => &$q)) { $q = "k$k"; } unset($q); echo json_encode($m);"#,
 ];
 
 fn oracle_path() -> Option<String> {

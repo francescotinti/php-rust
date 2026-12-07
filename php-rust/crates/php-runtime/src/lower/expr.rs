@@ -1986,33 +1986,24 @@ impl<'f> Lowerer<'f> {
             }
             return Ok(None);
         }
-        // A by-reference target inside a `foreach` value pattern (`foreach ($a as
-        // [&$x])`) needs the loop to iterate by reference so the destructure can
-        // write back; that combination is unsupported, so keep the whole test a skip
-        // rather than silently iterating a value copy (no writeback).
-        if target_has_ref(target) {
-            return Err(LowerError::Unsupported { what: "by-reference destructuring", line });
-        }
+        // A `&$x` leaf in the pattern (`foreach ($a as [$x, &$y])`): iterate by
+        // reference into the temp and thread it as the source place, so the
+        // reference binds to the element itself.
+        let by_ref = target_has_ref(target);
         let temp = self.fresh_list_temp();
         let src = Expr { line, kind: ExprKind::Var(temp) };
-        // `foreach` binds the element into `temp` by value, so list-reference
-        // targets inside the pattern have no source place to write back to (passed
-        // as `None`); a `&$x` leaf there stays unsupported via `lower_place`.
+        let sp = by_ref.then(|| Place { base: PlaceBase::Local(temp), steps: Vec::new() });
         let kind = match target {
-            Expression::Array(arr) => {
-                self.destructure_into(arr.elements.iter(), src, None, line)?.kind
-            }
-            Expression::List(l) => self.destructure_into(l.elements.iter(), src, None, line)?.kind,
-            Expression::LegacyArray(la) => {
-                self.destructure_into(la.elements.iter(), src, None, line)?.kind
-            }
+            Expression::Array(arr) => self.destructure_into(arr.elements.iter(), src, sp, line)?.kind,
+            Expression::List(l) => self.destructure_into(l.elements.iter(), src, sp, line)?.kind,
+            Expression::LegacyArray(la) => self.destructure_into(la.elements.iter(), src, sp, line)?.kind,
             _ => unreachable!(),
         };
         let stmt = crate::hir::Stmt {
             line,
             kind: crate::hir::StmtKind::Expr(Expr { line, kind }),
         };
-        Ok(Some((temp, stmt, false)))
+        Ok(Some((temp, stmt, by_ref)))
     }
 }
 

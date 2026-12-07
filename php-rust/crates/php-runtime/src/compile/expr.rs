@@ -682,8 +682,7 @@ impl<'a> super::FnCompiler<'a> {
                         match layout {
                             Some((defc, midx)) => {
                                 let method_fd = &self.ctx.classes[defc].methods[midx].decl;
-                                let n = method_fd.params.len() as u32;
-                                self.emit_named_layout(method_fd, args, named)?;
+                                let n = self.emit_named_layout(method_fd, args, named)?;
                                 self.emit(Op::StaticCall {
                                     target,
                                     method: method.clone().into(),
@@ -1398,8 +1397,8 @@ impl<'a> super::FnCompiler<'a> {
         let has_spread = args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_)));
         // Fast path: lay the arguments into slots at compile time when expressible.
         if !has_spread && self.can_emit_named_layout(fd, args, named) {
-            self.emit_named_layout(fd, args, named)?;
-            self.emit(Op::Call { func: idx as u32, argc: n });
+            let argc = self.emit_named_layout(fd, args, named)?;
+            self.emit(Op::Call { func: idx as u32, argc });
             if returns_ref {
                 self.emit(Op::DerefTop);
             }
@@ -1547,7 +1546,7 @@ impl<'a> super::FnCompiler<'a> {
         fd: &FnDecl,
         args: &[Expr],
         named: &[(Box<[u8]>, Expr)],
-    ) -> R<()> {
+    ) -> R<u32> {
         if fd.params.iter().any(|p| p.variadic || p.by_ref) {
             return Err(CompileError::Unsupported(
                 "named arguments with a variadic or by-reference parameter".into(),
@@ -1595,8 +1594,10 @@ impl<'a> super::FnCompiler<'a> {
                 ));
             }
         }
-        // Emit in slot order; a gap pushes `Undef` for the default prologue.
-        for s in slots {
+        // Emit in slot order up to the last bound one (PHP's argument count, as
+        // `func_num_args()` sees it); a gap pushes `Undef` for the default prologue.
+        let argc = slots.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
+        for s in slots.into_iter().take(argc) {
             match s {
                 Some(e) => self.expr(e)?,
                 None => {
@@ -1604,7 +1605,7 @@ impl<'a> super::FnCompiler<'a> {
                 }
             }
         }
-        Ok(())
+        Ok(argc as u32)
     }
 
     /// Push each positional argument for a user call, honouring by-reference
@@ -2241,9 +2242,7 @@ impl<'a> super::FnCompiler<'a> {
             } else {
                 // Resolve named arguments against the constructor's parameters (PAR).
                 let ctor_fd = &self.ctx.classes[defc].methods[midx].decl;
-                let n = ctor_fd.params.len() as u32;
-                self.emit_named_layout(ctor_fd, args, named)?;
-                n
+                self.emit_named_layout(ctor_fd, args, named)?
             };
             self.emit(Op::InvokeMethod { class: defc, method_idx: midx as u32, argc });
             self.emit(Op::Pop); // discard the constructor's return value

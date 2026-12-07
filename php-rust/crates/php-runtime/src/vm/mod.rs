@@ -10801,7 +10801,8 @@ impl<'m> Vm<'m> {
                 }
                 if a > v {
                     if let Zval::Array(arr) = &frame.slots[v] {
-                        for (_, e) in arr.iter() {
+                        // Positional extras only: named ones (string keys) aren't counted.
+                        for (_, e) in arr.iter().take(a - v) {
                             out.push(e.deref_clone());
                         }
                     }
