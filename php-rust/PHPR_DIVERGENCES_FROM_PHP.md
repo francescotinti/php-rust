@@ -1389,6 +1389,10 @@ l'avviso "must be passed by reference" di `zend_call_function` (si eviterebbe so
 per chiamata sui percorsi caldi); (3) `current/key/next/prev/reset/end/pos` su un oggetto: php
 emette "Calling X() on an object is deprecated" e scorre la tabella delle proprietà, phpr lancia il
 TypeError (gli oggetti non hanno un cursore interno).
+Anche le builtin con out-parameter (`preg_match` `&$matches`, `similar_text`, `parse_str`, …) sono
+string-callable con il legame by-ref (`dyn_out`). Le tracce non hanno i frame delle funzioni interne
+(`#0 f.php(4): usort(NULL, 1)`, `[internal function]: {closure}` sotto `array_map`): phpr non registra
+frame nativi. `preg_split` non controlla il tipo int di `$limit`/`$flags`.
 
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 

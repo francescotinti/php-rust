@@ -1231,6 +1231,10 @@ impl<'m> Vm<'m> {
             self.enter_callee(frame)?;
             return Ok(());
         }
+        let args = match self.dyn_out(name, args)? { // preg_match/similar_text…: out-params by reference
+            Ok(result) => { let top = self.frames.len() - 1; self.frames[top].stack.push(result); return Ok(()); }
+            Err(args) => args,
+        };
         let mut args = match self.dyn_ref_first(name, args)? { // sort/next/usort…: first arg by reference
             Ok(result) => { let top = self.frames.len() - 1; self.frames[top].stack.push(result); return Ok(()); }
             Err(args) => args,
