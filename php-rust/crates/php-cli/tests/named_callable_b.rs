@@ -1045,3 +1045,49 @@ echo "#1 "; f1(); echo "\n#2 "; f2(); echo "\n#3 "; f3(); echo "\n";
 #3 ~t1Ca~t2Ca"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_sixth_review_a_landing_under_a_builtin_does_not_spend_the_notes_of_what_it_holds_stays_cured() {
+    let script = r##"class D { function __construct(public $t){} function __destruct(){ echo '~',$this->t; } }
+function land(...$a){ try { foreach([1,2] as $i){ throw new LogicException('l'); } } catch(LogicException $e){ echo 'C'; } return $a[0]??null; }
+echo "#1 "; array_map(fn($o)=>land(), [new D('t'), 5]); echo "a\n";
+echo "#2 "; foreach([1,2] as $k){ array_map(fn($o)=>land(), [new D('t'.$k), 5]); echo 'i'; } echo "a\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 CC~ta
+#2 CC~t1iCC~t2ia"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn an_exception_superseded_while_parked_for_a_finally_becomes_the_previous_of_the_new_one() {
+    let script = r##"class D { function __construct(public $t){} function __destruct(){ echo '!',$this->t; } }
+class XE extends LogicException { function __destruct(){ echo '^',$this->getMessage(); } }
+function a(){ $r=new D('5'); try { throw new XE('11'); } finally { throw new RuntimeException('x'); } }
+function b(){ $r=new D('5'); try { throw new XE('11'); } finally { try { throw new RuntimeException('x'); } catch(LogicException $e){} } }
+function c(){ $r=new D('5'); try { throw new XE('11'); } finally { try { throw new XE('12'); } finally { throw new RuntimeException('x'); } } }
+function d(){ try { throw new XE('11'); } finally { return 'R'; } }
+foreach(['a','b','c'] as $f){ echo "$f "; try { $f(); } catch(Exception $e){ for($p=$e->getPrevious(); $p; $p=$p->getPrevious()) echo get_class($p),':',$p->getMessage(),' '; } unset($e,$p); echo "\n"; }
+echo 'd ', d(), "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"a !5XE:11 ^11
+b !5XE:11 ^11
+c !5XE:12 XE:11 ^12^11
+d ^11R"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

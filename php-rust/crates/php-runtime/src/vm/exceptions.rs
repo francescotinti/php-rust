@@ -181,13 +181,62 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// The synchronous sweep of a landing that released iterators. The operand stack of the faulting statement is
-    /// released BEFORE it: held past the sweep, its notes are spent and its destructors wait for shutdown.
+    /// The synchronous sweep of a landing that released iterators: what THEY held, and the operand stack of the faulting
+    /// statement (released before it), is destroyed now. Every candidate buffered before the landing (`..from`) is kept
+    /// out of it — taken from the buffer and put back after: something up the Rust stack (a builtin running a callback,
+    /// the arguments PHP's trace would keep) may still hold it and release it with no note; its turn stays the next sweep.
     #[cold]
     #[inline(never)]
-    fn sweep_at_landing(&mut self, partial: Vec<Zval>) {
+    fn sweep_at_landing(&mut self, partial: Vec<Zval>, from: usize) {
         drop(partial);
-        let _ = self.gc_sweep_impl(None, true);
+        if self.gc_buf_head != 0 || self.gc_collecting {
+            return;
+        }
+        let n = from.min(self.gc_buf.len());
+        let held: Vec<_> = self.gc_buf[..n].iter_mut().filter_map(Option::take).collect();
+        held.iter().for_each(|o| o.borrow().gc.clear());
+        let _ = self.gc_sweep_impl(None, false);
+        for o in held {
+            if !o.borrow().gc.destructed() {
+                self.gc_buf_push(&o, false);
+            }
+        }
+        self.gc_refresh_idle();
+    }
+
+    /// Zend's `zend_exception_set_previous`: an exception parked for a `finally` and superseded by `new` goes to the end
+    /// of `new`'s `previous` chain (and lives as long as it does); never a cycle.
+    #[cold]
+    #[inline(never)]
+    fn chain_parked(&mut self, top: usize, new: &Zval, from: super::Addr) {
+        while let Some((_, old)) = self.frames[top].ext_opt_mut().and_then(|e| e.parked.as_mut()).and_then(|p| p.throws.pop_if(|t| t.0 >= from)) {
+            let (Zval::Object(n), Zval::Object(o)) = (new, &old) else {
+                self.gc_note(&old);
+                continue;
+            };
+            let prev = |vm: &Self, x: &Rc<RefCell<Object>>| {
+                let b = x.borrow();
+                match b.props.get(vm.host_prop_key(b.class_id as usize, b"previous").as_slice()) {
+                    Some(Zval::Object(p)) => Some(p.clone()),
+                    _ => None,
+                }
+            };
+            let (mut anc, mut tail, mut cyclic) = (Some(o.clone()), n.clone(), false);
+            while let Some(a) = anc {
+                cyclic |= Rc::ptr_eq(&a, n);
+                anc = if cyclic { None } else { prev(self, &a) };
+            }
+            while let Some(p) = if cyclic { None } else { prev(self, &tail) } {
+                cyclic |= Rc::ptr_eq(&p, o);
+                tail = p;
+            }
+            if cyclic {
+                self.gc_note(&old);
+                continue;
+            }
+            let key = self.host_prop_key(tail.borrow().class_id as usize, b"previous");
+            tail.borrow_mut().props.set(key.as_slice(), old);
+        }
     }
 
     /// `Op::EndFinally` (EXC-2/2b) takes only what was parked FOR THIS finally — tagged at or after its `try`'s start;
@@ -223,6 +272,9 @@ impl<'m> Vm<'m> {
     pub(super) fn gc_note_parked(&mut self, p: &Parked) {
         for (_, x) in &p.throws {
             self.gc_note(x);
+        }
+        for (_, t) in &p.transfers {
+            if let super::Transfer::Return(v) = t { self.gc_note(v); }
         }
     }
 
@@ -320,7 +372,7 @@ impl<'m> Vm<'m> {
                 // parks the exception on the stack for `CatchMatch`; a finally
                 // region parks it in `pending_throw`, to be re-raised at
                 // `EndFinally` (EXC-2).
-                let partial = std::mem::take(&mut self.frames[top].stack);
+                let (partial, from) = (std::mem::take(&mut self.frames[top].stack), self.gc_buf.len());
                 for v in &partial {
                     self.gc_note(v);
                 }
@@ -348,7 +400,7 @@ impl<'m> Vm<'m> {
                 // its order: the outer loop's first (the buffer's own order; measured on PHP 8.5, sonde/r44m_iter_order).
                 // (A destructor that throws here is not carried.)
                 if freed > 0 {
-                    self.sweep_at_landing(partial);
+                    self.sweep_at_landing(partial, from);
                 }
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats
@@ -373,8 +425,8 @@ impl<'m> Vm<'m> {
                 }
                 // A new in-flight exception supersedes the one parked by a finally it is leaving (e.g. a finally that
                 // threw); one parked for a finally the handler lies in stays, for its own `EndFinally`.
-                while let Some((_, old)) = self.frames[top].ext_opt_mut().and_then(|e| e.parked.as_mut()).and_then(|p| p.throws.pop_if(|t| t.0 >= r.start)) {
-                    self.gc_note(&old);
+                if self.frames[top].ext().is_some_and(|e| e.parked.is_some()) {
+                    self.chain_parked(top, &obj, r.start);
                 }
                 if r.is_finally {
                     self.frames[top].ext_mut().parked.get_or_insert_default().throws.push((r.start, obj));
@@ -388,6 +440,9 @@ impl<'m> Vm<'m> {
                     self.gc_note(v);
                 }
                 return None;
+            }
+            if self.frames[top].ext().is_some_and(|e| e.parked.is_some()) {
+                self.chain_parked(top, &obj, 0); // leaving the frame: every exception still parked in it is superseded
             }
             if top == floor {
                 // The floor frame had no matching handler: propagate. Stash the
