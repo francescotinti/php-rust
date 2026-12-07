@@ -262,6 +262,8 @@ for ($i = 0; $i < 2; $i++) { try { if ($i) { intdiv(1, 0); } else { array_combin
     r#"function t($e) { return str_replace(__FILE__, 'F', $e->getTraceAsString()); } try { $x = 5; sort($x); } catch (TypeError $e) { echo $e->getMessage(), "\n", t($e), "\n"; } try { array_push($ap, 1); } catch (TypeError $e) { echo t($e), "\n"; } try { $s = "str"; array_splice($s, 0); } catch (TypeError $e) { echo t($e), "\n"; } $ok = [2, 1]; sort($ok); echo implode(',', $ok), "\n"; try { throw new Exception('after'); } catch (Exception $e) { echo t($e), "\n"; }"#,
     // an enum case is uncloneable (Error), a call result still roots a property write
     r#"enum E: int { case One = 1; } try { $c = clone E::One; } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } $x = E::One; try { clone $x; } catch (Error $e) { echo $e->getMessage(), "\n"; } function f() { return new stdClass; } f()->x = 1; echo "ok\n";"#,
+    // named arguments to a builtin with a known signature: all-named and mixed calls reorder (the arity check runs after)
+    r#"var_dump(strlen(string: 'abc'), json_encode(value: [1], flags: JSON_PRETTY_PRINT), array_slice(array: [1, 2, 3], offset: 1, preserve_keys: true), in_array(needle: 2, haystack: [1, 2], strict: true), implode(separator: ',', array: [1, 2]), explode(',', string: 'a,b'));"#,
     // by-reference leaves in a foreach destructuring pattern write back into the element
     r#"$a = [[1, 2], [3, 4]]; foreach ($a as [$x, &$y]) { $y *= 10; } unset($y); echo json_encode($a); $m = [['a' => 1, 'b' => [5]], ['a' => 2, 'b' => [6]]]; foreach ($m as ['a' => $p, 'b' => [&$z]]) { $z += $p; } $z = 100; echo json_encode($m); foreach ($m as $k => list('a' => &$q)) { $q = "k$k"; } unset($q); echo json_encode($m);"#,
 ];

@@ -962,7 +962,7 @@ impl<'a> super::FnCompiler<'a> {
         // dispatch below — against the global-fallback name when present.
         let bname: &[u8] = fallback.unwrap_or(name);
         // Zend ZPP arg count for builtins, prelude-implemented ones included (compile/zpp_arity.rs).
-        if fallback.is_none() && user_idx.is_none_or(|i| &*self.ctx.funcs[i].file == b"prelude") && self.arity_guard(bname, args)? { return Ok(()); }
+        if fallback.is_none() && named.is_empty() && user_idx.is_none_or(|i| &*self.ctx.funcs[i].file == b"prelude") && self.arity_guard(bname, args)? { return Ok(()); } // named: checked after reordering (recursive call)
         if let Some(idx) = user_idx {
             // Named arguments are resolved to parameter slots at compile time
             // (the callee is known), PAR.
