@@ -1038,9 +1038,29 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// the empty array sums to int(0)).
 pub fn array_sum(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_sum")?;
-    let mut acc = Zval::Long(0);
+    array_binop(&arr, Zval::Long(0), "array_sum(): Addition", ops::add, ctx)
+}
+
+/// php_array_binop (8.3+): an operand the operator rejects is not fatal. A
+/// non-numeric string counts as 0 and a resource as its id; arrays and objects
+/// are skipped; each warns `<Op> is not supported on type <t>`.
+fn array_binop(
+    arr: &PhpArray,
+    mut acc: Zval,
+    what: &str,
+    op: fn(&Zval, &Zval, &mut php_types::Diags) -> ops::OpResult,
+    ctx: &mut Ctx,
+) -> Result<Zval, PhpError> {
     for (_, v) in arr.iter() {
-        acc = ops::add(&acc, v, ctx.diags)?;
+        let v = v.deref_clone();
+        let res = if matches!(v, Zval::Object(_)) { None } else { op(&acc, &v, ctx.diags).ok() };
+        match (res, &v) {
+            (Some(r), _) => { acc = r; continue; }
+            (None, Zval::Str(_)) => acc = op(&acc, &Zval::Long(0), ctx.diags)?,
+            (None, Zval::Resource(r)) => { let id = Zval::Long(r.borrow().id as i64); acc = op(&acc, &id, ctx.diags)?; }
+            _ => {}
+        }
+        ctx.diags.push(php_types::Diag::Warning(format!("{what} is not supported on type {}", v.type_name_for_error())));
     }
     Ok(acc)
 }
@@ -1337,7 +1357,7 @@ pub fn array_count_values(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError
             Zval::Str(s) => Key::from_zstr(s),
             _ => {
                 ctx.diags.push(php_types::Diag::Warning(
-                    "array_count_values(): Can only count scalar values, entry skipped".to_string(),
+                    "array_count_values(): Can only count string and integer values, entry skipped".to_string(),
                 ));
                 continue;
             }
@@ -1464,11 +1484,7 @@ pub fn array_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// array yields 1.
 pub fn array_product(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_product")?;
-    let mut acc = Zval::Long(1);
-    for (_, v) in arr.iter() {
-        acc = ops::mul(&acc, v, ctx.diags)?;
-    }
-    Ok(acc)
+    array_binop(&arr, Zval::Long(1), "array_product(): Multiplication", ops::mul, ctx)
 }
 
 /// array_is_list($array) (PHP 8.1): true iff the keys are exactly 0..n-1 in
