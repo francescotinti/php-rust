@@ -53,7 +53,13 @@ pub fn parse(input: &[u8]) -> Option<Json> {
 /// reaches `max_depth`, so a flat container needs `max_depth >= 2`. Distinguishes
 /// a depth overflow from a syntax error.
 pub fn parse_depth(input: &[u8], max_depth: u32) -> Result<Json, JsonError> {
-    let mut p = Parser { s: input, i: 0, depth: 0, max_depth, depth_exceeded: false, str_err: None };
+    parse_opts(input, max_depth, false)
+}
+
+/// [`parse_depth`] with `JSON_BIGINT_AS_STRING`: an integer overflowing i64
+/// decodes as its digit string instead of a float.
+pub fn parse_opts(input: &[u8], max_depth: u32, big_str: bool) -> Result<Json, JsonError> {
+    let mut p = Parser { s: input, i: 0, depth: 0, max_depth, depth_exceeded: false, str_err: None, big_str };
     p.skip_ws();
     let value = p.value();
     if p.depth_exceeded {
@@ -80,6 +86,7 @@ struct Parser<'a> {
     /// aborts the parse with a depth error rather than a syntax error.
     max_depth: u32,
     depth_exceeded: bool,
+    big_str: bool,
     /// A string-scanner error (CTRL_CHAR / UTF16) that aborted the parse.
     str_err: Option<JsonError>,
 }
@@ -298,6 +305,7 @@ impl Parser<'_> {
             // An integer that overflows i64 decodes as a float, like PHP.
             match text.parse::<i64>() {
                 Ok(n) => Some(Json::Long(n)),
+                Err(_) if self.big_str => Some(Json::Str(text.as_bytes().to_vec())),
                 Err(_) => text.parse::<f64>().ok().map(Json::Double),
             }
         }

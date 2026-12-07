@@ -780,7 +780,7 @@ class SplObjectStorage implements Countable, Iterator, ArrayAccess {
         return $this->__data[$id];
     }
 }
-class ArrayIterator implements Iterator, ArrayAccess, Countable {
+class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
     private $storage = [];
     private $__keys = [];
     private $__pos = 0;
@@ -816,6 +816,19 @@ class ArrayIterator implements Iterator, ArrayAccess, Countable {
     public function count() { return count($this->storage); }
     public function getArrayCopy() { return $this->storage; }
     public function append($value) { $this->storage[] = $value; }
+    // spl_array's sort family: sort the storage in place, always true.
+    public function asort(int $flags = SORT_REGULAR) { $s = $this->storage; asort($s, $flags); $this->storage = $s; return $this->__resorted(); }
+    public function ksort(int $flags = SORT_REGULAR) { $s = $this->storage; ksort($s, $flags); $this->storage = $s; return $this->__resorted(); }
+    public function uasort($callback) { $s = $this->storage; uasort($s, $callback); $this->storage = $s; return $this->__resorted(); }
+    public function uksort($callback) { $s = $this->storage; uksort($s, $callback); $this->storage = $s; return $this->__resorted(); }
+    public function natsort() { $s = $this->storage; natsort($s); $this->storage = $s; return $this->__resorted(); }
+    public function natcasesort() { $s = $this->storage; natcasesort($s); $this->storage = $s; return $this->__resorted(); }
+    private function __resorted() { $this->__keys = array_keys($this->storage); return true; }
+    public function seek(int $offset) {
+        if ($offset < 0 || $offset >= count($this->storage)) { throw new OutOfBoundsException("Seek position $offset is out of range"); }
+        $this->__keys = array_keys($this->storage);
+        $this->__pos = $offset;
+    }
 }
 // `RecursiveArrayIterator`: ArrayIterator whose array/object elements are
 // recursable children (WpOrg\Requests walks header data through
@@ -847,7 +860,19 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         $this->storage = (array)($data[1] ?? []);
         foreach ($data[2] ?? [] as $k => $v) { $this->$k = $v; }
     }
-    public function getIterator() { return new ArrayIterator($this->storage); }
+    // The iterator class lives off-object (no extra property in dumps / casts).
+    private static $__iterClass;
+    public function getIterator() { $c = $this->getIteratorClass(); return new $c($this->storage); }
+    // Created only by setIteratorClass: a WeakMap is an object and takes a handle.
+    public function getIteratorClass() { return self::$__iterClass === null ? 'ArrayIterator' : (self::$__iterClass[$this] ?? 'ArrayIterator'); }
+    public function setIteratorClass($iteratorClass) {
+        if (!is_string($iteratorClass) || !is_a($iteratorClass, 'ArrayIterator', true)) {
+            throw new TypeError('ArrayObject::setIteratorClass(): Argument #1 ($iteratorClass) must be a class name derived from ArrayIterator, ' . (is_string($iteratorClass) ? $iteratorClass : get_debug_type($iteratorClass)) . ' given');
+        }
+        self::$__iterClass ??= new WeakMap;
+        self::$__iterClass[$this] = $iteratorClass;
+    }
+    public function exchangeArray($array) { $old = $this->storage; $this->storage = (array)$array; return $old; }
     public function offsetExists($key) { return isset($this->storage[$key]); }
     public function offsetGet($key) { return $this->storage[$key] ?? null; }
     public function offsetSet($key, $value) {
@@ -858,6 +883,14 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     public function count() { return count($this->storage); }
     public function getArrayCopy() { return $this->storage; }
     public function append($value) { $this->storage[] = $value; }
+    // spl_array's sort family: sort the storage in place, always true.
+    public function asort(int $flags = SORT_REGULAR) { $s = $this->storage; asort($s, $flags); $this->storage = $s; return $this->__resorted(); }
+    public function ksort(int $flags = SORT_REGULAR) { $s = $this->storage; ksort($s, $flags); $this->storage = $s; return $this->__resorted(); }
+    public function uasort($callback) { $s = $this->storage; uasort($s, $callback); $this->storage = $s; return $this->__resorted(); }
+    public function uksort($callback) { $s = $this->storage; uksort($s, $callback); $this->storage = $s; return $this->__resorted(); }
+    public function natsort() { $s = $this->storage; natsort($s); $this->storage = $s; return $this->__resorted(); }
+    public function natcasesort() { $s = $this->storage; natcasesort($s); $this->storage = $s; return $this->__resorted(); }
+    private function __resorted() { return true; }
 }
 // `IteratorIterator` wraps any Traversable as a concrete `Iterator`, resolving an
 // `IteratorAggregate` to its inner iterator once at construction; protocol calls
@@ -879,6 +912,65 @@ class IteratorIterator implements Iterator {
     // wrapped (Recursive)DirectoryIterator down the chain. Symfony Finder's
     // whole Iterator/ stack leans on this.
     public function __call($name, $args) { return $this->__it->$name(...$args); }
+}
+// `MultipleIterator` (spl_observer.c): iterates attached iterators in lockstep;
+// sub-iterators are kept in attach order keyed by object id (SplObjectStorage-like),
+// each with its `info` (the key under MIT_KEYS_ASSOC).
+class MultipleIterator implements Iterator {
+    const MIT_NEED_ANY = 0;
+    const MIT_NEED_ALL = 1;
+    const MIT_KEYS_NUMERIC = 0;
+    const MIT_KEYS_ASSOC = 2;
+    private $__its = [];
+    private $__flags;
+    public function __construct(int $flags = MultipleIterator::MIT_NEED_ALL | MultipleIterator::MIT_KEYS_NUMERIC) { $this->__flags = $flags; }
+    public function getFlags(): int { return $this->__flags; }
+    public function setFlags(int $flags): void { $this->__flags = $flags; }
+    public function attachIterator(Iterator $iterator, string|int|null $info = null): void {
+        if ($info !== null) {
+            foreach ($this->__its as [, $i]) {
+                if ($i === $info) { throw new InvalidArgumentException('Key duplication error'); }
+            }
+        }
+        $this->__its[spl_object_id($iterator)] = [$iterator, $info];
+    }
+    public function detachIterator(Iterator $iterator): void { unset($this->__its[spl_object_id($iterator)]); }
+    public function containsIterator(Iterator $iterator): bool { return isset($this->__its[spl_object_id($iterator)]); }
+    public function countIterators(): int { return count($this->__its); }
+    public function rewind(): void { foreach ($this->__its as [$it]) { $it->rewind(); } }
+    public function next(): void { foreach ($this->__its as [$it]) { $it->next(); } }
+    public function valid(): bool {
+        if (!$this->__its) { return false; }
+        $all = ($this->__flags & self::MIT_NEED_ALL) !== 0;
+        foreach ($this->__its as [$it]) {
+            $v = $it->valid();
+            if ($all && !$v) { return false; }
+            if (!$all && $v) { return true; }
+        }
+        return $all;
+    }
+    private function __all(bool $key): array {
+        $out = [];
+        $n = 0;
+        foreach ($this->__its as [$it, $info]) {
+            if ($it->valid()) {
+                $v = $key ? $it->key() : $it->current();
+            } elseif ($this->__flags & self::MIT_NEED_ALL) {
+                throw new RuntimeException('Called ' . ($key ? 'key' : 'current') . '() with non valid sub iterator');
+            } else {
+                $v = null;
+            }
+            if ($this->__flags & self::MIT_KEYS_ASSOC) {
+                if ($info === null) { throw new InvalidArgumentException('Sub-Iterator is associated with NULL'); }
+                $out[$info] = $v;
+            } else {
+                $out[$n++] = $v;
+            }
+        }
+        return $out;
+    }
+    public function current(): array { return $this->__all(false); }
+    public function key(): array { return $this->__all(true); }
 }
 interface OuterIterator extends Iterator {
     public function getInnerIterator();
@@ -1122,12 +1214,12 @@ class SplFixedArray implements ArrayAccess, Countable, Iterator {
     public function toArray() { return $this->__storage; }
     public function offsetExists($i) { return $i >= 0 && $i < $this->__size; }
     public function offsetGet($i) {
-        if ($i < 0 || $i >= $this->__size) { throw new RuntimeException("Index invalid or out of range"); }
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException("Index invalid or out of range"); }
         return $this->__storage[$i];
     }
     public function offsetSet($i, $v) {
         if ($i === null) { throw new Error("[] operator not supported for SplFixedArray"); }
-        if ($i < 0 || $i >= $this->__size) { throw new RuntimeException("Index invalid or out of range"); }
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException("Index invalid or out of range"); }
         $this->__storage[$i] = $v;
     }
     public function offsetUnset($i) {

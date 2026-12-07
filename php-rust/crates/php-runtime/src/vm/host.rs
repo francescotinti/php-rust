@@ -819,7 +819,7 @@ impl<'m> super::Vm<'m> {
             }
             return Ok(Zval::Null);
         }
-        let (err_code, err_msg) = match crate::json::parse_depth(&json, depth.min(u32::MAX as i64) as u32) {
+        let (err_code, err_msg) = match crate::json::parse_opts(&json, depth.min(u32::MAX as i64) as u32, flags & 2 != 0) {
             Ok(j) => {
                 self.json_last_error = 0; // JSON_ERROR_NONE
                 return self.vm_json_to_zval(&j, assoc);
