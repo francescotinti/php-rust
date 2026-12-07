@@ -1194,6 +1194,10 @@ dopo), ricevitore temporaneo risorto in una static (`D::take()->m(1)`: cascata `
 prima di «E1:», phpr ora al primo Ret dentro il catch — `getMessage()` — invece che a fine istruzione). Cura di (2):
 nota GC al punto di morte dell'operando (pop dei temp oggetto nei FetchProp/MethodCall su temporaneo, unwind): da
 cercare per NOME nel fail-set congelato prima di toccare il loop caldo.
+**CURATO 2026-12-08 (branch perf-2) il rilascio allo SROTOLAMENTO**: quando `unwind` consegna l'eccezione a un handler
+chiama `gc_ret_probe` (come il `Ret`), quindi i locali dei frame srotolati e i temporanei scartati muoiono PRIMA del
+catch/finally (`[u1]C`, sentinella `frame_drop_order_sentinel_ret_shaping_and_finally` ri-pinnata == oracle); un
+distruttore che lancia lì srotola la nuova eccezione con quella in volo come `previous` (`zend_exception_set_previous`).
 
 ### 3.36 (CURATA 2026-12-07) `__CLASS__` e `__METHOD__` dentro i metodi di TRAIT (trovata S-187, 2026-11-02, a margine del PR #4)
 

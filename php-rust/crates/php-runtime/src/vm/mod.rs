@@ -4500,6 +4500,8 @@ impl<'m> Vm<'m> {
                 self.gc_cascade(&o);
                 continue;
             }
+            if self.fiber_class_id == Some(cid) && self.fibers.contains_key(&id) { // a dying fiber unwinds first (coroutines.rs)
+                self.destructed.insert(id); o.borrow().gc.set_destructed(true); self.fiber_destroy(&Zval::Object(Rc::clone(&o)), id)?; self.gc_release_cascade(&o); continue; }
             if let Some((defc, midx)) = self.magic_method(cid, 0) {
                 log::debug!(target: "phpr::gc", "destruct: {}#{}", String::from_utf8_lossy(&self.classes[cid].name), id);
                 self.destructed.insert(id);
@@ -4933,16 +4935,16 @@ impl<'m> Vm<'m> {
         /// Walk the child values of one node by borrow, in the same order the
         /// old collected-Vec walk produced them (props, then proxy_instance;
         /// array entries; ref inner; captures, then bound_this).
-        fn each_child<F: FnMut(&Zval)>(h: &Handle, mut f: F) {
+        fn each_child<F: FnMut(&Zval)>(fx: (Option<ClassId>, &HashMap<u32, FiberState<'_>>), h: &Handle, mut f: F) {
             match h {
                 Handle::Obj(o) => {
                     let b = o.borrow();
                     for (_, v) in b.props.iter() {
                         f(v);
                     }
-                    if let Some(pi) = &b.proxy_instance {
-                        f(pi);
-                    }
+                    if let Some(pi) = &b.proxy_instance { f(pi); }
+                    // A suspended fiber holds its parked frames' values.
+                    if fx.0 == Some(b.class_id as usize) { coroutines::parked_children(fx.1, b.id, &mut f); }
                 }
                 // A scalar-only array has no outgoing edges — nothing to walk
                 // (it can still be counted dead if nothing external holds it).
@@ -5038,7 +5040,7 @@ impl<'m> Vm<'m> {
             {
                 let mut slots = 0u64;
                 let mut containers = 0u64;
-                each_child(&h, |v| {
+                each_child((self.fiber_class_id, &self.fibers), &h, |v| {
                     slots += 1;
                     if matches!(
                         v,
@@ -5049,7 +5051,7 @@ impl<'m> Vm<'m> {
                 });
                 gc_census::walk_node(matches!(h, Handle::Obj(_)), slots, containers);
             }
-            each_child(&h, |v| match v {
+            each_child((self.fiber_class_id, &self.fibers), &h, |v| match v {
                 Zval::Object(o) => {
                     let b = o.borrow();
                     match b.gc.walk.get(epoch) {
@@ -5142,7 +5144,7 @@ impl<'m> Vm<'m> {
         // Pass 2 — live propagation, re-reading edges by borrow.
         while let Some(i) = live.pop_front() {
             let h = recs[i as usize].handle.dup();
-            each_child(&h, |v| {
+            each_child((self.fiber_class_id, &self.fibers), &h, |v| {
                 let s = match v {
                     Zval::Object(o) => o.borrow().gc.walk.get(epoch),
                     Zval::Array(a) => a.walk_mark().get(epoch),
@@ -5196,7 +5198,7 @@ impl<'m> Vm<'m> {
                 (rec.handle.dup(), rec.node)
             };
             let mut wk: Vec<GcNode> = Vec::new();
-            each_child(&h, |v| {
+            each_child((self.fiber_class_id, &self.fibers), &h, |v| {
                 let (key, live_now) = match v {
                     Zval::Object(o) => {
                         let b = o.borrow();
@@ -5480,7 +5482,7 @@ impl<'m> Vm<'m> {
                 if lazy_wrapper || self.destructed.contains(&id) {
                     continue;
                 }
-                if self.magic_method(cid, 0).is_some() {
+                if self.magic_method(cid, 0).is_some() || (self.fiber_class_id == Some(cid) && self.fibers.contains_key(&id)) {
                     dtor_w.push(id);
                 }
             }
@@ -5491,7 +5493,7 @@ impl<'m> Vm<'m> {
                 log::debug!(target: "phpr::gc", "destruct (cycle): {}#{}", String::from_utf8_lossy(&self.classes[cid].name), id);
                 self.destructed.insert(id);
                 rc.borrow().gc.set_destructed(true);
-                self.call_method_sync(Zval::Object(rc), b"__destruct", Vec::new())?;
+                if self.fiber_class_id == Some(cid) { self.fiber_destroy(&Zval::Object(rc), id)?; } else { self.call_method_sync(Zval::Object(rc), b"__destruct", Vec::new())?; }
             }
             let mut dtor_dead_now: HashSet<u32> = HashSet::default();
             for &id in &dtor_w {
@@ -22709,9 +22711,9 @@ mod tests {
                 try { f9(); } catch (Exception $e) { echo 'C'; } $n = new D('u2'); unset($n); echo '.';"
             ),
             // RE-PINNED 2026-10-22 (cura §3.35): i locali di __toString/__isset/
-            // __set muoiono al `leave` (== oracle); il locale del `finally`
-            // sotto srotolamento resta dopo `C` (oracle `[u1]C`: unwind, §3.35 (2)).
-            b"[s1]prestrpost[s2].[h1]Y[h2][h3].[t2][t1][t3].C[u1][u2]."
+            // __set muoiono al `leave` (== oracle); 2026-12-08: anche il locale
+            // del `finally` sotto srotolamento muore prima del catch (`[u1]C` == oracle).
+            b"[s1]prestrpost[s2].[h1]Y[h2][h3].[t2][t1][t3].[u1]C[u2]."
         );
     }
 

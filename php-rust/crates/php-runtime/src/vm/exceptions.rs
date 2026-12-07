@@ -209,6 +209,27 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// Zend's `zend_exception_set_previous`: `old` becomes the `previous` of
+    /// the last exception in `new`'s chain (unless already in it).
+    fn chain_previous(&mut self, new: &Zval, old: Zval) {
+        let (Zval::Object(n), Zval::Object(o)) = (new, &old) else { return };
+        let mut cur = n.clone();
+        for _ in 0..10_000 {
+            if Rc::ptr_eq(&cur, o) {
+                return;
+            }
+            let key = self.host_prop_key(cur.borrow().class_id as usize, b"previous");
+            let next = cur.borrow().props.get(key.as_slice()).cloned();
+            match next {
+                Some(Zval::Object(x)) => cur = x,
+                _ => {
+                    cur.borrow_mut().props.set(&key, old);
+                    return;
+                }
+            }
+        }
+    }
+
     pub(super) fn unwind(&mut self, e: PhpError, floor: usize) -> Option<PhpError> {
         log::debug!(
             target: "phpr::exc",
@@ -273,6 +294,7 @@ impl<'m> Vm<'m> {
                 for v in &partial {
                     self.gc_note(v);
                 }
+                drop(partial); // before the destructor probe below
                 while self.frames[top].iters.len() > r.iters as usize {
                     let it = self.frames[top].iters.pop().expect("iter");
                     self.gc_note_iter(&it);
@@ -312,13 +334,31 @@ impl<'m> Vm<'m> {
                     }
                     self.frames[top].stack.push(obj);
                 }
-                self.frames[top].ip = r.target as usize;
+                let orig_ip = std::mem::replace(&mut self.frames[top].ip, r.target as usize);
                 // The routed handler holds the throwable now; the incoming error's
                 // own clone of it drops here — a refcount decrement like any other.
                 if let PhpError::Thrown(v) = &e {
                     self.gc_note(v);
                 }
                 self.abandon_silence(top);
+                // Zend destroys the unwound frames' locals (and the dropped
+                // temporaries) before the handler runs: probe like `Ret` does.
+                if let Err(e2) = self.gc_ret_probe(top) {
+                    // A destructor threw: undo the handler entry and unwind
+                    // the new exception from the original fault.
+                    self.frames[top].ip = orig_ip;
+                    let parked = if r.is_finally {
+                        self.frames[top].ext_opt_mut().and_then(|x| x.pending_throw.take())
+                    } else {
+                        self.frames[top].stack.pop()
+                    };
+                    match (parked, &e2) {
+                        (Some(v), PhpError::Thrown(n)) => self.chain_previous(n, v),
+                        (Some(v), _) => self.gc_note(&v),
+                        _ => {}
+                    }
+                    return self.unwind(e2, floor);
+                }
                 return None;
             }
             if top == floor {

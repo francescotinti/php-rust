@@ -1,6 +1,19 @@
 //! VM coroutines logic, extracted from vm/mod.rs (no semantic change).
 use super::*;
 
+/// The values a suspended fiber's parked frames hold (cycle-collector edges
+/// of the `Fiber` object `id`).
+pub(super) fn parked_children<F: FnMut(&Zval)>(fibers: &HashMap<u32, FiberState<'_>>, id: u32, f: &mut F) {
+    let Some(st) = fibers.get(&id) else { return };
+    for fr in &st.parked {
+        fr.slots.iter().chain(fr.this.iter()).chain(fr.stack.iter()).for_each(&mut *f);
+        fr.dyn_vars.iter().flat_map(|m| m.values()).for_each(&mut *f);
+        if let Some(x) = fr.ext() {
+            x.extra_args.iter().chain(x.pending_throw.iter()).for_each(&mut *f);
+        }
+    }
+}
+
 impl<'m> Vm<'m> {
     /// Build a `Generator` handle for a freshly-bound generator-body `frame`
     /// (GEN): park the frame under a fresh id and return the `Zval::Generator` the
@@ -463,6 +476,37 @@ impl<'m> Vm<'m> {
         self.frames.extend(parked);
         self.fibers.get_mut(&id).expect("fiber state").status = FiberStatus::Running;
         self.drive_fiber_inj(id, obj, baseline, Some(PhpError::Thrown(exc)))
+    }
+
+    /// A dying `Fiber` object: a suspended fiber is unwound first — Zend's
+    /// graceful exit runs its `finally` blocks, no `catch` — by raising the
+    /// fiber object itself (not a Throwable, so no handler matches it) at the
+    /// suspend point. Then its state and parked frames go.
+    pub(super) fn fiber_destroy(&mut self, obj: &Zval, id: u32) -> Result<(), PhpError> {
+        let mut r = Ok(());
+        if self.fiber_status(id) == Some(FiberStatus::Suspended) {
+            let parked = std::mem::take(&mut self.fibers.get_mut(&id).expect("fiber state").parked);
+            let baseline = self.frames.len();
+            self.frames.extend(parked);
+            self.fibers.get_mut(&id).expect("fiber state").status = FiberStatus::Running;
+            let is_obj = |v: &Zval| matches!((v, obj), (Zval::Object(a), Zval::Object(b)) if Rc::ptr_eq(a, b));
+            let out = self.drive_fiber_inj(id, obj, baseline, Some(PhpError::Thrown(obj.clone())));
+            if self.uncaught_throwable.as_ref().is_some_and(is_obj) {
+                self.uncaught_throwable = None;
+            }
+            r = match out {
+                Err(PhpError::Thrown(v)) if is_obj(&v) => Ok(()),
+                Err(e) => Err(e),
+                Ok(_) => Ok(()),
+            };
+        }
+        if let Some(st) = self.fibers.remove(&id) {
+            for f in &st.parked {
+                self.gc_note_frame(f);
+            }
+            self.gc_note(&st.ret);
+        }
+        r
     }
 
     /// Dispatch a `Fiber` instance method (GEN-4), returning the value to leave on
