@@ -582,7 +582,7 @@ impl<'m> super::Vm<'m> {
     /// counts as a *user* handler (type 1/flags 113). No callback → the
     /// default handler; "ob_gzhandler" reports as internal, like PHP's
     /// zlib-aliased handler.
-    fn ob_handler_status_name(&self, cb: Option<&Zval>) -> (Vec<u8>, bool) {
+    pub(super) fn ob_handler_status_name(&self, cb: Option<&Zval>) -> (Vec<u8>, bool) {
         let Some(cb) = cb else { return (b"default output handler".to_vec(), false) };
         match cb.deref_clone() {
             Zval::Str(s) => {

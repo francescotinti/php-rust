@@ -721,6 +721,11 @@ impl Stream {
                 break;
             }
             filled += got;
+            // _php_stream_read: only plain files and memory/temp streams read
+            // greedily; pipes, sockets and stdin return after one read.
+            if !matches!(self.backend, StreamBackend::File(_) | StreamBackend::Memory(_) | StreamBackend::GzFile { .. }) {
+                break;
+            }
         }
         buf.truncate(filled);
         Ok(buf)

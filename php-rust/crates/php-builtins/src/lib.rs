@@ -15,6 +15,7 @@ mod crypto;
 mod csv;
 mod ctype;
 mod sysinfo;
+mod stream_misc;
 mod curl;
 mod date;
 mod dateparse;
@@ -474,6 +475,9 @@ pub fn registry() -> Registry {
     add(b"ltrim", string::ltrim);
     add(b"rtrim", string::rtrim);
     add(b"chop", string::rtrim);
+    add(b"stream_supports_lock", stream_misc::stream_supports_lock); add(b"stream_set_write_buffer", stream_misc::stream_set_write_buffer);
+    add(b"set_file_buffer", stream_misc::set_file_buffer); add(b"stream_set_read_buffer", stream_misc::stream_set_read_buffer);
+    add(b"time_nanosleep", stream_misc::time_nanosleep); add(b"time_sleep_until", stream_misc::time_sleep_until);
     add(b"strcoll", sysinfo::strcoll); add(b"lcg_value", sysinfo::lcg_value); add(b"get_resource_id", sysinfo::get_resource_id);
     add(b"getprotobyname", sysinfo::getprotobyname); add(b"getprotobynumber", sysinfo::getprotobynumber);
     add(b"getservbyname", sysinfo::getservbyname); add(b"getservbyport", sysinfo::getservbyport);
