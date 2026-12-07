@@ -302,7 +302,8 @@ impl<'m> Vm<'m> {
     /// [`Self::drive_fiber`], first raising `inject` at the fiber's suspend
     /// point (`Fiber::throw`).
     fn drive_fiber_inj(&mut self, id: u32, obj: &Zval, baseline: usize, mut inject: Option<PhpError>) -> Result<Zval, PhpError> {
-        self.fiber_stack.push(FiberContext { id, baseline, obj: obj.clone() });
+        let closing = matches!((&inject, obj), (Some(PhpError::Thrown(Zval::Object(a))), Zval::Object(b)) if Rc::ptr_eq(a, b));
+        self.fiber_stack.push(FiberContext { id, baseline, obj: obj.clone(), closing });
         // `@` is per-execution-context: park the caller's suppression state and
         // run the fiber body under its OWN (restored from its last suspend), so
         // `@$fiber->start()` does not silence diagnostics inside the fiber.
@@ -422,7 +423,10 @@ impl<'m> Vm<'m> {
             },
         );
         let baseline = self.frames.len();
-        self.invoke_value(callable, args)?;
+        self.host_weak = true; // called by the engine: weak types, no call site
+        let entered = self.invoke_value(callable, args);
+        self.host_weak = false;
+        entered?;
         if self.frames.len() != baseline + 1 {
             // A non-closure callable (builtin / generator function) did not push a
             // plain fiber frame; out of scope.
@@ -490,7 +494,11 @@ impl<'m> Vm<'m> {
             self.frames.extend(parked);
             self.fibers.get_mut(&id).expect("fiber state").status = FiberStatus::Running;
             let is_obj = |v: &Zval| matches!((v, obj), (Zval::Object(a), Zval::Object(b)) if Rc::ptr_eq(a, b));
+            // Zend's trace shows the destroyed fiber's frame as called from
+            // `[internal function]`, with no builtin frame of its own.
+            self.host_calls.push((baseline, b"", Vec::new()));
             let out = self.drive_fiber_inj(id, obj, baseline, Some(PhpError::Thrown(obj.clone())));
+            self.host_calls.pop();
             if self.uncaught_throwable.as_ref().is_some_and(is_obj) {
                 self.uncaught_throwable = None;
             }
@@ -538,7 +546,7 @@ impl<'m> Vm<'m> {
         self.record_native_frame(top, shown, &args);
         self.host_calls.push((self.frames.len(), shown, args.iter().map(Zval::deref_clone).collect()));
         let r = self.fiber_method_inner(obj, id, &lc, args);
-        self.host_calls.pop();
+        let r = self.host_call_leave(true, r);
         self.native_frame = None;
         r
     }

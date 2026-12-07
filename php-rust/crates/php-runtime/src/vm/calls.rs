@@ -1810,6 +1810,11 @@ impl<'m> Vm<'m> {
         if f.file.as_ref() == b"prelude" {
             return PhpError::TypeError(head);
         }
+        // Called back by a builtin (`array_map`, `Fiber->start`): Zend names no
+        // call site, the error is raised at the callee's definition.
+        if self.host_weak {
+            return PhpError::TypeErrorAt { msg: head, file: f.file.to_vec().into_boxed_slice(), line: f.line };
+        }
         PhpError::TypeErrorAt {
             msg: format!("{head}, called in {file} on line {call_line}"),
             file: self.module.file.to_vec().into_boxed_slice(),

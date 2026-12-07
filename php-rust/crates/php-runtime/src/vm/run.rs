@@ -5779,15 +5779,17 @@ impl<'m> super::Vm<'m> {
                     if self.fiber_class_id == Some(start) {
                         if method.eq_ignore_ascii_case(b"suspend") {
                             let (id, fb_base) = match self.fiber_stack.last() {
-                                Some(c) => (c.id, c.baseline),
-                                None => {
-                                    return Err(self.fiber_error("Cannot suspend outside of a fiber"))
+                                Some(c) if !c.closing => (c.id, c.baseline),
+                                cur => {
+                                    let msg = if cur.is_some() { "Cannot suspend in a force-closed fiber" } else { "Cannot suspend outside of a fiber" };
+                                    self.record_native_frame(top, b"Fiber::suspend", &args);
+                                    return Err(self.fiber_error(msg));
                                 }
                             };
                             // The fiber's frames can only be parked from the loop that
                             // drives it: a nested driver (destructor, generator, builtin
                             // callback) keeps Rust state phpr cannot suspend.
-                            if baseline != fb_base { return Err(self.fiber_error("Cannot switch fibers in current execution context")); }
+                            if baseline != fb_base { self.record_native_frame(top, b"Fiber::suspend", &args); return Err(self.fiber_error("Cannot switch fibers in current execution context")); }
                             // Decay a reference pushed by a dynamic call (SEND_VAR_EX);
                             // a deferred place argument reads by value (native callee).
                             if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {

@@ -215,13 +215,13 @@ struct FiberState<'m> {
     suppress: (u32, Vec<usize>, Vec<(i64, usize)>),
 }
 
-/// The currently-running fiber context (GEN-4), pushed while a fiber executes.
-/// `baseline` is the frame depth its segment starts at (so `Fiber::suspend`
-/// knows how much of the stack to park); `obj` backs `Fiber::getCurrent()`.
+/// The currently-running fiber context (GEN-4), pushed while a fiber executes. `baseline` is the frame depth its
+/// segment starts at (so `Fiber::suspend` knows how much of the stack to park); `obj` backs `Fiber::getCurrent()`.
 struct FiberContext {
     id: u32,
     baseline: usize,
     obj: Zval,
+    closing: bool, // being destroyed: `Fiber::suspend` is refused
 }
 
 /// Why [`run_source_with`] could not produce a [`VmOutcome`] (E2). `Lower` is a
@@ -10600,7 +10600,7 @@ impl<'m> Vm<'m> {
                 args: if ignore_args { Vec::new() } else { Self::apply_sensitive(self.unit_frame_args(i), i, &sens) },
                 is_eval: f.eval_origin().is_some(),
             });
-            if let Some(h) = host {
+            if let Some(h) = host.filter(|h| !h.1.is_empty()) {
                 if limit == 0 || out.len() < limit {
                     out.push(Self::host_bt_frame(h, file, line, ignore_args));
                 }
@@ -13710,7 +13710,7 @@ impl<'m> Vm<'m> {
             let _ = arr.append(Zval::Array(Rc::new(fr)));
             i += 1;
             // The builtin that called frame `k` back, at its own call site.
-            if let Some(h) = host {
+            if let Some(h) = host.filter(|h| !h.1.is_empty()) {
                 Self::push_host_frame(&mut s, &mut arr, &mut i, file, line, h);
             }
         }

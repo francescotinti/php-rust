@@ -137,11 +137,34 @@ impl Vm<'_> {
     }
 
     /// Pop the record [`Self::host_call_enter`] pushed (if it did), passing `r` through.
-    pub(super) fn host_call_leave<T>(&mut self, rec: bool, r: T) -> T {
+    /// An engine error raised in the called-back frame (still on the stack: an
+    /// argument TypeError) becomes its throwable NOW, while the record still
+    /// puts `[internal function]` + the builtin's frame into its trace.
+    pub(super) fn host_call_leave<T: HostResult>(&mut self, rec: bool, mut r: T) -> T {
         if rec {
+            if self.host_calls.last().is_some_and(|h| self.frames.len() > h.0) {
+                if let Some(e) = r.host_err() {
+                    self.eager_throwable(e);
+                }
+            }
             self.host_calls.pop();
         }
         r
+    }
+
+    /// Synthesize engine error `e`'s throwable at the current frames (as
+    /// `unwind` would), replacing `e` by the thrown object.
+    fn eager_throwable(&mut self, e: &mut PhpError) {
+        if matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) {
+            return;
+        }
+        let name = e.class_name().to_ascii_lowercase();
+        let msg = e.message().to_owned();
+        let loc = e.loc_override().map(|(f, l)| (f.to_vec(), l));
+        let Some(cid) = self.class_index.get(name.as_bytes()).copied() else { return };
+        if let Ok(v) = self.synthesize_throwable_at(cid, &msg, loc) {
+            *e = PhpError::Thrown(v);
+        }
     }
 
     /// Trace entry `#i` for the builtin `h` that called the previous entry back.
@@ -175,7 +198,7 @@ impl Vm<'_> {
             file,
             line,
             class: class.map(PhpStr::new),
-            is_static: false,
+            is_static: h.1.windows(2).any(|w| w == b"::"),
             object: None,
             args: if ignore_args { Vec::new() } else { h.2.clone() },
             is_eval: false,
@@ -183,9 +206,24 @@ impl Vm<'_> {
     }
 }
 
+/// The error of a host builtin's result, whatever its shape.
+pub(super) trait HostResult {
+    fn host_err(&mut self) -> Option<&mut PhpError>;
+}
+impl<T> HostResult for Result<T, PhpError> {
+    fn host_err(&mut self) -> Option<&mut PhpError> {
+        self.as_mut().err()
+    }
+}
+impl<T> HostResult for Option<Result<T, PhpError>> {
+    fn host_err(&mut self) -> Option<&mut PhpError> {
+        self.as_mut().and_then(|r| r.as_mut().err())
+    }
+}
+
 /// A shown builtin name `Class->method` as (class, function).
 fn split_method(name: &[u8]) -> (Option<&[u8]>, &[u8]) {
-    match name.windows(2).position(|w| w == b"->") {
+    match name.windows(2).position(|w| w == b"->" || w == b"::") {
         Some(p) => (Some(&name[..p]), &name[p + 2..]),
         None => (None, name),
     }
@@ -197,7 +235,8 @@ fn insert_fn_name(fr: &mut PhpArray, name: &[u8]) {
     fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(function.to_vec())));
     if let Some(c) = class {
         fr.insert(Key::from_bytes(b"class"), Zval::Str(PhpStr::new(c.to_vec())));
-        fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(b"->".to_vec())));
+        let ty: &[u8] = if name.windows(2).any(|w| w == b"::") { b"::" } else { b"->" };
+        fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(ty.to_vec())));
     }
 }
 
