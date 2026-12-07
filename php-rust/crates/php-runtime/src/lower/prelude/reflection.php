@@ -13,15 +13,19 @@ abstract class Reflection {
         // readonly (NOT by bit value).
         if ($modifiers & 64)  { $names[] = 'abstract'; }   // IS_ABSTRACT
         if ($modifiers & 32)  { $names[] = 'final'; }      // IS_FINAL
+        if ($modifiers & 512) { $names[] = 'virtual'; }    // IS_VIRTUAL
         if ($modifiers & 1)   { $names[] = 'public'; }     // IS_PUBLIC
         if ($modifiers & 2)   { $names[] = 'protected'; }  // IS_PROTECTED
         if ($modifiers & 4)   { $names[] = 'private'; }    // IS_PRIVATE
+        if ($modifiers & 2048) { $names[] = 'protected(set)'; } // IS_PROTECTED_SET
+        elseif ($modifiers & 4096) { $names[] = 'private(set)'; } // IS_PRIVATE_SET
         if ($modifiers & 16)  { $names[] = 'static'; }     // IS_STATIC
         if ($modifiers & 128) { $names[] = 'readonly'; }   // IS_READONLY
         return $names;
     }
 }
 class ReflectionException extends Exception {}
+enum PropertyHookType: string { case Get = 'get'; case Set = 'set'; }
 // A loaded Zend (C) extension. phpr has no C extensions, so this reflects the
 // bare name it is constructed with: enough for `new ReflectionZendExtension($n)`
 // and its accessors to exist.
@@ -375,6 +379,7 @@ class ReflectionClass implements Reflector {
             if ($decl !== false && strcasecmp($decl, $this->name) !== 0 && $rp->isPrivate()) {
                 continue;
             }
+            if ($filter !== null && ($rp->getModifiers() & $filter) === 0) { continue; }
             $out[] = $rp;
         }
         return $out;
@@ -1161,18 +1166,19 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
 }
 class ReflectionProperty implements Reflector {
     public function getDocComment() { return $this->__info['doc'] ?? false; }
-    public function isFinal() { return false; }
-    public function isAbstract() { return false; }
-    // Asymmetric visibility (8.4): phpr does not model aviz declarations, so
-    // every property reports symmetric get/set (ORM's RuntimeReflectionService
-    // probes these on each mapped field).
-    public function isProtectedSet() { return false; }
-    public function isPrivateSet() { return false; }
-    public function isVirtual() { return false; }
-    public function hasHooks() { return false; }
+    // `final` is only known when implied by private(set); an explicit `final`
+    // on a property is not modelled (DIVERGENCES 3.48).
+    public function isFinal() { return ($this->getModifiers() & self::IS_FINAL) !== 0; }
+    public function isAbstract() { return ($this->getModifiers() & self::IS_ABSTRACT) !== 0; }
+    // Asymmetric visibility (8.4); a public readonly property is implicitly protected(set).
+    public function isProtectedSet() { return ($this->getModifiers() & self::IS_PROTECTED_SET) !== 0; }
+    public function isPrivateSet() { return ($this->getModifiers() & self::IS_PRIVATE_SET) !== 0; }
+    public function isVirtual() { return $this->__info['virtual'] ?? false; }
+    public function hasHooks() { return ($this->__info['hooks'] ?? []) !== []; }
+    // Hook bodies are not ReflectionMethods in phpr (DIVERGENCES 3.48).
     public function getHooks() { return []; }
-    public function hasHook($type) { return false; }
-    public function getHook($type) { return null; }
+    public function hasHook(PropertyHookType $type) { return in_array($type->value, $this->__info['hooks'] ?? [], true); }
+    public function getHook(PropertyHookType $type) { return null; }
     public function isDynamic() { return $this->__info['dynamic'] ?? false; }
     // A declared property is a "default" property; a dynamic one is not.
     public function isDefault() { return !$this->isDynamic(); }
@@ -1207,6 +1213,9 @@ class ReflectionProperty implements Reflector {
     const IS_READONLY = 128;
     const IS_PROTECTED_SET = 2048;
     const IS_PRIVATE_SET = 4096;
+    const IS_VIRTUAL = 512;
+    const IS_FINAL = 32;
+    const IS_ABSTRACT = 64;
     public $name;
     public $class;
     public $__info;
@@ -1277,12 +1286,18 @@ class ReflectionProperty implements Reflector {
         elseif ($this->__info['visibility'] === 'protected') { $m |= self::IS_PROTECTED; }
         else { $m |= self::IS_PRIVATE; }
         if ($this->__info['static']) { $m |= self::IS_STATIC; }
+        if ($this->__info['virtual'] ?? false) { $m |= self::IS_VIRTUAL; }
+        if ($this->__info['abstract'] ?? false) { $m |= self::IS_ABSTRACT; }
+        $set = $this->__info['setVisibility'] ?? null;
         if ($this->__info['readonly']) {
             $m |= self::IS_READONLY;
             // PHP 8.4: a `public readonly` property's implicit set-visibility is
             // downgraded to protected (asymmetric visibility), adding IS_PROTECTED_SET.
-            if ($this->__info['visibility'] === 'public') { $m |= self::IS_PROTECTED_SET; }
+            if ($set === null && $this->__info['visibility'] === 'public') { $set = 'protected'; }
         }
+        // private(set) implies final.
+        if ($set === 'protected' && $this->__info['visibility'] !== 'protected') { $m |= self::IS_PROTECTED_SET; }
+        elseif ($set === 'private' && $this->__info['visibility'] !== 'private') { $m |= self::IS_PRIVATE_SET | self::IS_FINAL; }
         return $m;
     }
     public function getDeclaringClass() { return new ReflectionClass($this->__info['declaringClass']); }

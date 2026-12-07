@@ -700,11 +700,34 @@ impl<'m> super::Vm<'m> {
                 return Ok(Zval::Array(std::rc::Rc::new(a)));
             }
             if let Some(&cid) = self.class_index.get(&key) {
-                for (n, _) in &self.classes[cid].prop_defaults {
-                    // Slots are storage-keyed (mangled for privates); reflection
-                    // speaks source-level names.
-                    let _ = a.append(Zval::Str(PhpStr::new(php_types::prop_display_name(n).to_vec())));
+                // Zend's properties_info order: a user class's own declarations
+                // (statics interleaved in source order) come before the inherited
+                // ones; an internal (prelude) class inherits before declaring.
+                let mut chain = Vec::new();
+                let mut cur = Some(cid);
+                while let Some(c) = cur { chain.push(c); cur = self.classes[c].parent; }
+                let mut names: Vec<&[u8]> = Vec::new();
+                for &c in chain.iter().rev() {
+                    let cc = self.classes[c];
+                    let prelude = cc.file.as_ref() == b"prelude";
+                    let mut st = cc.static_props.iter().peekable();
+                    let mut own: Vec<&[u8]> = Vec::new();
+                    for (i, (n, _)) in cc.own_prop_vis.iter().enumerate() {
+                        while let Some(sp) = st.next_if(|sp| sp.after as usize <= i) { own.push(&sp.name); }
+                        own.push(n);
+                    }
+                    own.extend(st.map(|sp| sp.name.as_ref()));
+                    own.retain(|n| !(prelude && n.starts_with(b"__")));
+                    if prelude {
+                        own.retain(|n| !names.contains(n));
+                        names.extend(own);
+                    } else {
+                        names.retain(|n| !own.contains(n));
+                        own.extend(names);
+                        names = own;
+                    }
                 }
+                for n in names { let _ = a.append(Zval::Str(PhpStr::new(n.to_vec()))); }
             }
         }
         Ok(Zval::Array(Rc::new(a)))
@@ -868,6 +891,17 @@ impl<'m> super::Vm<'m> {
                 put(&mut a, b"default", default.unwrap_or(Zval::Null));
                 let doc = pi.doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec())));
                 put(&mut a, b"doc", doc);
+                // PHP 8.4: aviz, hooks (names of the concrete ones), virtual (no slot), abstract.
+                let set_vis = pi.set_visibility.map_or(Zval::Null, |v| Zval::Str(PhpStr::new(vis_str(v).to_vec())));
+                put(&mut a, b"setVisibility", set_vis);
+                let mut hooks = php_types::PhpArray::new();
+                let (g, st) = pi.hooks.as_ref().map_or((false, false), |h| (h.get.is_some(), h.set.is_some()));
+                for (n, f) in [(&b"get"[..], g || pi.abstract_hooks & 1 != 0), (&b"set"[..], st || pi.abstract_hooks & 2 != 0)] {
+                    if f { let _ = hooks.append(Zval::Str(PhpStr::new(n.to_vec()))); }
+                }
+                put(&mut a, b"hooks", Zval::Array(Rc::new(hooks)));
+                put(&mut a, b"virtual", Zval::Bool(pi.slot.is_none()));
+                put(&mut a, b"abstract", Zval::Bool(pi.abstract_hooks != 0));
                 return Ok(Zval::Array(Rc::new(a)));
             }
             if let Some(sp) = c.static_props.iter().find(|sp| sp.name.as_ref() == prop.as_slice()) {

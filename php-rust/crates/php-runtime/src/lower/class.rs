@@ -1335,7 +1335,7 @@ impl<'f> Lowerer<'f> {
                 static_out.push(crate::hir::StaticPropDecl {
                     name,
                     visibility,
-                    default,
+                    default, after: out.len() as u32,
                 });
             } else {
                 let hint = self.lower_prop_hint(plain.hint.as_ref(), &default);

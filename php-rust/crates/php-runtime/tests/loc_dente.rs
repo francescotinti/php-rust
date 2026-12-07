@@ -99,7 +99,7 @@ fn nessun_sorgente_rs_oltre_cap() {
         ("php-builtins/src/file.rs", 2758, "builtins file"),
         ("php-runtime/src/compile/expr.rs", 2610, "compile expr; +20 DICHIARATI Laravel artisan 2026-12-06 (named args a funzione di altra unità a run time + Fatal a run time per builtin non riordinabile)"),
         ("php-builtins/src/date.rs", 2125, "builtins date; createFromFormat moved to date_pbf.rs (timelib port) 2026-12-07, cap lowered 2459 -> 2098; +11 DICHIARATO 2026-12-07 (strtotime trailing tz abbreviation/identifier); +16 DICHIARATO 2026-12-07 (trailing numeric offset; relative + trailing zone; RelExpr dow_of/weekdays: timelib `<nth> <weekday> of` and `±N weekdays`, arithmetic in date_weekdays.rs)"),
-        ("php-runtime/src/bytecode.rs", 2307, "bytecode; +1 DICHIARATO 2026-12-07 (ExcRegion::iters: catch libera gli iteratori foreach abbandonati)"),
+        ("php-runtime/src/bytecode.rs", 2311, "bytecode; +1 DICHIARATO 2026-12-07 (ExcRegion::iters: catch libera gli iteratori foreach abbandonati); +2 DICHIARATO 2026-12-07 (PropInfo::abstract_hooks per la riflessione delle proprieta astratte); +2 DICHIARATO 2026-12-07 (CompiledStaticProp::after: ordine di getProperties)"),
         ("php-runtime/src/preg.rs", 2290, "preg"),
         ("php-types/src/memcensus.rs", 2268, "strumentazione census"),
         ("php-runtime/src/lower/class.rs", 2179, "lowering classi; +11 DICHIARATI Laravel artisan 2026-12-06 (trait annidato non caricato: nome col case dichiarato per l autoload)"),

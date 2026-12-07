@@ -84,14 +84,19 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                 // child's `public protected(set) mixed $foo = 1;` under a
                 // hooked parent still reads through the parent's get hook);
                 // the redeclaration only adds backing storage and a default.
-                if let Some(entry) = prop_hooks.get_mut(p.name.as_ref()) {
-                    entry.backed = true;
+                // An abstract contract (`abstract public int $p { get; }`) adds no
+                // storage: the implementing redeclaration decides backed/virtual.
+                if p.abstract_hooks.is_empty() {
+                    if let Some(entry) = prop_hooks.get_mut(p.name.as_ref()) {
+                        entry.backed = true;
+                    }
+                    backed_seen.insert(p.name.clone());
                 }
-                backed_seen.insert(p.name.clone());
             }
             // A virtual hooked property has no backing storage: keep it out of the
             // instance layout (not allocated, not dumped). Backed ones stay.
-            let virtual_prop = (p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed;
+            let virtual_prop = ((p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed)
+                || (!p.abstract_hooks.is_empty() && !backed_seen.contains(p.name.as_ref()));
             if !virtual_prop {
                 match flat_defaults.iter_mut().find(|(k, _, _, _, _)| k.as_ref() == skey.as_ref()) {
                     Some(e) => {
@@ -261,7 +266,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     ),
                 },
             };
-            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, init }
+            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, init, after: sp.after }
         })
         .collect();
 
@@ -389,6 +394,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     },
                     slot: None, // stamped below, once the layout exists
                     doc: p.doc.clone(),
+                    abstract_hooks: p.abstract_hooks.iter().fold(0, |m, h| m | if h.ends_with(b"set") { 2 } else { 1 }),
                 },
             );
         }

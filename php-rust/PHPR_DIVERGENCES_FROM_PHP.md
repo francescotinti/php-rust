@@ -1465,6 +1465,10 @@ l'oracle e vanno preservati:
 
 ---
 
+
+### 3.48 🟡 Riflessione delle proprietà 8.4: hook, final (trovata 2026-12-07, branch perf-2)
+
+`getProperties()` elenca anche le statiche, nell'ordine di Zend (dichiarazioni proprie prima delle ereditate; per le classi interne prima il genitore) e applica `$filter`; `isVirtual/hasHooks/hasHook/isPrivateSet/isProtectedSet/isAbstract` e i bit 512/2048/4096/64 di `getModifiers()` seguono PHP, e una proprietà astratta (`abstract public int $p { get; }`) non ha più uno slot. Restano: `getHooks()`/`getHook()` danno `[]`/`null` (i corpi degli hook non sono ReflectionMethod in phpr); `final` esplicito su una proprietà non è modellato (`isFinal()` vale solo per l'implicito di `private(set)`); i privati del prelude di Exception/Error si chiamano `previous, trace, traceString` (PHP: `string, trace, previous`) e ArrayObject/ArrayIterator espongono `storage`.
 ### Changelog di questo documento
 
 Storico congelato: `doc/archive/DIVERGENCES_CHANGELOG_2026-07.md` (07-09 →

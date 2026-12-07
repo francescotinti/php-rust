@@ -318,6 +318,8 @@ pub struct StaticPropDecl {
     pub name: Box<[u8]>,
     pub visibility: Visibility,
     pub default: Option<Expr>,
+    /// Instance properties the class declared before this one (reflection order).
+    pub after: u32,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).

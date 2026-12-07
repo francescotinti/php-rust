@@ -1929,6 +1929,8 @@ pub struct CompiledStaticProp {
     pub name: Box<[u8]>,
     pub visibility: Visibility,
     pub init: StaticInit,
+    /// Instance properties the class declared before this one (reflection order).
+    pub after: u32,
 }
 
 /// A class constant compiled onto a class (same index space as the source
@@ -2189,6 +2191,8 @@ pub struct PropInfo {
     /// The `/** … */` doc comment of the most-derived declaration, for
     /// `ReflectionProperty::getDocComment()` and the class export. `None` if absent.
     pub doc: Option<Box<[u8]>>,
+    /// Abstract hooks of the declaration (`abstract public int $p { get; }`): bit 1 get, 2 set.
+    pub abstract_hooks: u8,
 }
 
 /// A whole compiled program: the script body plus the flat function / closure /
