@@ -5653,15 +5653,15 @@ impl<'m> Vm<'m> {
             };
             // §3.13 (A-ST-103-4): a diag stamped at enqueue renders with ITS
             // line (the reading op's), not the flush point's.
+            // S-195: a SOFT stamp (`diag_stamped`, top bit) yields to the flush point while a handler runs — the
+            // raw render of a second pending diagnostic there keeps the attribution it always had.
             let idx = self.diags_rendered;
-            let at = self
-                .diag_line_marks
-                .iter()
-                .find(|(i, _)| *i == idx)
-                .map(|(_, l)| *l)
-                .unwrap_or(line);
+            let soft = |l: Line| if l & DIAG_SOFT == 0 { l } else if self.in_error_handler { line } else { l & !DIAG_SOFT };
+            let at = self.diag_line_marks.iter().find(|(i, _)| *i == idx).map(|(_, l)| soft(*l)).unwrap_or(line);
+            const DIAG_SOFT: Line = 1 << 31;
+            debug_assert!(idx < self.diags.len());
             self.diags_rendered += 1;
-            self.raise_diagnostic(errno, &message, at)?;
+            self.raise_diagnostic_alone(errno, &message, at)?;
         }
         // Marks for consumed diags are dead — drop them (the vec stays tiny:
         // only line-known sites stamp, and only until the next flush).

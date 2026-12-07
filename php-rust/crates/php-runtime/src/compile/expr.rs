@@ -872,6 +872,10 @@ impl<'a> super::FnCompiler<'a> {
                         self.emit(Op::PushConst(null));
                     }
                 }
+                // S-195: in a function with delivery points (`Vm::diag_point`), what the body raised goes before suspending.
+                if self.ops.iter().any(|o| matches!(o, Op::Nop)) && !matches!(self.ops.last(), Some(Op::Nop)) {
+                    self.emit(Op::Nop);
+                }
                 self.emit(Op::Yield { has_key: key.is_some() });
             }
             ExprKind::YieldFrom(delegate) => {

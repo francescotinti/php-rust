@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// Whether `stmts` (one function's own body, nested blocks included) has a `try` statement.
+fn contains_try(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|s| match &s.kind {
+        StmtKind::Try { .. } => true,
+        StmtKind::Block(b)
+        | StmtKind::While { body: b, .. }
+        | StmtKind::DoWhile { body: b, .. }
+        | StmtKind::For { body: b, .. }
+        | StmtKind::Foreach { body: b, .. } => contains_try(b),
+        StmtKind::If { then, elseifs, otherwise, .. } => {
+            contains_try(then) || elseifs.iter().any(|(_, b)| contains_try(b)) || contains_try(otherwise)
+        }
+        StmtKind::Switch { cases, .. } => cases.iter().any(|c| contains_try(&c.body)),
+        _ => false,
+    })
+}
+
 /// Compile a user [`FnDecl`] into a [`Func`], resolving calls in its body against
 /// the program context (for forward references and recursion). A free function
 /// has no enclosing class (`cur_class = None`).
@@ -81,6 +98,11 @@ pub(super) fn compile_body(
     // may reference earlier parameters.
     c.param_prologue(params)?;
     if matches!(c.ops.first(), Some(Op::CheckArity { .. })) { c.lines[0] = def_line; } // S-194 C3a: an ArgumentCountError reports the declaration line, like PHP
+    if contains_try(body) {
+        // S-195: the entry delivery point of a function with a `try` — a PAIR of `Nop`s (`Vm::diag_point`).
+        c.emit(Op::Nop);
+        c.emit(Op::Nop);
+    }
     c.block(body)?;
     c.resolve_gotos()?;
     // A body that runs off the end returns NULL (PHP's implicit return).

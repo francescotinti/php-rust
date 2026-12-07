@@ -455,3 +455,52 @@ t(5, function () { $x = w(); try { echo '<in>'; } catch (ErrorException $e) { re
 #5 outside: A non-numeric value en"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 38 (S-195): `o1_generator_catch_swallows_caller_diag` — what the caller left pending is delivered at the call site, not inside the callee's `try`.
+#[test]
+fn the_thirty_eighth_review_generator_catch_swallows_caller_diag_stays_cured() {
+    let script = r##"function g() { try { $x = yield 1; } catch (Throwable $e) { yield 'GEN CAUGHT ' . $e->getMessage(); } yield 9; }
+set_error_handler(function ($n, $s, $f, $l) { throw new ErrorException($s, 0, $n, $f, $l); });
+$g = g(); $g->current();
+echo "#1 "; try { echo max($u, $g->send(1)), "\n"; } catch (ErrorException $e) { echo "caller got: ", $e->getMessage(), "\n"; }"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 caller got: Undefined variable $u"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+/// Reviewer round 38 (S-195): what the caller left pending is reported at the call site (line and frame), and an undefined variable read in a callee keeps its own line.
+#[test]
+fn the_thirty_eighth_review_pending_diag_reported_at_the_call_site_stays_cured() {
+    let script = r##"set_error_handler(function ($n, $s, $f, $l) { echo "[$s line $l]"; return true; });
+function k() {
+    try { $z = 1; } catch (Exception $e) { }
+    return 2;
+}
+class TS { function __toString() { try { return 'ts'; } catch (Exception $e) { return 'x'; } } }
+echo "#1 "; echo $u . k(), "\n";
+echo "#2 "; echo max($u, k()), "\n";
+echo "#3 "; echo $u . new TS, "\n";
+function run($v, $stages) { foreach ($stages as $s) { try { $v = $s($v); } catch (DomainException $e) { $v = 'dom'; } } return $v; }
+echo "#4 "; echo run(1, [fn($v) => $v + $undef1,
+    fn($v) => $v . 'x']), "\n";"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [Undefined variable $u line 7]2
+#2 [Undefined variable $u line 8]2
+#3 [Undefined variable $u line 9]ts
+#4 [Undefined variable $undef1 line 11]1x"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

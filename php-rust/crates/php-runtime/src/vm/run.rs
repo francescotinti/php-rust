@@ -375,7 +375,7 @@ impl<'m> super::Vm<'m> {
                     super::unit_slot_name(&self.seed_globals, f, i).unwrap_or(b"")
                 )
             );
-            self.diags.push(Diag::Warning(msg));
+            self.diag_stamped(top, Diag::Warning(msg));
         }
         read_slot(&self.frames[top].slots[i])
     }
@@ -7015,7 +7015,7 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                 }
-                Op::Nop => if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; },
+                Op::Nop => if self.diags_pending() { self.diag_point(top)?; }, // S-195: a delivery point
             }
         }
     }

@@ -813,8 +813,18 @@ impl<'m> Vm<'m> {
     pub(super) fn warn_undefined_var(&mut self, top: usize, name: u32) {
         if let crate::bytecode::Const::Str(b) = &self.frames[top].func.consts[name as usize] {
             let msg = format!("Undefined variable ${}", String::from_utf8_lossy(b.as_bytes()));
-            self.diags.push(Diag::Warning(msg));
+            self.diag_stamped(top, Diag::Warning(msg));
         }
+    }
+    /// Queue `d` soft-stamped (see `flush_diags`) with the line of the op running in frame `top` (S-195): a delivery point elsewhere — a
+    /// `try` boundary in a caller, see [`Self::diag_point`] — must not lend it its own line.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn diag_stamped(&mut self, top: usize, d: Diag) {
+        let (from, line) = (self.diags.len(), self.cur_line(top));
+        self.diags.push(d);
+        self.diag_line_marks.retain(|(i, _)| *i < from);
+        self.mark_pending_diag_lines(from, line | (1 << 31)); // the SOFT bit
     }
     #[cold]
     #[inline(never)]
@@ -1015,13 +1025,66 @@ impl<'m> Vm<'m> {
         } else {
             return Ok(false);
         };
-        // At once (a throwing handler is caught around the bind itself), and alone in the queue: what this statement
-        // left pending goes first (an older statement's was delivered at the `try` boundary, see `try_stmt`).
-        let line = self.cur_line(self.frames.len() - 1);
-        self.flush_diags(line)?;
+        // At once when nothing is pending (a throwing handler is caught around the bind itself); behind a pending
+        // diagnostic it waits its turn, stamped with this line: the older one is not this call's to deliver (it
+        // may be the caller's, or belong outside a `try` around the bind) — see [`Self::diag_point`].
+        let (from, line) = (self.diags.len(), self.cur_line(self.frames.len() - 1));
         self.diags.push(Diag::Warning(msg + ", this will be an error in PHP 9"));
-        self.flush_diags(line)?;
+        if self.diags_rendered == from {
+            self.flush_diags(line)?;
+        } else {
+            self.mark_pending_diag_lines(from, line);
+        }
         Ok(true)
+    }
+
+    /// [`Self::raise_diagnostic`] for the flush loop. What is pending AFTER this diagnostic is set aside while the
+    /// user handler runs: the handler's own output re-enters the flush, which rendered it raw with the handler
+    /// switched off. It comes back in place afterwards; when the handler throws it is dropped — PHP would not have
+    /// got there. Left as it was (declared, S-195 p.55) when a warning that stands in for an Error PHP throws
+    /// (`$s .= $object`) is among them: handing that one to the handler would hide the error altogether.
+    pub(super) fn raise_diagnostic_alone(&mut self, errno: i64, message: &str, line: Line) -> Result<(), PhpError> {
+        let k0 = self.diags_rendered;
+        let stand_in = |d: &Diag| matches!(d, Diag::Warning(m) if m.ends_with(" could not be converted to string"));
+        if k0 == self.diags.len() || self.diags.iter().skip(k0).any(stand_in) {
+            return self.raise_diagnostic(errno, message, line);
+        }
+        let held = self.diags.split_off(k0);
+        let (mut held_marks, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.diag_line_marks).into_iter().partition(|(i, _)| *i >= k0);
+        self.diag_line_marks = kept;
+        self.raise_diagnostic(errno, message, line)?;
+        // What the handler itself raised: rendered ones moved the cursor, pending ones stay behind the held ones.
+        let (k1, h) = (self.diags_rendered, held.len());
+        for m in self.diag_line_marks.iter_mut().filter(|(i, _)| *i >= k1) {
+            m.0 += h;
+        }
+        held_marks.iter_mut().for_each(|m| m.0 += k1 - k0);
+        self.diag_line_marks.append(&mut held_marks);
+        self.diags.splice(k1..k1, held);
+        Ok(())
+    }
+
+    /// `Op::Nop` with diagnostics pending (S-195): a delivery point. The PAIR of `Nop`s at the entry of a function
+    /// that has a `try` delivers what the CALLER left pending, with the callee's frame set aside — reported at the
+    /// call site, like PHP, and never inside one of the callee's `try`s; the single `Nop`s around a try body
+    /// (`try_stmt`) and before a `yield` deliver what this activation raised since — the resume site delivers the
+    /// resumer's (`resume_generator`). Nothing is delivered while an error handler runs.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn diag_point(&mut self, top: usize) -> Result<(), PhpError> {
+        if self.in_error_handler {
+            return Ok(());
+        }
+        let f = &self.frames[top];
+        if top > 0 && matches!(f.func.ops.get(f.ip), Some(crate::bytecode::Op::Nop)) {
+            let line = self.cur_line(top - 1);
+            let callee = self.frames.pop().expect("callee frame");
+            let r = self.flush_diags(line);
+            self.frames.push(callee);
+            return r;
+        }
+        let line = self.cur_line(top);
+        self.flush_diags(line)
     }
 
     /// The callee whose signature decides SEND_VAR_EX for `$c->__invoke(...)`

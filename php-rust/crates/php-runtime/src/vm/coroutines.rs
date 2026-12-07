@@ -34,6 +34,15 @@ impl<'m> Vm<'m> {
         gs_rc: &Rc<RefCell<GenState>>,
         sent: Zval,
     ) -> Result<(), PhpError> {
+        // S-195: what the resumer left pending is delivered at the resume site, not at a delivery point inside a
+        // `try` the generator is parked in (`Vm::diag_point`).
+        if self.diags_pending() && !self.in_error_handler && matches!(gs_rc.borrow().status, GenStatus::Suspended) {
+            let id = gs_rc.borrow().id;
+            if self.generators.get(&id).is_some_and(|f| f.func.ops.iter().any(|o| matches!(o, Op::Nop))) {
+                let line = self.frames.len().checked_sub(1).map_or(0, |t| self.cur_line(t));
+                self.flush_diags(line)?;
+            }
+        }
         let was_suspended = {
             let mut gs = gs_rc.borrow_mut();
             match gs.status {
