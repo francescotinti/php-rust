@@ -4237,7 +4237,13 @@ impl<'m> super::Vm<'m> {
                 return Ok(Zval::Bool(true));
             }
             self.last_error = Some((level, msg.clone(), line));
-            return Err(PhpError::Error(message));
+            // A bailout, not a throwable: no `catch`, no `finally`.
+            let top = self.frames.len() - 1;
+            let file = self.frame_file(top).to_vec().into_boxed_slice();
+            self.record_native_frame(top, b"trigger_error", &args);
+            let trace = String::from_utf8_lossy(&self.capture_trace().1).into_owned();
+            self.native_frame = None;
+            return Err(PhpError::FatalAt { msg: message, file, line, trace });
         }
         // Flush any pending built-in diagnostics, then route this user diagnostic
         // through the shared chokepoint so a `set_error_handler` callback sees it.
