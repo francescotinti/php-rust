@@ -22,7 +22,7 @@ mod date;
 mod date_pbf;
 mod date_tzmap;
 mod date_sun;
-mod date_tzinfo;
+mod date_tzinfo; mod date_weekdays;
 mod hebrev;
 mod dateparse;
 mod encoding;

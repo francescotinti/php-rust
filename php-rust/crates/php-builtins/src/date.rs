@@ -1094,6 +1094,10 @@ struct RelExpr {
     week_of: Option<i64>,
     first_day: bool,
     last_day: bool,
+    /// `<nth|last> <weekday> of` (timelib DAY_OF_WEEK_IN_MONTH): (n, weekday), n = -1 for last.
+    dow_of: Option<(i64, i64)>,
+    /// `±N weekday(s)` (timelib SPECIAL_WEEKDAY), applied after every other delta.
+    weekdays: Option<i64>,
 }
 
 /// Fold `n × unit` into the deltas; `false` for an unknown unit.
@@ -1107,6 +1111,7 @@ fn apply_unit(r: &mut RelExpr, unit: &str, n: i64) -> bool {
         "fortnight" | "fortnights" => r.dd += n * 14,
         "month" | "months" => r.dmo += n,
         "year" | "years" => r.dy += n,
+        "weekday" | "weekdays" => r.weekdays = Some(r.weekdays.unwrap_or(0) + n),
         _ => return false,
     }
     true
@@ -1207,6 +1212,7 @@ fn parse_rel_expr(s: &str) -> Option<RelExpr> {
                     };
                     (w, flipped)
                 });
+                r.weekdays = r.weekdays.map(|n| -n);
             }
             "first" | "last" if next_is(1, "day") && next_is(2, "of") => {
                 if t == "first" {
@@ -1214,6 +1220,11 @@ fn parse_rel_expr(s: &str) -> Option<RelExpr> {
                 } else {
                     r.last_day = true;
                 }
+                i += 2;
+            }
+            _ if crate::date_weekdays::ordinal(t).is_some() && toks.get(i + 1).and_then(|w| weekday_index(w)).is_some() && next_is(2, "of") => {
+                r.dow_of = Some((crate::date_weekdays::ordinal(t)?, weekday_index(&toks[i + 1])?));
+                r.set_time = Some((0, 0, 0));
                 i += 2;
             }
             "next" | "last" | "this" | "previous" => {
@@ -1237,6 +1248,8 @@ fn parse_rel_expr(s: &str) -> Option<RelExpr> {
                         r.week_of = Some(n);
                     } else if !apply_unit(&mut r, unit, n) {
                         return None;
+                    } else if unit.starts_with("weekday") {
+                        r.set_time = Some((0, 0, 0)); // text form: TIMELIB_TIME_PART_DONT_KEEP
                     }
                 }
                 i += 1;
@@ -1399,8 +1412,11 @@ fn parse_relative(s: &str, base: i64) -> Option<i64> {
     let r = parse_rel_expr(s)?;
     let dt = OffsetDateTime::from_unix_timestamp(base).ok()?;
     let year = r.set_year.unwrap_or(dt.year() as i64) + r.dy;
-    let month = r.set_month.unwrap_or(u8::from(dt.month()) as i64) + r.dmo;
-    let mut day = if r.first_day {
+    let mut month = r.set_month.unwrap_or(u8::from(dt.month()) as i64) + r.dmo;
+    let mut day = if let Some((n, w)) = r.dow_of {
+        month += i64::from(n < 0); // `last`: from day 1 of the NEXT month
+        crate::date_weekdays::nth_weekday_day(civil_to_epoch(year, month, 1, 0, 0, 0)?, n, w)
+    } else if r.first_day {
         1
     } else if r.last_day {
         days_in_civil_month(year, month)?
@@ -1436,14 +1452,8 @@ fn parse_relative(s: &str, base: i64) -> Option<i64> {
         dt.minute() as i64,
         dt.second() as i64,
     ));
-    civil_to_epoch(
-        year,
-        month,
-        day,
-        hour + r.dh,
-        minute + r.dmi,
-        second + r.ds,
-    )
+    let t = civil_to_epoch(year, month, day, hour + r.dh, minute + r.dmi, second + r.ds)?;
+    Some(r.weekdays.map_or(t, |n| crate::date_weekdays::add_weekdays(t, n)))
 }
 
 // --- DateInterval / diff internals (step 34-6) --------------------------------
