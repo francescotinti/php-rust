@@ -21,6 +21,7 @@ mod curl;
 mod date;
 mod date_pbf;
 mod date_tzmap;
+mod date_sun;
 mod dateparse;
 mod encoding;
 mod env;
@@ -173,6 +174,8 @@ pub fn registry() -> Registry {
     add(b"__interval_format", date::__interval_format);
     add(b"__date_from_format", date_pbf::__date_from_format);
     add(b"date_parse_from_format", date_pbf::date_parse_from_format);
+    add(b"date_sun_info", date_sun::date_sun_info);
+    add(b"__sun_rise_set", date_sun::__sun_rise_set);
     add(b"timezone_name_from_abbr", date_pbf::timezone_name_from_abbr);
     add(b"timezone_abbreviations_list", date_pbf::timezone_abbreviations_list);
     add(b"__date_get_last_errors", date::__date_get_last_errors);

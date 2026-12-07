@@ -165,6 +165,10 @@ impl IniTable {
         // `-n`; writes propagate to php_types::tz so the date builtins and
         // date_default_timezone_get() see them.
         add("date.timezone", "UTC", INI_ALL, true, false);
+        // Sun-function defaults (date_sunrise/date_sunset read them).
+        for (k, v) in [("date.default_latitude", "31.7667"), ("date.default_longitude", "35.2333"), ("date.sunrise_zenith", "90.833333"), ("date.sunset_zenith", "90.833333")] {
+            add(k, v, INI_ALL, true, false);
+        }
         // The cycle-collector switch (WP-46): honoured live — gc_enable()/
         // gc_disable() mirror here, and an ini_set lands in Vm::gc_enabled.
         add("zend.enable_gc", "1", INI_ALL, true, false);

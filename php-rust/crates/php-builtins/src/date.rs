@@ -91,7 +91,7 @@ pub(crate) fn zone_offset_at(zr: &ZoneRef, epoch: i64) -> i64 {
     zone_view(zr, epoch).off
 }
 
-fn default_zone() -> ZoneRef {
+pub(crate) fn default_zone() -> ZoneRef {
     resolve_zone(&php_types::tz::default_timezone()).unwrap_or(ZoneRef::Utc)
 }
 

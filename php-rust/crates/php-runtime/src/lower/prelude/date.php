@@ -625,6 +625,14 @@ function date_offset_get(DateTimeInterface $object): int { return $object->getOf
 function date_timezone_get(DateTimeInterface $object): DateTimeZone|false { return $object->getTimezone(); }
 function date_timezone_set(DateTime $object, DateTimeZone $timezone): DateTime { return $object->setTimezone($timezone); }
 function date_get_last_errors(): array|false { return DateTime::getLastErrors(); }
+#[\Deprecated(message: "use date_sun_info() instead", since: "8.1")]
+function date_sunrise(int $timestamp, int $returnFormat = 1, ?float $latitude = null, ?float $longitude = null, ?float $zenith = null, ?float $utcOffset = null): string|int|float|false {
+    return __sun_rise_set(false, $timestamp, $returnFormat, $latitude ?? (float) ini_get('date.default_latitude'), $longitude ?? (float) ini_get('date.default_longitude'), $zenith ?? (float) ini_get('date.sunrise_zenith'), $utcOffset);
+}
+#[\Deprecated(message: "use date_sun_info() instead", since: "8.1")]
+function date_sunset(int $timestamp, int $returnFormat = 1, ?float $latitude = null, ?float $longitude = null, ?float $zenith = null, ?float $utcOffset = null): string|int|float|false {
+    return __sun_rise_set(true, $timestamp, $returnFormat, $latitude ?? (float) ini_get('date.default_latitude'), $longitude ?? (float) ini_get('date.default_longitude'), $zenith ?? (float) ini_get('date.sunset_zenith'), $utcOffset);
+}
 function date_create_from_format($format, $datetime, $timezone = null) {
     if (str_contains((string)$datetime, "\0")) { throw new ValueError('date_create_from_format(): Argument #2 ($datetime) must not contain any null bytes'); }
     return DateTime::createFromFormat($format, $datetime, $timezone);

@@ -19,7 +19,7 @@ pub(super) fn std_constant(name: &[u8]) -> Option<ExprKind> {
         b"STREAM_BUFFER_FULL" => 2, b"STREAM_CAST_AS_STREAM" => 0, b"STREAM_CAST_FOR_SELECT" => 3, b"STREAM_META_TOUCH" => 1,
         b"STREAM_META_OWNER" => 3, b"STREAM_META_OWNER_NAME" => 2, b"STREAM_META_GROUP" => 5, b"STREAM_META_GROUP_NAME" => 4,
         b"STREAM_META_ACCESS" => 6, b"PATHINFO_ALL" => 15, b"PHP_FD_SETSIZE" => 1024, b"MT_RAND_MT19937" => 0, b"MT_RAND_PHP" => 1,
-        b"PHP_OUTPUT_HANDLER_STARTED" => 4096, b"PHP_OUTPUT_HANDLER_DISABLED" => 8192, b"PHP_OUTPUT_HANDLER_PROCESSED" => 16384,
+        b"PHP_OUTPUT_HANDLER_STARTED" => 4096, b"PHP_OUTPUT_HANDLER_DISABLED" => 8192, b"PHP_OUTPUT_HANDLER_PROCESSED" => 16384, b"SUNFUNCS_RET_TIMESTAMP" => 0, b"SUNFUNCS_RET_STRING" => 1, b"SUNFUNCS_RET_DOUBLE" => 2,
         b"M_1_PI" => return Some(ExprKind::Float(std::f64::consts::FRAC_1_PI)),
         b"M_SQRTPI" => return Some(ExprKind::Float(1.772453850905516)),
         b"M_2_SQRTPI" => return Some(ExprKind::Float(std::f64::consts::FRAC_2_SQRT_PI)),
