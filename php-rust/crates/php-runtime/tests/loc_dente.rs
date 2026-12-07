@@ -107,7 +107,7 @@ fn nessun_sorgente_rs_oltre_cap() {
         ("php-runtime/src/lsp_check.rs", 2094, "lsp check"),
         ("php-builtins/src/fileinfo.rs", 2083, "builtins fileinfo"),
         ("php-server/src/worker_pool.rs", 2074, "server worker pool"),
-        ("php-runtime/src/lower/expr.rs", 2039, "lowering expr; +9 DICHIARATI Laravel artisan 2026-12-06 (self::m(...)/static::m(...) dentro un trait); +1 DICHIARATO 2026-12-07 (isset/empty($this) e ?-> in posizione quiet)"),
+        ("php-runtime/src/lower/expr.rs", 2040, "lowering expr; +9 DICHIARATI Laravel artisan 2026-12-06 (self::m(...)/static::m(...) dentro un trait); +1 DICHIARATO 2026-12-07 (isset/empty($this) e ?-> in posizione quiet); +1 DICHIARATO 2026-12-07 (fatal per arrow fn non parentesizzata a destra di |>)"),
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut files = Vec::new();

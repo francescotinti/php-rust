@@ -1396,6 +1396,9 @@ impl<'m> super::Vm<'m> {
                     *a = self.realize_full(a)?;
                 }
             }
+            if name == b"var_export" && !args.is_empty() {
+                if let Some(v) = self.export_hook_view(&args[0])? { args[0] = v; }
+            }
         }
         // `var_dump` calls each debuggable object's `__debugInfo()`
         // (PHP 8.4) *before* rendering — a lazy object initializes only

@@ -334,6 +334,7 @@ impl<'f> Lowerer<'f> {
             // `input |> callable` (PHP 8.5): `callable(input)`, operands evaluated
             // left-to-right. The callable is any expression resolving to a callable
             // (string name, closure, first-class callable, `[obj, m]`).
+            Expression::Pipe(p) if matches!(p.callable, Expression::ArrowFunction(_)) => return Err(LowerError::Fatal { message: "Arrow functions on the right hand side of |> must be parenthesized".into(), line }),
             Expression::Pipe(p) => ExprKind::Pipe {
                 input: Box::new(self.lower_expr(p.input)?),
                 callable: Box::new(self.lower_expr(p.callable)?),
