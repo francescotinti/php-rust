@@ -98,7 +98,7 @@ impl<'a> super::FnCompiler<'a> {
                     // the slot and append in place when its string is unique.
                     self.emit(Op::ConcatAssignSlot(*slot));
                 } else {
-                    self.emit(Op::LoadSlot(*slot));
+                    match self.slot_names.get(*slot as usize) { Some(n) => { let k = self.konst_bytes(&n); self.emit(Op::LoadVar { slot: *slot, name: k }); } None => { self.emit(Op::LoadSlot(*slot)); } } // RW fetch warns; reg_lower still fuses it (binary_st_dst_slow warns)
                     self.emit(Op::Swap); // [target, rhs]
                     self.emit_binary(*op);
                     self.emit(Op::Dup);

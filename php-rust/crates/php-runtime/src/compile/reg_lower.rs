@@ -479,7 +479,8 @@ fn fuse_window(f: &Func, blocked: &[bool], i: usize) -> (Op, usize) {
                 // l'albero: l'intero statement `$s opd= (…)` in un'op sola.
                 // Se la coda non c'è, la finestra S-107 resta identica.
                 if (7..=9).all(|k| free(i + k)) {
-                    if let (Op::LoadSlot(l), Op::Swap) = (&f.ops[i + 7], &f.ops[i + 8]) {
+                    let rmw = match &f.ops[i + 7] { Op::LoadSlot(l) => Some(*l), Op::LoadVar { slot, .. } if fold_slot(f, i + 7).is_some() => Some(*slot), _ => None };
+                    if let (Some(l), Op::Swap) = (rmw.as_ref(), &f.ops[i + 8]) {
                         if *l <= u16::MAX as u32 {
                             if let Some(opd) = bin_op_of(&f.ops[i + 9]) {
                                 if free(i + 10) {
@@ -656,6 +657,16 @@ fn fuse_window(f: &Func, blocked: &[bool], i: usize) -> (Op, usize) {
     // contratto — nessun warning da risintetizzare ⇒ il fold è
     // diagnostic-safe. Fonde SOLO con coda assign-and-discard (BinKind::ST
     // senza coda non fonde: nessuna forma value).
+    // The same RMW prefix compiled as a named read (compile/expr.rs AssignOp):
+    // the fused op raises the Undefined-variable warning itself.
+    if let (Op::LoadVar { slot, .. }, Some(_)) = (&f.ops[i], fold_slot(f, i)) {
+        if free(i + 1) && free(i + 2) && matches!(f.ops[i + 1], Op::Swap) {
+            if let Some(op) = bin_op_of(&f.ops[i + 2]) {
+                let (o, n) = bin_dst(f, &free, i, 3, BinKind::ST(*slot as u16), op);
+                if n > 1 { return (o, n); }
+            }
+        }
+    }
     if let Op::LoadSlot(l) = &f.ops[i] {
         if *l <= u16::MAX as u32 && free(i + 1) && free(i + 2) {
             if matches!(f.ops[i + 1], Op::Swap) {

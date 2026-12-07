@@ -25,6 +25,30 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// The read half of a read-modify-write (`$x op= …`, `$x .= …`, `$x++`) on
+    /// a never-assigned variable warns like Zend's BP_VAR_RW fetch. Cold: the
+    /// callers' fast arms never hold an Undef; unnamed temporaries stay silent.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn warn_undef_rmw(&mut self, top: usize, slot: usize) -> bool {
+        let undef = match &self.frames[top].slots[slot] {
+            Zval::Undef => true,
+            Zval::Ref(c) => matches!(*c.borrow(), Zval::Undef),
+            _ => false,
+        };
+        let f = self.frames[top].func;
+        match super::unit_slot_name(&self.seed_globals, f, slot) {
+            Some(n) if undef && !n.is_empty() => {
+                let msg = format!("Undefined variable ${}", String::from_utf8_lossy(n));
+                self.diags.push(Diag::Warning(msg));
+                let (at, line) = (self.diags.len() - 1, self.cur_line(top));
+                self.mark_pending_diag_lines(at, line);
+                true
+            }
+            _ => false,
+        }
+    }
+
     #[inline(never)]
     fn reg_load_slot_slow(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
         let i = slot as usize;

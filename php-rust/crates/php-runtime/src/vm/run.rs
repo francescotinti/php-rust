@@ -429,6 +429,7 @@ impl<'m> super::Vm<'m> {
             Some(v) => v,
             None => self.binary_value_ab(op, a, bv)?,
         };
+        self.warn_undef_rmw(top, l as usize);
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         // S-112 H-A2b: stessa guardia inline del combine qui
         // sopra — hoisting puro della prima riga di
@@ -496,6 +497,7 @@ impl<'m> super::Vm<'m> {
         super::zvalcensus::note_recv_load(&self.frames[top].slots[l as usize]);
         scn!(BinarySTDst: Pop = 1);
         let rhs = self.frames[top].stack.pop().expect("BinarySTDst rhs");
+        self.warn_undef_rmw(top, l as usize);
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         #[cfg(feature = "zval-census")]
         {
@@ -633,6 +635,8 @@ impl<'m> super::Vm<'m> {
     #[cold]
     #[inline(never)]
     fn incdec_slot_discard_slow(&mut self, top: usize, i: usize, inc: bool) -> Result<(), PhpError> {
+        // Flushed at once: incdec raises its own diags synchronously after it.
+        if self.warn_undef_rmw(top, i) { self.flush_diags(self.cur_line(top))?; }
         if matches!(self.frames[top].slots[i], Zval::Undef) {
             self.frames[top].slots[i] = Zval::Null;
         }
@@ -664,6 +668,7 @@ impl<'m> super::Vm<'m> {
                 }
             }
         }
+        self.warn_undef_rmw(top, s as usize);
         let lhs = read_slot(&self.frames[top].slots[s as usize]);
         let v = self.binary_value_ab(BinOp::Concat, lhs, rhs)?;
         let mut stored = v.clone();
@@ -1924,6 +1929,7 @@ impl<'m> super::Vm<'m> {
                             continue;
                         }
                     }
+                    if self.warn_undef_rmw(top, i) { self.flush_diags(self.cur_line(top))?; }
                     if matches!(self.frames[top].slots[i], Zval::Undef) {
                         self.frames[top].slots[i] = Zval::Null;
                     }
