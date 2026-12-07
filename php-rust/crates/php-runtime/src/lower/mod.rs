@@ -2269,6 +2269,8 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"PHP_FLOAT_DIG" => ExprKind::Int(15),
         // Float limits.
         b"PHP_FLOAT_EPSILON" => ExprKind::Float(f64::EPSILON),
+        b"PHP_ROUND_HALF_UP" => ExprKind::Int(1), b"PHP_ROUND_HALF_DOWN" => ExprKind::Int(2),
+        b"PHP_ROUND_HALF_EVEN" => ExprKind::Int(3), b"PHP_ROUND_HALF_ODD" => ExprKind::Int(4),
         b"PHP_FLOAT_MAX" => ExprKind::Float(f64::MAX),
         b"PHP_FLOAT_MIN" => ExprKind::Float(f64::MIN_POSITIVE),
         b"NAN" => ExprKind::Float(f64::NAN),
@@ -2317,9 +2319,9 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"OPENSSL_RAW_DATA" => ExprKind::Int(1),
         b"OPENSSL_ZERO_PADDING" => ExprKind::Int(2),
         b"OPENSSL_DONT_ZERO_PAD_KEY" => ExprKind::Int(4),
-        // Platform identity (macOS oracle, matching `DIRECTORY_SEPARATOR`).
-        b"PHP_OS" => str_lit(b"Darwin"),
-        b"PHP_OS_FAMILY" => str_lit(b"Darwin"),
+        // Platform identity: the build target, as PHP_OS is the OS PHP was built on.
+        b"PHP_OS" => str_lit(if cfg!(target_os = "macos") { &b"Darwin"[..] } else if cfg!(target_os = "freebsd") { b"FreeBSD" } else { b"Linux" }),
+        b"PHP_OS_FAMILY" => str_lit(if cfg!(target_os = "macos") { &b"Darwin"[..] } else if cfg!(target_os = "freebsd") { b"BSD" } else { b"Linux" }),
         b"DIRECTORY_SEPARATOR" => str_lit(b"/"),
         b"PATH_SEPARATOR" => str_lit(b":"),
         // Global DATE_* format constants (ext/date mirrors of the

@@ -7674,6 +7674,17 @@ impl<'m> Vm<'m> {
         self.drive_to_return(baseline)
     }
 
+    /// [`Self::call_method_sync`] keeping a by-reference method's raw `Ref` (`&__get` write-through).
+    fn call_method_sync_raw(&mut self, recv: Zval, method: &[u8], args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let baseline = self.frames.len();
+        self.enter_object_method(recv, method, args, RetMode::Stack)?;
+        if self.frames.len() == baseline {
+            return Ok(self.frames[baseline - 1].stack.pop().expect("sync method result on caller stack"));
+        }
+        self.frames.last_mut().expect("callee frame").flags.set(FrameFlags::RET_DEREF, false);
+        self.drive_to_return(baseline)
+    }
+
     /// Operator overloading for `BcMath\Number` (the engine's `do_operation` /
     /// `compare_object` for that class). Returns `Some(result)` when a Number is
     /// involved and the operation applies, else `None` (the caller runs the
@@ -14642,6 +14653,43 @@ impl<'m> Vm<'m> {
         b.lazy.is_none()
             && b.proxy_instance.is_none()
             && !self.classes[b.class_id as usize].has_prop_hooks
+    }
+
+    /// Root of a compound write (`$o->p[k] += v`, `$o->p[k]++`): a by-ref hook's
+    /// cell, else the `Ref` an `&__get` returns for an inaccessible/absent `p` —
+    /// fetched ONCE, like Zend's BP_VAR_RW fetch (the plain read skips magic).
+    fn rmw_root(&mut self, base: FieldBase, top: usize, steps: &[FieldStep]) -> Result<Option<Rc<RefCell<Zval>>>, PhpError> {
+        if let Some(r) = self.byref_hook_root(base, top, steps)? {
+            return Ok(Some(r));
+        }
+        let (Some(FieldStep::Prop(name)), true) = (steps.first(), steps.len() > 1) else { return Ok(None) };
+        let base_val = match base {
+            FieldBase::Local(s) => self.frames[top].slots.get(s as usize),
+            FieldBase::Global(s) => self.frames[0].slots.get(s as usize),
+            FieldBase::Superglobal(i) => self.superglobals.get(i as usize),
+            FieldBase::This => self.frames[top].this.as_ref(),
+        };
+        let Some(obj) = base_val.map(|v| v.deref_clone()).filter(|v| matches!(v, Zval::Object(_))) else { return Ok(None) };
+        let Some(o) = deref_object(&obj) else { return Ok(None) };
+        let cur = self.frames[top].class;
+        if self.magic_applies(&o, name, cur, MagicKind::Get, b"__get").is_none() {
+            return Ok(None);
+        }
+        let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
+        match resolve_method_runtime(&self.classes, cid, b"__get") {
+            Some((dc, mi)) if self.classes[dc].methods[mi].func.by_ref => {}
+            _ => return Ok(None),
+        }
+        let gkey = (oid, MagicKind::Get, name.to_vec());
+        let ins = self.magic_guard.insert(gkey.clone());
+        let r = self.call_method_sync_raw(obj, b"__get", vec![Zval::Str(PhpStr::new(name.to_vec()))]);
+        if ins {
+            self.magic_guard.remove(&gkey);
+        }
+        Ok(Some(match r? {
+            Zval::Ref(cell) => cell,
+            v => php_types::zcell(v),
+        }))
     }
 
     fn byref_hook_root(

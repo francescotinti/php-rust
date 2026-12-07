@@ -6,7 +6,7 @@ use php_types::{ops, PhpError, Zval};
 
 /// Coerce an int|float parameter: ints/floats/bools pass through, fully numeric
 /// strings are parsed, everything else is `None` (caller raises a `TypeError`).
-fn as_number(v: &Zval) -> Option<Num> {
+pub(crate) fn as_number(v: &Zval) -> Option<Num> {
     match v {
         Zval::Long(n) => Some(Num::Long(*n)),
         Zval::Double(d) => Some(Num::Double(*d)),
@@ -377,25 +377,6 @@ pub fn ceil(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Double(double_arg(args, "ceil")?.ceil()))
 }
 
-/// round($num[, $precision]): round half away from zero to `$precision` decimal
-/// places (which may be negative), returned as a float.
-pub fn round(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    let v = double_arg(args, "round")?;
-    let precision = match args.get(1) {
-        Some(p) => to_int_or_zero(p),
-        None => 0,
-    };
-    let factor = 10f64.powi(precision as i32);
-    let scaled = v * factor;
-    // Round half away from zero (PHP_ROUND_HALF_UP), matching PHP's default.
-    let rounded = if scaled >= 0.0 {
-        (scaled + 0.5).floor()
-    } else {
-        (scaled - 0.5).ceil()
-    };
-    Ok(Zval::Double(rounded / factor))
-}
-
 /// First int|float positional argument coerced to `f64`, or a `TypeError`.
 fn double_arg(args: &[Zval], fname: &str) -> Result<f64, PhpError> {
     let v = args.first().ok_or_else(|| {
@@ -407,15 +388,6 @@ fn double_arg(args: &[Zval], fname: &str) -> Result<f64, PhpError> {
             v.type_name_for_error()
         ))
     })
-}
-
-/// Lenient int coercion for the optional `round($precision)` argument.
-fn to_int_or_zero(v: &Zval) -> i64 {
-    match as_number(v) {
-        Some(Num::Long(n)) => n,
-        Some(Num::Double(d)) => d as i64,
-        None => 0,
-    }
 }
 
 /// abs($num): absolute value. abs(PHP_INT_MIN) overflows to a float.

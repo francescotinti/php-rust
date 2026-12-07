@@ -323,7 +323,8 @@ impl<'m> super::Vm<'m> {
             }
             return match self.find_user_function(&nm) {
                 Some(func) => Ok(Zval::Array(Rc::new(self.build_func_descriptor(func, None)?))),
-                None => Ok(Zval::Bool(false)),
+                // A builtin's first-class callable (`strlen(...)`): internal, no params/location.
+                None => Ok(Zval::Array(Rc::new(magic_trampoline_descriptor(nm.strip_prefix(b"\\").unwrap_or(&nm))))),
             };
         }
         let m = self.modules[cl.module_id];

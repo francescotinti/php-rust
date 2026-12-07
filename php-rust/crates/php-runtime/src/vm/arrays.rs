@@ -1958,15 +1958,13 @@ impl<'m> Vm<'m> {
                 };
                 let cur = self.frames[top].class;
                 if self.magic_applies(&o, &name, cur, MagicKind::Get, b"__get").is_some() {
-                    // Guarded `__get`, then continue the write on its result:
-                    // an object is a handle (the write lands); anything else is
-                    // Zend's indirect-modification notice, then the write faults
-                    // or silently mutates the discarded temporary.
+                    // Guarded `__get`, then continue the write on its result: an object is a handle (the
+                    // write lands); else Zend's indirect-modification notice, then fault or temp write.
                     // BORROW-OK: shared read pre-call (no guard, `__get` not entered).
                     let oid = o.borrow().id;
                     let gkey = (oid, MagicKind::Get, name.clone());
                     let ins = self.magic_guard.insert(gkey.clone());
-                    let r = self.call_method_sync(
+                    let r = self.call_method_sync_raw(
                         obj.clone(),
                         b"__get",
                         vec![Zval::Str(PhpStr::new(name.clone()))],
@@ -1974,7 +1972,21 @@ impl<'m> Vm<'m> {
                     if ins {
                         self.magic_guard.remove(&gkey);
                     }
-                    let mut val = r?.deref_clone();
+                    let r = r?;
+                    // `&__get`: the write lands in the returned reference (no notice).
+                    if let Zval::Ref(cell) = &r {
+                        if !matches!(*cell.borrow(), Zval::Object(_)) {
+                            let (mut v, mut dropped, mut aa2) = (std::mem::replace(&mut *cell.borrow_mut(), Zval::Null), Vec::new(), None);
+                            let fs2 = FieldScope { classes: &self.classes, scope: self.frames[top].class };
+                            let res = field_write(&mut v, &rest, &mut keys.into_iter(), fs2, value, &mut self.diags, &mut dropped, &mut aa2, rebind, rw);
+                            *cell.borrow_mut() = v;
+                            res?;
+                            dropped.iter().for_each(|d| self.gc_note(d));
+                            pending = aa2;
+                            continue;
+                        }
+                    }
+                    let mut val = r.deref_clone();
                     if !matches!(val, Zval::Object(_)) {
                         self.diags.push(Diag::Notice(format!(
                             "Indirect modification of overloaded property {cname}::${prop} has no effect"
@@ -1991,6 +2003,8 @@ impl<'m> Vm<'m> {
                                 val.type_name_for_error()
                             )));
                         }
+                        // The write goes to the discarded temporary: a scalar still faults.
+                        field_write(&mut val, &rest, &mut keys.into_iter(), FieldScope { classes: &self.classes, scope: self.frames[top].class }, value, &mut self.diags, &mut Vec::new(), &mut None, rebind, rw)?;
                         break;
                     }
                     let mut dropped = Vec::new();

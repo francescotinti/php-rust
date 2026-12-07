@@ -1392,7 +1392,6 @@ impl<'a> super::FnCompiler<'a> {
     /// required argument, or a spread.
     pub(super) fn call_user_named(&mut self, idx: usize, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
         let fd = &self.ctx.funcs[idx];
-        let n = fd.params.len() as u32;
         let returns_ref = fd.by_ref;
         let has_spread = args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_)));
         // Fast path: lay the arguments into slots at compile time when expressible.

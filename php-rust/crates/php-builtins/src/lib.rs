@@ -35,6 +35,7 @@ mod grapheme;
 mod image;
 mod json;
 mod math;
+mod math_round;
 mod mb_array;
 mod mbstring;
 mod net;
@@ -596,7 +597,7 @@ pub fn registry() -> Registry {
     add(b"sqrt", math::sqrt);
     add(b"floor", math::floor);
     add(b"ceil", math::ceil);
-    add(b"round", math::round);
+    add(b"round", math_round::round);
     add(b"var_dump", var_dump);
     add(b"var_export", var_export);
     add(b"serialize", serialize::serialize);

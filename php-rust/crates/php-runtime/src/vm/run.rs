@@ -1201,6 +1201,8 @@ impl<'m> super::Vm<'m> {
                 self.diags.push(Diag::Deprecated(format!(
                     "Creation of dynamic property {cls}::${prop} is deprecated"
                 )));
+                let (at, line) = (self.diags.len() - 1, self.cur_line(top));
+                self.mark_pending_diag_lines(at, line);
             }
             // Typed-property write enforcement: coerce the value to the
             // property's declared type (or TypeError). The assignment
@@ -6518,7 +6520,7 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
-                    if let Some(root) = self.byref_hook_root(*base, top, &steps)? {
+                    if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
                             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                             field_get(&Zval::Ref(Rc::clone(&root)), &steps[1..], &mut keys.clone().into_iter(), fs)
@@ -6579,7 +6581,7 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
-                    if let Some(root) = self.byref_hook_root(*base, top, &steps)? {
+                    if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
                             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                             field_get(&Zval::Ref(Rc::clone(&root)), &steps[1..], &mut keys.clone().into_iter(), fs)
@@ -7500,6 +7502,8 @@ impl<'m> super::Vm<'m> {
                         self.diags.push(Diag::Deprecated(format!(
                             "Creation of dynamic property {cls}::${prop} is deprecated"
                         )));
+                        let (at, line) = (self.diags.len() - 1, self.cur_line(top));
+                        self.mark_pending_diag_lines(at, line);
                     }
                 }
             }

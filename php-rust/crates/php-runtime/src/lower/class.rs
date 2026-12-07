@@ -1049,7 +1049,10 @@ impl<'f> Lowerer<'f> {
         // The tail embeds the *unit* (like PHP's `file:line$handle`): a bare
         // per-unit counter collides across `include`d units in the link table
         // (two units' `class@anonymous\x00` resolved to whichever linked first).
-        let mut nm = b"class@anonymous\0".to_vec();
+        // Prefix: the parent, else the first interface, else `class` (zend_generate_anon_class_name).
+        let base = anon.extends.as_ref().and_then(|e| e.types.iter().next()).or_else(|| anon.implements.as_ref().and_then(|i| i.types.iter().next()));
+        let mut nm = base.map_or(b"class".to_vec(), |id| self.resolve_class(id).to_vec());
+        nm.extend_from_slice(b"@anonymous\0");
         nm.extend_from_slice(&self.prog_name);
         nm.extend_from_slice(format!(":{line}${n}").as_bytes());
         let name: Box<[u8]> = nm.into();
