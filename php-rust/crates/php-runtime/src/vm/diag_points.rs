@@ -101,4 +101,18 @@ impl<'m> Vm<'m> {
         self.diag_line_marks.retain(|(i, _)| *i < from);
         self.mark_pending_diag_lines(from, if entry { line | DIAG_CALLEE } else { line });
     }
+
+    /// The warning of a refused bind (`reject_static_bind`), delivered at once. The refused object is released HERE and,
+    /// when this was its last holder, destroyed at once (a light sweep, as at a `Ret`) — not at the end of the
+    /// statement. Noted again first: the sweep at the user handler's return spent its note while the callers held it.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn flush_refused(&mut self, line: Line, new_this: &mut Option<Zval>) -> Result<(), PhpError> {
+        let r = self.flush_diags(line);
+        if let Some(t) = new_this.take() {
+            self.gc_note(&t);
+        }
+        r?;
+        self.gc_sweep_impl(None, false)
+    }
 }

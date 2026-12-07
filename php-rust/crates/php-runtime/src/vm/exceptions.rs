@@ -181,6 +181,15 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// The synchronous sweep of a landing that released iterators. The operand stack of the faulting statement is
+    /// released BEFORE it: held past the sweep, its notes are spent and its destructors wait for shutdown.
+    #[cold]
+    #[inline(never)]
+    fn sweep_at_landing(&mut self, partial: Vec<Zval>) {
+        drop(partial);
+        let _ = self.gc_sweep_impl(None, true);
+    }
+
     /// `Op::EndFinally` (EXC-2/2b) takes only what was parked FOR THIS finally — tagged at or after its `try`'s start;
     /// what an enclosing finally parked is older and stays for its own `EndFinally`. The exception first.
     #[inline(never)]
@@ -339,7 +348,7 @@ impl<'m> Vm<'m> {
                 // its order: the outer loop's first (the buffer's own order; measured on PHP 8.5, sonde/r44m_iter_order).
                 // (A destructor that throws here is not carried.)
                 if freed > 0 {
-                    let _ = self.gc_sweep_impl(None, true);
+                    self.sweep_at_landing(partial);
                 }
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats

@@ -990,3 +990,58 @@ echo "#10 "; $O=''; try { try { foreach(new DI([1,2],'1') as $a){ foreach(new DI
 #10 ~1~2D"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_fifth_review_a_refused_bind_destroys_the_refused_object_at_once_stays_cured() {
+    let script = r##"class D{ function __construct(public $t){} function __destruct(){ echo "~",$this->t; } }
+function t($n,$f){ echo "#$n "; $r=$f(); echo '|',$r,"\n"; }
+set_error_handler(function($n,$s){ echo "[W]"; return true; });
+t(1,function(){ $c=static function(){ return 1; }; $r=$c->bindTo(new D('1')); return $r===null?'null':'cl'; });
+t(2,function(){ $c=static function(){ return 1; }; $r=$c->bindTo(new D('2')); echo 'a'; return $r===null?'null':'cl'; });
+t(3,function(){ $c=static function(){ return 1; }; $r=$c->bindTo(new D('3')); echo 'a'; echo 'b'; return 'x'; });
+t(4,function(){ $c=static function(){ return 1; }; $r=[$c->bindTo(new D('4')), print('p')]; echo 'a'; return 'x'; });
+function f5(){ $c=static function(){ return 1; }; $c->bindTo(new D('5')); }
+t(5,function(){ f5(); echo 'a'; return 'x'; });
+t(6,function(){ $c=static function(){ return 1; }; foreach([1,2] as $i){ $c->bindTo(new D('6'.$i)); echo 'i'; } return 'x'; });
+echo "end\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [W]~1|null
+#2 [W]~2a|null
+#3 [W]~3ab|x
+#4 [W]~4pa|x
+#5 [W]~5a|x
+#6 [W]~61i[W]~62i|x
+end"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_fifth_review_the_faulting_statements_temporaries_are_destroyed_at_the_landing_stays_cured() {
+    let script = r##"class D{ function __construct(public $t){} function __destruct(){ echo "~",$this->t; } function m($x=null){ return $this; } }
+function thr(){ throw new LogicException('x'); }
+function f1(){ try { foreach([1,2] as $b){ (new D('t'))->m(thr()); } } catch(LogicException $x){ echo 'C'; } echo 'a'; }
+function f2(){ try { foreach([1,2] as $b){ $x = [new D('t'), thr()]; } } catch(LogicException $x){ echo 'C'; } echo 'a'; }
+function f3(){ foreach([1,2] as $o){ try { foreach([3] as $b){ (new D('t'.$o))->m(thr()); } } catch(LogicException $x){ echo 'C'; } echo 'a'; } }
+echo "#1 "; f1(); echo "\n#2 "; f2(); echo "\n#3 "; f3(); echo "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ~tCa
+#2 ~tCa
+#3 ~t1Ca~t2Ca"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
