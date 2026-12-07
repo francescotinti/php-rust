@@ -82,7 +82,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod sealed; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -6872,7 +6872,7 @@ impl<'m> Vm<'m> {
     /// location, and the fatal sits at the NEW declaration site (`file`,
     /// `line`). The stack trace is captured live (PHP 8.5
     /// `fatal_error_backtraces`).
-    fn class_redeclaration_fatal(&self, old: ClassId, file: Box<[u8]>, line: u32) -> PhpError {
+    fn class_redeclaration_fatal(&mut self, old: ClassId, file: Box<[u8]>, line: u32) -> PhpError {
         let cc = self.classes[old];
         let kind = match cc.instantiable {
             crate::bytecode::Instantiable::Interface => "interface",
@@ -10349,7 +10349,7 @@ impl<'m> Vm<'m> {
                 // The PDO classes are marked not-serializable in ext/pdo:
                 // unserializing one throws (doctrine/instantiator's fallback
                 // path converts this into its UnexpectedValueException).
-                if matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow") {
+                if matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow" | b"sensitiveparametervalue") {
                     let msg = format!(
                         "Unserialization of '{}' is not allowed",
                         String::from_utf8_lossy(&class)
@@ -10541,14 +10541,15 @@ impl<'m> Vm<'m> {
         }
     }
 
-    fn collect_backtrace(&self) -> Vec<BtFrame> {
+    fn collect_backtrace(&mut self) -> Vec<BtFrame> {
         self.collect_backtrace_opt(0, false)
     }
 
     /// BT1 (S-149): `limit` 0 = tutti i frame; `ignore_args` salta la
     /// raccolta (e il clone per-arg) degli argomenti — il chiamante omette
     /// la chiave `args` per intero (semantica 8.5.7).
-    fn collect_backtrace_opt(&self, limit: usize, ignore_args: bool) -> Vec<BtFrame> {
+    fn collect_backtrace_opt(&mut self, limit: usize, ignore_args: bool) -> Vec<BtFrame> {
+        let sens = if ignore_args { Vec::new() } else { self.sensitive_args() };
         let top = self.frames.len() - 1;
         let mut out = Vec::new();
         for i in (1..=top).rev() {
@@ -10596,7 +10597,7 @@ impl<'m> Vm<'m> {
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(),
                 object,
-                args: if ignore_args { Vec::new() } else { self.unit_frame_args(i) },
+                args: if ignore_args { Vec::new() } else { Self::apply_sensitive(self.unit_frame_args(i), i, &sens) },
                 is_eval: f.eval_origin().is_some(),
             });
             if let Some(h) = host {
@@ -13566,7 +13567,7 @@ impl<'m> Vm<'m> {
     /// constructor). After allocating an object whose class is-a `Throwable`,
     /// stamp the current source location onto it before `__construct` runs
     /// (EXC-3b). A no-op for non-Throwable classes.
-    fn stamp_throwable_location(&self, obj: &Zval) {
+    fn stamp_throwable_location(&mut self, obj: &Zval) {
         let Some(throwable_id) = self.throwable_id else { return };
         let Zval::Object(o) = obj else { return };
         let cid = o.borrow().class_id as ClassId;
@@ -13605,7 +13606,8 @@ impl<'m> Vm<'m> {
     /// with `#N {main}`. Each entry's `line` is the call-site line in the
     /// *caller* (frame `k` was entered from frame `k-1`), recovered from the
     /// per-op line table (EXC-3b); `args` is empty, as the tree-walker leaves it.
-    fn capture_trace(&self) -> (Zval, Vec<u8>) {
+    fn capture_trace(&mut self) -> (Zval, Vec<u8>) {
+        let sens = self.sensitive_args();
         let mut arr = PhpArray::new();
         let mut s: Vec<u8> = Vec::new();
         let n = self.frames.len();
@@ -13668,7 +13670,7 @@ impl<'m> Vm<'m> {
             }
             // PHP renders each frame's call arguments inline (`f(42, 'x')`),
             // scalars literal and strings quoted/truncated (`format_bt_arg`).
-            let frame_args = self.unit_frame_args(k);
+            let frame_args = Self::apply_sensitive(self.unit_frame_args(k), k, &sens);
             // An include/require unit frame renders as its construct keyword
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {
@@ -15563,7 +15565,7 @@ fn format_bt_arg(v: &Zval) -> String {
             format!("'{shown}{}'", if b.len() > 15 { "..." } else { "" })
         }
         Zval::Array(_) => "Array".to_string(),
-        Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes())),
+        Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes().split(|&c| c == 0).next().unwrap_or(b""))),
         Zval::Closure(_) => "Object(Closure)".to_string(),
         Zval::Generator(_) => "Object(Generator)".to_string(),
         Zval::Resource(r) => format!("Resource id #{}", r.borrow().id),

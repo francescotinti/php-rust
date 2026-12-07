@@ -54,6 +54,11 @@ pub(super) fn write_property(recv: &Zval, name: &[u8], value: Zval) -> Result<Op
             Ok(o.borrow_mut().props.replace(name, value))
         }
         Zval::Ref(rc) => write_property(&rc.borrow(), name, value),
+        // A Generator is an object whose class forbids dynamic properties.
+        Zval::Generator(_) => Err(PhpError::Error(format!(
+            "Cannot create dynamic property Generator::${}",
+            String::from_utf8_lossy(name)
+        ))),
         other => Err(PhpError::Error(format!(
             "Attempt to assign property \"{}\" on {}",
             String::from_utf8_lossy(name),

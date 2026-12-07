@@ -56,7 +56,8 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             } else {
                 p.name.clone()
             };
-            if ctx.classes[x].file.as_ref() == b"prelude" && p.name.starts_with(b"__") && !internal_keys.contains(&skey) {
+            let sealed_view = ctx.classes[x].name.as_ref() == b"SensitiveParameterValue";
+            if ctx.classes[x].file.as_ref() == b"prelude" && (p.name.starts_with(b"__") || sealed_view) && !internal_keys.contains(&skey) {
                 internal_keys.push(skey.clone());
             }
             if p.get_hook.is_some() || p.set_hook.is_some() {

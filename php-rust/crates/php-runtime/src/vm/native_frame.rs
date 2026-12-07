@@ -56,12 +56,18 @@ impl Vm<'_> {
                 if name.starts_with(b"__") {
                     return r;
                 }
-                let display = name.rsplit(|&b| b == b'\\').next().unwrap_or(name);
-                let func = &*self.frames[top].func as *const _ as usize;
-                self.native_frame = Some((top + 1, self.frames[top].ip, func, display.into(), args.iter().map(Zval::deref_clone).collect()));
+                self.record_native_frame(top, name, args);
             }
         }
         r
+    }
+
+    /// Record builtin `name`'s frame for the trace of the error it raises at
+    /// frame `top` (also for a builtin that synthesizes its own exception).
+    pub(super) fn record_native_frame(&mut self, top: usize, name: &[u8], args: &[Zval]) {
+        let display = name.rsplit(|&b| b == b'\\').next().unwrap_or(name);
+        let func = &*self.frames[top].func as *const _ as usize;
+        self.native_frame = Some((top + 1, self.frames[top].ip, func, display.into(), args.iter().map(Zval::deref_clone).collect()));
     }
 
     /// A frame's backtrace args; an include/require unit frame (no params)
@@ -173,5 +179,59 @@ impl Vm<'_> {
             args: if ignore_args { Vec::new() } else { h.2.clone() },
             is_eval: false,
         }
+    }
+}
+
+/// `#[\SensitiveParameter]` (by its resolved name).
+fn is_sensitive(a: &crate::bytecode::CompiledAttribute) -> bool {
+    a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"SensitiveParameter")
+}
+
+impl<'m> Vm<'m> {
+    /// Zend replaces each argument bound to a `#[\SensitiveParameter]`
+    /// parameter (every argument of a sensitive variadic) by a fresh
+    /// `SensitiveParameterValue` when it captures a trace, innermost frame
+    /// first. Returns `(frame, arg index, wrapper)` for [`Self::apply_sensitive`].
+    pub(super) fn sensitive_args(&mut self) -> Vec<(usize, usize, Zval)> {
+        let mut out = Vec::new();
+        for k in (1..self.frames.len()).rev() {
+            let func: &'m Func = self.frames[k].func;
+            if !func.param_attributes.iter().any(|v| v.iter().any(is_sensitive)) {
+                continue;
+            }
+            let flags: Vec<bool> = func.param_attributes.iter().map(|v| v.iter().any(is_sensitive)).collect();
+            let variadic = func.variadic_slot.map(|v| v as usize);
+            for (i, a) in self.unit_frame_args(k).into_iter().enumerate() {
+                let p = match variadic {
+                    Some(v) if i >= v => v,
+                    _ => i,
+                };
+                if flags.get(p).copied().unwrap_or(false) {
+                    if let Some(w) = self.sensitive_value(a) {
+                        out.push((k, i, w));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn sensitive_value(&mut self, v: Zval) -> Option<Zval> {
+        let cid = self.class_index.get(&b"sensitiveparametervalue"[..]).copied()?;
+        let obj = self.alloc_object(cid).ok()?;
+        if let Zval::Object(o) = &obj {
+            o.borrow_mut().props.set(self.host_prop_key(cid, b"value").as_slice(), v);
+        }
+        Some(obj)
+    }
+
+    /// Frame `k`'s trace args with its sensitive ones swapped for their wrappers.
+    pub(super) fn apply_sensitive(mut args: Vec<Zval>, k: usize, sens: &[(usize, usize, Zval)]) -> Vec<Zval> {
+        for (_, i, w) in sens.iter().filter(|s| s.0 == k) {
+            if let Some(slot) = args.get_mut(*i) {
+                *slot = w.clone();
+            }
+        }
+        args
     }
 }

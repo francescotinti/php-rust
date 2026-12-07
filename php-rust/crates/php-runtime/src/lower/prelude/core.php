@@ -318,7 +318,7 @@ function curl_version() {
     ];
 }
 #[Attribute(Attribute::TARGET_CLASS)]
-class Attribute {
+final class Attribute {
     const TARGET_CLASS = 1;
     const TARGET_FUNCTION = 2;
     const TARGET_METHOD = 4;
@@ -330,6 +330,33 @@ class Attribute {
     const IS_REPEATABLE = 128;
     public int $flags;
     public function __construct(int $flags = self::TARGET_ALL) { $this->flags = $flags; }
+}
+#[Attribute(Attribute::TARGET_METHOD)]
+final class ReturnTypeWillChange { public function __construct() {} }
+#[Attribute(Attribute::TARGET_CLASS)]
+final class AllowDynamicProperties { public function __construct() {} }
+#[Attribute(Attribute::TARGET_PARAMETER)]
+final class SensitiveParameter { public function __construct() {} }
+final class SensitiveParameterValue {
+    // Engine-internal (compile/class.rs): casts/exports see no properties,
+    // like Zend's get_properties_for.
+    private readonly mixed $value;
+    public function __construct(mixed $value) { $this->value = $value; }
+    public function getValue(): mixed { return $this->value; }
+    public function __debugInfo(): array { return []; }
+}
+#[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_PROPERTY)]
+final class Override { public function __construct() {} }
+#[Attribute(Attribute::TARGET_FUNCTION|Attribute::TARGET_METHOD|Attribute::TARGET_CLASS_CONSTANT|Attribute::TARGET_CONSTANT|Attribute::TARGET_CLASS)]
+final class Deprecated {
+    public readonly ?string $message;
+    public readonly ?string $since;
+    public function __construct(?string $message = null, ?string $since = null) { $this->message = $message; $this->since = $since; }
+}
+#[Attribute(Attribute::TARGET_FUNCTION|Attribute::TARGET_METHOD)]
+final class NoDiscard {
+    public readonly ?string $message;
+    public function __construct(?string $message = null) { $this->message = $message; }
 }
 interface UnitEnum {}
 interface BackedEnum extends UnitEnum {}

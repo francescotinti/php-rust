@@ -1197,6 +1197,7 @@ impl<'m> super::Vm<'m> {
                 && !o.borrow().props.contains(&key)
                 && !self.allows_dynamic_props(ocid)
             {
+                self.deny_dynamic_prop(ocid, name)?;
                 let cls = String::from_utf8_lossy(&self.classes[ocid].name).into_owned();
                 let prop = String::from_utf8_lossy(name).into_owned();
                 self.diags.push(Diag::Deprecated(format!(
@@ -7370,6 +7371,7 @@ impl<'m> super::Vm<'m> {
                         && !o.borrow().props.contains(n.as_ref())
                         && !self.allows_dynamic_props(ocid)
                     {
+                        self.deny_dynamic_prop(ocid, n)?;
                         let cls = String::from_utf8_lossy(&self.classes[ocid].name).into_owned();
                         let prop = String::from_utf8_lossy(n).into_owned();
                         self.diags.push(Diag::Deprecated(format!(

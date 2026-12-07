@@ -2029,7 +2029,7 @@ impl<'m> Vm<'m> {
                     )));
                 }
                 if !declared && !self.allows_dynamic_props(cid) {
-                    self.diags.push(Diag::Deprecated(format!(
+                    self.deny_dynamic_prop(cid, prop.as_bytes())?; self.diags.push(Diag::Deprecated(format!(
                         "Creation of dynamic property {cname}::${prop} is deprecated"
                     )));
                     let line = self.cur_line(top);

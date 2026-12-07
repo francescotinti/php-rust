@@ -4364,7 +4364,7 @@ impl<'m> super::Vm<'m> {
                     let b = orc.borrow();
                     let cn = b.class_name.as_bytes();
                     // Anonymous classes are ZEND_ACC_NOT_SERIALIZABLE too (named up to the NUL).
-                    if crate::vm::is_opaque_handle_class(cn) || cn.windows(11).any(|w| w == b"@anonymous\0") {
+                    if crate::vm::is_opaque_handle_class(cn) || cn.eq_ignore_ascii_case(b"SensitiveParameterValue") || cn.windows(11).any(|w| w == b"@anonymous\0") {
                         return Some(String::from_utf8_lossy(cn.split(|&c| c == 0).next().unwrap_or(cn)).into_owned());
                     }
                     let vals: Vec<Zval> = b.props.iter().map(|(_, val)| val.clone()).collect();
@@ -4383,7 +4383,7 @@ impl<'m> super::Vm<'m> {
         // Opaque handle classes (GdImage) refuse serialization anywhere in the
         // value graph, like their internal PHP counterparts.
         if let Some(cls) = find_opaque_in_graph(&v, &mut Vec::new()) {
-            let msg = format!("Serialization of '{}' is not allowed", cls);
+            let msg = format!("Serialization of '{}' is not allowed", cls); self.record_native_frame(self.frames.len() - 1, b"serialize", &args);
             if let Some(cid) = self.class_index.get(&b"exception"[..]).copied() {
                 let obj = self.synthesize_throwable(cid, &msg)?;
                 return Err(PhpError::Thrown(obj));
