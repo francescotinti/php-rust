@@ -834,6 +834,7 @@ impl<'m> Vm<'m> {
                 None => cl.lsb,
             },
         };
+        self.copy_closure_statics(cl.id, id);
         Zval::Closure(Rc::new(Closure {
             fn_idx: cl.fn_idx,
             captures: cl.captures.clone(),
@@ -847,6 +848,38 @@ impl<'m> Vm<'m> {
             lsb,
             walk: Default::default(),
         }))
+    }
+
+    /// `clone $closure`: the same function, binding, scope and LSB under a fresh
+    /// id, with its own copy of the static variables (Zend `zend_closure_clone`).
+    pub(super) fn clone_closure(&mut self, cl: &Closure) -> Zval {
+        let id = self.next_id();
+        self.copy_closure_statics(cl.id, id);
+        Zval::Closure(Rc::new(Closure {
+            fn_idx: cl.fn_idx,
+            captures: cl.captures.clone(),
+            named: cl.named.clone(),
+            bound_this: cl.bound_this.clone(),
+            id,
+            info: Rc::clone(&cl.info),
+            module_id: cl.module_id,
+            scope: cl.scope,
+            is_static: cl.is_static,
+            lsb: cl.lsb,
+            walk: Default::default(),
+        }))
+    }
+
+    /// A closure copy (clone, bind) starts from the current values of the
+    /// original's static variables, in cells of its own.
+    fn copy_closure_statics(&mut self, from: u32, to: u32) {
+        let copied: Vec<((u32, u32), Rc<RefCell<Zval>>)> = self
+            .closure_statics
+            .iter()
+            .filter(|((id, _), _)| *id == from)
+            .map(|(&(_, sid), cell)| ((to, sid), php_types::zcell(cell.borrow().deref_clone())))
+            .collect();
+        self.closure_statics.extend(copied);
     }
 
     /// Resolve the `$newScope` argument of `Closure::bind`/`bindTo`. Returns

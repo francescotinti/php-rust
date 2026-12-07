@@ -4474,6 +4474,11 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::Clone => {
                     let src = self.frames[top].stack.pop().expect("Clone operand").deref_clone();
+                    if let Zval::Closure(cl) = &src {
+                        let c = self.clone_closure(cl);
+                        self.frames[top].stack.push(c);
+                        continue;
+                    }
                     let Zval::Object(o) = &src else {
                         return Err(PhpError::TypeError(format!(
                             "clone(): Argument #1 ($object) must be of type object, {} given",
