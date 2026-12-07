@@ -1,0 +1,36 @@
+<?php
+function thr($m='y') { throw new LogicException($m); }
+function gok() { yield 1; yield 2; yield 3; }
+function gfin($n) { try { yield 1; yield 2; yield 3; } finally { echo "[gf$n]"; } }
+class D { public $n; function __construct($n){ $this->n=$n; } function __destruct(){ echo "[d{$this->n}]"; } }
+class It implements Iterator { public $i=0; public $at; public $d; function __construct($at='', $d=null){ $this->at=$at; $this->d=$d; }
+  function rewind(): void { if($this->at=='rewind') thr('rw'); $this->i=0; } function valid(): bool { if($this->at=='valid' && $this->i==1) thr('va'); return $this->i<3; }
+  function current(): mixed { if($this->at=='current' && $this->i==1) thr('cu'); return $this->i*10; } function key(): mixed { if($this->at=='key' && $this->i==1) thr('ke'); return $this->i; }
+  function next(): void { if($this->at=='next') thr('nx'); $this->i++; } }
+class Agg implements IteratorAggregate { public $t; function __construct($t=false){ $this->t=$t; } function getIterator(): Iterator { if($this->t) thr('gi'); return new ArrayIterator([1,2,3]); } }
+class TP { public int $n = 0; }
+function t($l, $f) { echo "#$l "; try { echo json_encode($f()); } catch (Throwable $e) { echo get_class($e), ':', $e->getMessage(); } echo "\n"; }
+t(1, function() { $o=''; $c=0; foreach([1,2] as $a){ goto out; } out: foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(2, function() { $o=''; $c=0; foreach([1,2] as $a){ foreach([3,4] as $b){ goto out; } } out: foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(3, function() { $o=''; $c=0; foreach([1,2] as $a){ switch($a){ case 1: break 2; } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(4, function() { $o=''; $c=0; foreach([1,2] as $a){ switch($a){ case 1: continue 2; } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(5, function() { $o=''; $c=0; foreach([1,2] as $a){ try { try { break; } finally { $o.='x'; } } finally { foreach(['q'] as $r){ $o.='y'; } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(6, function() { $o=''; $c=0; foreach([1,2] as $a){ try { break; } finally { try { $o.='x'; } finally { $o.='y'; } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(7, function() { $o=''; $c=0; foreach([1,2] as $a){ try { break; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(8, function() { $o=''; $c=0; foreach([1,2] as $a){ try { continue; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(9, function() { $o=''; $c=0; foreach([1,2] as $a){ foreach([3] as $b){ try { continue 2; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(10, function() { $o=''; $c=0; for($i=0;$i<2;$i++){ try { continue; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(11, function() { $o=''; $c=0; $f=function() use (&$o){ foreach([1,2] as $a){ try { return 1; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } }; $f(); foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(12, function() { $o=''; $c=0; foreach([1,2] as $a){ try { goto o2; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } o2: foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(13, function() { $o=''; $c=0; foreach([1,2] as $a){ try { break; } finally { foreach(['q'] as $r){ try { $o.='x'; } catch(Exception $e){ } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(14, function() { $o=''; $c=0; foreach([1,2] as $a){ try { break; } finally { foreach(['q'] as $r){ (function() use (&$o){ try { $o.='x'; } finally { $o.='y'; } })(); } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(15, function() { $o=''; $c=0; foreach([1,2] as $a){ try { thr(); } catch(LogicException $e){ break; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(16, function() { $o=''; $c=0; foreach([1,2] as $a){ try { $o.='t'; } finally { foreach(['q','r'] as $r){ try { if($r=='q') continue; $o.='x'; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(17, function() { $o=''; $c=0; foreach([1,2] as $a){ try { $o.='t'; } finally { foreach(['q','r'] as $r){ try { break; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(18, function() { $o=''; $c=0; foreach([1,2] as $a){ foreach(gok() as $b){ break 2; } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(19, function() { $o=''; $c=0; foreach(gok() as $a){ foreach(new It as $b){ continue 2; } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(20, function() { $o=''; $c=0; $g=(function(){ foreach([1,2] as $a){ try { yield $a; } finally { foreach(['q'] as $r){ try { } finally { } } } } })(); foreach($g as $x){ break; } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(21, function() { $o=''; $c=0; foreach([1,2] as $a){ try { foreach([5] as $b){ break 2; } } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(22, function() { $o=''; $c=0; do { try { break; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } while(false); foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(23, function() { $o=''; $c=0; switch(1){ case 1: try { break; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });
+t(24, function() { $o=''; $c=0; foreach([1,2] as $a){ try { break; } finally { foreach(['q'] as $r){ try { $o.='x'; } finally { $o.='y'; } } foreach(['z'] as $r){ $o.=$r; } } } foreach([7,8,9] as $v){ try { if($v==8) thr(); $o.=$v; } catch(LogicException $e){ $o.='C'; } } return $o; });

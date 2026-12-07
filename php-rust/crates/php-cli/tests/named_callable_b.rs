@@ -684,3 +684,63 @@ echo a1(), ' ', a2(), ' ', a3(), "\n";"##;
     let expected = r##"aXbX a1XFb1XF 1727"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_second_review_an_iterator_left_by_goto_does_not_cost_a_live_one_stays_cured() {
+    let script = r##"// goto out of a foreach, then a caught exception in a later foreach of the same function
+function thr() { throw new LogicException('y'); }
+function f() { $o = '';
+  foreach ([1, 2] as $a) { goto out; }
+  out:
+  foreach ([7, 8, 9] as $v) { try { if ($v == 8) thr(); $o .= $v; } catch (LogicException $e) { $o .= 'C'; } }
+  return $o; }
+echo "#1 ", f(), "\n";
+// top level too
+echo "#2 "; $o = ''; foreach (['a', 'b'] as $k => $a) { foreach ([3, 4] as $b) { goto done; } } done: foreach ([7, 8, 9] as $v) { try { if ($v == 8) thr(); $o .= $v; } catch (LogicException $e) { $o .= 'C'; } } echo $o, "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 7C9
+#2 7C9"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_second_review_a_break_through_finally_does_not_cost_a_live_iterator_stays_cured() {
+    let script = r##"// break/continue routed through a finally whose body loops over a try/finally, then a caught exception in a later foreach
+function thr() { throw new LogicException('y'); }
+function f() { $o = '';
+  foreach ([1, 2] as $j) { try { break; } finally { foreach (['x'] as $r) { try { $o .= 'f'; } finally { $o .= 'g'; } } } }
+  foreach ([7, 8, 9] as $v) { try { if ($v == 8) thr(); $o .= $v; } catch (LogicException $e) { $o .= 'C'; } }
+  return $o; }
+echo "#1 ", f(), "\n";
+function g() { $o = '';
+  for ($i = 0; $i < 2; $i++) { try { continue; } finally { foreach (['q'] as $r) { try { $o .= 'x'; } finally { $o .= 'y'; } } } }
+  foreach ([7, 8, 9] as $v) { try { if ($v == 8) thr(); $o .= $v; } catch (LogicException $e) { $o .= 'C'; } }
+  return $o; }
+echo "#2 ", g(), "\n";
+function h() { $o = '';
+  switch (1) { case 1: try { break; } finally { foreach (['q'] as $r) { try { $o .= 'x'; } finally { $o .= 'y'; } } } }
+  foreach ([7, 8, 9] as $v) { try { if ($v == 8) thr(); $o .= $v; } catch (LogicException $e) { $o .= 'C'; } }
+  return $o; }
+echo "#3 ", h(), "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 fg7C9
+#2 xyxy7C9
+#3 xy7C9"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

@@ -265,7 +265,15 @@ impl<'m> Vm<'m> {
                 }
                 // S-195 p.58: so are the iterators of the `foreach` loops the exception left inside the `try` — kept, the
                 // enclosing loop would go on with the inner one's iterator (it never ended, on every pin up to s192).
-                while self.frames[top].iters.len() > r.iters as usize {
+                // Counted twice, and released only when the two counts AGREE — the stack is not always what the compiler
+                // expects (a `goto` out of a loop leaves its iterator; a `break` through a `finally` has already freed its
+                // own), and then it is left as it always was: the loops open around the faulting op inside the region (an
+                // `IterNext` before it whose exhaustion lies after it), and what stands above the depth at the `try`.
+                let f = &self.frames[top];
+                let above = f.iters.len().saturating_sub(r.iters as usize);
+                let open = |o: &&Op| matches!(o, Op::IterNext { end, .. } | Op::IterNextRef { end, .. } if faulting < *end as usize);
+                let around = if above == 0 { 0 } else { f.func.ops.get(r.start as usize..=faulting).map_or(0, |s| s.iter().filter(open).count()) };
+                for _ in 0..(if above == around { above } else { 0 }) {
                     let it = self.frames[top].iters.pop().expect("iterator above the try");
                     self.gc_note_iter(&it);
                 }
