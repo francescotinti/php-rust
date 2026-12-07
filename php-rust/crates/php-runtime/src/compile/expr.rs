@@ -1011,6 +1011,7 @@ impl<'a> super::FnCompiler<'a> {
             // the declared parameter names — `debug_backtrace(..., limit: 3)`).
             // Only a *contiguous* combined list is expressible (a hole would
             // need the builtin's default value); anything else keeps the error.
+            if bname.eq_ignore_ascii_case(b"call_user_func") && !args.is_empty() && !matches!(args[0].kind, ExprKind::Spread(_)) { self.expr(&args[0])?; self.build_args_array_named(&args[1..], named)?; self.emit(Op::CallValueArgs); return Ok(()); } // named args go to the callback
             if let Some(pnames) = builtin_param_names(bname) {
                 if let Some(combined) = reorder_named_args(bname, args, named, &pnames) {
                     return self.call(name, fallback, &combined, &[]);

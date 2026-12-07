@@ -24,7 +24,26 @@ impl<'m> Vm<'m> {
                     let n = n.as_bytes().to_vec();
                     self.invoke_named_with_names(&n, args, named)
                 }
-                Some(_) => self.invoke_value(callee, args),
+                // A method's first-class callable (`$o->m(...)`, `K::s(...)`).
+                Some(n) => {
+                    let b = n.as_bytes();
+                    let pos = b.windows(2).position(|w| w == b"::").unwrap_or(0);
+                    let (m, top) = (b[pos + 2..].to_vec(), self.frames.len() - 1);
+                    // The callable carries its creation scope (a private method stays
+                    // callable): dispatch with it as the caller's, restored at once
+                    // (dispatch only pushes the callee frame).
+                    let saved = self.frames[top].class;
+                    if cl.scope.is_some() { self.frames[top].class = cl.scope; }
+                    let r = match &cl.bound_this {
+                        Some(this) => self.dispatch_instance_call_named(top, this.clone(), &m, args, named, false),
+                        None => match self.resolve_dynamic_class(&Zval::Str(PhpStr::new(b[..pos].to_vec()))) {
+                            Ok(cid) => self.dispatch_static_call(top, cid, &m, false, args, named, None),
+                            Err(e) => Err(e),
+                        },
+                    };
+                    self.frames[top].class = saved;
+                    r
+                }
             },
             Zval::Str(s) => match s.as_bytes().windows(2).position(|w| w == b"::") {
                 None => self.invoke_named_with_names(s.as_bytes(), args, named),
@@ -96,7 +115,12 @@ impl<'m> Vm<'m> {
         let Some(pnames) = crate::compile::builtin_param_names(name.strip_prefix(b"\\").unwrap_or(name)) else { return Ok(None) };
         let mut slots: Vec<Option<Zval>> = args.into_iter().map(Some).collect();
         for (n, v) in named {
-            let Some(j) = pnames.iter().position(|p| p[..] == n[..]) else { return Err(unknown_named_param(std::slice::from_ref(&(n.clone(), v.clone())))) };
+            let Some(j) = pnames.iter().position(|p| p[..] == n[..]) else {
+                if crate::compile::builtin_is_variadic(name.strip_prefix(b"\\").unwrap_or(name)) {
+                    return Err(PhpError::ArgumentCountError(format!("{}() does not accept unknown named parameters", String::from_utf8_lossy(name))));
+                }
+                return Err(unknown_named_param(std::slice::from_ref(&(n.clone(), v.clone()))));
+            };
             if slots.get(j).is_some_and(|s| s.is_some()) {
                 return Err(PhpError::Error(format!("Named parameter ${} overwrites previous argument", String::from_utf8_lossy(n))));
             }

@@ -1263,10 +1263,13 @@ impl<'f> Lowerer<'f> {
         line: Line,
     ) -> Result<Vec<Expr>, LowerError> {
         let mut args = Vec::new();
-        let mut saw_spread = false;
+        let (mut saw_spread, mut saw_named) = (false, false);
         for arg in list.arguments.iter() {
             match arg {
                 Argument::Positional(p) if p.ellipsis.is_some() => {
+                    if saw_named {
+                        return Err(LowerError::Fatal { message: "Cannot use argument unpacking after named arguments".into(), line });
+                    }
                     saw_spread = true;
                     let inner = self.lower_expr(p.value)?;
                     args.push(Expr {
@@ -1275,20 +1278,19 @@ impl<'f> Lowerer<'f> {
                     });
                 }
                 Argument::Positional(p) => {
-                    if saw_spread {
-                        return Err(LowerError::Fatal {
-                            message: "Cannot use positional argument after argument unpacking"
-                                .to_string(),
-                            line,
-                        });
+                    if saw_spread || saw_named {
+                        let message = if saw_named { "Cannot use positional argument after named argument" } else { "Cannot use positional argument after argument unpacking" };
+                        return Err(LowerError::Fatal { message: message.to_string(), line });
                     }
                     args.push(self.lower_expr(p.value)?);
                 }
-                Argument::Named(_) => {
-                    return Err(LowerError::Unsupported {
-                        what: "named argument on a dynamic call",
-                        line,
-                    })
+                // `$f(a: 1)` ≡ `$f(...['a' => 1])`: a string key of an unpacked
+                // array binds by name at run time (same left-to-right order).
+                Argument::Named(n) => {
+                    saw_named = true; let key = Some(Expr { line, kind: ExprKind::Str(n.name.value.into()) });
+                    let value = self.lower_expr(n.value)?;
+                    let arr = Expr { line, kind: ExprKind::Array(vec![crate::hir::ArrayElem { key, value, by_ref: false }]) };
+                    args.push(Expr { line, kind: ExprKind::Spread(Box::new(arr)) });
                 }
             }
         }

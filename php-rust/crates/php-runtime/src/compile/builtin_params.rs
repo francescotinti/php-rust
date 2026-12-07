@@ -875,6 +875,11 @@ pub(crate) fn names(lc: &[u8]) -> Option<Vec<&'static [u8]>> {
     row(lc).map(|r| r.2.iter().map(|(n, _)| *n).collect())
 }
 
+/// Whether builtin `name` takes a variadic tail (unknown names: ArgumentCountError).
+pub(crate) fn is_variadic(name: &[u8]) -> bool {
+    row(&name.to_ascii_lowercase()).is_some_and(|r| r.1)
+}
+
 /// The literal default of parameter `idx` of builtin `lc`, if it has one.
 pub(super) fn default(lc: &[u8], idx: usize) -> Option<ExprKind> {
     Some(match row(lc)?.2.get(idx)?.1 {

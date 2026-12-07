@@ -37,7 +37,7 @@ use crate::hir::{
 
 mod names;
 mod named_defaults;
-mod ref_spread; mod byref_temp; pub(crate) mod zpp_arity; mod builtin_params;
+mod ref_spread; mod byref_temp; pub(crate) mod zpp_arity; mod builtin_params; pub(crate) use builtin_params::is_variadic as builtin_is_variadic;
 mod class;
 mod func;
 pub(crate) mod reg_lower;
