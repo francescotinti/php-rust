@@ -64,6 +64,13 @@ impl<'m> Vm<'m> {
     fn method_reason(&mut self, cls: &Zval, m: &[u8]) -> Option<String> {
         let cid = match cls {
             Zval::Object(_) => object_class_id(cls)?,
+            // Scope keywords resolve against the caller at call time: not judged here.
+            Zval::Str(s) if matches!(s.as_bytes().to_ascii_lowercase().as_slice(), b"self" | b"parent" | b"static") => {
+                return match self.callable_class(cls) {
+                    Err(PhpError::Error(m)) => Some(m.replacen("Cannot", "cannot", 1)),
+                    _ => None,
+                };
+            }
             Zval::Str(s) => match self.resolve_dynamic_class(cls) {
                 Ok(c) => c,
                 Err(_) => return Some(format!("class \"{}\" not found", String::from_utf8_lossy(s.as_bytes()))),
@@ -79,5 +86,89 @@ impl<'m> Vm<'m> {
             String::from_utf8_lossy(&self.classes[cid].name),
             String::from_utf8_lossy(m)
         ))
+    }
+}
+
+impl<'m> Vm<'m> {
+    /// zpp's callback check for a builtin's `$callback` parameter (`n` is its
+    /// 1-based position), run before the builtin does any work.
+    pub(super) fn check_cb(&mut self, cb: Option<&Zval>, fname: &str, n: usize, nullable: bool) -> Result<(), PhpError> {
+        let Some(cb) = cb else { return Ok(()) };
+        let cb = cb.deref_clone();
+        if matches!(cb, Zval::Closure(_)) || (nullable && matches!(cb, Zval::Null)) {
+            return Ok(());
+        }
+        self.callable_kw_deprecation(&cb)?;
+        match self.callback_reason(&cb) {
+            Some(r) => Err(PhpError::TypeError(format!(
+                "{fname}(): Argument #{n} ($callback) must be a valid callback{}, {r}",
+                if nullable { " or null" } else { "" }
+            ))),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<'m> Vm<'m> {
+    /// The class of a callable's class part: `self`/`parent`/`static` resolve
+    /// against the calling frame (a forwarding call, flag `true`), anything
+    /// else through [`Self::resolve_dynamic_class`].
+    pub(super) fn callable_class(&mut self, v: &Zval) -> Result<(ClassId, bool), PhpError> {
+        let kw = match v {
+            Zval::Str(s) => s.as_bytes().to_ascii_lowercase(),
+            _ => Vec::new(),
+        };
+        let top = self.frames.len().wrapping_sub(1);
+        let fr = self.frames.get(top);
+        let (class, stat) = (fr.and_then(|f| f.class), fr.and_then(|f| f.static_class));
+        let none = |k: &str| PhpError::Error(format!("Cannot access \"{k}\" when no class scope is active"));
+        match kw.as_slice() {
+            b"self" => class.map(|c| (c, true)).ok_or_else(|| none("self")),
+            b"static" => stat.or(class).map(|c| (c, true)).ok_or_else(|| none("static")),
+            b"parent" => {
+                let c = class.ok_or_else(|| none("parent"))?;
+                self.classes[c].parent.map(|p| (p, true)).ok_or_else(|| {
+                    PhpError::Error("Cannot access \"parent\" when current class scope has no parent".to_string())
+                })
+            }
+            _ => Ok((self.resolve_dynamic_class(v)?, false)),
+        }
+    }
+
+    /// PHP 8.2's deprecation for `self`/`parent`/`static` in a callable, raised
+    /// once where the callable is accepted (not per invocation).
+    pub(super) fn callable_kw_deprecation(&mut self, cb: &Zval) -> Result<(), PhpError> {
+        let cls = match cb {
+            Zval::Str(s) => match s.as_bytes().windows(2).position(|w| w == b"::") {
+                Some(p) => s.as_bytes()[..p].to_vec(),
+                None => return Ok(()),
+            },
+            Zval::Array(a) if a.len() == 2 => match a.iter().next().map(|(_, v)| v.deref_clone()) {
+                Some(Zval::Str(s)) => s.as_bytes().to_vec(),
+                _ => return Ok(()),
+            },
+            _ => return Ok(()),
+        };
+        let kw = cls.to_ascii_lowercase();
+        if matches!(kw.as_slice(), b"self" | b"parent" | b"static") && self.callable_class(&Zval::Str(PhpStr::new(kw.clone()))).is_ok() {
+            self.diags.push(Diag::Deprecated(format!("Use of \"{}\" in callables is deprecated", String::from_utf8_lossy(&kw))));
+            let top = self.frames.len() - 1;
+            let line = self.cur_line(top);
+            self.flush_diags(line)?;
+        }
+        Ok(())
+    }
+}
+
+impl<'m> Vm<'m> {
+    /// Whether the by-ref `$array` slot of the calling frame holds an array (or,
+    /// with `objects`, an object): its zpp check precedes the callback's.
+    pub(super) fn slot_arrayish(&self, slot: Slot, objects: bool) -> bool {
+        let top = self.frames.len() - 1;
+        match self.frames[top].slots.get(slot as usize).map(Zval::deref_clone) {
+            Some(Zval::Array(_)) => true,
+            Some(Zval::Object(_)) => objects,
+            _ => false,
+        }
     }
 }

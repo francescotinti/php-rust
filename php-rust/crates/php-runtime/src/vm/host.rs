@@ -1900,6 +1900,7 @@ impl<'m> super::Vm<'m> {
         let callee = callee.deref_clone();
         // `call_user_func` always passes by value, so every by-ref parameter warns.
         self.warn_trampoline_byref(&callee, argv.len(), &[])?;
+        self.callable_kw_deprecation(&callee)?;
         self.call_callable_site(callee.clone(), argv).map_err(|e| self.callback_err(e, &callee, "call_user_func"))
     }
     /// `call_user_func_array($callable, $args)`: the second argument is an array
@@ -1936,6 +1937,7 @@ impl<'m> super::Vm<'m> {
         };
         if let Some(r) = self.cufa_named(&callee, &args[1])? { return Ok(r); }
         self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
+        self.callable_kw_deprecation(&callee)?;
         self.call_callable_site(callee.clone(), argv).map_err(|e| self.callback_err(e, &callee, "call_user_func_array"))
     }
     /// `array_map($callback, ...$arrays)` (Session C): a single array preserves
@@ -1944,12 +1946,10 @@ impl<'m> super::Vm<'m> {
     /// identity). Mirrors `eval::ho_array_map`, calling via `call_callable`.
     pub(super) fn ho_array_map(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         if args.len() < 2 {
-            return Err(PhpError::ArgumentCountError(format!(
-                "array_map() expects at least 2 arguments, {} given",
-                args.len()
-            )));
+            return Err(PhpError::ArgumentCountError(format!("array_map() expects at least 2 arguments, {} given", args.len())));
         }
         let cb = args[0].deref_clone();
+        self.check_cb(Some(&cb), "array_map", 1, true)?;
         let null_cb = matches!(cb, Zval::Null);
         let mut arrays = Vec::with_capacity(args.len() - 1);
         for (i, a) in args[1..].iter().enumerate() {
@@ -2042,10 +2042,9 @@ impl<'m> super::Vm<'m> {
     /// (`ARRAY_FILTER_USE_BOTH` = 1). Mirrors `eval::ho_array_filter`.
     pub(super) fn ho_array_filter(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(first) = args.first() else {
-            return Err(PhpError::ArgumentCountError(
-                "array_filter() expects at least 1 argument, 0 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("array_filter() expects at least 1 argument, 0 given".to_string()));
         };
+        if matches!(args.first().map(Zval::deref_clone), Some(Zval::Array(_))) { self.check_cb(args.get(1), "array_filter", 2, true)?; }
         let arr = match first.deref_clone() {
             Zval::Array(a) => a,
             other => {
@@ -2171,11 +2170,9 @@ impl<'m> super::Vm<'m> {
     /// carry. (The evaluator has no `array_reduce`, so this is pure VM gain.)
     pub(super) fn ho_array_reduce(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         if args.len() < 2 {
-            return Err(PhpError::ArgumentCountError(format!(
-                "array_reduce() expects at least 2 arguments, {} given",
-                args.len()
-            )));
+            return Err(PhpError::ArgumentCountError(format!("array_reduce() expects at least 2 arguments, {} given", args.len())));
         }
+        if matches!(args.first().map(Zval::deref_clone), Some(Zval::Array(_))) { self.check_cb(args.get(1), "array_reduce", 2, false)?; }
         let arr = match args[0].deref_clone() {
             Zval::Array(a) => a,
             other => {
@@ -3010,10 +3007,9 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_register_shutdown_function(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let mut it = args.into_iter();
         let Some(cb) = it.next() else {
-            return Err(PhpError::ArgumentCountError(
-                "register_shutdown_function() expects at least 1 argument, 0 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("register_shutdown_function() expects at least 1 argument, 0 given".to_string()));
         };
+        self.check_cb(Some(&cb), "register_shutdown_function", 1, false)?;
         let bound: Vec<Zval> = it.map(|a| a.deref_clone()).collect();
         self.shutdown_fns.push((cb.deref_clone(), bound));
         Ok(Zval::Null)
@@ -7127,11 +7123,10 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_array_walk(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let mut it = rest.into_iter();
         let Some(callback) = it.next() else {
-            return Err(PhpError::ArgumentCountError(
-                "array_walk() expects at least 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("array_walk() expects at least 2 arguments, 1 given".to_string()));
         };
         let callback = callback.deref_clone();
+        if self.slot_arrayish(slot, true) { self.check_cb(Some(&callback), "array_walk", 2, false)?; }
         let extra = it.next().map(|e| e.deref_clone());
         let by_ref = self.callable_first_by_ref(&callback);
         let top = self.frames.len() - 1;
@@ -7222,11 +7217,10 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_array_walk_recursive(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let mut it = rest.into_iter();
         let Some(callback) = it.next() else {
-            return Err(PhpError::ArgumentCountError(
-                "array_walk_recursive() expects at least 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("array_walk_recursive() expects at least 2 arguments, 1 given".to_string()));
         };
         let callback = callback.deref_clone();
+        if self.slot_arrayish(slot, true) { self.check_cb(Some(&callback), "array_walk_recursive", 2, false)?; }
         let extra = it.next().map(|e| e.deref_clone());
         let by_ref = self.callable_first_by_ref(&callback);
         let top = self.frames.len() - 1;
@@ -7251,11 +7245,10 @@ impl<'m> super::Vm<'m> {
     /// writes the sorted result back, so no slot borrow is held across a callback.
     pub(super) fn ho_usort(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(cmp) = rest.into_iter().next() else {
-            return Err(PhpError::ArgumentCountError(
-                "usort() expects exactly 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("usort() expects exactly 2 arguments, 1 given".to_string()));
         };
         let cmp = cmp.deref_clone();
+        if self.slot_arrayish(slot, false) { self.check_cb(Some(&cmp), "usort", 2, false)?; } // zpp order: $array first
         let top = self.frames.len() - 1;
         let values: Vec<Zval> = match self.frames[top].slots[slot as usize].deref_clone() {
             Zval::Array(a) => a.iter().map(|(_, v)| v.deref_clone()).collect(),
@@ -7283,11 +7276,10 @@ impl<'m> super::Vm<'m> {
     /// `true`. Mirrors `usort`'s slot handling and stable merge sort.
     pub(super) fn ho_uasort(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(cmp) = rest.into_iter().next() else {
-            return Err(PhpError::ArgumentCountError(
-                "uasort() expects exactly 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("uasort() expects exactly 2 arguments, 1 given".to_string()));
         };
         let cmp = cmp.deref_clone();
+        if self.slot_arrayish(slot, false) { self.check_cb(Some(&cmp), "uasort", 2, false)?; } // zpp order: $array first
         let top = self.frames.len() - 1;
         // Each item carries (compare-value, key, value); `uasort` compares the value.
         let pairs: Vec<(Zval, Key, Zval)> =
@@ -7323,11 +7315,10 @@ impl<'m> super::Vm<'m> {
     /// string keys as string). Returns `true`.
     pub(super) fn ho_uksort(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(cmp) = rest.into_iter().next() else {
-            return Err(PhpError::ArgumentCountError(
-                "uksort() expects exactly 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("uksort() expects exactly 2 arguments, 1 given".to_string()));
         };
         let cmp = cmp.deref_clone();
+        if self.slot_arrayish(slot, false) { self.check_cb(Some(&cmp), "uksort", 2, false)?; } // zpp order: $array first
         let top = self.frames.len() - 1;
         // Compare the key (materialised as a Zval), keep key and value together.
         let pairs: Vec<(Zval, Key, Zval)> =

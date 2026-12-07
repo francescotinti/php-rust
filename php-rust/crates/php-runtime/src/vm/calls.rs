@@ -572,9 +572,9 @@ impl<'m> Vm<'m> {
                 if let Some(pos) = bytes.windows(2).position(|w| w == b"::") {
                     let cls = Zval::Str(PhpStr::new(bytes[..pos].to_vec()));
                     let method = bytes[pos + 2..].to_vec();
-                    let cid = self.resolve_dynamic_class(&cls)?;
+                    let (cid, fwd) = self.callable_class(&cls)?;
                     let top = self.frames.len() - 1;
-                    self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
+                    self.dispatch_static_call(top, cid, &method, fwd, args, Vec::new(), None)
                 } else {
                     let name = bytes.to_vec();
                     self.invoke_named(&name, args)
@@ -656,8 +656,8 @@ impl<'m> Vm<'m> {
                 self.dispatch_instance_call(top, cid, elems[0].clone(), &method, args, None, false)
             }
             Zval::Str(_) => {
-                let cid = self.resolve_dynamic_class(&elems[0])?;
-                self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
+                let (cid, fwd) = self.callable_class(&elems[0])?;
+                self.dispatch_static_call(top, cid, &method, fwd, args, Vec::new(), None)
             }
             // `[$closure, '__invoke']` (Laravel's Arr::map over a callable).
             Zval::Closure(_) if method.eq_ignore_ascii_case(b"__invoke") => self.invoke_value(elems[0].clone(), args),
