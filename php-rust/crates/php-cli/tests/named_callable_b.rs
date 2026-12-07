@@ -400,3 +400,30 @@ t(14, function () { $c = static function () { return 1; }; try { $d = $c->bindTo
 #14 "caught-in-place""##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+/// Reviewer round 36 (S-195): `m1_bind_warning_behind_pending_diag` — a bind refusal goes through the handler also behind a pending diagnostic.
+#[test]
+fn the_thirty_sixth_review_bind_warning_behind_pending_diag_stays_cured() {
+    let script = r##"function t($l,$f){ echo "#$l "; try{ echo json_encode($f()),"\n"; }catch(\Throwable $e){ echo get_class($e),': ',$e->getMessage(),"\n"; } }
+class A { function m(){ return 1; } }
+set_error_handler(function($n,$s,$f,$l){ echo "[E$n:$s]"; return true; });
+t(1, fn()=> [$u1, (new A)->m(...)->bindTo(null) === null]);
+t(2, function(){ $a=[]; $x=$a['k']; $c=(new A)->m(...); $y=$c->bindTo(null); return $y===null; });
+t(3, function(){ $x = "5 apples" + 1; return (fn()=>1)->bindTo(null, 'ArrayObject') === null; });
+restore_error_handler();
+set_error_handler(function($n,$s,$f,$l){ throw new ErrorException($s); });
+t(4, function(){ $c=(new A)->m(...); try { $r = @$u1 . 'x'; return $c->bindTo(null) === null; } catch (ErrorException $e) { return 'caught:'.$e->getMessage(); } });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [E2:Undefined variable $u1][E2:Cannot unbind $this of method, this will be an error in PHP 9][null,true]
+#2 [E2:Undefined array key "k"][E2:Cannot unbind $this of method, this will be an error in PHP 9]true
+#3 [E2:A non-numeric value encountered][E2:Cannot bind closure to scope of internal class ArrayObject, this will be an error in PHP 9]true
+#4 "caught:Undefined variable $u1""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
