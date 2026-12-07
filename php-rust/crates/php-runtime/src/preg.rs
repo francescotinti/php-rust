@@ -12,7 +12,7 @@
 use regex::RegexBuilder;
 mod clamp;
 mod ascii_fold; mod dollar;
-mod syntax;
+mod syntax; pub(crate) mod header;
 use syntax::{opens_capture, parse_call, x_class_literals};
 use clamp::{asciify_class_escapes, clamp_negated_classes};
 use std::rc::Rc;

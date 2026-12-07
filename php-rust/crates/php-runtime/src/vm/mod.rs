@@ -5680,14 +5680,21 @@ impl<'m> Vm<'m> {
     /// Compile a PHP regex, memoising the result per raw pattern (PCRE keeps a
     /// per-request pattern cache). Returns a shared handle; `None` (also cached)
     /// means the pattern is invalid.
-    fn preg_compile(&mut self, pat: &[u8]) -> Option<Rc<crate::preg::Engine>> {
+    fn preg_compile(&mut self, fname: &str, pat: &[u8]) -> Option<Rc<crate::preg::Engine>> {
         // preg_last_error: ogni operazione preg che compila resetta a
         // NO_ERROR; un pattern invalido (anche da cache) segna
         // PREG_INTERNAL_ERROR — il BAD_UTF8 lo segna subject_text (WP-16).
+        // A malformed header (delimiters / modifiers) warns like php_pcre.c, on every call.
+        let header = |vm: &mut Self| match crate::preg::header::error(pat) {
+            Some(m) => { vm.diags.push(Diag::Warning(format!("{fname}(): {m}"))); true }
+            None => false,
+        };
         let engine = if let Some(hit) = self.preg_cache.get(pat) {
-            hit.clone()
+            let hit = hit.clone();
+            if hit.is_none() { header(self); }
+            hit
         } else {
-            let engine = crate::preg::compile(pat).map(Rc::new);
+            let engine = if header(self) { None } else { crate::preg::compile(pat).map(Rc::new) };
             self.preg_cache.insert(pat.to_vec(), engine.clone());
             engine
         };

@@ -3316,7 +3316,7 @@ impl<'m> super::Vm<'m> {
         let callback = args[1].deref_clone();
         let subject =
             convert::to_zstr_cast(&args[2].deref_clone(), &mut self.diags).as_bytes().to_vec();
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_replace_callback", &pat) else {
             return Ok((Zval::Null, Zval::Long(0)));
         };
         // Byte-true subject handling: an invalid-UTF-8 subject fails a /u
@@ -3534,7 +3534,7 @@ impl<'m> super::Vm<'m> {
         let mut pairs = Vec::with_capacity(pats.len());
         let mut any_unicode = false;
         for (i, p) in pats.iter().enumerate() {
-            let Some(re) = self.preg_compile(p) else {
+            let Some(re) = self.preg_compile("preg_replace", p) else {
                 return Ok((Zval::Null, Zval::Long(0)));
             };
             any_unicode |= crate::preg::pattern_is_unicode(p);
@@ -3648,7 +3648,7 @@ impl<'m> super::Vm<'m> {
             None => 0,
         };
         let invert = flags & 1 != 0; // PREG_GREP_INVERT
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_grep", &pat) else {
             return Ok(Zval::Bool(false));
         };
         let entries: Vec<(Key, Zval)> =
@@ -3777,7 +3777,7 @@ impl<'m> super::Vm<'m> {
             Some(a) => convert::to_long_cast(&a.deref_clone(), &mut self.diags),
             None => 0,
         };
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_split", &pat) else {
             return Ok(Zval::Bool(false));
         };
         let no_empty = flags & 1 != 0;
@@ -4075,7 +4075,7 @@ impl<'m> super::Vm<'m> {
         let pat = pat_z.as_bytes();
         let subject_z = convert::to_zstr_cast(&args[1].deref_clone(), &mut self.diags);
         let subject = subject_z.as_bytes();
-        let Some(re) = self.preg_compile(pat) else {
+        let Some(re) = self.preg_compile("preg_match", pat) else {
             return Ok((Zval::Bool(false), Zval::Null));
         };
         let flags = match args.get(3) {
@@ -4131,7 +4131,7 @@ impl<'m> super::Vm<'m> {
         let pat = convert::to_zstr_cast(&args[0].deref_clone(), &mut self.diags).as_bytes().to_vec();
         let subject =
             convert::to_zstr_cast(&args[1].deref_clone(), &mut self.diags).as_bytes().to_vec();
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_match_all", &pat) else {
             return Ok((Zval::Bool(false), Zval::Null));
         };
         let flags = match args.get(3) {
