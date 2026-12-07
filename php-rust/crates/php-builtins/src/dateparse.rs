@@ -297,13 +297,13 @@ fn parse(input: &str) -> Parsed {
 
 /// Set the hour/minute/second anchor (used by day-only/keyword forms that imply
 /// midnight); leaves an already-set time untouched.
+/// timelib's `TIMELIB_UNHAVE_TIME` + set: the keyword (noon, midnight, today,
+/// tomorrow, yesterday) overrides any time parsed before it ("14:00 yesterday" is 00:00).
 fn set_time_anchor(p: &mut Parsed, h: i64, m: i64, s: i64) {
-    if p.hour.is_none() {
-        p.hour = Some(h);
-        p.minute = Some(m);
-        p.second = Some(s);
-        p.fraction = Some(0.0);
-    }
+    p.hour = Some(h);
+    p.minute = Some(m);
+    p.second = Some(s);
+    p.fraction = Some(0.0);
 }
 
 /// Split on whitespace, keeping a trailing/leading comma as its own break.

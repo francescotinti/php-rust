@@ -42,7 +42,19 @@ fn special(value: f64) -> Option<Vec<u8>> {
 /// `decpt` follows dtoa convention: value = 0.digits * 10^decpt.
 fn digits_shortest(v: f64) -> (Vec<u8>, i32) {
     debug_assert!(v >= 0.0 && v.is_finite());
-    split_exp(&format!("{:e}", v))
+    let s = format!("{:e}", v);
+    // Rust breaks an exact tie between two equally short candidates upward
+    // (1e15 + 0.3 = …0.25 → "…0.3"); dtoa mode 0 takes the correctly rounded
+    // (half-even) one when it round-trips ("…0.2"). Two candidates fit in one
+    // ulp only at 16+ significant digits.
+    let k = s.split_once('e').map_or(0, |(m, _)| m.bytes().filter(u8::is_ascii_digit).count());
+    if k >= 16 {
+        let r = format!("{:.*e}", k - 1, v);
+        if r != s && r.parse::<f64>() == Ok(v) {
+            return split_exp(&r);
+        }
+    }
+    split_exp(&s)
 }
 
 /// `n` correctly-rounded significant digits, trailing zeros stripped
