@@ -86,6 +86,7 @@ impl IniTable {
         // thread_local (php_types::tz) that outlives a Vm when several run on
         // one thread (unit tests); re-anchor it to the table default.
         let _ = php_types::tz::set_default_timezone("UTC");
+        php_types::dtoa::set_precisions(14, -1); // same reset for EG(precision) / serialize_precision
         let mut t = BTreeMap::new();
         let mut add = |name: &str, default: &str, access: i64, settable: bool, int_typed: bool| {
             t.insert(
@@ -123,13 +124,13 @@ impl IniTable {
         // Superglobal-parsing cap, same value under every SAPI (site-health).
         add("max_input_vars", "1000", INI_PERDIR | INI_SYSTEM, false, false);
         add("default_socket_timeout", "60", INI_ALL, false, false);
-        add("precision", "14", INI_ALL, false, false);
+        add("precision", "14", INI_ALL, true, false);
         add("highlight.comment", "#FF8000", INI_ALL, true, false);
         add("highlight.default", "#0000BB", INI_ALL, true, false);
         add("highlight.html", "#000000", INI_ALL, true, false);
         add("highlight.keyword", "#007700", INI_ALL, true, false);
         add("highlight.string", "#DD0000", INI_ALL, true, false);
-        add("serialize_precision", "-1", INI_ALL, false, false);
+        add("serialize_precision", "-1", INI_ALL, true, false);
         // phpr resolves includes against the working directory only; ".:" is
         // the value its include-failure messages always embedded. Settable
         // because PHPUnit's process-isolation runner round-trips it
@@ -487,6 +488,10 @@ impl<'m> Vm<'m> {
             )));
         }
         let value = normalize_bool_ini(&name, value);
+        // OnSetPrecision / OnSetSerializePrecision: anything below -1 fails.
+        if (name == b"precision" || name == b"serialize_precision") && leading_long(trim_ascii(&value)) < -1 {
+            return Ok(Zval::Bool(false));
+        }
         let entry = self.ini.0.get_mut(&name).expect("checked above");
         if name == b"date.timezone" {
             let _ = php_types::tz::set_default_timezone(
@@ -510,6 +515,7 @@ impl<'m> Vm<'m> {
             self.gc_enabled = ini_bool(&self.ini.0[&name[..]].local);
             self.gc_idle_set([false; 2]);
         }
+        self.sync_precisions();
         Ok(Zval::Str(PhpStr::new(old)))
     }
 
@@ -554,6 +560,7 @@ impl<'m> Vm<'m> {
                 entry.local = entry.global.clone();
             }
         }
+        self.sync_precisions();
         Ok(Zval::Null)
     }
 
@@ -712,6 +719,7 @@ impl<'m> Vm<'m> {
                 }
             }
         }
+        self.sync_precisions();
         let mut dep = Vec::new();
         if !self.ini.get_bool(b"session.use_only_cookies") {
             dep.push("PHP Startup: Disabling session.use_only_cookies INI setting is deprecated");
@@ -728,6 +736,12 @@ impl<'m> Vm<'m> {
         for msg in dep {
             self.render_startup_diag("Deprecated", msg);
         }
+    }
+
+    /// Hand the live `precision` / `serialize_precision` to the float formatter.
+    fn sync_precisions(&self) {
+        let get = |n: &[u8]| self.ini.get(n).map_or(0, |v| leading_long(trim_ascii(v)));
+        php_types::dtoa::set_precisions(get(b"precision"), get(b"serialize_precision"));
     }
 
     /// Set a directive's local value directly — the session module's setters

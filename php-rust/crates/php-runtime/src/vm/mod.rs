@@ -15323,7 +15323,7 @@ host_builtins! {
     b"stream_context_set_option" => vm.ho_stream_context_set_option(args),
     b"stream_context_set_options" => vm.ho_stream_context_set_options(args),
     b"stream_set_chunk_size" => vm.ho_stream_set_chunk_size(args),
-    b"stream_get_meta_data" => vm.ho_stream_get_meta_data(args),
+    b"stream_get_meta_data" => vm.ho_stream_get_meta_data(args), b"socket_get_status" => vm.ho_stream_get_meta_data(args),
     b"shell_exec" => vm.ho_shell_exec(args),
     b"filter_input" => vm.ho_filter_input(args),
     b"proc_close" => vm.ho_proc_close(args),
@@ -15337,7 +15337,7 @@ host_builtins! {
     b"pcntl_async_signals" => vm.ho_pcntl_async_signals(args),
     b"posix_kill" => vm.ho_posix_kill(args),
     b"__fsockopen" => vm.ho_fsockopen(args),
-    b"stream_set_timeout" => vm.ho_stream_set_timeout(args),
+    b"stream_set_timeout" => vm.ho_stream_set_timeout(args), b"socket_set_timeout" => vm.ho_stream_set_timeout(args),
     b"stream_is_local" => vm.ho_stream_is_local(args),
     b"stream_wrapper_register" | b"stream_register_wrapper" => vm.ho_stream_wrapper_register(args),
     b"stream_wrapper_unregister" => vm.ho_stream_wrapper_unregister(args),
@@ -15411,7 +15411,7 @@ host_builtins! {
     b"ini_get" => vm.ho_ini_get(args),
     b"error_log" => vm.ho_error_log(args),
     b"get_cfg_var" => vm.ho_get_cfg_var(args),
-    b"ini_set" => vm.ho_ini_set(args),
+    b"ini_set" => vm.ho_ini_set(args), b"ini_alter" => vm.ho_ini_set(args),
     b"ini_restore" => vm.ho_ini_restore(args),
     b"ini_get_all" => vm.ho_ini_get_all(args),
     b"get_include_path" => vm.ho_get_include_path(),
@@ -15532,7 +15532,7 @@ fn format_bt_arg(v: &Zval) -> String {
         Zval::Bool(true) => "true".to_string(),
         Zval::Bool(false) => "false".to_string(),
         Zval::Long(n) => n.to_string(),
-        Zval::Double(d) => String::from_utf8_lossy(&php_types::dtoa::double_to_precision(*d, 14)).into_owned(),
+        Zval::Double(d) => String::from_utf8_lossy(&php_types::dtoa::double_to_echo(*d)).into_owned(),
         Zval::Str(s) => {
             let b = s.as_bytes();
             let shown = if b.len() > 15 {
@@ -18828,7 +18828,7 @@ fn match_case_repr(v: &Zval) -> String {
         Zval::Bool(false) => "false".to_string(),
         Zval::Null | Zval::Undef | Zval::ArgPlace(_) => "NULL".to_string(),
         Zval::Double(d) => {
-            String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned()
+            String::from_utf8_lossy(&php_types::dtoa::double_to_echo(*d)).into_owned()
         }
         Zval::Str(s) => format!("'{}'", String::from_utf8_lossy(s.as_bytes())),
         Zval::Array(_) => "of type array".to_string(),

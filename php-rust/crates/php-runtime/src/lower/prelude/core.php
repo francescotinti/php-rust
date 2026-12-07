@@ -801,3 +801,10 @@ class Normalizer {
         return normalizer_is_normalized($string, $form);
     }
 }
+
+// Zend php_statpage: the main script's owner/inode/mtime (process ids under -r).
+function getmyuid(): int { return __script_info(get_included_files()[0] ?? '')[0]; }
+function getmygid(): int { return __script_info(get_included_files()[0] ?? '')[1]; }
+function getmyinode(): int|false { return __script_info(get_included_files()[0] ?? '')[2]; }
+function getlastmod(): int|false { return __script_info(get_included_files()[0] ?? '')[3]; }
+function get_current_user(): string { return __script_info(get_included_files()[0] ?? '')[4]; }

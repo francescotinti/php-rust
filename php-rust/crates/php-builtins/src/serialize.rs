@@ -119,7 +119,7 @@ fn ser_body(out: &mut Vec<u8>, v: &Zval, sc: &mut SerCtx) -> Result<(), PhpError
         // serialize_precision = -1: the shortest representation that round-trips.
         Zval::Double(d) => {
             out.extend_from_slice(b"d:");
-            out.extend_from_slice(&dtoa::double_to_shortest(*d));
+            out.extend_from_slice(&dtoa::double_to_serial(*d));
             out.push(b';');
         }
         Zval::Str(s) => ser_str(out, s.as_bytes()),

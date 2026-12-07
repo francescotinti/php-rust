@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use php_runtime::Ctx;
-use php_types::dtoa::double_to_shortest;
+use php_types::dtoa::double_to_serial;
 use php_types::{Key, Object, PhpArray, PhpError, PhpStr, PropVis, Zval};
 
 const UNESCAPED_SLASHES: i64 = 64;
@@ -93,7 +93,7 @@ fn encode(
             }
             // Same shortest-roundtrip digits as var_dump (serialize_precision=-1),
             // but JSON uses a lowercase exponent marker.
-            let mut s = double_to_shortest(*d);
+            let mut s = double_to_serial(*d);
             for b in s.iter_mut() {
                 if *b == b'E' {
                     *b = b'e';
@@ -120,7 +120,7 @@ fn encode(
                                 return Ok(());
                             }
                             php_types::numstr::Num::Double(d) if d.is_finite() => {
-                                let mut buf = double_to_shortest(d);
+                                let mut buf = double_to_serial(d);
                                 for b in buf.iter_mut() {
                                     if *b == b'E' {
                                         *b = b'e';

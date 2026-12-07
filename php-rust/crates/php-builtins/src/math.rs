@@ -537,6 +537,20 @@ pub fn fmod(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Double(a % b))
 }
 
+/// `fpow($num, $exponent)` (PHP 8.4): IEEE 754 `pow` on two floats.
+pub fn fpow(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let f = |i: usize, p: &str| {
+        num_arg(args, i, "fpow", i + 1, p)
+            .map(|n| match n { Num::Long(n) => n as f64, Num::Double(d) => d })
+            .map_err(|e| match e {
+                PhpError::TypeError(m) => PhpError::TypeError(m.replace("type int|float", "type float")),
+                PhpError::ArgumentCountError(_) => PhpError::ArgumentCountError(format!("fpow() expects exactly 2 arguments, {} given", args.len())),
+                e => e,
+            })
+    };
+    Ok(Zval::Double(f(0, "num")?.powf(f(1, "exponent")?)))
+}
+
 pub fn deg2rad(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     unary_f64(args, "deg2rad", "num", f64::to_radians)
 }

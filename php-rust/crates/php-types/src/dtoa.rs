@@ -6,6 +6,38 @@
 //! - var_dump / serialize: serialize_precision = -1 -> shortest roundtrip,
 //!   with the E-notation threshold computed as if ndigit were 17.
 
+thread_local! {
+    /// EG(precision) / PG(serialize_precision) of the VM running on this
+    /// thread (a Vm is `!Send`): set from the INI table by the runtime.
+    static PRECISION: std::cell::Cell<(i64, i64)> = const { std::cell::Cell::new((14, -1)) };
+}
+
+/// Install the live `precision` and `serialize_precision` INI values.
+pub fn set_precisions(precision: i64, serialize_precision: i64) {
+    PRECISION.with(|p| p.set((precision, serialize_precision)));
+}
+
+/// `smart_str_append_double` for one precision value: -1 → shortest
+/// roundtrip, else `zend_gcvt` with `ndigit` clamped to 1..=NDIG-2.
+fn double_with(value: f64, precision: i64) -> Vec<u8> {
+    if precision == -1 {
+        double_to_shortest(value)
+    } else {
+        double_to_precision(value, precision.clamp(1, 318) as u32)
+    }
+}
+
+/// A float as echo / string conversion prints it (`precision`, default 14).
+pub fn double_to_echo(value: f64) -> Vec<u8> {
+    double_with(value, PRECISION.with(|p| p.get().0))
+}
+
+/// A float as var_dump / var_export / serialize / json_encode print it
+/// (`serialize_precision`, default -1).
+pub fn double_to_serial(value: f64) -> Vec<u8> {
+    double_with(value, PRECISION.with(|p| p.get().1))
+}
+
 /// gcvt mode 2: `ndigit` significant digits (echo uses 14).
 pub fn double_to_precision(value: f64, ndigit: u32) -> Vec<u8> {
     match special(value) {

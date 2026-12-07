@@ -9,7 +9,7 @@ use std::rc::Rc;
 use crate::convert::{dval_to_lval_safe, fits_long, is_long_compatible, is_true_silent, to_zstr};
 use crate::ZStr;
 use crate::diag::{Diag, Diags, PhpError};
-use crate::dtoa::double_to_precision;
+use crate::dtoa::double_to_echo;
 use crate::numstr::{parse_numeric, parse_numeric_ex, Num};
 use crate::{Key, PhpArray, PhpStr, Zval};
 
@@ -395,7 +395,7 @@ fn compare_double_to_string(dval: f64, s: &PhpStr) -> i32 {
     match parse_numeric(s.as_bytes()) {
         Some(Num::Long(r)) => threeway(dval, r as f64),
         Some(Num::Double(r)) => threeway(dval, r),
-        None => normalize(byte_cmp(&double_to_precision(dval, 14), s.as_bytes())),
+        None => normalize(byte_cmp(&double_to_echo(dval), s.as_bytes())),
     }
 }
 

@@ -2,7 +2,7 @@
 
 
 use crate::diag::{Diag, Diags};
-use crate::dtoa::double_to_precision;
+use crate::dtoa::double_to_echo;
 use crate::numstr::{parse_numeric_ex, Num};
 use crate::{PhpStr, ZStr, Zval};
 
@@ -103,7 +103,7 @@ pub fn is_long_compatible(d: f64, l: i64) -> bool {
 fn warn_not_representable(d: f64, diags: &mut Diags) {
     diags.push(Diag::Warning(format!(
         "The float {} is not representable as an int, cast occurred",
-        String::from_utf8_lossy(&double_to_precision(d, 14))
+        String::from_utf8_lossy(&double_to_echo(d))
     )));
 }
 
@@ -128,7 +128,7 @@ pub fn dval_to_lval_safe(d: f64, diags: &mut Diags) -> i64 {
     if !is_long_compatible(d, l) && fits_long(d) {
         diags.push(Diag::Deprecated(format!(
             "Implicit conversion from float {} to int loses precision",
-            String::from_utf8_lossy(&double_to_precision(d, 14))
+            String::from_utf8_lossy(&double_to_echo(d))
         )));
     }
     l
@@ -146,7 +146,7 @@ pub fn to_long_cast(v: &Zval, diags: &mut Diags) -> i64 {
             if !d.is_finite() || *d >= -(i64::MIN as f64) || *d < i64::MIN as f64 {
                 diags.push(Diag::Warning(format!(
                     "The float {} is not representable as an int, cast occurred",
-                    String::from_utf8_lossy(&double_to_precision(*d, 14))
+                    String::from_utf8_lossy(&double_to_echo(*d))
                 )));
             }
             dval_to_lval(*d)
@@ -201,7 +201,7 @@ pub fn to_zstr(v: &Zval, diags: &mut Diags) -> ZStr {
         Zval::Long(l) => PhpStr::from_i64(*l),
         // NAN converts silently here (oracle: null . NAN); the explicit
         // (string) cast warns — see to_zstr_cast.
-        Zval::Double(d) => PhpStr::new(double_to_precision(*d, 14)),
+        Zval::Double(d) => PhpStr::new(double_to_echo(*d)),
         Zval::Str(s) => s.clone(),
         Zval::Array(_) => {
             diags.push(Diag::Warning("Array to string conversion".to_string()));

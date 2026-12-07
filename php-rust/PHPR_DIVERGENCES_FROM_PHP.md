@@ -551,9 +551,12 @@ chiavi engine-hardwired storiche. Divergenze deliberate:
 - `ini_get_all(null)` elenca ~45 direttive, non le ~291 di PHP; un'estensione
   diversa da `session` → warning "cannot be found" anche per estensioni che PHP
   conosce (`Core`, `standard`, …).
-- Le chiavi hardwired (`precision`, …) rifiutano `ini_set`
+- Le chiavi hardwired (…) rifiutano `ini_set`
   (ritorno `false`): meglio un set che fallisce di uno che mente (l'engine non
-  le consulterebbe).
+  le consulterebbe). `precision` e `serialize_precision` sono invece settabili
+  dal 2026-12-07 (formatter in `php_types::dtoa`, thread-local per VM); resta
+  diverso solo il constant folding a compile time di Zend (`1/3 . ""`,
+  `sprintf("%s", M_PI)` stampano sempre con precision 14 in PHP).
 - `include_path` è settabile e viene EMBEDDED nei messaggi di include-failure,
   ma il resolver resta cwd-based: `set_include_path('dir1:dir2')` non estende la
   ricerca (Zend/tests `bug39542`, `exceptions/exception_during_include_stat`

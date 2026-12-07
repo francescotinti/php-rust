@@ -63,7 +63,7 @@ pub(crate) fn dump(
         Zval::Double(d) => {
             // var_dump uses serialize_precision=-1 → shortest roundtrip.
             out.extend_from_slice(b"float(");
-            out.extend_from_slice(&dtoa::double_to_shortest(*d));
+            out.extend_from_slice(&dtoa::double_to_serial(*d));
             out.extend_from_slice(b")\n");
         }
         Zval::Str(s) => {
@@ -584,7 +584,7 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
 /// `var_export` float: shortest round-trip, but always a valid PHP float literal
 /// — if the result has no `.`/`e`/`E` and is finite, append `.0` (`1.0`, `-0.0`).
 pub(crate) fn export_float(d: f64) -> Vec<u8> {
-    let mut s = dtoa::double_to_shortest(d);
+    let mut s = dtoa::double_to_serial(d);
     if d.is_finite() && !s.iter().any(|&b| matches!(b, b'.' | b'e' | b'E')) {
         s.extend_from_slice(b".0");
     }

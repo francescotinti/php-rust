@@ -14,6 +14,7 @@ mod bcmath;
 mod crypto;
 mod csv;
 mod ctype;
+mod sysinfo;
 mod curl;
 mod date;
 mod dateparse;
@@ -219,7 +220,7 @@ pub fn registry() -> Registry {
     add(b"fread", file::fread);
     add(b"fwrite", file::fwrite);
     add(b"stream_isatty", file::stream_isatty);
-    add(b"stream_set_blocking", file::stream_set_blocking);
+    add(b"stream_set_blocking", file::stream_set_blocking); add(b"socket_set_blocking", file::stream_set_blocking);
     add(b"set_socket_blocking", file::stream_set_blocking); // legacy alias
     add(b"fputs", file::fwrite);
     add(b"fclose", file::fclose);
@@ -473,6 +474,10 @@ pub fn registry() -> Registry {
     add(b"ltrim", string::ltrim);
     add(b"rtrim", string::rtrim);
     add(b"chop", string::rtrim);
+    add(b"strcoll", sysinfo::strcoll); add(b"lcg_value", sysinfo::lcg_value); add(b"get_resource_id", sysinfo::get_resource_id);
+    add(b"getprotobyname", sysinfo::getprotobyname); add(b"getprotobynumber", sysinfo::getprotobynumber);
+    add(b"getservbyname", sysinfo::getservbyname); add(b"getservbyport", sysinfo::getservbyport);
+    add(b"stream_get_transports", sysinfo::stream_get_transports); add(b"__script_info", sysinfo::script_info);
     add(b"strrev", string::strrev);
     add(b"str_rot13", string::str_rot13);
     add(b"str_contains", string::str_contains);
@@ -571,7 +576,7 @@ pub fn registry() -> Registry {
     add(b"log10", math::log10);
     add(b"log1p", math::ln_1p);
     add(b"hypot", math::hypot);
-    add(b"fmod", math::fmod);
+    add(b"fmod", math::fmod); add(b"fpow", math::fpow);
     add(b"deg2rad", math::deg2rad);
     add(b"rad2deg", math::rad2deg);
     add(b"pi", math::pi);
