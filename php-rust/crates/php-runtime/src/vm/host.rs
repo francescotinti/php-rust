@@ -4792,7 +4792,7 @@ impl<'m> super::Vm<'m> {
         // wrapper keys appear depends on HOW it was opened: fopen("compress.
         // zlib://…") keeps the wrapper spec as its uri → wrapper_type ZLIB + uri;
         // gzopen(path) has a plain uri → PHP omits wrapper_type and uri entirely.
-        let is_gz = s.eof_on_exhaust || matches!(s.backend, StreamBackend::GzFile { .. });
+        let is_gz = s.eof_on_exhaust || matches!(s.backend, StreamBackend::GzFile { .. }); let piped = matches!(s.backend, StreamBackend::ChildStdin(_) | StreamBackend::ChildStdout(_) | StreamBackend::ChildStderr(_)); // pipes: no wrapper/uri
         let (stream_type, seekable) = if is_gz {
             ("ZLIB", true)
         } else {
@@ -4822,7 +4822,7 @@ impl<'m> super::Vm<'m> {
         arr.insert(Key::from_bytes(b"timed_out"), Zval::Bool(false));
         arr.insert(Key::from_bytes(b"blocked"), Zval::Bool(true));
         arr.insert(Key::from_bytes(b"eof"), Zval::Bool(s.eof));
-        if !is_gz || via_zlib_wrapper {
+        if (!is_gz || via_zlib_wrapper) && !piped {
             arr.insert(
                 Key::from_bytes(b"wrapper_type"),
                 Zval::Str(PhpStr::new(wrapper.as_bytes().to_vec())),
@@ -4838,7 +4838,7 @@ impl<'m> super::Vm<'m> {
         arr.insert(Key::from_bytes(b"mode"), Zval::Str(PhpStr::new(mode)));
         arr.insert(Key::from_bytes(b"unread_bytes"), Zval::Long(0));
         arr.insert(Key::from_bytes(b"seekable"), Zval::Bool(seekable));
-        if !is_gz || via_zlib_wrapper {
+        if (!is_gz || via_zlib_wrapper) && !piped {
             arr.insert(Key::from_bytes(b"uri"), Zval::Str(PhpStr::new(s.uri.clone())));
         }
         Ok(Zval::Array(Rc::new(arr)))
