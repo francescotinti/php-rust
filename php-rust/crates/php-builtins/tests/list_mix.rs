@@ -27,3 +27,16 @@ fn consistent_nesting_runs() {
     assert!(o.fatal.is_none());
     assert_eq!(o.stdout, b"12345");
 }
+
+/// A write rooted in a constant/literal is Zend's compile error, not a run.
+#[test]
+fn temporary_write_target_is_a_compile_error() {
+    for src in [
+        "<?php enum E: int { case One = 1; } echo 'a'; E::One->value = 5;",
+        "<?php const FOO = [1]; echo 'a'; FOO[0] = 2;",
+        "<?php class K { const C = 1; } echo 'a'; K::C->x = 1;",
+    ] {
+        let f = fatal_of(src).unwrap_or_else(|| panic!("no fatal for {src}"));
+        assert!(f.contains("Cannot use temporary expression in write context"), "{src}: {f}");
+    }
+}

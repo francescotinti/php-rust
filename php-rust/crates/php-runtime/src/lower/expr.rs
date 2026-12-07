@@ -1659,6 +1659,12 @@ impl<'f> Lowerer<'f> {
                     steps: Vec::new(),
                 })
             }
+            // Constants, literals and operator results are temporaries: Zend's
+            // compile error (`E::A->value = 1`, `FOO['k'] = 1`).
+            Expression::ConstantAccess(_) | Expression::Literal(_) | Expression::MagicConstant(_) | Expression::Binary(_)
+            | Expression::Access(Access::ClassConstant(_)) | Expression::CompositeString(_) => {
+                Err(LowerError::Fatal { message: "Cannot use temporary expression in write context".into(), line })
+            }
             _ => Err(LowerError::Unsupported {
                 what: "assignment target",
                 line,
