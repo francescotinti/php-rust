@@ -61,3 +61,15 @@ mod tests {
         assert!(super::MSIGS.windows(2).all(|w| w[0].0 < w[1].0));
     }
 }
+
+/// The `parameter` dump of a first-class callable to a registry builtin
+/// (`strlen(...)`), from its signature.
+pub(super) fn closure_params(name: &[u8]) -> Vec<php_types::ClosureParam> {
+    let lc = name.strip_prefix(b"\\").unwrap_or(name).to_ascii_lowercase();
+    let Ok(i) = SIGS.binary_search_by(|(n, _)| (*n).cmp(&lc[..])) else { return Vec::new() };
+    SIGS[i].1.split(|&b| b == 0x1e).skip(1).filter_map(|p| {
+        let mut f = p.split(|&b| b == 0x1f);
+        let (name, _ty, flags) = (f.next()?, f.next()?, f.next().unwrap_or(b""));
+        Some(php_types::ClosureParam { name: name.into(), optional: flags.contains(&b'o') || flags.contains(&b'v'), by_ref: flags.contains(&b'r') })
+    }).collect()
+}

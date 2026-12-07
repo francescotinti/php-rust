@@ -251,6 +251,8 @@ pub struct ClosureParam {
     /// Parameter name *without* the leading `$`.
     pub name: Box<[u8]>,
     pub optional: bool,
+    /// By-reference: rendered `&$name`.
+    pub by_ref: bool,
 }
 
 impl Zval {

@@ -82,7 +82,7 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
-mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -7855,6 +7855,7 @@ impl<'m> Vm<'m> {
                         }
                     }
                 }
+                Zval::Closure(c) => if let Some(extra) = visited.insert(c.id).then(|| self.closure_debug_extra(c)).flatten() { stack.push(extra.clone()); map.insert(c.id, extra); },
                 _ => {}
             }
         }
@@ -17503,13 +17504,6 @@ fn relocate_attrs(attrs: &mut [crate::bytecode::CompiledAttribute], remap: &[Cla
 /// The `[parameter]` pseudo-property descriptors for a function/closure body
 /// (CLO, D-18.9): each parameter name (without `$`) and whether it is optional
 /// (no default ⇒ required). Mirrors `eval::closure_params_for`.
-pub(super) fn closure_params(func: &Func) -> Vec<ClosureParam> {
-    func.param_names
-        .iter()
-        .zip(func.param_required.iter())
-        .map(|(name, &req)| ClosureParam { name: name.clone(), optional: !req })
-        .collect()
-}
 
 /// H-70.1 (WP-70): a leaf write whose target ref-cell was BORROWED
 /// mid-statement — the walk's own guard, i.e. a reference cycle closing at

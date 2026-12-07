@@ -2915,7 +2915,7 @@ impl<'m> super::Vm<'m> {
                         .iter()
                         .find(|f| name_eq_ignore_case(&f.name, &name))
                         .map(|f| closure_params(f))
-                        .unwrap_or_default();
+                        .unwrap_or_else(|| super::builtin_sigs::closure_params(name));
                     let info = Rc::new(ClosureInfo {
                         kind: ClosureRender::Function(PhpStr::new(name.to_vec())),
                         params,

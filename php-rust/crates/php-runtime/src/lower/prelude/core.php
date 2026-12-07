@@ -538,8 +538,9 @@ class ErrorException extends Exception {
         parent::__construct($message, $code, $previous);
         $this->severity = $severity;
         // Absent filename/line keep the engine-stamped creation site.
-        if ($filename !== null) { $this->file = $filename; }
-        if ($line !== null) { $this->line = $line; }
+        // A given filename resets the line too (0 when absent), like Zend.
+        if ($filename !== null) { $this->file = $filename; $this->line = (int)$line; }
+        elseif ($line !== null) { $this->line = $line; }
     }
     final public function getSeverity() { return $this->severity; }
 }

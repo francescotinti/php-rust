@@ -827,6 +827,7 @@ impl<'f> Lowerer<'f> {
                 // concrete subclass / consumer must supply the implementation;
                 // the signature itself backs the Reflection surface.
                 ClassLikeMember::Method(m) if matches!(m.body, MethodBody::Abstract(_)) => {
+                    if !is_abstract { let (c, f) = (String::from_utf8_lossy(&name), String::from_utf8_lossy(m.name.value)); return Err(LowerError::Fatal { message: if name.contains(&b'@') { format!("Anonymous class method {f}() must not be abstract") } else { format!("Class {c} declares abstract method {f}() and must therefore be declared abstract") }, line: self.line_of(m.span()) }); }
                     abstract_req.push(m.name.value.into());
                     abstract_sigs.push(self.lower_method(m, line, &mut props)?);
                 }
