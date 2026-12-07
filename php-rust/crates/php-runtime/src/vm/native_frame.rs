@@ -154,7 +154,7 @@ impl Vm<'_> {
 
     /// Synthesize engine error `e`'s throwable at the current frames (as
     /// `unwind` would), replacing `e` by the thrown object.
-    fn eager_throwable(&mut self, e: &mut PhpError) {
+    pub(super) fn eager_throwable(&mut self, e: &mut PhpError) {
         if matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) {
             return;
         }

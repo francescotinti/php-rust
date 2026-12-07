@@ -4384,11 +4384,8 @@ impl<'m> super::Vm<'m> {
                                     }
                                 }
                             }
-                            other => {
-                                return Err(PhpError::Error(format!(
-                                    "Can use \"yield from\" only with arrays and Traversables, {} given",
-                                    other.type_name_for_error()
-                                )))
+                            _ => {
+                                return Err(PhpError::Error("Can use \"yield from\" only with arrays and Traversables".into()))
                             }
                         }
                     } else {

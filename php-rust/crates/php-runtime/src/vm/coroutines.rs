@@ -234,8 +234,11 @@ impl<'m> Vm<'m> {
         }
         self.host_calls.push((self.frames.len(), shown, args.iter().map(Zval::deref_clone).collect()));
         let mut r = self.generator_method_inner(gs_rc, &lc, args);
-        if matches!(&r, Err(e) if !matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. })) {
-            self.note_host_frame(); // an engine error of the method itself
+        if let Err(e) = &mut r {
+            if !matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) {
+                self.note_host_frame(); // an engine error of the method itself
+                self.eager_throwable(e);
+            }
         }
         r = self.host_call_leave(true, r);
         self.native_frame = None;

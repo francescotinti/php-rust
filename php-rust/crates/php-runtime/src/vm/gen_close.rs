@@ -49,8 +49,9 @@ impl<'m> Vm<'m> {
 
     fn gen_force_close(&mut self, id: u32, live: Option<Rc<RefCell<GenState>>>) -> Result<(), PhpError> {
         let Some(mut frame) = self.generators.remove(&id) else { return Ok(()) };
-        let at = frame.ip.saturating_sub(1);
-        let region = frame.func.exc_table.iter().find(|r| r.is_finally && at >= r.start as usize && at < r.end as usize).copied();
+        // ip 0: never started (its body's first op may open the try).
+        let at = frame.ip.checked_sub(1);
+        let region = at.and_then(|at| frame.func.exc_table.iter().find(|r| r.is_finally && at >= r.start as usize && at < r.end as usize).copied());
         let Some(r) = region else {
             self.gc_note_frame(&frame);
             self.recycle_frame(frame);

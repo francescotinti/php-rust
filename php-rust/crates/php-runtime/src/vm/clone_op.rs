@@ -19,6 +19,9 @@ impl Vm<'_> {
             self.frames[top].stack.push(c);
             return Ok(());
         }
+        if matches!(src, Zval::Generator(_)) {
+            return Err(PhpError::Error("Trying to clone an uncloneable object of class Generator".into()));
+        }
         let Zval::Object(o) = &src else {
             return Err(PhpError::TypeError(format!(
                 "clone(): Argument #1 ($object) must be of type object, {} given",
@@ -181,6 +184,9 @@ impl Vm<'_> {
         let Some(obj) = obj else {
             return Err(PhpError::ArgumentCountError("clone() expects at least 1 argument, 0 given".into()));
         };
+        if matches!(obj, Zval::Generator(_)) {
+            return Err(PhpError::Error("Trying to clone an uncloneable object of class Generator".into()));
+        }
         if !matches!(obj, Zval::Object(_) | Zval::Closure(_)) {
             return Err(PhpError::TypeError(format!(
                 "clone(): Argument #1 ($object) must be of type object, {} given",
