@@ -97,7 +97,7 @@ impl IniTable {
                     access,
                     settable,
                     int_typed,
-                    deprecated_off_default: name.starts_with("session.sid_"),
+                    deprecated_off_default: name.starts_with("session.sid_") || name.starts_with("assert."),
                     null_value: false,
                 },
             );
@@ -125,6 +125,12 @@ impl IniTable {
         add("max_input_vars", "1000", INI_PERDIR | INI_SYSTEM, false, false);
         add("default_socket_timeout", "60", INI_ALL, false, false);
         add("precision", "14", INI_ALL, true, false);
+        // Assertions (vm/assert.rs): bail/callback are report-only (not honoured).
+        add("zend.assertions", "1", INI_ALL, true, false);
+        add("assert.active", "1", INI_ALL, true, false);
+        add("assert.exception", "1", INI_ALL, true, false);
+        add("assert.warning", "1", INI_ALL, true, false);
+        add("assert.bail", "0", INI_ALL, false, false);
         add("highlight.comment", "#FF8000", INI_ALL, true, false);
         add("highlight.default", "#0000BB", INI_ALL, true, false);
         add("highlight.html", "#000000", INI_ALL, true, false);
@@ -461,6 +467,11 @@ impl<'m> Vm<'m> {
             return Ok(Zval::Bool(false));
         };
         if !user_settable {
+            return Ok(Zval::Bool(false));
+        }
+        // OnUpdateAssertions: -1 (compiled out) can only be switched in php.ini.
+        if name == b"zend.assertions" && (leading_long(trim_ascii(&global)) == -1) != (leading_long(trim_ascii(&value)) == -1) {
+            self.diags.push(Diag::Warning("zend.assertions may be completely enabled or disabled only in php.ini".to_string()));
             return Ok(Zval::Bool(false));
         }
         if !self.ini_session_value_ok("ini_set()", &name, &value) {

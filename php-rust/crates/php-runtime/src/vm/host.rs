@@ -458,26 +458,6 @@ impl<'m> super::Vm<'m> {
         };
         Ok(Zval::Str(PhpStr::new(msg.to_vec())))
     }
-    /// `assert($assertion, $description = null)`: when `$assertion` is falsy,
-    /// throw (the engine default `assert.exception=1`). A `Throwable` description
-    /// is rethrown as-is; any other description (including the source text the
-    /// lowerer injects for `assert($expr)`) becomes the `AssertionError` message.
-    /// A truthy assertion returns `true`.
-    pub(super) fn ho_assert(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let assertion = args.first().cloned().unwrap_or(Zval::Null);
-        if convert::to_bool(&assertion, &mut self.diags) {
-            return Ok(Zval::Bool(true));
-        }
-        match args.get(1) {
-            // A Throwable description is thrown unchanged.
-            Some(obj @ Zval::Object(_)) => Err(PhpError::Thrown(obj.clone())),
-            Some(desc) => {
-                let msg = convert::to_zstr_cast(desc, &mut self.diags).as_bytes().to_vec();
-                self.throw_assertion_error(&msg)
-            }
-            None => self.throw_assertion_error(b"assert()"),
-        }
-    }
     /// `ob_start($callback = null, $chunk_size = 0, $flags = ...)`: push a new
     /// output buffer. Subsequent output is captured into it until a matching
     /// `ob_get_clean`/`ob_end_*`. The optional callback is invoked with the
