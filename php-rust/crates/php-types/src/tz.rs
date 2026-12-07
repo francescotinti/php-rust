@@ -147,6 +147,35 @@ pub fn wall_to_epoch(name: &str, wall: i64) -> Option<i64> {
     Some(wall - off(i))
 }
 
+/// timelib `do_adjust_timezone` for a zone ID: the epoch of local `wall`. The
+/// offset in force at `wall` read as UTC, then at `wall` minus that offset, picks
+/// the side of a transition — an ambiguous fall-back time resolves to standard
+/// time east of UTC (Zurich 02:30 → +01:00) and to DST west of it (New York
+/// 01:30 → EDT); a skipped spring-forward time moves past the gap. `dst_hint` is
+/// the time struct's `dst` when it already carries the zone (`have_zone`).
+pub fn wall_to_epoch_timelib(name: &str, wall: i64, dst_hint: Option<bool>) -> Option<i64> {
+    let (cur, _) = offset_at_ex(name, wall)?;
+    let (after, after_t) = offset_at_ex(name, wall - cur.off)?;
+    let (mut actual, mut actual_t) = (after.off, after_t);
+    if let (Some(dst), true) = (dst_hint, cur.off == after.off) {
+        if cur.off >= 0 && dst && !cur.isdst {
+            let (e, et) = offset_at_ex(name, wall - cur.off - 7200)?;
+            if e.off != after.off && wall - e.off < after_t {
+                (actual, actual_t) = (e.off, et);
+            }
+        } else if cur.off <= 0 && cur.isdst && !dst {
+            let (l, lt) = offset_at_ex(name, wall - cur.off + 7200)?;
+            if l.off != after.off && wall - l.off >= lt {
+                (actual, actual_t) = (l.off, lt);
+            }
+        }
+    }
+    let in_transition = actual_t != i64::MIN
+        && wall - actual >= actual_t.saturating_add(cur.off - actual)
+        && wall - actual < actual_t;
+    Some(wall - if cur.off != actual && !in_transition { actual } else { cur.off })
+}
+
 fn zone(name: &str) -> Option<Rc<Zone>> {
     if !valid_zone_name(name) {
         return None;

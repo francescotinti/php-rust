@@ -132,7 +132,7 @@ pub(crate) fn zone_wall_to_epoch(zr: &ZoneRef, wall: i64) -> i64 {
     match zr {
         ZoneRef::Utc => wall,
         ZoneRef::Fixed { off, .. } | ZoneRef::Abbr { off, .. } => wall - off,
-        ZoneRef::Named(n) => php_types::tz::wall_to_epoch(n, wall).unwrap_or(wall),
+        ZoneRef::Named(n) => php_types::tz::wall_to_epoch_timelib(n, wall, None).unwrap_or(wall),
     }
 }
 
@@ -660,7 +660,7 @@ pub fn mktime(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let day = int_arg_or(args, 4, now.day() as i64, ctx);
     let year = fixup_two_digit_year(int_arg_or(args, 5, now.year() as i64, ctx));
     match civil_to_epoch(year, month, day, hour, minute, second) {
-        Some(wall) => Ok(Zval::Long(zone_wall_to_epoch(&zr, wall))),
+        Some(wall) => Ok(Zval::Long(crate::date_pbf::wall_to_epoch_dst(&zr, wall, Some(crate::date_pbf::dst_at(&zr, now_ts))))),
         None => Ok(Zval::Bool(false)),
     }
 }
@@ -1826,7 +1826,7 @@ pub fn strtotime(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
         Some(v) => convert::to_long_cast(v, ctx.diags),
     };
     let s = String::from_utf8_lossy(raw.as_bytes());
-    Ok(match strtotime_in(s.trim(), base, &default_zone()) {
+    Ok(match strtotime_in(s.trim(), base, &default_zone(), None) {
         Some((ts, _)) => Zval::Long(ts),
         None => Zval::Bool(false),
     })
@@ -1836,7 +1836,7 @@ pub fn strtotime(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// wall-clock times anchored in `zr`. Returns the epoch plus the display
 /// label of a zone the STRING itself carried (`None` when the prevailing
 /// zone applied) — the DateTime constructor keeps that label.
-fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef) -> Option<(i64, Option<String>)> {
+fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef, dst: Option<bool>) -> Option<(i64, Option<String>)> {
     if trimmed.is_empty() {
         return None;
     }
@@ -1871,7 +1871,7 @@ fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef) -> Option<(i64, Option<S
     if let Some((wall, zone)) = parse_absolute(trimmed).or_else(|| parse_textual(trimmed)) {
         return Some(match zone {
             Some(z) => (wall - z.off, Some(z.label)),
-            None => (zone_wall_to_epoch(zr, wall), None),
+            None => (crate::date_pbf::wall_to_epoch_dst(zr, wall, dst), None),
         });
     }
     // An absolute date/time followed by a zone abbreviation or identifier.
@@ -1882,7 +1882,7 @@ fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef) -> Option<(i64, Option<S
             wb - wb.rem_euclid(86_400) + h * 3600 + mi * 60 + s
         }));
         if let Some(wall) = wall {
-            return Some((zone_wall_to_epoch(&tz, wall), Some(label)));
+            return Some((crate::date_pbf::wall_to_epoch_dst(&tz, wall, Some(true)), Some(label)));
         }
     }
     // A bare time of day ("19:13", "18:54:46" — mysql_to_rfc3339 feeds H:i):
@@ -1891,7 +1891,7 @@ fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef) -> Option<(i64, Option<S
         let wall_base = base.saturating_add(zone_view(zr, base).off);
         let day_start = wall_base - wall_base.rem_euclid(86_400);
         let wall = day_start + h * 3600 + mi * 60 + s;
-        return Some((zone_wall_to_epoch(zr, wall), None));
+        return Some((crate::date_pbf::wall_to_epoch_dst(zr, wall, dst), None));
     }
     // timelib also accepts an absolute date/time FOLLOWED by relative tokens
     // ("2026-07-17 14:30:00+10 minutes" — WP's comment-preview window builds
@@ -1914,14 +1914,14 @@ fn strtotime_in(trimmed: &str, base: i64, zr: &ZoneRef) -> Option<(i64, Option<S
         let Some(w2) = parse_relative(rel, wall) else { continue };
         return Some(match zone {
             Some(z) => (w2 - z.off, Some(z.label)),
-            None => (zone_wall_to_epoch(zr, w2), None),
+            None => (crate::date_pbf::wall_to_epoch_dst(zr, w2, dst), None),
         });
     }
     // Relative expressions do their calendar math on the WALL clock of the
     // zone (a "+1 day" across a DST jump keeps the wall time, spending 23 or
     // 25 real hours — oracle-pinned).
     let wall_base = base.saturating_add(zone_view(zr, base).off);
-    parse_relative(&lower, wall_base).map(|w| (zone_wall_to_epoch(zr, w), None))
+    parse_relative(&lower, wall_base).map(|w| (crate::date_pbf::wall_to_epoch_dst(zr, w, dst), None))
 }
 
 /// `__tz_offset(string $zone, int $ts)` (prelude-internal): `[offset_secs,
@@ -1954,7 +1954,7 @@ pub fn __tz_wall_ts(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let wall = convert::to_long_cast(args.get(1).unwrap_or(&Zval::Null), ctx.diags);
     let label = String::from_utf8_lossy(raw.as_bytes());
     let ts = match resolve_zone(&label) {
-        Some(zr) => zone_wall_to_epoch(&zr, wall),
+        Some(zr) => crate::date_pbf::wall_to_epoch_dst(&zr, wall, args.get(2).map(|t| crate::date_pbf::dst_at(&zr, convert::to_long_cast(t, ctx.diags)))),
         None => wall,
     };
     Ok(Zval::Long(ts))
@@ -2030,7 +2030,7 @@ pub fn __strtotime_tz(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let zlabel = String::from_utf8_lossy(zraw.as_bytes());
     let zr = resolve_zone(&zlabel).unwrap_or(ZoneRef::Utc);
     let s = String::from_utf8_lossy(raw.as_bytes());
-    Ok(match strtotime_in(s.trim(), base, &zr) {
+    Ok(match strtotime_in(s.trim(), base, &zr, args.get(1).is_some_and(|v| !matches!(v, Zval::Null)).then(|| crate::date_pbf::dst_at(&zr, base))) {
         Some((ts, label)) => {
             let mut out = PhpArray::new();
             let _ = out.append(Zval::Long(ts));

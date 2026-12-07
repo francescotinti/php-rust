@@ -771,7 +771,7 @@ pub fn __date_from_format(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError
         _ => match &t.tz_id {
             Some(id) => {
                 let zr = resolve_zone(id).unwrap_or(ZoneRef::Utc);
-                (zone_wall_to_epoch(&zr, wall), id.clone())
+                (wall_to_epoch_dst(&zr, wall, Some(true)), id.clone())
             }
             None => (zone_wall_to_epoch(&now_zone, wall), zname),
         },
@@ -887,4 +887,24 @@ pub(crate) fn split_trailing_zone(s: &str) -> Option<(&str, ZoneRef, String)> {
         return Some((rest, resolve_zone(inner)?, inner.to_string()));
     }
     None
+}
+
+/// [`zone_wall_to_epoch`] with timelib's `dst` hint (`do_adjust_timezone`) of a
+/// time struct that already carries its zone: a zone ID parsed from the string
+/// leaves `dst` at TIMELIB_UNSET (non-zero → `Some(true)`); an existing
+/// DateTime (setTime, modify, add) or mktime's "now" passes its own DST flag.
+pub(crate) fn wall_to_epoch_dst(zr: &ZoneRef, wall: i64, dst: Option<bool>) -> i64 {
+    match zr {
+        ZoneRef::Named(n) => php_types::tz::wall_to_epoch_timelib(n, wall, dst).unwrap_or(wall),
+        _ => zone_wall_to_epoch(zr, wall),
+    }
+}
+
+/// timelib's `t->dst` of a time at `epoch` in `zr`.
+pub(crate) fn dst_at(zr: &ZoneRef, epoch: i64) -> bool {
+    match zr {
+        ZoneRef::Named(n) => php_types::tz::offset_at(n, epoch).is_some_and(|i| i.isdst),
+        ZoneRef::Abbr { dst, .. } => *dst,
+        _ => false,
+    }
 }

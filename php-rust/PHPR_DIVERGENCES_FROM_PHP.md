@@ -1427,13 +1427,15 @@ salvo le negazioni multi-proprietà (`[:^alnum:]`, `[:^word:]`, `[:^blank:]`), c
 non fanno backtracking catastrofico: dove php esaurisce `pcre.backtrack_limit` (false, "Backtrack limit
 exhausted") phpr risponde col match vero.
 
-### 3.47 🟡 Orari ambigui al cambio d'ora, `modify('@N')`, errori di `date_parse` (trovata 2026-12-07, branch perf-2)
+### 3.47 🟡 Stringhe relative con zona, errori di `date_parse` (trovata 2026-12-07, branch perf-2)
 
-Un orario locale ambiguo (ritorno all'ora solare, `2024-10-27 02:30` a Zurigo) in phpr prende la prima
-occorrenza; timelib (`do_adjust_timezone`, zona ID) prende l'offset in `wall - offset(wall letto come UTC)`
-salvo il test `in_transition`: a est di UTC esce l'ora solare (+01:00), a ovest l'ora legale (New York 01:30 →
-EDT). `mktime` a New York sceglie invece EST. `modify('@0')` deve passare la zona a `+00:00`. Gli errori di
-`date_parse('2024-13-45 25:61')` hanno posizioni diverse (php: 6, 11, 15).
+Risolti (branch perf-2): gli orari ambigui/saltati al cambio d'ora seguono `do_adjust_timezone` di timelib
+(`tz::wall_to_epoch_timelib`, con il suggerimento `dst`: nessuno per le stringhe senza zona, UNSET=vero per un
+ID di zona nella stringa, il DST dell'oggetto per modify/setTime/add, quello di "adesso" per mktime);
+`modify('@N')` passa a +00:00, un'altra zona nel modificatore è ignorata e una data senza ora conserva l'ora
+dell'oggetto. Restano: un'ora o un'espressione relativa seguita da offset/abbreviazione (`10:00 +05:00`,
+`tomorrow EST`, `+1 day UTC`) non si analizza; gli errori di `date_parse('2024-13-45 25:61')` hanno
+posizioni diverse (php: 6, 11, 15).
 
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 

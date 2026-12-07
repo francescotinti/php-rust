@@ -254,7 +254,7 @@ class DateTime implements DateTimeInterface {
     public function setTimestamp($timestamp) { $this->__ts = $timestamp; return $this; }
     public function setDate($year, $month, $day) {
         $w = $this->__ts + $this->getOffset();
-        $this->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year));
+        $this->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year), $this->__ts);
         return $this;
     }
     // ISO-8601 week date: week 1 holds January 4th; days overflow like setDate.
@@ -264,7 +264,7 @@ class DateTime implements DateTimeInterface {
     }
     public function setTime($hour, $minute, $second = 0) {
         $w = $this->__ts + $this->getOffset();
-        $this->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)));
+        $this->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)), $this->__ts);
         return $this;
     }
     public static function createFromFormat($format, $datetime, $timezone = null) {
@@ -285,9 +285,9 @@ class DateTime implements DateTimeInterface {
     public function modify($modifier) {
         // Relative math runs on this instance's zone (wall-clock preserving
         // across DST), not the process default.
-        $r = __strtotime_tz($modifier, $this->__ts, $this->__tz);
+        $r = __dt_modify($modifier, $this->__ts, $this->__tz);
         if ($r === false) { throw new DateMalformedStringException("DateTime::modify(): Failed to parse time string ($modifier)"); }
-        $this->__ts = $r[0];
+        [$this->__ts, $this->__tz] = $r;
         return $this;
     }
     public function add($interval) { $this->__ts = $this->__apply($interval, 1); return $this; }
@@ -307,7 +307,7 @@ class DateTime implements DateTimeInterface {
                 (int)gmdate('s', $w),
                 (int)gmdate('n', $w) + $sign * $iv->m,
                 (int)gmdate('j', $w) + $sign * $iv->d,
-                (int)gmdate('Y', $w) + $sign * $iv->y));
+                (int)gmdate('Y', $w) + $sign * $iv->y), $ts);
         }
         return $ts + $sign * ($iv->h * 3600 + $iv->i * 60 + $iv->s);
     }
@@ -501,7 +501,7 @@ class DateTimeImmutable implements DateTimeInterface {
     public function setDate($year, $month, $day) {
         $c = clone $this;
         $w = $this->__ts + $this->getOffset();
-        $c->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year));
+        $c->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year), $this->__ts);
         return $c;
     }
     public function setISODate($year, $week, $dayOfWeek = 1) {
@@ -511,7 +511,7 @@ class DateTimeImmutable implements DateTimeInterface {
     public function setTime($hour, $minute, $second = 0, $microsecond = 0) {
         $c = clone $this;
         $w = $this->__ts + $this->getOffset();
-        $c->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)));
+        $c->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)), $this->__ts);
         $c->__us = $microsecond;
         return $c;
     }
@@ -532,9 +532,9 @@ class DateTimeImmutable implements DateTimeInterface {
     public static function getLastErrors() { return __date_get_last_errors(); }
     public function modify($modifier) {
         // Relative math runs on this instance's zone (see DateTime::modify).
-        $r = __strtotime_tz($modifier, $this->__ts, $this->__tz);
+        $r = __dt_modify($modifier, $this->__ts, $this->__tz);
         if ($r === false) { throw new DateMalformedStringException("DateTimeImmutable::modify(): Failed to parse time string ($modifier)"); }
-        $c = clone $this; $c->__ts = $r[0]; return $c;
+        $c = clone $this; [$c->__ts, $c->__tz] = $r; return $c;
     }
     public function add($interval) { $c = clone $this; $c->__ts = $this->__apply($interval, 1); return $c; }
     public function sub($interval) { $c = clone $this; $c->__ts = $this->__apply($interval, -1); return $c; }
@@ -551,7 +551,7 @@ class DateTimeImmutable implements DateTimeInterface {
                 (int)gmdate('s', $w),
                 (int)gmdate('n', $w) + $sign * $iv->m,
                 (int)gmdate('j', $w) + $sign * $iv->d,
-                (int)gmdate('Y', $w) + $sign * $iv->y));
+                (int)gmdate('Y', $w) + $sign * $iv->y), $ts);
         }
         return $ts + $sign * ($iv->h * 3600 + $iv->i * 60 + $iv->s);
     }
@@ -761,4 +761,28 @@ class DatePeriod implements IteratorAggregate {
         $p->__unserialize($array);
         return $p;
     }
+}
+
+// php_date_modify: `@N` moves the object to +00:00; any other zone in the
+// modifier is ignored — its wall-clock fields stay in the object's zone.
+function __dt_modify($modifier, $ts, $tz) {
+    $r = __strtotime_tz($modifier, $ts, $tz);
+    if ($r === false) { return false; }
+    // A date without a time keeps the object's time of day (only strtotime's
+    // fill_holes zeroes it): the result ignores the base's time and the text
+    // has no time element.
+    if (!preg_match('/\d\s*:|\d\s*[ap]\.?m\b|noon|midnight|today|tomorrow|yesterday|now|^\s*@|\dT\d|\b(?:mon|tue|wed|thu|fri|sat|sun)/i', (string) $modifier)) {
+        $r2 = __strtotime_tz($modifier, $ts + 3661, $tz);
+        if ($r2 !== false && $r2[0] === $r[0]) {
+            $zr = __tz_offset($r[1] ?? $tz, $r[0]);
+            $zo = __tz_offset($tz, $ts);
+            $day = $r[0] + ($zr === false ? 0 : $zr[0]);
+            $own = $ts + ($zo === false ? 0 : $zo[0]);
+            return [__tz_wall_ts($tz, $day - ($day % 86400 + 86400) % 86400 + ($own % 86400 + 86400) % 86400, $ts), $tz];
+        }
+    }
+    if ($r[1] === null) { return [$r[0], $tz]; }
+    if (ltrim((string) $modifier)[0] === '@') { return [$r[0], '+00:00']; }
+    $zi = __tz_offset($r[1], $r[0]);
+    return [__tz_wall_ts($tz, $r[0] + ($zi === false ? 0 : $zi[0]), $ts), $tz];
 }
