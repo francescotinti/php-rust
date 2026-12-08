@@ -2886,6 +2886,7 @@ impl<'m> super::Vm<'m> {
                         let val = if cap.by_ref {
                             Zval::Ref(make_cell(&mut self.frames[top].slots[cap.src as usize]))
                         } else {
+                            self.warn_undef_rmw(top, cap.src as usize); // ZEND_BIND_LEXICAL by value: "Undefined variable"
                             read_slot(&self.frames[top].slots[cap.src as usize])
                         };
                         bound.push((cap.dst, val));

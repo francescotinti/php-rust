@@ -3226,7 +3226,7 @@ impl<'m> super::Vm<'m> {
                 "method_exists() expects exactly 2 arguments".to_string(),
             ));
         };
-        if let Zval::Closure(_) = a0.deref_clone() {
+        if matches!(a0.deref_clone(), Zval::Closure(_)) || matches!(a0.deref_clone(), Zval::Str(s) if s.as_bytes().strip_prefix(b"\\").unwrap_or(s.as_bytes()).eq_ignore_ascii_case(b"Closure")) {
             let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
             let m = m.as_bytes();
             return Ok(Zval::Bool([&b"__invoke"[..], b"bind", b"bindTo", b"call", b"fromCallable", b"getCurrent"].iter().any(|n| m.eq_ignore_ascii_case(n))));
@@ -7397,7 +7397,8 @@ impl<'m> super::Vm<'m> {
                 let _ = self.resolve_class_autoload(&name)?;
             }
         }
-        let ok = if syntax_only { Self::callable_syntax_only(&v) } else { self.is_value_callable(&v) };
+        // Syntax-only still asks an object's get_closure handler (`__invoke`).
+        let ok = if syntax_only { Self::callable_syntax_only(&v) || (matches!(v, Zval::Object(_)) && self.is_value_callable(&v)) } else { self.is_value_callable(&v) };
         Ok(Zval::Bool(ok))
     }
 
@@ -7457,6 +7458,8 @@ impl<'m> super::Vm<'m> {
                         let cls = match &c {
                             Zval::Str(cs) => Some(cs.as_bytes().to_vec()),
                             Zval::Object(o) => Some(o.borrow().class_name.as_bytes().to_vec()),
+                            Zval::Closure(_) => Some(b"Closure".to_vec()),
+                            Zval::Generator(_) => Some(b"Generator".to_vec()),
                             _ => None,
                         };
                         if let Some(mut n) = cls {

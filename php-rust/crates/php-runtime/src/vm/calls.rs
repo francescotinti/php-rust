@@ -940,7 +940,7 @@ impl<'m> Vm<'m> {
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
             let scope = self.resolve_scope_arg(it.next());
-            if self.reject_static_bind(cl, &new_this) {
+            if self.reject_static_bind(cl, &new_this) || self.reject_fake_rebind(cl, &new_this, scope) {
                 return Ok(Zval::Null);
             }
             Ok(self.rebind_closure(cl, new_this, scope))
@@ -953,6 +953,9 @@ impl<'m> Vm<'m> {
                 return Ok(Zval::Null);
             }
             let scope = Some(new_this.as_ref().and_then(object_class_id));
+            if self.reject_fake_rebind(cl, &new_this, scope) {
+                return Ok(Zval::Null);
+            }
             let rest: Vec<Zval> = it.collect();
             let bound = self.rebind_closure(cl, new_this, scope);
             self.call_callable(bound, rest)
@@ -986,7 +989,7 @@ impl<'m> Vm<'m> {
             let scope = self.resolve_scope_arg(it.next());
             match target {
                 Some(Zval::Closure(cl)) => {
-                    if self.reject_static_bind(&cl, &new_this) {
+                    if self.reject_static_bind(&cl, &new_this) || self.reject_fake_rebind(&cl, &new_this, scope) {
                         return Ok(Zval::Null);
                     }
                     Ok(self.rebind_closure(&cl, new_this, scope))
