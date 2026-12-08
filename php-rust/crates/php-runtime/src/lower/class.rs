@@ -754,6 +754,7 @@ impl<'f> Lowerer<'f> {
                         Some(i)
                     }
                     // Generator/Closure are engine-handled finals outside the class table.
+                    None if self.traits.contains_key(&pkey) => return Err(LowerError::Fatal { message: format!("Class {} cannot extend trait {}", String::from_utf8_lossy(&name), String::from_utf8_lossy(&self.traits.get(&pkey).map(|t| t.name.clone()).unwrap_or_default())), line }),
                     None if matches!(&pkey[..], b"generator" | b"closure") => {
                         let p = if pkey[0] == b'g' { "Generator" } else { "Closure" };
                         let message = format!("Class {} cannot extend final class {p}", String::from_utf8_lossy(&name));
@@ -794,6 +795,7 @@ impl<'f> Lowerer<'f> {
         let interfaces = match implements {
             Some(imp) => {
                 let names: Vec<Box<[u8]>> = imp.types.iter().map(|id| self.resolve_class(id)).collect();
+                if let Some(t) = names.iter().find_map(|n| self.traits.get(&n.to_ascii_lowercase()).filter(|_| !self.class_index.contains_key(&n.to_ascii_lowercase()[..]))) { return Err(LowerError::Fatal { message: format!("{} cannot implement {} - it is not an interface", String::from_utf8_lossy(&name), String::from_utf8_lossy(&t.name)), line }); }
                 self.resolve_interfaces(&names, line)?
             }
             None => Vec::new(),

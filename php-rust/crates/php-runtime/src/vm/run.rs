@@ -4509,7 +4509,7 @@ impl<'m> super::Vm<'m> {
                         if n.eq_ignore_ascii_case(b"closure") { return Err(PhpError::Error("Instantiation of class Closure is not allowed".into())); }
                         if n.eq_ignore_ascii_case(b"generator") { return Err(PhpError::Error("The \"Generator\" class is reserved for internal use and cannot be manually instantiated".into())); }
                     }
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => return Err(self.trait_misuse(&classval, "Cannot instantiate trait {}").unwrap_or(e)) };
                     self.check_new_ctor_access(self.frames[top].class, cid)?;
                     let obj = self.alloc_object(cid)?;
                     self.frames[top].stack.push(obj);
@@ -6119,7 +6119,7 @@ impl<'m> super::Vm<'m> {
                             }
                         }
                     } else {
-                        let cid = self.resolve_dynamic_class(&classval)?;
+                        let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => return Err(self.trait_misuse(&classval, &format!("Cannot access trait constant {{}}::{} directly", String::from_utf8_lossy(&name))).unwrap_or(e)) };
                         let Some((decl, idx)) = find_const_runtime(&self.classes, cid, &name) else {
                             // An enum case is not a `consts` thunk: materialize its
                             // interned singleton (the runtime mirror of Op::EnumCase).
