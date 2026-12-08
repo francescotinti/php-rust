@@ -26,6 +26,18 @@ impl Lowerer<'_> {
         self.compile_deprecations.push((msg, line));
     }
 
+    /// zend_check_magic_method_public: a non-public magic method only warns
+    /// ("must have public visibility") at compile time; it stays non-public.
+    pub(super) fn magic_visibility_warning(&mut self, name: &[u8], public: bool, line: Line) {
+        const MAGIC: &[&[u8]] = &[b"__get", b"__set", b"__isset", b"__unset", b"__call", b"__callstatic", b"__tostring", b"__debuginfo", b"__serialize", b"__unserialize", b"__set_state", b"__invoke", b"__sleep", b"__wakeup"];
+        if public || !MAGIC.iter().any(|m| name.eq_ignore_ascii_case(m)) {
+            return;
+        }
+        let c = self.cur_class.as_ref().or(self.cur_trait.as_ref()).map(|c| String::from_utf8_lossy(c).into_owned()).unwrap_or_default();
+        let msg = format!("{WARN}The magic method {c}::{}() must have public visibility", String::from_utf8_lossy(name));
+        self.compile_deprecations.push((msg, line));
+    }
+
     /// The function name Zend prefixes (`f()`, `C::m()`, `{closure:file:line}()`).
     fn deprecation_fn_name(&self) -> String {
         let f = self.cur_function.as_deref().unwrap_or(b"");
@@ -72,6 +84,9 @@ impl Lowerer<'_> {
 }
 
 /// Prepend the collected deprecations to the unit body (never for the prelude).
+/// Marks a collected message as a compile warning, not a deprecation.
+const WARN: &str = "\u{1}W";
+
 pub(super) fn prologue(name: &[u8], mut deps: Vec<(String, Line)>, body: Vec<Stmt>) -> Vec<Stmt> {
     if deps.is_empty() || name == b"prelude" {
         return body;
@@ -86,7 +101,11 @@ pub(super) fn prologue(name: &[u8], mut deps: Vec<(String, Line)>, body: Vec<Stm
                 kind: ExprKind::Call {
                     name: b"__deprecated_const".to_vec().into(),
                     fallback: None,
-                    args: vec![Expr { line, kind: ExprKind::Str(msg.into_bytes().into()) }, Expr { line, kind: ExprKind::Null }],
+                    args: match msg.strip_prefix(WARN) {
+                        // A compile WARNING rides the same channel, flagged by a third argument.
+                        Some(w) => vec![Expr { line, kind: ExprKind::Str(w.as_bytes().into()) }, Expr { line, kind: ExprKind::Null }, Expr { line, kind: ExprKind::Bool(true) }],
+                        None => vec![Expr { line, kind: ExprKind::Str(msg.into_bytes().into()) }, Expr { line, kind: ExprKind::Null }],
+                    },
                     named: Vec::new(),
                 },
             }) }

@@ -13889,8 +13889,7 @@ impl<'m> Vm<'m> {
             FieldBase::This => self.frames[top].this.as_ref(),
         };
         let Some(mut v) = base_val.map(|x| x.deref_clone()) else { return Ok(None) };
-        let mut i = 0usize;
-        let mut kpos = 0usize;
+        let (mut i, mut kpos, mut magic_seen) = (0usize, 0usize, false);
         while i < steps.len() {
             // Follow *initialized* proxy forwarding (no initialization).
             for _ in 0..64 {
@@ -13924,7 +13923,6 @@ impl<'m> Vm<'m> {
                     self.magic_applies(&o, name, cur, MagicKind::Get, b"__get").is_some();
                 if has_isset || has_get {
                     let rest = &steps[i + 1..];
-                    let rest_keys: Vec<Zval> = keys[kpos + step_keys..].to_vec();
                     let oid = o.borrow().id;
                     let name_z = Zval::Str(PhpStr::new(name.clone()));
                     let isset_res = if has_isset {
@@ -13975,15 +13973,10 @@ impl<'m> Vm<'m> {
                         // reads as missing.
                         empty_mode
                     } else {
-                        let gv = fetch_get(self, oid, &v, name, &name_z)?;
-                        let fs = FieldScope { classes: &self.classes, scope: cur };
-                        let leaf = field_get(&gv, rest, &mut rest_keys.into_iter(), fs);
-                        match (leaf, empty_mode) {
-                            (Some(x), false) => !matches!(x, Zval::Null | Zval::Undef),
-                            (Some(x), true) => !convert::is_true_silent(&x),
-                            (None, false) => false,
-                            (None, true) => true,
-                        }
+                        // `__get`'s value continues the walk: later steps run the protocol too (bug71359).
+                        (v, magic_seen) = (fetch_get(self, oid, &v, name, &name_z)?, true);
+                        (kpos, i) = (kpos + step_keys, i + 1);
+                        continue;
                     };
                     return Ok(Some(result));
                 }
@@ -13994,12 +13987,12 @@ impl<'m> Vm<'m> {
             let next = field_get(&v, std::slice::from_ref(step), &mut step_key_vec.into_iter(), fs);
             match next {
                 Some(nv) => v = nv,
-                None => return Ok(None),
+                None => return Ok(magic_seen.then_some(empty_mode)),
             }
             kpos += step_keys;
             i += 1;
         }
-        Ok(None)
+        Ok(magic_seen.then(|| if empty_mode { !convert::is_true_silent(&v) } else { !matches!(v, Zval::Null | Zval::Undef) }))
     }
 
     /// For the fused field ops (isset/empty/unset): when the path's LAST step
@@ -15036,7 +15029,7 @@ host_builtins! {
     b"defined" => vm.ho_defined(args),
     b"constant" => vm.ho_constant(args),
     b"token_get_all" => vm.ho_token_get_all(args),
-    b"__highlight" => vm.ho_highlight(args), b"__builtin_sig" => Ok(builtin_sigs::sig(&args)), b"__builtin_ext" => Ok(builtin_sigs::ext(&args)), b"__unserialize_prefix" => vm.ho_unserialize_prefix(args), b"__builtin_msig" => Ok(builtin_sigs::msig(&args)), b"__unset_var" => vm.ho_unset_var(args), b"__nodiscard" => vm.ho_nodiscard(args), b"__deprecated_fn" => vm.ho_deprecated_fn(args), b"__deprecated_trait" => vm.ho_deprecated_trait(args), b"__none_returned" => vm.ho_none_returned(args), b"__fiber_error" => { let m = args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default(); Err(vm.fiber_error(&m)) }, b"__void" => Ok(Zval::Null), b"popen" => vm.ho_popen(args), b"ob_list_handlers" => vm.ho_ob_list_handlers(), b"ob_implicit_flush" => vm.ho_ob_implicit_flush(args), b"pclose" => vm.ho_pclose(args), b"__deprecated_const" => { let m = args.first().map(|a| convert::to_zstr_cast(a, &mut vm.diags).as_bytes().to_vec()).unwrap_or_default(); vm.diags.push(Diag::Deprecated(String::from_utf8_lossy(&m).into_owned())); Ok(args.get(1).cloned().unwrap_or(Zval::Null)) }, b"get_defined_constants" => vm.ho_get_defined_constants(args), b"__arity_error" => Err(PhpError::ArgumentCountError(args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default())),
+    b"__highlight" => vm.ho_highlight(args), b"__builtin_sig" => Ok(builtin_sigs::sig(&args)), b"__builtin_ext" => Ok(builtin_sigs::ext(&args)), b"__unserialize_prefix" => vm.ho_unserialize_prefix(args), b"__builtin_msig" => Ok(builtin_sigs::msig(&args)), b"__unset_var" => vm.ho_unset_var(args), b"__nodiscard" => vm.ho_nodiscard(args), b"__deprecated_fn" => vm.ho_deprecated_fn(args), b"__deprecated_trait" => vm.ho_deprecated_trait(args), b"__none_returned" => vm.ho_none_returned(args), b"__fiber_error" => { let m = args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default(); Err(vm.fiber_error(&m)) }, b"__void" => Ok(Zval::Null), b"popen" => vm.ho_popen(args), b"ob_list_handlers" => vm.ho_ob_list_handlers(), b"ob_implicit_flush" => vm.ho_ob_implicit_flush(args), b"pclose" => vm.ho_pclose(args), b"__deprecated_const" => { let m = args.first().map(|a| convert::to_zstr_cast(a, &mut vm.diags).as_bytes().to_vec()).unwrap_or_default(); let m = String::from_utf8_lossy(&m).into_owned(); vm.diags.push(if args.len() > 2 { Diag::Warning(m) } else { Diag::Deprecated(m) }); Ok(args.get(1).cloned().unwrap_or(Zval::Null)) }, b"get_defined_constants" => vm.ho_get_defined_constants(args), b"__arity_error" => Err(PhpError::ArgumentCountError(args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default())),
     b"get_included_files" => vm.ho_included_files(), b"get_required_files" => vm.ho_included_files(),
     b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args), b"__date_props" => vm.ho_date_props(args),
     b"forward_static_call" => vm.ho_forward_static_call(args, false), b"forward_static_call_array" => vm.ho_forward_static_call(args, true),

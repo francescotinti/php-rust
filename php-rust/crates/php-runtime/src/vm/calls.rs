@@ -577,13 +577,21 @@ impl<'m> Vm<'m> {
             Zval::Object(ref o) => {
                 // An object is callable iff its class defines `__invoke` (D-22.7).
                 let cid = o.borrow().class_id as usize;
-                if resolve_method_runtime(&self.classes, cid, b"__invoke").is_some() {
+                if let Some((defc, midx)) = resolve_method_runtime(&self.classes, cid, b"__invoke") {
                     let top = self.frames.len() - 1;
                     let mut args = args;
                     self.settle_instance_places(top, &callee, b"__invoke", &mut args)?; // S-194 C4
+                    // zend_std_get_closure ignores `__invoke`'s visibility: dispatch
+                    // a non-public one from its declaring class's scope (bug61025).
+                    let saved = self.frames[top].class;
+                    if self.classes[defc].methods[midx].visibility != Visibility::Public {
+                        self.frames[top].class = Some(defc);
+                    }
                     // `deref: false` preserves the pre-WP-53 behaviour: no
                     // `DerefTop` ever followed the CallValue family.
-                    self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false, true)
+                    let r = self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false, true);
+                    self.frames[top].class = saved;
+                    r
                 } else {
                     Err(PhpError::Error(format!(
                         "Object of type {} is not callable",
