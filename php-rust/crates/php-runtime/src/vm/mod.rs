@@ -17588,12 +17588,12 @@ fn path_walk(cell: &mut Zval, keys: &[Zval], i: usize, last: Last, diags: &mut D
                 });
                 return Ok(PathWalk::Done(provisional));
             }
-            ensure_array(cell)?;
+            key_diag::ensure_array_d(cell, diags)?;
             let Zval::Array(rc) = cell else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let key = coerce_key_diag(k, diags).ok_or_else(|| offset_error(k))?;
-            // ONE lookup, no key clone (WP-32 B2) — semantics identical to
-            // the old contains_key + insert(Null) + get_mut composite.
+            if matches!(last, Last::OpSet { .. } | Last::IncDec { .. }) && !arr.contains_key(&key) { key_diag::undefined_key(&key, diags); } // FETCH_DIM_RW
+            // ONE lookup, no key clone (WP-32 B2): same as contains_key + insert(Null) + get_mut.
             let child = arr.slot_or_vivify(key);
             path_walk(child, keys, i + 1, last, diags, dropped, aa, refw)
         }
@@ -17646,7 +17646,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             }
         }
     }
-    ensure_array(parent)?;
+    key_diag::ensure_array_d(parent, diags)?;
     let Zval::Array(rc) = parent else { unreachable!("ensured array") };
     let arr = Rc::make_mut(rc);
     match last {
@@ -17697,7 +17697,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
                     }
                 },
                 Some(v) => v.clone(),
-                None => Zval::Null,
+                None => { key_diag::undefined_key(&k, diags); Zval::Null }
             };
             #[cfg(feature = "op-census")]
             if matches!(op, crate::hir::BinOp::Concat) {
@@ -17723,8 +17723,8 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
         }
         Last::IncDec { key, inc, pre } => {
             let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
-            // Operate through a reference element (REF-4) so an alias updates
-            // too — ONE lookup, no key clone (WP-32 B2).
+            if !arr.contains_key(&k) { key_diag::undefined_key(&k, diags); } // RW fetch of a missing key warns
+            // Operate through a reference element (REF-4) so an alias updates too — ONE lookup, no key clone (WP-32 B2).
             let slot = arr.slot_or_vivify(k);
             let cell = if let Zval::Ref(rc) = slot {
                 Rc::clone(rc)
@@ -19509,7 +19509,7 @@ mod tests {
             b"15"
         );
         // Compound on a missing element starts from NULL.
-        assert_eq!(vm_stdout(b"<?php $a['c'] += 3; echo $a['c'];"), b"3");
+        assert_eq!(vm_stdout(b"<?php @$a['c'] += 3; echo $a['c'];"), b"3");
         // Nested compound.
         assert_eq!(
             vm_stdout(b"<?php $a[0][0] = 1; $a[0][0] += 9; echo $a[0][0];"),
@@ -21111,7 +21111,7 @@ mod tests {
     #[test]
     fn compound_assign_on_property_element() {
         assert_eq!(
-            vm_stdout(b"<?php class C { public $counts = []; function bump($k) { $this->counts[$k] += 1; } } $o = new C(); $o->bump('a'); $o->bump('a'); $o->bump('b'); echo $o->counts['a'], $o->counts['b'];"),
+            vm_stdout(b"<?php class C { public $counts = []; function bump($k) { @$this->counts[$k] += 1; } } $o = new C(); $o->bump('a'); $o->bump('a'); $o->bump('b'); echo $o->counts['a'], $o->counts['b'];"),
             b"21"
         );
     }

@@ -2722,12 +2722,14 @@ impl<'m> super::Vm<'m> {
                     let rhs = self.frames[top].stack.pop().expect("AssignOpPath rhs");
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("AssignOpPath key");
+                    if let DimBase::Local(s) = *base { if self.warn_undef_rmw(top, s as usize) { self.flush_diags(self.cur_line(top))?; } } // RW fetch of an undefined container
                     let result = self.path_op(*base, top, keys, Last::OpSet { key, op: *op, rhs })?;
                     self.frames[top].stack.push(result);
                 }
                 Op::IncDecPath { base, nkeys, inc, pre } => {
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("IncDecPath key");
+                    if let DimBase::Local(s) = *base { if self.warn_undef_rmw(top, s as usize) { self.flush_diags(self.cur_line(top))?; } }
                     let result = self.path_op(*base, top, keys, Last::IncDec { key, inc: *inc, pre: *pre })?;
                     self.frames[top].stack.push(result);
                 }
@@ -6449,6 +6451,7 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
+                    self.rmw_field_key_diags(*base, top, &steps, &keys)?;
                     if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
                             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
@@ -6510,6 +6513,7 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
+                    self.rmw_field_key_diags(*base, top, &steps, &keys)?;
                     if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
                             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };

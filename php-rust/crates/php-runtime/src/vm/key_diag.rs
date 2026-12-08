@@ -8,6 +8,23 @@ use super::offset_err::illegal_offset;
 use super::{DimBase, Diags, Vm};
 use crate::bytecode::{FieldBase, FieldStep};
 
+/// [`super::arrays::ensure_array`] for a write path with a diag channel:
+/// vivifying `false` raises 8.1's deprecation.
+pub(super) fn ensure_array_d(cell: &mut Zval, diags: &mut Diags) -> Result<(), PhpError> {
+    if matches!(cell, Zval::Bool(false)) {
+        diags.push(Diag::Deprecated("Automatic conversion of false to array is deprecated".to_string()));
+    }
+    super::arrays::ensure_array(cell)
+}
+
+/// "Undefined array key K" (read and read-write fetches of a missing key).
+pub(super) fn undefined_key(k: &Key, diags: &mut Diags) {
+    diags.push(Diag::Warning(match k {
+        Key::Int(i) => format!("Undefined array key {i}"),
+        Key::Str(s) => format!("Undefined array key \"{}\"", String::from_utf8_lossy(s.as_bytes())),
+    }));
+}
+
 pub(super) const NULL_OFFSET_DEP: &str = "Using null as an array offset is deprecated, use an empty string instead";
 
 /// The diagnostics a null (deprecated) or resource (cast warning) offset raises;
@@ -90,17 +107,25 @@ impl Vm<'_> {
     /// and a resource key warns, as the write funnel does; an illegal first key
     /// on an array (or a null to autovivify) is php's TypeError.
     pub(super) fn ref_fetch_key_diags(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &[Zval]) -> Result<(), PhpError> {
-        if let (Some(FieldStep::Index), Some(k)) = (steps.first(), keys.first()) {
+        let d0 = self.diags.len();
+        if let Some(first @ (FieldStep::Index | FieldStep::Append)) = steps.first() {
             let cell = match base {
                 FieldBase::Local(s) => self.frames[top].slots.get(s as usize).map(|v| v.deref_clone()),
                 FieldBase::Global(s) => self.frames[0].slots.get(s as usize).map(|v| v.deref_clone()),
                 _ => None,
             };
-            if matches!(cell, Some(Zval::Array(_) | Zval::Null | Zval::Undef)) {
-                if let Some(e) = illegal_offset(k, "access", "on array") { return Err(e); }
+            let append = matches!(first, FieldStep::Append);
+            match cell {
+                Some(Zval::Array(_) | Zval::Null | Zval::Undef) if !append => {
+                    if let Some(e) = keys.first().and_then(|k| illegal_offset(k, "access", "on array")) { return Err(e); }
+                }
+                Some(Zval::Bool(false)) => self.diags.push(Diag::Deprecated("Automatic conversion of false to array is deprecated".to_string())),
+                Some(Zval::Bool(true) | Zval::Long(_) | Zval::Double(_)) => return Err(PhpError::Error("Cannot use a scalar value as an array".to_string())),
+                Some(Zval::Str(_)) if append => return Err(PhpError::Error("[] operator not supported for strings".to_string())),
+                Some(Zval::Str(_)) => return Err(PhpError::Error("Cannot create references to/from string offsets".to_string())),
+                _ => {}
             }
         }
-        let d0 = self.diags.len();
         let keyed = steps.iter().filter(|s| matches!(s, FieldStep::Index | FieldStep::PropDyn));
         for (s, k) in keyed.zip(keys) {
             if matches!(s, FieldStep::Index) {
@@ -120,6 +145,44 @@ impl Vm<'_> {
         self.diags.extend(dd);
         if let r @ Zval::Resource(_) = last.deref_clone() {
             let _ = key_extra_diag(&r, &mut self.diags);
+        }
+        self.stamp_diags_since(top, d0)
+    }
+}
+
+impl Vm<'_> {
+    /// A compound assignment / ++ through a field path (`$o->a['x'] += 1`) is a
+    /// FETCH_DIM_RW at every `Index` level: a missing key (or one below a
+    /// vivified level) warns "Undefined array key". Read-only pre-walk.
+    pub(super) fn rmw_field_key_diags(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &[Zval]) -> Result<(), PhpError> {
+        if !steps.iter().any(|s| matches!(s, FieldStep::Index)) {
+            return Ok(());
+        }
+        let d0 = self.diags.len();
+        let (mut ki, mut missing) = (0usize, false);
+        for (j, s) in steps.iter().enumerate() {
+            match s {
+                FieldStep::Index => {
+                    let Some(k) = super::arrays::coerce_key_silent(&keys[ki]) else { break };
+                    if !missing {
+                        match self.field_value(base, top, &steps[..j], keys[..ki].to_vec()) {
+                            Some(Zval::Array(a)) => missing = !a.contains_key(&k),
+                            Some(Zval::Null) | Some(Zval::Undef) => missing = true,
+                            // Unresolvable by a plain read (a magic `__get`, an
+                            // undefined property): left to the full path.
+                            None => break,
+                            _ => break,
+                        }
+                    }
+                    if missing {
+                        undefined_key(&k, &mut self.diags);
+                    }
+                    ki += 1;
+                }
+                FieldStep::PropDyn => ki += 1,
+                FieldStep::Prop(_) => {}
+                FieldStep::Append => break,
+            }
         }
         self.stamp_diags_since(top, d0)
     }

@@ -404,7 +404,7 @@ fn field_write_walk(
                 }
                 return Ok(WriteWalk::Done);
             }
-            ensure_array(target)?;
+            super::key_diag::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
@@ -453,7 +453,7 @@ fn field_write_walk(
                     "Cannot use object of type {cname} as array"
                 )));
             }
-            ensure_array(target)?;
+            super::key_diag::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let occupied =
@@ -928,9 +928,12 @@ pub(super) fn coerce_key_diag(v: &Zval, diags: &mut Diags) -> Option<Key> {
     }
     if let Zval::Double(d) = v {
         let l = convert::dval_to_lval(*d);
-        if !convert::is_long_compatible(*d, l) {
-            let rendered = php_types::dtoa::double_to_shortest(*d);
-            diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", String::from_utf8_lossy(&rendered))));
+        let rendered = || String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned();
+        if !convert::fits_long(*d) || d.is_nan() { // 8.5: out of range (and NAN) warns
+            diags.push(Diag::Warning(format!("The float {} is not representable as an int, cast occurred", rendered())));
+        }
+        if convert::fits_long(*d) && !convert::is_long_compatible(*d, l) {
+            diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", rendered())));
         }
         return Some(Key::Int(l));
     }
@@ -1189,6 +1192,9 @@ pub(super) fn string_offset_write(
         return Ok(target.clone());
     }
     let idx = idx as usize;
+    if idx >= 128 << 20 { // past the default memory_limit: Zend's OOM bail-out, never an abort
+        return Err(PhpError::FatalAt { msg: format!("Allowed memory size of 134217728 bytes exhausted (tried to allocate {} bytes)", idx + 1), file: Box::default(), line: 0, trace: String::new() });
+    }
     if idx >= bytes.len() {
         bytes.resize(idx + 1, b' ');
     }
@@ -1240,7 +1246,7 @@ impl<'m> Vm<'m> {
             self.gc_note(d);
         }
         self.stamp_diags_since(top, d0)?;
-        let mut result = result?;
+        let mut result = result.map_err(|e| match e { PhpError::FatalAt { msg, line: 0, .. } => PhpError::FatalAt { msg, file: Box::from(self.frame_file(top)), line: self.cur_line(top), trace: String::new() }, e => e })?;
         // H-70.1 drain: a leaf write whose target ref-cell was mid-write on
         // this very statement (a reference cycle) parks here; every walk
         // guard is gone now, so the store proceeds — Zend's semantics for a

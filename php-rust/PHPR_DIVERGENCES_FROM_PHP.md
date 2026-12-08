@@ -981,6 +981,9 @@ fixture `wp135-harness/fixtures-ap1.php` s8/s9/s12):
   scrittura non emette la Deprecated «null array offset» 8.5; `$f = false;
   $f[0] = 1` non emette la Deprecated «Automatic conversion of false to
   array» (il valore/verdetto finale è corretto in entrambi i casi).
+  **RISOLTA 2026-12-08** (perf-2): entrambe le Deprecated ora emesse
+  (vm/key_diag.rs), consegnate all'op con la sua riga — risolve anche (c)
+  per i cammini dim.
 - **(c) riga del Deprecated float-key attribuita a uno statement SUCCESSIVO
   (punto di FLUSH del canale diag)**: fixture s8 su una riga sola lo
   mascherava; spezzata (S-136) espone +1 nel probe del revisore (28 vs 27)
