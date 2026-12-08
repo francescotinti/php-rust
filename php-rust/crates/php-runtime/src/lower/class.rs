@@ -161,6 +161,7 @@ impl<'f> Lowerer<'f> {
         let mut t_props = Vec::new();
         let mut t_static = Vec::new();
         let mut t_consts = Vec::new();
+        self.check_trait_compose(&uses, t.name.value, (&props, &static_props, &consts), line)?;
         self.flatten_into(
             &uses,
             t.name.value,
@@ -290,13 +291,7 @@ impl<'f> Lowerer<'f> {
                 // FQN) so lower_unit's autoload retry can load the trait's file.
                 let lt = match self.traits.get(&tkey) {
                     Some(lt) => lt.clone(),
-                    None => {
-                        return Err(LowerError::UndefinedClass {
-                            name: self.resolve_class(tn),
-                            kind: MissingSym::Trait,
-                            line,
-                        })
-                    }
+                    None => return Err(LowerError::UndefinedClass { name: self.resolve_class(tn), kind: MissingSym::Trait, line }),
                 };
                 // Append the trait's closures and shift its methods by the offset when it
                 // comes from another unit, or always into a trait consumer; shifts compose.
@@ -850,12 +845,12 @@ impl<'f> Lowerer<'f> {
         // follow, so the instance layout / dump order matches PHP's (own props
         // before trait props).
         if !uses.is_empty() {
-            let (own_m, own_p, own_s, own_c) =
-                member_name_sets(&methods, &props, &static_props, &consts);
+            let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts);
             let mut t_methods = Vec::new();
             let mut t_props = Vec::new();
             let mut t_static = Vec::new();
             let mut t_consts = Vec::new();
+            self.check_trait_compose(&uses, &name, (&props, &static_props, &consts), line)?;
             self.flatten_into(
                 &uses,
                 &name,
@@ -1173,12 +1168,12 @@ impl<'f> Lowerer<'f> {
         if !uses.is_empty() {
             let props: Vec<crate::hir::PropDecl> = Vec::new();
             let static_props: Vec<crate::hir::StaticPropDecl> = Vec::new();
-            let (own_m, own_p, own_s, own_c) =
-                member_name_sets(&methods, &props, &static_props, &consts);
+            let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts);
             let mut t_methods = Vec::new();
             let mut t_props = Vec::new();
             let mut t_static = Vec::new();
             let mut t_consts = Vec::new();
+            self.check_trait_compose(&uses, &name, (&props, &static_props, &consts), line)?;
             self.flatten_into(
                 &uses,
                 &name,

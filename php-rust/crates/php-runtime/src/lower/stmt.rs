@@ -357,7 +357,7 @@ impl<'f> Lowerer<'f> {
                     // statement's execution instead, exactly as Zend skips early
                     // binding then (a hoisted declaration lands here too — its
                     // reserved name was dropped by `lower_class_bodies`).
-                    Err(LowerError::UndefinedClass { name, .. }) if self.deferrable(&name) => {
+                    Err(e) if (super::trait_compose::defers(&e) && self.deferrable(b"")) || matches!(&e, LowerError::UndefinedClass { name, .. } if self.deferrable(name)) => {
                         self.restore_body_ctx(ctx);
                         let fqn = join_ns(&self.cur_namespace, class.name.value);
                         StmtKind::DeclareDeferred(self.push_deferred(
@@ -750,9 +750,7 @@ impl<'f> Lowerer<'f> {
             };
             let decl = match lowered {
                 Ok(d) => d,
-                Err(LowerError::UndefinedClass { name: missing, .. })
-                    if self.deferrable(&missing) =>
-                {
+                Err(e) if (super::trait_compose::defers(&e) && self.deferrable(b"")) || matches!(&e, LowerError::UndefinedClass { name: missing, .. } if self.deferrable(missing)) => {
                     self.restore_body_ctx(ctx);
                     let key = join_ns(&self.cur_namespace, name).to_ascii_lowercase();
                     self.class_index.remove(&key);
