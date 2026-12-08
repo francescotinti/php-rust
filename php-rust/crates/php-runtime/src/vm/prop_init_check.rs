@@ -155,3 +155,37 @@ impl<'m> Vm<'m> {
         Ok(convert::to_bool(&v, &mut self.diags))
     }
 }
+
+/// zend_bad_property_name: a property name starting with NUL (a mangled
+/// private/protected key) is never addressable from PHP code.
+pub(super) fn bad_prop_name(name: &[u8]) -> Result<(), PhpError> {
+    if name.first() == Some(&0) {
+        return Err(PhpError::Error("Cannot access property starting with \"\\0\"".to_string()));
+    }
+    Ok(())
+}
+
+impl<'m> Vm<'m> {
+    /// [`bad_prop_name`] for a field path whose first step is `->$name` on an
+    /// object — unless the `kind` magic method serves the name (Zend looks the
+    /// name up silently then; inside the magic method the guard makes it loud).
+    pub(super) fn bad_dyn_prop_name(&self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &[Zval], kind: MagicKind) -> Result<(), PhpError> {
+        if let (Some(FieldStep::PropDyn), Some(Zval::Str(s))) = (steps.first(), keys.first().map(|k| k.deref_clone())) {
+            if let Some(o) = deref_object(&self.field_base_value(base, top)) {
+                return self.bad_obj_prop_name(&o, s.as_bytes(), kind);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn bad_obj_prop_name(&self, o: &Rc<RefCell<php_types::Object>>, name: &[u8], kind: MagicKind) -> Result<(), PhpError> {
+        if name.first() != Some(&0) {
+            return Ok(());
+        }
+        let m: &[u8] = match kind { MagicKind::Set => b"__set", MagicKind::Unset => b"__unset", MagicKind::Isset => b"__isset", _ => b"__get" };
+        if self.magic_applies(o, name, self.frames.last().and_then(|f| f.class), kind, m).is_some() {
+            return Ok(());
+        }
+        bad_prop_name(name)
+    }
+}

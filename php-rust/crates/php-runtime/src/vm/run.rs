@@ -3100,7 +3100,7 @@ impl<'m> super::Vm<'m> {
                     // REF-4: navigate to the place's leaf, promote it to a shared
                     // cell, and push a reference to it. Keys (for `Index` steps)
                     // were pushed in source order and sit on top of the stack.
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Get)?;
                     self.ref_fetch_key_diags(*base, top, &steps, &keys)?;
                     let cell = self.make_ref_cell(top, *base, &steps, keys)?;
                     self.frames[top].stack.push(Zval::Ref(cell));
@@ -5004,6 +5004,7 @@ impl<'m> super::Vm<'m> {
                     let nameval = self.frames[top].stack.pop().expect("PropGetDynamic name");
                     let name = convert::to_zstr(&nameval, &mut self.diags).as_bytes().to_vec();
                     let obj = self.frames[top].stack.pop().expect("PropGetDynamic object");
+                    if let Zval::Object(o) = obj.deref_clone() { self.bad_obj_prop_name(&o, &name, MagicKind::Get)?; }
                     let cur = self.frames[top].class;
                     let target = self.lazy_prop_access(obj.deref_clone(), &name, cur, Some(false), (MagicKind::Get, b"__get"))?;
                     let mut key: Cow<[u8]> = Cow::Borrowed(&name[..]);
@@ -6439,7 +6440,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::FieldAssign { base, steps, ic } => {
                     let value = self.frames[top].stack.pop().expect("FieldAssign value");
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Set)?;
                     // S-136 FD1 (criterio s136-criterio-dimwrite.md): fast
                     // path dim-write su prop al hit IC; MISS restituisce
                     // keys+value al cammino pieno INVARIATO.
@@ -6479,7 +6480,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::FieldAssignOp { base, steps, op, ic } => {
                     let rhs = self.frames[top].stack.pop().expect("FieldAssignOp rhs");
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Get)?;
                     // S-138 FD1-ext RMW (criterio s138-criterio-rmw.md): fast
                     // path a IC-hit; MISS restituisce keys al pieno INVARIATO.
                     let keys = match self.field_rmw_fast(
@@ -6494,6 +6495,17 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
+                    if let ([FieldStep::PropDyn], [k]) = (&steps[..], &keys[..]) {
+                        // `$o->$n op= v` on a `__get`-served property (like FieldIncDec).
+                        let obj = self.field_base_value(*base, top);
+                        let name: Rc<[u8]> = Rc::from(convert::to_zstr_cast(k, &mut self.diags).as_bytes());
+                        if let Some(old) = self.magic_incdec_read(&obj, &name, self.frames[top].class)? {
+                            let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                            self.frames[top].stack.push(result.clone());
+                            self.prop_set_entry::<true>(top, obj, result, &name, &crate::bytecode::PropIc::default())?;
+                            continue;
+                        }
+                    }
                     self.rmw_field_key_diags(*base, top, &steps, &keys)?;
                     if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
@@ -6542,7 +6554,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::FieldIncDec { base, steps, inc, pre, ic } => {
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Get)?;
                     // S-138 FD1-ext RMW: fast path a IC-hit (come FieldAssignOp).
                     let keys = match self.field_rmw_fast(
                         *base, top, &steps, keys, RmwArg::IncDec { inc: *inc, pre: *pre }, ic,
@@ -6730,7 +6742,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(Zval::Bool(empty));
                 }
                 Op::FieldUnset { base, steps } => {
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Unset)?;
                     // `unset($o->magic)` reached through the path walker (a
                     // dynamic name): `__unset` dispatches like Op::PropUnset —
                     // on the initialized-proxy instance, or the uninitialized
