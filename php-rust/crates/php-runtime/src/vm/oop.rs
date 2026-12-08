@@ -608,6 +608,19 @@ pub(super) fn prop_type_decl(classes: &[&CompiledClass], class: ClassId, name: &
     pi.type_hint.clone().map(|h| (pi.declaring_class, h))
 }
 
+/// `prop_type_decl` for a reference handed out to the property (S-195 p.64): a type the hint does not model (`mixed`,
+/// an intersection) is a type source all the same — it converts nothing, and a typed by-reference parameter refuses to
+/// convert the referent. Marked by the empty union, which `typed_ref_assign` skips.
+pub(super) fn prop_ref_decl(classes: &[&CompiledClass], class: ClassId, name: &[u8]) -> Option<(ClassId, TypeHint)> {
+    let pi = prop_info(classes, class, name)?;
+    let h = match (&pi.type_hint, &pi.reflect_type) {
+        (Some(h), _) => h.clone(),
+        (None, Some(_)) => TypeHint { kind: HintKind::Union(Vec::new()), nullable: true },
+        (None, None) => return None,
+    };
+    Some((pi.declaring_class, h))
+}
+
 /// A declared instance property's visibility and declaring class, or `None` if
 /// dynamic / undeclared.
 pub(super) fn prop_vis_decl(classes: &[&CompiledClass], class: ClassId, name: &[u8]) -> Option<(Visibility, ClassId)> {

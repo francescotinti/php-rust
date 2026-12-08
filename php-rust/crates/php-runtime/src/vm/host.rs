@@ -7125,7 +7125,7 @@ impl<'m> super::Vm<'m> {
                     let key_z = Zval::Str(PhpStr::new(display.clone()));
                     if by_ref {
                         let cell = prop_ref_cell(&o, &key);
-                        if let Some((decl, hint)) = prop_type_decl(&self.classes, cid, &display) {
+                        if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &display) {
                             self.register_typed_ref(&cell, &o, decl, &display, hint);
                         }
                         let mut argv = vec![Zval::Ref(cell), key_z];

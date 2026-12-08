@@ -2520,7 +2520,7 @@ impl<'m> super::Vm<'m> {
                         Zval::Array(s) => s.iter().map(|(k, v)| (k.clone(), v.deref_clone())).collect(),
                         Zval::Generator(rc) => {
                             let mut out = Vec::new();
-                            self.ensure_started(&rc)?;
+                            self.gen_rewind(&rc)?;
                             loop {
                                 let (k, v, done) = {
                                     let g = rc.borrow();
@@ -3282,7 +3282,10 @@ impl<'m> super::Vm<'m> {
                         Zval::Object(_) => {
                             IterState::ObjVals { obj: deref.clone(), scope, yielded: Vec::new() }
                         }
-                        _ => IterState::ByVal { entries: snapshot_entries(&iterable), pos: 0 },
+                        _ => {
+                            if !matches!(deref, Zval::Array(_)) { self.foreach_non_iterable(top, &deref)?; }
+                            IterState::ByVal { entries: snapshot_entries(&iterable), pos: 0 }
+                        }
                     };
                     self.frames[top].iters.push(it_state);
                 }
@@ -3303,7 +3306,7 @@ impl<'m> super::Vm<'m> {
                         if was_primed {
                             self.resume_generator(&rc, Zval::Null)?;
                         } else {
-                            self.ensure_started(&rc)?;
+                            self.gen_rewind(&rc)?;
                         }
                         let (k, v, done) = {
                             let gs = rc.borrow();
@@ -3506,7 +3509,10 @@ impl<'m> super::Vm<'m> {
                     // REF-3: snapshot the source's keys once; each step rebinds the
                     // live element/property by reference. A plain object binds each
                     // visible property by reference (ObjRefs); an array uses ByRef.
+                    if matches!(self.frames[top].slots[*source as usize], Zval::Undef) { self.rw_undef(top, *source as usize)?; }
                     let src = self.frames[top].slots[*source as usize].deref_clone();
+                    if let Zval::Generator(rc) = &src { self.iter_init_ref_gen(top, rc)?; continue; }
+                    if !matches!(src, Zval::Array(_) | Zval::Object(_)) { self.foreach_non_iterable(top, &src)?; }
                     // A by-ref foreach over a lazy object initializes it first
                     // (PHP 8.4); a proxy then iterates its real instance.
                     let src = if deref_object(&src).is_some_and(|o| o.borrow().lazy.is_some()) {
@@ -3529,6 +3535,10 @@ impl<'m> super::Vm<'m> {
                     // storage cell — or, for a hooked property, to the cell its
                     // `&get` hook returns (a by-value get hook is a fatal). The
                     // entry list is recomputed live, like `IterState::ObjVals`.
+                    if matches!(self.frames[top].iters.last(), Some(IterState::Gen { .. })) {
+                        if self.gen_ref_next(top, *value, *key)? { self.frames[top].ip = *end as usize; }
+                        continue;
+                    }
                     if matches!(self.frames[top].iters.last(), Some(IterState::ObjRefs { .. })) {
                         let bound = loop {
                             let (obj, entry) = {
@@ -3559,7 +3569,7 @@ impl<'m> super::Vm<'m> {
                                             // A typed property's cell keeps
                                             // enforcing its type through `$v`.
                                             let cid = o.borrow().class_id as usize;
-                                            if let Some((decl, hint)) = prop_type_decl(&self.classes, cid, &display) {
+                                            if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &display) {
                                                 self.register_typed_ref(&cell, &o, decl, &display, hint);
                                             }
                                             break Some((cell, display));

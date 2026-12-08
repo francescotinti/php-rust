@@ -788,6 +788,7 @@ impl<'m> Vm<'m> {
                 self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
             }
             c @ Zval::Closure(_) if Self::is_closure_invoke(c, &method) => self.invoke_value(c.clone(), args),
+            g @ Zval::Generator(_) => self.method_call(top, g.clone(), &method, args, None, false),
             _ => Err(not_callable()),
         };
 
@@ -1084,8 +1085,8 @@ impl<'m> Vm<'m> {
 
     #[cold]
     #[inline(never)]
-    fn byref_widen_error(&mut self, func: &Func, i: usize, hint: &TypeHint, call_line: Line) -> PhpError {
-        self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), hint, "int", call_line)
+    fn byref_widen_error(&mut self, func: &Func, i: usize, hint: &TypeHint, given: &str, call_line: Line) -> PhpError {
+        self.arg_type_error(func, i + 1, func.param_names.get(i).map(|n| &n[..]), hint, given, call_line)
     }
 
 
@@ -1181,9 +1182,16 @@ impl<'m> Vm<'m> {
     }
 
     /// Whether `[v, m]` names the `__invoke` of a closure value: every closure
-    /// has one, although `Closure` is not a class with a method table here.
+    /// has one, although `Closure` is not a class with a method table here. So it is for the methods of a
+    /// `Generator` value, or of the class named `Generator` (S-195 p.63).
     pub(super) fn is_closure_invoke(v: &Zval, m: &[u8]) -> bool {
-        matches!(v, Zval::Closure(_)) && m.eq_ignore_ascii_case(b"__invoke")
+        const GEN: [&[u8]; 8] = [b"current", b"key", b"next", b"valid", b"rewind", b"send", b"throw", b"getreturn"];
+        match v {
+            Zval::Closure(_) => m.eq_ignore_ascii_case(b"__invoke"),
+            Zval::Generator(_) => GEN.iter().any(|g| m.eq_ignore_ascii_case(g)),
+            Zval::Str(s) => s.as_bytes().eq_ignore_ascii_case(b"generator") && GEN.iter().any(|g| m.eq_ignore_ascii_case(g)),
+            _ => false,
+        }
     }
 
     /// Built-in methods on a closure value: `$c->bindTo($newThis)` (rebind) and
@@ -1681,7 +1689,12 @@ impl<'m> Vm<'m> {
                         if let Zval::Ref(cell) = &self.frames[top].slots[i] {
                             // S-195: the strict union widening (int to float) is for values passed by copy; through a reference the argument is refused, as before the cure.
                             if strict && matches!(c, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) && matches!(&*cell.borrow(), Zval::Long(_)) {
-                                return Err(self.byref_widen_error(func, i, &hint, call_line)); // the condition of `undo_ref_widen`
+                                return Err(self.byref_widen_error(func, i, &hint, "int", call_line)); // the condition of `undo_ref_widen`
+                            }
+                            // S-195 p.64: a reference some typed property holds is never converted (Zend: "We cannot have conversions for typed refs").
+                            if !self.typed_refs.is_empty() && std::mem::discriminant(&*cell.borrow()) != std::mem::discriminant(&c) && self.typed_ref_live(cell) {
+                                let given = cell.borrow().value_name_for_error().to_string();
+                                return Err(self.byref_widen_error(func, i, &hint, &given, call_line));
                             }
                             if !strict && matches!(c, Zval::Double(_)) { byref_str_reads_int(&cell.borrow(), &hint, &mut self.diags, &mut c); }
                             *cell.borrow_mut() = c;

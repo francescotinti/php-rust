@@ -163,6 +163,9 @@ impl<'m> Vm<'m> {
         let var = |at: usize| matches!(f.ops.get(at), Some(Op::LoadVar { .. } | Op::LoadSlot(_)));
         let key = matches!(f.ops.get(ip), Some(Op::LoadVarPushConst { .. })) && matches!(f.ops.get(ip + 1), Some(Op::Yield { has_key: true }))
             || var(ip) && var(ip + 1) && matches!(f.ops.get(ip + 2), Some(Op::Yield { has_key: true }));
+        // (a plain-variable key is loaded AFTER the value and swapped under it: `<value>; LoadVar k; Swap; Yield`)
+        let sw = |at: usize| matches!(f.ops.get(at), Some(Op::Swap)) && matches!(f.ops.get(at + 1), Some(Op::Yield { has_key: true }));
+        let key = key || sw(ip) || var(ip) && (sw(ip + 1) || var(ip + 1) && sw(ip + 2));
         if (var(ip) && leave(ip + 1)) || key || &f.file[..] == b"prelude" {
             return Ok(());
         }

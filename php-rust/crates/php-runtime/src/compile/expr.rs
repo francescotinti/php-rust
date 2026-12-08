@@ -864,17 +864,18 @@ impl<'a> super::FnCompiler<'a> {
                 // S-195: a delivery point before suspending; YIELD reads a plain variable itself (its warning is the resumer's).
                 let plain = key.iter().chain(value.iter()).all(|e| matches!(e.kind, ExprKind::Var { .. } | ExprKind::Null { .. } | ExprKind::Bool { .. } | ExprKind::Int { .. } | ExprKind::Float { .. } | ExprKind::Str { .. })) && key.iter().chain(value.iter()).any(|e| matches!(e.kind, ExprKind::Var { .. }));
                 if plain { self.diag_point(); }
-                if let Some(k) = key {
-                    self.expr(k)?;
-                }
+                // YIELD reads a plain-variable key itself, after its value operand: its warning comes second.
+                let late_key = matches!(key.as_deref(), Some(Expr { kind: ExprKind::Var(_), .. })) && value.as_deref().is_some_and(|v| !matches!(v.kind, ExprKind::Null { .. } | ExprKind::Bool { .. } | ExprKind::Int { .. } | ExprKind::Float { .. } | ExprKind::Str { .. }));
+                if let (Some(k), false) = (key, late_key) { self.expr(k)?; }
                 match value {
-                    Some(v) => self.expr(v)?,
+                    Some(v) => self.yield_value(v)?,
                     None => {
                         let null = self.konst(Const::Null);
                         self.emit(Op::PushConst(null));
                     }
                 }
                 if !plain { self.diag_point(); }
+                if let (Some(k), true) = (key, late_key) { self.expr(k)?; self.emit(Op::Swap); }
                 self.emit(Op::Yield { has_key: key.is_some() });
             }
             ExprKind::YieldFrom(delegate) => {

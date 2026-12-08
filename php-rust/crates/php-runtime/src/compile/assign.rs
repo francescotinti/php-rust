@@ -967,6 +967,67 @@ impl<'a> super::FnCompiler<'a> {
         Err(CompileError::Unsupported("`??=` on this place".into()))
     }
 
+    /// The value of a `yield`. In a by-reference generator (`function &g()`) a variable is yielded as a reference to
+    /// it — created when it is not there, without a word; anything else raises the notice and goes by value.
+    pub(super) fn yield_value(&mut self, v: &Expr) -> R<()> {
+        if !self.returns_ref {
+            return self.expr(v);
+        }
+        match super::expr_field_place(v) {
+            Some(place) if !matches!(place.steps.last(), Some(PlaceStep::Append)) => {
+                let (base, steps) = self.field_path(&place)?;
+                self.emit(Op::MakeRef { base, steps: steps.into() });
+            }
+            _ => {
+                self.expr(v)?;
+                let k = self.konst(Const::Str(php_types::PhpStr::new(&b"Only variable references should be yielded by reference"[..])));
+                self.emit(Op::EmitNotice(k));
+            }
+        }
+        Ok(())
+    }
+
+    /// `foreach (<source> as &$v)` over a source that is neither a plain variable nor a static property: a place is
+    /// aliased into a temporary; any other value is held by one and iterated by reference all the same (a
+    /// by-reference generator, the properties of an object: S-195 p.64).
+    pub(super) fn foreach_ref_other(&mut self, iter: &Expr, value: crate::hir::Slot, key: Option<crate::hir::Slot>, body: &[Stmt]) -> R<()> {
+        let (tmp, held);
+        if let Some(place) = super::expr_field_place(iter) {
+            held = false;
+            let (base, steps) = self.field_path(&place)?;
+            self.emit(Op::MakeRef { base, steps: steps.into() });
+            tmp = self.alloc_temp();
+            self.emit(Op::BindRefTo { base: FieldBase::Local(tmp), steps: [].into() });
+            self.emit(Op::Pop);
+        } else {
+            held = true;
+            self.expr(iter)?;
+            tmp = self.alloc_temp();
+            self.emit(Op::StoreSlot(tmp));
+        }
+        self.emit(Op::IterInitRef(tmp));
+        let cont = self.here();
+        let fetch = self.emit(Op::IterNextRef { value, key, end: Addr::MAX });
+        self.loops.push(super::LoopCtx { has_iter: true, ..super::LoopCtx::default() });
+        self.opaque_block(body)?;
+        self.emit(Op::Jump(cont));
+        let exhaust = self.here();
+        self.patch(fetch, Op::IterNextRef { value, key, end: exhaust });
+        self.emit(Op::IterPop);
+        let after = self.here();
+        if held {
+            // The temporary dies with the loop, as Zend's FE_FREE frees it (what only it held is destroyed here).
+            let k = self.konst(Const::Null);
+            self.emit(Op::PushConst(k));
+            self.emit(Op::StoreSlot(tmp));
+        } else {
+            self.clear_temp_binding(tmp);
+        }
+        self.free_temp();
+        self.close_loop(cont, after);
+        Ok(())
+    }
+
     /// `$GLOBALS['x']` read the isset way: `null` without a word when the global is not set (`LoadGlobal` warns).
     pub(super) fn global_silent(&mut self, s: crate::hir::Slot) {
         self.emit(Op::IssetPath { base: DimBase::Global(s), nkeys: 0 });

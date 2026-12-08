@@ -371,3 +371,26 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
 - Esito pin G18 `587ca3d73d4a6720`: batteria rc 0 (due denti interni che fissavano il silenzio sbagliato portati a
   `@`); sonde 2012, 0 morsi contro s192 e 0 contro G17 (uguali all'oracolo 166.628 → 166.965); fuzz 74 cartelle, 0
   morsi di blocco; secondarie 56 (erano 60).
+- Cura 32 (forma 64) — iteratori e generatori. Criterio scritto prima delle cifre, uguale a PHP 8.5.7 su: (1) un
+  metodo di `Iterator`/`IteratorAggregate` che lancia dentro un `foreach` (l'iteratore viene liberato, il ciclo
+  esterno prosegue sano); (2) `Generator::throw` (16 forme: non avviato, finito, dentro `try`/`finally`, delegato
+  a `yield from`, argomento non Throwable); i metodi del generatore come callable (`[$g,'send']`,
+  `call_user_func`, `is_callable`); (3) generatori per riferimento (`function &g()`): `yield $var` consegna un
+  riferimento, `foreach (g() as &$v)` scrive attraverso, l'Exception se il generatore non è dichiarato `&`, la
+  notice «Only variable references should be yielded by reference»; (4) `foreach (<temporaneo> as &$v)` (chiamata,
+  letterale, ternario, proprietà di un oggetto temporaneo) con il temporaneo distrutto a fine ciclo; (5) l'avviso
+  «foreach() argument must be of type array|object, X given» (per valore e per riferimento) e «Undefined variable»
+  su `foreach ($u as &$v)`; (6) un generatore già avanzato o chiuso non si riavvolge (`foreach`, spread: «Cannot
+  rewind a generator that was already run» / «Cannot traverse an already closed generator»); la chiave di
+  `yield $k => expr` letta dopo il valore; (7) un riferimento che una proprietà tipizzata (anche `mixed`) tiene
+  in questo momento non viene mai convertito da un parametro tipizzato per riferimento: TypeError dell'argomento
+  (prima: conversione scritta attraverso, o lasciata a metà). Residui dichiarati: `foreach (f() as &$v)` con `f`
+  che ritorna per riferimento (itera una copia); `$g->m(...)` e `Closure::fromCallable([$g,'m'])`; reflection
+  della classe `Generator`; il fatale di compilazione di `yield from` in un generatore per riferimento;
+  `Fiber::throw`; un
+  riferimento tipizzato ottenuto da `&__get`/`&offsetGet` (non registrato come sorgente). Costo annotato per la
+  fase 2: un test in più in testa a `IterNextRef`, una scansione di `typed_refs` quando un parametro per
+  riferimento converte.
+- Esito pin G19 `01fd282b40a7f7ef`: batteria rc 0 (un dente interno che fissava il silenzio di `foreach (null …)`
+  ora attende l'avviso); sonde 2020, 0 morsi contro s192 e 0 contro G18 (uguali all'oracolo 167.015 → 167.416);
+  fuzz 0 morsi di blocco; secondarie 33 (erano 56).

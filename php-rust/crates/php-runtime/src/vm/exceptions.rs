@@ -488,6 +488,11 @@ impl<'m> Vm<'m> {
                 // `IterNext` before it whose exhaustion lies after it), and what stands above the depth at the `try`.
                 let f = &self.frames[top];
                 let above = f.iters.len().saturating_sub(r.iters as usize);
+                // A method of a user `Iterator` threw (S-195 p.63): its `IterNext` had wound `ip` back onto itself to
+                // run again when the call returned, so the op at fault is the one AT `ip` — that loop is open too.
+                let rerun = matches!(f.func.ops.get(f.ip), Some(Op::IterNext { .. } | Op::IterNextRef { .. }))
+                    && matches!(f.iters.last(), Some(super::IterState::Object { stage, .. }) if !matches!(stage, super::ObjStage::NeedNext | super::ObjStage::Start));
+                let faulting = if rerun { f.ip } else { faulting };
                 let open = |o: &&Op| matches!(o, Op::IterNext { end, .. } | Op::IterNextRef { end, .. } if faulting < *end as usize);
                 let around = if above == 0 { 0 } else { f.func.ops.get(r.start as usize..=faulting).map_or(0, |s| s.iter().filter(open).count()) };
                 let freed = if above == around { above } else { 0 };

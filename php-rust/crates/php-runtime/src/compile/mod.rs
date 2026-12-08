@@ -1236,27 +1236,7 @@ impl<'a> FnCompiler<'a> {
                             return Ok(());
                         }
                     }
-                    if let Some(place) = expr_field_place(iter) {
-                        let (base, steps) = self.field_path(&place)?;
-                        self.emit(Op::MakeRef { base, steps: steps.into() });
-                        let tmp = self.alloc_temp();
-                        self.emit(Op::BindRefTo { base: FieldBase::Local(tmp), steps: [].into() });
-                        self.emit(Op::Pop);
-                        self.emit(Op::IterInitRef(tmp));
-                        let cont = self.here();
-                        let fetch = self.emit(Op::IterNextRef { value: *value, key: *key, end: Addr::MAX });
-                        self.loops.push(LoopCtx { has_iter: true, ..LoopCtx::default() });
-                        self.opaque_block(body)?;
-                        self.emit(Op::Jump(cont));
-                        let exhaust = self.here();
-                        self.patch(fetch, Op::IterNextRef { value: *value, key: *key, end: exhaust });
-                        self.emit(Op::IterPop);
-                        let after = self.here();
-                        self.clear_temp_binding(tmp);
-                        self.free_temp();
-                        self.close_loop(cont, after);
-                        return Ok(());
-                    }
+                    return self.foreach_ref_other(iter, *value, *key, body);
                 }
                 self.expr(iter)?;
                 self.emit(Op::IterInit);

@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod main_temps; mod rw_fetch; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -11153,7 +11153,7 @@ impl<'m> Vm<'m> {
                 if elems.len() != 2 {
                     return false;
                 }
-                let Zval::Str(m) = &elems[1] else { return false }; if Self::is_closure_invoke(&elems[0], m.as_bytes()) { return true; }
+                let Zval::Str(m) = &elems[1] else { return false }; if !matches!(elems[0], Zval::Str(_)) && Self::is_closure_invoke(&elems[0], m.as_bytes()) { return true; }
                 match self.class_id_from_value(&elems[0]) {
                     Some(cid) => {
                         let is_obj = matches!(elems[0], Zval::Object(_));
@@ -13497,7 +13497,7 @@ impl<'m> Vm<'m> {
                 .collect()),
             Zval::Generator(rc) => {
                 let mut out = Vec::new();
-                self.ensure_started(&rc)?;
+                self.gen_rewind(&rc)?;
                 loop {
                     let (k, v, done) = {
                         let g = rc.borrow();
@@ -14493,7 +14493,7 @@ impl<'m> Vm<'m> {
         // initialized proxy's INSTANCE (unset purges by that identity).
         let Some(o) = base_val.map(|v| self.proxy_view(v)).as_ref().and_then(deref_object) else { return };
         let cid = o.borrow().class_id as usize;
-        if let Some((decl, hint)) = prop_type_decl(&self.classes, cid, name) {
+        if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, name) {
             self.register_typed_ref(cell, &o, decl, name, hint);
         }
     }
@@ -14513,7 +14513,7 @@ impl<'m> Vm<'m> {
             .filter(|t| {
                 t.cell.strong_count() > 0
                     && std::ptr::eq(t.cell.as_ptr(), ptr)
-                    && t.obj.strong_count() > 1
+                    && t.obj.strong_count() > 1 && !matches!(&t.hint.kind, HintKind::Union(m) if m.is_empty())
             })
             .map(|t| (t.hint.clone(), t.class_name.clone(), t.prop.clone()))
             .collect();
@@ -19506,7 +19506,7 @@ mod tests {
 
     #[test]
     fn foreach_over_non_array_is_empty() {
-        assert_eq!(vm_stdout(b"<?php foreach (null as $v) echo $v; echo 'done';"), b"done");
+        assert!(vm_stdout(b"<?php foreach (null as $v) echo $v; echo 'done';").ends_with(b"null given in test.php on line 1\ndone")); // S-195 p.64: warns, as PHP
     }
 
     #[test]
