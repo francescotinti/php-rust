@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod main_temps; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -931,6 +931,7 @@ pub fn vm_new<'m>(
     // implicit HTML namespace. Registered here because it is namespace-
     // qualified (the lowering's engine-constant fold is for global names).
     vm.constants.insert(b"Dom\\HTML_NO_DEFAULT_NS".to_vec(), Zval::Long(2_147_483_648));
+    if !vm.seed_globals.is_empty() { main_temps::pad_seed(&mut vm.seed_globals, &module.main); }
     vm.frames.push(Frame::new(&module.main, module));
     vm
 }
@@ -6625,7 +6626,7 @@ impl<'m> Vm<'m> {
             );
             if caller == 0 {
                 let n = n_named.min(self.frames[0].slots.len());
-                for i in 0..n {
+                for i in (0..n).filter(|&i| !main_temps::reserved(&self.seed_globals, i)) {
                     frame.slots[i] = Zval::Ref(make_cell_bridge(&mut self.frames[0].slots[i]));
                 }
             } else {
@@ -9254,6 +9255,7 @@ impl<'m> Vm<'m> {
         if self.seed_globals.is_empty() {
             self.seed_globals =
                 self.frames[0].func.slot_names.iter().map(|n| n.clone()).collect();
+            main_temps::pad_seed(&mut self.seed_globals, self.frames[0].func);
             if let Some(i) = self.seed_globals.iter().position(|n| n.as_ref() == name) {
                 return i;
             }

@@ -538,6 +538,7 @@ impl<'m> super::Vm<'m> {
             Some(v) => v,
             None => self.binary_value_ab(b, lhs, rhs)?,
         };
+        if self.diags_rendered < self.diags.len() { self.diag_after_op(top, ip)?; } // delivered before the store, as Zend
         // il valore corrente del dst muore nello store
         dcn!(BinarySTDst: &self.frames[top].slots[dst as usize]);
         self.reg_store_slot(top, dst, res)
@@ -690,6 +691,7 @@ impl<'m> super::Vm<'m> {
         if matches!(lhs, Zval::Object(_)) { lhs = Zval::Str(self.vm_stringify(&lhs)?); } // `__toString`, left then right
         if matches!(rhs, Zval::Object(_)) { rhs = Zval::Str(self.vm_stringify(&rhs)?); }
         let v = self.binary_value_ab(BinOp::Concat, lhs, rhs)?;
+        if self.diags_rendered < self.diags.len() { self.flush_now(top)?; } // delivered before the store (Zend bug81705)
         let mut stored = v.clone();
         if !self.typed_refs.is_empty() {
             if let Zval::Ref(cell) = &self.frames[top].slots[s as usize] {
@@ -1223,6 +1225,7 @@ impl<'m> super::Vm<'m> {
                 self.diags.push(Diag::Deprecated(format!(
                     "Creation of dynamic property {cls}::${prop} is deprecated"
                 )));
+                self.flush_now(top)?; // before the write, as Zend: a handler that touches the property is overwritten
             }
             // Typed-property write enforcement: coerce the value to the
             // property's declared type (or TypeError). The assignment
@@ -2741,7 +2744,8 @@ impl<'m> super::Vm<'m> {
                     let rhs = self.frames[top].stack.pop().expect("AssignOpPath rhs");
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("AssignOpPath key");
-                    let result = self.path_op(*base, top, keys, Last::OpSet { key, op: *op, rhs })?;
+                    let last = self.concat_last(*base, top, &keys, key, *op, rhs)?;
+                    let result = self.path_op(*base, top, keys, last)?;
                     self.frames[top].stack.push(result);
                 }
                 Op::IncDecPath { base, nkeys, inc, pre } => {
@@ -5337,7 +5341,7 @@ impl<'m> super::Vm<'m> {
                             return Err(err);
                         }
                     }
-                    let old = read_property_at(&obj, &key, slot_idx, &mut self.diags);
+                    let old = self.rmw_old(top, &obj, &key, slot_idx, &name)?;
                     let mut newv = old.clone();
                     if *inc {
                         ops::increment(&mut newv, &mut self.diags)?;

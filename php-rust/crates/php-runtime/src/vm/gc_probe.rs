@@ -302,9 +302,10 @@ impl<'m> Vm<'m> {
             let open: Vec<usize> = ops.iter().take(at).enumerate().filter_map(around).collect();
             if open.len() >= iters.len() {
                 let open = &open[open.len() - iters.len()..];
-                order.sort_by_key(|&j| match ops[open[j]..at].iter().rposition(|o| matches!(o, Op::Ret | Op::ParkReturn)) {
-                    Some(r) => (open[j] + r, iters.len() - j),
-                    None => (open[j], 0),
+                order.sort_by_key(|&j| {
+                    let ret = ops[open[j]..at].iter().rposition(|o| matches!(o, Op::Ret | Op::ParkReturn));
+                    let ret = ret.map(|r| (open[j] + r, iters.len() - j));
+                    ret.max(early_pop(ops, open[j], at).map(|p| (p, 0))).unwrap_or((open[j], 0))
                 });
             }
         }
@@ -322,6 +323,27 @@ impl<'m> Vm<'m> {
         }
     }
 
+}
+
+/// The last op before `at` that frees the variable of the loop starting at `lp` on a way OUT of it that Zend frees
+/// early too: a `goto`, or a `break`/`continue` aimed at an outer loop (a `break` to the loop's own exit frees it
+/// there). The live range of the variable starts again after it. A run of `IterPop` frees innermost first.
+fn early_pop(ops: &[Op], lp: usize, at: usize) -> Option<usize> {
+    let end = |i: usize| match &ops[i] {
+        Op::IterNext { end, .. } | Op::IterNextRef { end, .. } => Some(*end as usize),
+        _ => None,
+    };
+    let run = |o: &Op| matches!(o, Op::IterPop | Op::Sweep { .. });
+    let own_end = |p: usize| (0..p).any(|i| end(i) == Some(p)); // the pop a loop ends with frees nothing early
+    (lp + 1..at).rev().filter(|&p| matches!(ops[p], Op::IterPop) && !own_end(p)).find(|&p| {
+        let nth = ops[..p].iter().rev().take_while(|o| run(o)).filter(|o| matches!(o, Op::IterPop)).count();
+        let popped = (0..p).rev().filter(|&i| end(i).is_some_and(|e| p < e)).nth(nth);
+        let own_exit = matches!(ops[p..].iter().find(|o| !run(o)), Some(Op::Jump(t)) if Some(*t as usize) == end(lp).map(|e| e + 1));
+        popped == Some(lp) && !own_exit
+    })
+}
+
+impl<'m> Vm<'m> {
     /// A run the host drove (a builtin's callback, `__toString`, a hook…) has returned: what its light sweeps demoted goes
     /// back to the buffer as a seed. The builtin may be holding it in an argument it drops with no note when it
     /// returns (`array_map($f, [new D])`): the statement's own sweep must look at it again, not the next main sweep.

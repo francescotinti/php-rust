@@ -983,11 +983,12 @@ impl<'a> super::FnCompiler<'a> {
             // target contributes its post-mutation value:
             // [obj] → Dup → rhs → Swap → PropGet → Swap → Binary → PropSet.
             self.emit(Op::Dup); // [obj, obj]
-            self.assign_op_rhs(op, rhs)?; // [obj, obj, rhs]
+            self.expr(rhs)?; // [obj, obj, rhs]
             self.emit(Op::Swap); // [obj, rhs, obj]
             self.emit(Op::PropGet { name: name.clone().into(), ic: PropIc::default() }); // [obj, rhs, val]
             if op == crate::hir::BinOp::Concat { self.emit(Op::Stringify); } // an object held there: its `__toString`
             self.emit(Op::Swap); // [obj, val, rhs]
+            if op == crate::hir::BinOp::Concat && !matches!(&rhs.kind, ExprKind::Str(_) | ExprKind::Binary(crate::hir::BinOp::Concat, ..)) { self.emit(Op::Stringify); } // converted after the fetch, left then right, as Zend
             self.emit_binary(op);
             self.emit(Op::PropSet { name: name.into(), ic: PropIc::default() });
             return Ok(());
@@ -1001,10 +1002,11 @@ impl<'a> super::FnCompiler<'a> {
         if let PlaceBase::Global(s) = place.base {
             if place.steps.is_empty() {
                 // `$GLOBALS['x'] op= rhs` (RHS first, like every ASSIGN_OP).
-                self.assign_op_rhs(op, rhs)?;
+                self.expr(rhs)?;
                 self.emit(Op::LoadGlobal(s));
                 if op == crate::hir::BinOp::Concat { self.emit(Op::Stringify); }
                 self.emit(Op::Swap);
+                if op == crate::hir::BinOp::Concat && !matches!(&rhs.kind, ExprKind::Str(_) | ExprKind::Binary(crate::hir::BinOp::Concat, ..)) { self.emit(Op::Stringify); }
                 self.emit_binary(op);
                 self.emit(Op::Dup);
                 self.emit(Op::StoreGlobal(s));
@@ -1028,7 +1030,7 @@ impl<'a> super::FnCompiler<'a> {
         if append || nkeys == 0 {
             return Err(CompileError::Unsupported("`[]` has no value for reading".into()));
         }
-        self.assign_op_rhs(op, rhs)?;
+        self.expr(rhs)?; // `.=`: both sides are converted by the op (`Vm::concat_last`), after the fetch
         self.emit(Op::AssignOpPath { base, nkeys, op });
         Ok(())
     }

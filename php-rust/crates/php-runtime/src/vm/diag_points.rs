@@ -9,6 +9,63 @@ use super::*;
 const DIAG_CALLEE: Line = 1 << 30;
 
 impl<'m> Vm<'m> {
+    /// Deliver what is pending now, inside the op that raised it, at the line of that op.
+    pub(super) fn flush_now(&mut self, top: usize) -> Result<(), PhpError> {
+        let line = self.cur_line(top);
+        self.flush_diags(line)
+    }
+
+    /// The leaf of `$a[..][k] OP= rhs`. For `.=` an object on either side is converted here, the element first, by
+    /// the VM that can run `__toString` (the write funnel cannot: it appended the class name, or refused).
+    pub(super) fn concat_last(&mut self, base: DimBase, top: usize, keys: &[Zval], key: Zval, op: BinOp, mut rhs: Zval) -> Result<Last, PhpError> {
+        if op != BinOp::Concat {
+            return Ok(Last::OpSet { key, op, rhs });
+        }
+        let mut cur = self.base_cell(base, top).deref_clone();
+        for k in keys.iter().chain(std::iter::once(&key)) {
+            cur = match (&cur, coerce_key_diag(k, &mut Default::default())) {
+                (Zval::Array(a), Some(k)) => a.get(&k).map(|v| v.deref_clone()).unwrap_or(Zval::Null),
+                _ => Zval::Null,
+            };
+        }
+        let old = if matches!(cur, Zval::Object(_)) { Some(Zval::Str(self.vm_stringify(&cur)?)) } else { None };
+        if matches!(rhs, Zval::Object(_)) {
+            rhs = Zval::Str(self.vm_stringify(&rhs)?);
+        }
+        if old.is_none() && !matches!(rhs, Zval::Array(_)) {
+            return Ok(Last::OpSet { key, op, rhs });
+        }
+        let value = apply_binop(op, old.as_ref().unwrap_or(&cur), &rhs, &mut self.diags)?;
+        if self.diags_rendered < self.diags.len() {
+            self.flush_now(top)?; // "Array to string conversion": before the store, as Zend
+        }
+        Ok(Last::Set { key, value })
+    }
+
+    /// The old value of a property `++`/`--` is about to rewrite. What reading it raises is delivered BEFORE the
+    /// write, as Zend does (a handler that touches the property is overwritten: oss-fuzz 61469, 61865), preceded by
+    /// the deprecation of the dynamic creation; the value is then read again, for the handler may have set it.
+    pub(super) fn rmw_old(&mut self, top: usize, obj: &Zval, key: &[u8], slot: Option<u32>, name: &[u8]) -> Result<Zval, PhpError> {
+        let before = self.diags.len();
+        let old = read_property_at(obj, key, slot, &mut self.diags);
+        if self.diags.len() == before {
+            return Ok(old);
+        }
+        if let (None, Some(o)) = (slot, deref_object(obj)) {
+            let (cid, cur) = (o.borrow().class_id as usize, self.frames[top].class);
+            if matches!(resolve_prop_access(&self.classes, cid, name, cur), PropAccess::Dynamic)
+                && !self.allows_dynamic_props(cid)
+                && self.magic_applies(&o, name, cur, MagicKind::Set, b"__set").is_none()
+            {
+                let cls = String::from_utf8_lossy(&self.classes[cid].name).into_owned();
+                let d = Diag::Deprecated(format!("Creation of dynamic property {cls}::${} is deprecated", String::from_utf8_lossy(name)));
+                self.diags.insert(before, d);
+            }
+        }
+        self.flush_now(top)?;
+        Ok(read_property_at(obj, key, slot, &mut Default::default()))
+    }
+
     /// [`Self::raise_diagnostic`] for the flush loop. What is pending AFTER this diagnostic is set aside while the
     /// user handler runs: the handler's own output re-enters the flush, which rendered it raw with the handler
     /// switched off. It comes back in place afterwards; when the handler throws it is dropped — PHP would not have

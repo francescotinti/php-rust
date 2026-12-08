@@ -1690,3 +1690,101 @@ t(114,function(){ global $g; $g = 'g'; try { $g .= new stdClass; } catch (Error 
 #114 E="g"|"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_ninth_matrix_a_diagnostic_of_a_compound_write_is_delivered_before_the_write_stays_cured() {
+    let script = r##"function t($n,$f){ echo "#$n "; $f(); echo "|\n"; }
+class C { public $p; }
+class D { function h() { unset($this->a); } }
+t(1,function(){ $m='a'; $q=[1]; set_error_handler(function($n,$s) use(&$m){ echo "[H:$s]"; $m = 100; }); $m .= $q; echo json_encode($m); });
+t(2,function(){ $c=new C; unset($c->p); set_error_handler(function($n,$s) use($c){ echo "[H:$s]"; $c->p = 100; }); $c->p++; echo json_encode($c->p); });
+t(3,function(){ $c=new C; unset($c->p); set_error_handler(function($n,$s) use($c){ echo "[H:$s]"; $c->p = 100; }); ++$c->p; echo json_encode($c->p); });
+t(4,function(){ $c=new C; set_error_handler(function($n,$s) use($c){ echo "[H:$s]"; unset($c->d); }); $c->d = 5; echo json_encode($c->d); });
+t(5,function(){ $c=new C; set_error_handler(function($n,$s) use($c){ echo "[H:$s]"; unset($c->d); }); $c->d++; echo json_encode($c->d); });
+t(6,function(){ $c=new D; set_error_handler([$c,'h']); $c->a += 5; echo json_encode($c->a); });
+t(7,function(){ $c=new D; set_error_handler([$c,'h']); (++$c->a); echo json_encode($c->a); });
+t(8,function(){ $c=new C; set_error_handler(function() use($c){ unset($c->p); }); unset($c->p); $v = ($c->p++); echo json_encode([$c->p, $v]); });
+t(9,function(){ $c=new C; set_error_handler(function() use($c){ unset($c->p); }); unset($c->p); $v = (--$c->p); echo json_encode([$c->p, $v]); });"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [H:Array to string conversion]"aArray"|
+#2 [H:Undefined property: C::$p]101|
+#3 [H:Undefined property: C::$p]101|
+#4 [H:Creation of dynamic property C::$d is deprecated]5|
+#5 [H:Creation of dynamic property C::$d is deprecated][H:Undefined property: C::$d]1|
+#6 5|
+#7 1|
+#8 [1,null]|
+#9 [null,null]|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_loop_variables_of_a_killed_frame_die_in_zend_order_and_main_temporaries_keep_their_slots_stays_cured() {
+    let script = r##"class DI implements Iterator { private $i=0; function __construct(private $a,private $t){} 
+ function current(): mixed { return $this->a[$this->i]; } function key(): mixed { return $this->i; }
+ function next(): void { $this->i++; } function rewind(): void { $this->i=0; } function valid(): bool { return $this->i<count($this->a); }
+ function __destruct(){ echo '~'.$this->t; } }
+function t($n,$f){ echo "#$n "; try { $f(); } catch(Throwable $e){ echo '|E'; } unset($e); echo "\n"; }
+t(1, function(){ $n=0; L2: foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ if($n) goto L2; throw new Exception('x'); }  } });
+t(2, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ if($n) break 2; throw new Exception('x'); }  } });
+t(3, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ if($n) continue 2; throw new Exception('x'); }  } });
+t(4, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ if($n) return 1; throw new Exception('x'); }  } });
+t(5, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ if($n) break; throw new Exception('x'); }  } });
+t(6, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ if($n) goto L9; throw new Exception('x'); }  }  L9: });
+t(7, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){  throw new Exception('x'); } if($n) goto L8; }  L8: });
+t(8, function(){ $n=0; L2: foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){  throw new Exception('x'); } if($n) goto L2; } });
+t(9, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){  throw new Exception('x'); } if($n) break; } });
+t(10, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){  throw new Exception('x'); } if($n) return 1; } });
+t(11, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ foreach(new DI([1,2],'4') as $c){ if($n) break 3; throw new Exception('x'); } } } });
+t(12, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ foreach(new DI([1,2],'4') as $c){ if($n) break 2; throw new Exception('x'); } } } });
+t(13, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ if($n) break 2; foreach(new DI([1,2],'4') as $c){ throw new Exception('x'); } } } });
+t(14, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ foreach(new DI([1,2],'4') as $c){ throw new Exception('x'); } if($n) break 2; } } });
+t(15, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ throw new Exception('x'); if($n) break 2; } } });
+t(16, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ switch(new DI([],'s')){ default: foreach(new DI([1,2],'3') as $b){ if($n) break 3; throw new Exception('x'); } } } });
+t(17, function(){ $n=0; foreach(new DI([1,2],'2') as $a){ foreach(new DI([1,2],'3') as $b){ try { if($n) break 2; throw new Exception('x'); } finally { echo 'F'; } } } });
+$n=0;
+function gl(){ return $GLOBALS['argc'] > 0; }
+switch(++$n % 3){ default: switch(++$n % 3){ case 2: switch(++$n % 3){ case 0: echo 'z'; } } }
+switch(7){ default: switch(8){ default: var_dump(gl()); switch(9){ default: $GLOBALS['dyn1'] = 'd1'; $GLOBALS['dyn2'] = 'd2'; echo $GLOBALS['dyn1'], $dyn2, match(++$n){ 4 => 'four', default => 'other' }, "\n"; } case 99: echo "end\n"; } }
+switch('a'){ case 'a': switch('b'){ case 'b': $GLOBALS['dyn3'] = 'd3'; case 'zz': echo "fall\n"; break; default: echo "WRONG\n"; } break; default: echo "WRONG2\n"; }
+echo $dyn3, isset($GLOBALS['']) ? 'LEAK' : 'ok', "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ~3~2|E
+#2 ~2~3|E
+#3 ~2~3|E
+#4 ~3~2|E
+#5 ~2~3|E
+#6 ~3~2|E
+#7 ~2~3|E
+#8 ~2~3|E
+#9 ~2~3|E
+#10 ~2~3|E
+#11 ~2~4~3|E
+#12 ~2~3~4|E
+#13 ~2~3~4|E
+#14 ~2~3~4|E
+#15 ~2~3|E
+#16 ~2~3~s|E
+#17 F~2~3|E
+zbool(true)
+d1d2four
+end
+fall
+d3ok"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
