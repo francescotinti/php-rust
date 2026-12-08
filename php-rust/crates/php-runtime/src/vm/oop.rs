@@ -69,7 +69,7 @@ pub(super) fn write_property(recv: &Zval, name: &[u8], value: Zval) -> Result<Op
         other => Err(PhpError::Error(format!(
             "Attempt to assign property \"{}\" on {}",
             String::from_utf8_lossy(name),
-            other.type_name_for_error()
+            other.value_name_for_error()
         ))),
     }
 }

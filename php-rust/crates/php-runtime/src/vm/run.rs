@@ -2499,7 +2499,7 @@ impl<'m> super::Vm<'m> {
                     let value = self.frames[top].stack.pop().expect("ArrayPush value");
                     let mut arr = self.frames[top].stack.pop().expect("ArrayPush array");
                     if let Zval::Array(rc) = &mut arr {
-                        let _ = Rc::make_mut(rc).append(value);
+                        if Rc::make_mut(rc).append(value).is_err() { self.gc_note(&arr); return Err(PhpError::Error("Cannot add element to the array as the next element is already occupied".into())); }
                     }
                     self.frames[top].stack.push(arr);
                 }

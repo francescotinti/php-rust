@@ -252,22 +252,22 @@ pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpE
             }
         }
     }
-    fn merge_into(out: &mut PhpArray, src: &PhpArray) {
+    fn merge_into(out: &mut PhpArray, src: &PhpArray) -> Result<(), PhpError> {
+        let full = || PhpError::Error("Cannot add element to the array as the next element is already occupied".into());
         for (k, v) in src.iter() {
             match k {
-                Key::Int(_) => {
-                    let _ = out.append(v.clone());
-                }
+                Key::Int(_) => out.append(v.clone()).map_err(|_| full())?,
                 Key::Str(_) => match out.get(&k) {
                     Some(existing) => {
                         let mut merged = to_arr(existing);
-                        merge_into(&mut merged, &to_arr(v));
+                        merge_into(&mut merged, &to_arr(v))?;
                         out.insert(k.clone(), Zval::Array(Rc::new(merged)));
                     }
                     None => out.insert(k.clone(), v.clone()),
                 },
             }
         }
+        Ok(())
     }
     let mut out = PhpArray::new();
     for (i, arg) in args.iter().enumerate() {
@@ -278,7 +278,7 @@ pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpE
                 arg.type_name_for_error()
             )));
         };
-        merge_into(&mut out, &a);
+        merge_into(&mut out, &a)?;
     }
     Ok(Zval::Array(Rc::new(out)))
 }
