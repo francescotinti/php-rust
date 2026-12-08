@@ -858,17 +858,16 @@ impl<'a> super::FnCompiler<'a> {
             }
             ExprKind::Yield { key, value } => {
                 // `yield [$k =>] $v` (GEN): push key, value (NULL if bare), suspend; `Op::Yield` leaves the `send()` value on the stack.
-                let lit = |e: &Expr| matches!(e.kind, ExprKind::Null | ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str(_) | ExprKind::Const { .. } | ExprKind::Binary(..) | ExprKind::And(..) | ExprKind::Or(..));
+                let lit = |e: &Expr| !(expr_field_place(e).is_some() || super::byref_temp::is_call(e) || matches!(e.kind, ExprKind::Var(_) | ExprKind::GlobalVar(_) | ExprKind::VarDyn(_) | ExprKind::Superglobal(_) | ExprKind::GlobalsArray | ExprKind::StaticProp { .. } | ExprKind::StaticPropDyn { .. } | ExprKind::PropGet { .. } | ExprKind::PropGetDyn { .. } | ExprKind::Index { .. }));
                 if self.yields_ref && value.as_deref().is_some_and(lit) { let k = self.konst(Const::Str(php_types::PhpStr::new(&b"Only variable references should be yielded by reference"[..]))); self.emit(Op::EmitNotice(k)); }
                 if let Some(k) = key {
                     self.expr(k)?;
                 }
                 match value {
+                    Some(v) if self.yields_ref && matches!(v.kind, ExprKind::Var(_)) => { let ExprKind::Var(s) = v.kind else { unreachable!() }; self.emit(Op::PushRef(s)); }
+                    Some(v) if self.yields_ref && expr_field_place(v).is_some() => { let (base, steps) = self.field_path(&expr_field_place(v).unwrap())?; self.emit(Op::MakeRef { base, steps: steps.into() }); }
                     Some(v) => self.expr(v)?,
-                    None => {
-                        let null = self.konst(Const::Null);
-                        self.emit(Op::PushConst(null));
-                    }
+                    None => { let null = self.konst(Const::Null); self.emit(Op::PushConst(null)); }
                 }
                 self.emit(Op::Yield { has_key: key.is_some() });
             }

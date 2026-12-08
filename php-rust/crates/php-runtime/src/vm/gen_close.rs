@@ -95,6 +95,7 @@ impl<'m> Vm<'m> {
                 advanced: true,
                 cur_key: Zval::Null,
                 cur_val: Zval::Null,
+                cur_ref: None,
                 ret: Zval::Null,
                 auto_key: 0,
             }))

@@ -1180,12 +1180,8 @@ impl<'a> FnCompiler<'a> {
             }
             StmtKind::Foreach { iter, key, value, by_ref, body } => {
                 if *by_ref {
-                    // REF-3: by-ref iteration needs an lvalue source to write back
-                    // to. Over a plain variable we rebind each element live. Over a
-                    // non-lvalue source (a temporary array, a function return) PHP
-                    // degrades to by-value iteration, where writes to `$value` land
-                    // nowhere observable — so that case falls through to the
-                    // by-value loop below.
+                    // REF-3: a variable/place source is rebound live; a call result is iterated by ref from a temp
+                    // (a `function &gen()` binds its yielded cells); other non-lvalues fall to the by-value loop.
                     if let ExprKind::Var(slot) = iter.kind {
                         self.emit(Op::IterInitRef(slot));
                         let cont = self.here();
@@ -1252,12 +1248,16 @@ impl<'a> FnCompiler<'a> {
                             return Ok(());
                         }
                     }
-                    if let Some(place) = expr_field_place(iter) {
-                        let (base, steps) = self.field_path(&place)?;
-                        self.emit(Op::MakeRef { base, steps: steps.into() });
-                        let tmp = self.alloc_temp();
-                        self.emit(Op::BindRefTo { base: FieldBase::Local(tmp), steps: [].into() });
-                        self.emit(Op::Pop);
+                    let place = expr_field_place(iter);
+                    if place.is_some() || byref_temp::is_call(iter) {
+                        let tmp = if let Some(place) = place {
+                            let (base, steps) = self.field_path(&place)?;
+                            self.emit(Op::MakeRef { base, steps: steps.into() });
+                            let tmp = self.alloc_temp();
+                            self.emit(Op::BindRefTo { base: FieldBase::Local(tmp), steps: [].into() });
+                            self.emit(Op::Pop);
+                            tmp
+                        } else { self.expr(iter)?; let tmp = self.alloc_temp(); self.emit(Op::StoreSlot(tmp)); tmp };
                         self.emit(Op::IterInitRef(tmp));
                         let cont = self.here();
                         let fetch = self.emit(Op::IterNextRef { value: *value, key: *key, end: Addr::MAX });

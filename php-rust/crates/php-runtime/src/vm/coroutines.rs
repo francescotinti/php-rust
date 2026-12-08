@@ -32,6 +32,7 @@ impl<'m> Vm<'m> {
             advanced: false,
             cur_key: Zval::Null,
             cur_val: Zval::Null,
+            cur_ref: None,
             ret: Zval::Null,
             auto_key: 0,
         })));
@@ -125,7 +126,10 @@ impl<'m> Vm<'m> {
                     GenKey::Keyed(z) | GenKey::Verbatim(z) => z,
                 };
                 gs.cur_key = resolved;
+                // A by-ref yield hands over the cell itself (compile: PushRef/MakeRef).
+                let (value, r) = match value { Zval::Ref(c) => { let v = c.borrow().clone(); (v, Some(Zval::Ref(c))) }, v => (v, None) };
                 gs.cur_val = value;
+                gs.cur_ref = r;
                 gs.status = GenStatus::Suspended;
                 Ok(())
             }
@@ -133,6 +137,7 @@ impl<'m> Vm<'m> {
                 // The body returned; `Op::Ret` already popped the generator frame.
                 let mut gs = gs_rc.borrow_mut();
                 gs.ret = v;
+                gs.cur_ref = None;
                 gs.cur_key = Zval::Null;
                 gs.cur_val = Zval::Null;
                 gs.status = GenStatus::Done;
@@ -159,6 +164,7 @@ impl<'m> Vm<'m> {
                 let (k, v) = {
                     let mut gs = gs_rc.borrow_mut();
                     gs.status = GenStatus::Done;
+                    gs.cur_ref = None;
                     // Aborted, not returned: getReturn() must throw (Undef marks it).
                     gs.ret = Zval::Undef;
                     (

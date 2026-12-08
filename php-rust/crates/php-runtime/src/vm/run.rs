@@ -3296,40 +3296,14 @@ impl<'m> super::Vm<'m> {
                     // A generator step: prime on the first visit, otherwise resume
                     // to the next yield, then bind the current `(key, value)` or
                     // jump to `end` when the generator is done (GEN).
-                    let gen = match self.frames[top].iters.last_mut() {
-                        Some(IterState::Gen { rc, primed }) => {
-                            let rc = Rc::clone(rc);
-                            let was_primed = *primed;
-                            *primed = true;
-                            Some((rc, was_primed))
-                        }
-                        _ => None,
-                    };
-                    if let Some((rc, was_primed)) = gen {
-                        if was_primed {
-                            self.resume_generator(&rc, Zval::Null)?;
-                        } else {
-                            // foreach = get_iterator + rewind (zend_generators.c):
-                            // a finished generator can't be traversed, one moved
-                            // past its first yield can't be rewound.
-                            if matches!(rc.borrow().status, GenStatus::Done) {
-                                return Err(self.gen_exception("Cannot traverse an already closed generator"));
-                            }
-                            self.ensure_started(&rc)?;
-                            if rc.borrow().advanced {
-                                return Err(self.gen_exception("Cannot rewind a generator that was already run"));
-                            }
-                        }
-                        let (k, v, done) = {
-                            let gs = rc.borrow();
-                            (gs.cur_key.clone(), gs.cur_val.clone(), matches!(gs.status, GenStatus::Done))
-                        };
-                        if done {
-                            self.frames[top].ip = *end as usize;
-                        } else {
-                            store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
-                            if let Some(ks) = key {
-                                store_slot(&mut self.frames[top].slots[*ks as usize], k);
+                    if let Some(step) = self.gen_iter_step(top)? {
+                        match step {
+                            None => self.frames[top].ip = *end as usize,
+                            Some((k, v, _)) => {
+                                store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
+                                if let Some(ks) = key {
+                                    store_slot(&mut self.frames[top].slots[*ks as usize], k);
+                                }
                             }
                         }
                         continue;
@@ -3542,6 +3516,14 @@ impl<'m> super::Vm<'m> {
                             continue;
                         }
                     }
+                    let src = if matches!(src, Zval::Object(_)) { self.byref_iter_source(src.clone())?.unwrap_or(src) } else { src };
+                    if let Zval::Generator(g) = &src {
+                        let id = g.borrow().id;
+                        if self.generators.get(&id).is_some_and(|f| !f.func.by_ref) { return Err(self.gen_exception("You can only iterate a generator by-reference if it declared that it yields by-reference")); }
+                        let rc = Rc::clone(g);
+                        self.frames[top].iters.push(IterState::Gen { rc, primed: false });
+                        continue;
+                    }
                     if !matches!(src, Zval::Array(_)) {
                         let msg = format!("foreach() argument must be of type array|object, {} given", src.value_name_for_error());
                         self.diags.push(Diag::Warning(msg));
@@ -3554,6 +3536,19 @@ impl<'m> super::Vm<'m> {
                     // storage cell — or, for a hooked property, to the cell its
                     // `&get` hook returns (a by-value get hook is a fatal). The
                     // entry list is recomputed live, like `IterState::ObjVals`.
+                    if let Some(step) = self.gen_iter_step(top)? {
+                        match step {
+                            None => self.frames[top].ip = *end as usize,
+                            Some((k, v, cell)) => {
+                                // A by-value yield (or a non-place) binds a fresh cell.
+                                self.frames[top].slots[*value as usize] = cell.unwrap_or_else(|| Zval::Ref(php_types::zcell(v.deref_clone())));
+                                if let Some(ks) = key {
+                                    store_slot(&mut self.frames[top].slots[*ks as usize], k);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     if matches!(self.frames[top].iters.last(), Some(IterState::ObjRefs { .. })) {
                         let bound = loop {
                             let (obj, entry) = {
