@@ -2460,13 +2460,12 @@ impl<'a> super::FnCompiler<'a> {
                     .ok_or_else(|| CompileError::Unsupported("`self` outside class context".into()))?;
                 Ok((ClassTarget::Class(cid), true))
             }
-            ClassRef::Parent => {
-                let cid = self
-                    .cur_class
-                    .and_then(|c| self.ctx.classes[c].parent)
-                    .ok_or_else(|| CompileError::Unsupported("`parent` without a parent class".into()))?;
-                Ok((ClassTarget::Class(cid), true))
-            }
+            ClassRef::Parent => match self.cur_class.and_then(|c| self.ctx.classes[c].parent) {
+                Some(cid) => Ok((ClassTarget::Class(cid), true)),
+                // A parentless class (often a trait's code): Zend's error is raised only if the `parent::` is reached.
+                None if self.cur_class.is_some() => Ok((ClassTarget::ParentScope, true)),
+                None => Err(CompileError::Unsupported("`parent` without a parent class".into())),
+            },
             ClassRef::Static => Ok((ClassTarget::Static, true)),
             ClassRef::Dynamic(_) => Err(CompileError::Unsupported("dynamic class reference".into())),
         }
