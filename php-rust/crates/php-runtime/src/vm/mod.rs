@@ -12151,19 +12151,12 @@ impl<'m> Vm<'m> {
         // `$this` is forwarded for a forwarding call, or for a named/dynamic call
         // to a class in the current object's hierarchy.
         let this = match &self.frames[top].this {
-            Some(t) => {
-                let keep = forwarding
-                    || matches!(object_class_id(t), Some(ocid) if class_is_a(&self.classes, ocid, start));
-                if keep {
-                    Some(t.clone())
-                } else {
-                    None
-                }
-            }
+            Some(t) => (forwarding || matches!(object_class_id(t), Some(ocid) if class_is_a(&self.classes, ocid, start))).then(|| t.clone()),
             None => None,
         };
         match usable {
             Some((defc, midx)) => {
+                if this.is_none() && !self.classes[defc].methods[midx].is_static { let m = &self.classes[defc].methods[midx]; return Err(PhpError::Error(format!("Non-static method {}::{}() cannot be called statically", String::from_utf8_lossy(&self.classes[defc].name), String::from_utf8_lossy(&m.name)))); }
                 let callee = &self.classes[defc].methods[midx].func;
                 let mut frame = if named.is_empty() {
                     let m = self.class_mod(defc);

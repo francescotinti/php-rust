@@ -246,6 +246,7 @@ impl<'f> Lowerer<'f> {
                     match ad {
                         TraitUseAdaptation::Precedence(p) => {
                             let m_lc = p.method_reference.method_name.value.to_ascii_lowercase();
+                            if let Some(l) = p.trait_names.iter().find(|l| self.resolve_class(l).eq_ignore_ascii_case(&self.resolve_class(&p.method_reference.trait_name))) { return Err(LowerError::Fatal { message: format!("Inconsistent insteadof definition. The method {} is to be used from {}, but {} is also on the exclude list", String::from_utf8_lossy(p.method_reference.method_name.value), String::from_utf8_lossy(bare_last_segment(&p.method_reference.trait_name)), String::from_utf8_lossy(bare_last_segment(l))), line }); }
                             for loser in p.trait_names.iter() {
                                 if !excluded.insert((self.resolve_class(loser).to_ascii_lowercase(), m_lc.clone())) { return Err(LowerError::Fatal { message: format!("Failed to evaluate a trait precedence ({}). Method of trait {} was defined to be excluded multiple times", String::from_utf8_lossy(p.method_reference.method_name.value), String::from_utf8_lossy(bare_last_segment(loser))), line }); }
                             }
