@@ -163,3 +163,7 @@
 - Sweep stalls were the oom_* tests (6 GB cap each, 3 in parallel on a 19 GB VM): /tmp/t3/prun2.sh now runs oom_* one at a time after the rest (recreate it that way if /tmp was wiped).
 - Fibers: most remaining fibers/ fails (gh15108-*, gh9916-*, destructors_0xx) suspend from a NESTED driver (generator resume, destructor during GC): needs resumable generator/destructor drivers (architecture), not a local fix.
 - `$a[] op= v` is still unsupported at compile (compile/assign.rs): the naive `$a[] = null op v` rewrite broke ArrayAccess/string/false containers (bug69955, bug70182, falsetoarray); needs a real append-RMW path op.
+- Zend sweep baseline 2026-12-08: /tmp/t4/z23.fail (898 after 6b13fd69's predecessor); `/tmp/t4/show.sh <phpt> N` prints expected vs phpr output. oom_json_decode_003 is flaky: drop it from "NEW".
+- Magic props (2026-12-08): sync helpers live in vm/prop_init_check.rs (magic_incdec_read, magic_isset_gate, bind_ref_overloaded, concat_operand, bad_obj_prop_name). `.=` reaches apply_binop_ovl unstringified (only `.` emits Stringify) — objects are stringified there; the dim walker (path_op OpSet) has no VM, so AssignOpPath pre-stringifies the rhs.
+- Compile-time WARNINGS ride compile_deprecations with the "\u{1}W" prefix (→ `__deprecated_const(msg, null, true)` emits Diag::Warning).
+- Inheritance/LSP checks (e.g. "Access level to C::m() must be public") are NOT wired: lsp_check.rs exists but phase 2 (A-DS51) is owner-governed (DIVERGENCES §3.3-quater) — don't wire without sign-off.
