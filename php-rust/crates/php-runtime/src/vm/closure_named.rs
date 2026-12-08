@@ -71,7 +71,7 @@ impl<'m> Vm<'m> {
     /// [`Self::push_closure_frame`] with the arguments bound by name.
     fn push_closure_frame_named(
         &mut self,
-        cl: &Closure,
+        cl: &Rc<Closure>,
         args: Vec<Zval>,
         named: Vec<(Box<[u8]>, Zval)>,
     ) -> Result<(), PhpError> {
@@ -80,7 +80,7 @@ impl<'m> Vm<'m> {
             return Err(PhpError::Error("closure is not callable in this context".to_string()));
         };
         let mut frame = build_named_frame(callee, m, &String::from_utf8_lossy(&callee.name), args, named)?;
-        frame.ext_mut().closure_id = Some(cl.id);
+        frame.ext_mut().closure_id = Some(cl.id); frame.ext_mut().closure = Some(Rc::downgrade(cl));
         for (slot, val) in &cl.captures {
             frame.slots[*slot as usize] = val.clone();
         }

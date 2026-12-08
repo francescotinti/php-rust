@@ -721,7 +721,7 @@ impl<'m> Vm<'m> {
     /// closure is anonymous (`named.is_none()`) and its body is `simple_call`
     /// with exactly one parameter; every other callable shape stays on
     /// [`Self::call_callable`].
-    pub(super) fn call_closure_one(&mut self, cl: &Closure, arg: Zval) -> Result<Zval, PhpError> {
+    pub(super) fn call_closure_one(&mut self, cl: &Rc<Closure>, arg: Zval) -> Result<Zval, PhpError> {
         let baseline = self.frames.len();
         self.push_closure_frame_one(cl, arg)?;
         if self.frames.len() == baseline {
@@ -963,6 +963,14 @@ impl<'m> Vm<'m> {
         method: &[u8],
         args: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        if method.eq_ignore_ascii_case(b"getCurrent") {
+            // PHP 8.5: the closure whose body is running (the innermost frame).
+            let cur = self.frames.last().and_then(|f| f.ext()).and_then(|e| e.closure.as_ref()).and_then(|w| w.upgrade());
+            return match cur {
+                Some(cl) if cl.named.is_none() => Ok(Zval::Closure(cl)),
+                _ => Err(PhpError::Error("Current function is not a closure".into())),
+            };
+        }
         if method.eq_ignore_ascii_case(b"bind") {
             let mut it = args.into_iter();
             let target = it.next().map(|v| v.deref_clone());

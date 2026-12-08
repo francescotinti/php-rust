@@ -2682,6 +2682,7 @@ struct FrameExt {
     /// installs the alias in every bridged ancestor too (wp-settings.php /
     /// plugin.php require'd from inside WP_CLI's Runner::load_wordpress()).
     bridge_caller: Option<usize>,
+    closure: Option<std::rc::Weak<Closure>>, // Closure::getCurrent(); weak: no refcount effect
 }
 
 /// [`Frame`]'s packed boolean flags (WP-32 C1). Doc for each bit lives on
@@ -11585,7 +11586,7 @@ impl<'m> Vm<'m> {
     /// Install a frame for an anonymous closure: bind its captured variables into
     /// their slots, then the call arguments into the leading parameter slots, and
     /// the bound `$this`. Mirrors `eval::call_closure` (captures before params).
-    fn push_closure_frame(&mut self, cl: &Closure, mut args: Vec<Zval>) -> Result<(), PhpError> {
+    fn push_closure_frame(&mut self, cl: &Rc<Closure>, mut args: Vec<Zval>) -> Result<(), PhpError> {
         // A closure carries a module-local `fn_idx` plus the `module_id` of the
         // unit that defined it, so it stays callable after control leaves that
         // module (e.g. a closure made in an `include`/`eval` unit and invoked
@@ -11605,7 +11606,7 @@ impl<'m> Vm<'m> {
         }
         let mut frame = self.pooled_frame(callee, m);
         // `static $x` in the body persists per this closure *instance* (id).
-        frame.ext_mut().closure_id = Some(cl.id);
+        frame.ext_mut().closure_id = Some(cl.id); frame.ext_mut().closure = Some(Rc::downgrade(cl));
         for (slot, val) in &cl.captures {
             frame.slots[*slot as usize] = val.clone();
         }
@@ -11631,7 +11632,7 @@ impl<'m> Vm<'m> {
     /// `ArgPlace`. The scaffold mirrors [`Self::push_closure_frame`] line by
     /// line; the intake equals `bind_params`' simple-call arm at arity 1
     /// (`argc = 1; slots[0] = decay_arg(arg)`).
-    fn push_closure_frame_one(&mut self, cl: &Closure, arg: Zval) -> Result<(), PhpError> {
+    fn push_closure_frame_one(&mut self, cl: &Rc<Closure>, arg: Zval) -> Result<(), PhpError> {
         let m = self.modules.get(cl.module_id).copied().unwrap_or(self.module);
         let Some(callee) = m.closures.get(cl.fn_idx) else {
             return Err(PhpError::Error(
@@ -11640,7 +11641,7 @@ impl<'m> Vm<'m> {
         };
         debug_assert!(callee.simple_call && callee.n_params == 1);
         let mut frame = self.pooled_frame(callee, m);
-        frame.ext_mut().closure_id = Some(cl.id);
+        frame.ext_mut().closure_id = Some(cl.id); frame.ext_mut().closure = Some(Rc::downgrade(cl));
         for (slot, val) in &cl.captures {
             frame.slots[*slot as usize] = val.clone();
         }

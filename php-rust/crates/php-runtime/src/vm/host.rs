@@ -3222,7 +3222,7 @@ impl<'m> super::Vm<'m> {
         if let Zval::Closure(_) = a0.deref_clone() {
             let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
             let m = m.as_bytes();
-            return Ok(Zval::Bool([&b"__invoke"[..], b"bind", b"bindTo", b"call", b"fromCallable"].iter().any(|n| m.eq_ignore_ascii_case(n))));
+            return Ok(Zval::Bool([&b"__invoke"[..], b"bind", b"bindTo", b"call", b"fromCallable", b"getCurrent"].iter().any(|n| m.eq_ignore_ascii_case(n))));
         }
         let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else {
             return Ok(Zval::Bool(false));
