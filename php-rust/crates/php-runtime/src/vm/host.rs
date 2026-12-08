@@ -1870,6 +1870,12 @@ impl<'m> super::Vm<'m> {
         if let Some((cid, ci)) = self.enum_case_ref(&cname) {
             return Ok(Zval::Object(self.enum_case(cid, ci as u32)));
         }
+        if let Some(p) = cname.windows(2).position(|w| w == b"::") {
+            if let Some(t) = self.declared_trait(&cname[..p]) {
+                let n = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+                return Err(PhpError::Error(format!("Cannot access trait constant {}::{} directly", n(&t), n(&cname[p + 2..]))));
+            }
+        }
         Err(PhpError::Error(format!(
             "Undefined constant \"{}\"",
             String::from_utf8_lossy(&cname)

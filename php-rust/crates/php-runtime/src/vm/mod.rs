@@ -6970,6 +6970,10 @@ impl<'m> Vm<'m> {
                         continue;
                     }
                     self.fatal_line = if eline > 0 { eline } else { line };
+                    if let (crate::MissingSym::Trait, Some(&c)) = (kind, self.class_index.get(&missing.to_ascii_lowercase())) {
+                        let n = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+                        return Err(PhpError::Error(format!("{} cannot use {} - it is not a trait", n(&dd.name), n(&self.classes[c].name))));
+                    }
                     return Err(PhpError::Error(format!(
                         "{} \"{}\" not found",
                         kind.word(),
