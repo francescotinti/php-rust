@@ -11294,7 +11294,7 @@ impl<'m> Vm<'m> {
     /// `object` / a class name are *checked* (no coercion). `null` satisfies a
     /// nullable hint. On a mismatch, returns the class-named type of the value for
     /// the TypeError message.
-    pub(super) fn coerce_or_check_hint(
+    pub(super) fn coerce_or_check_hint_raw(
         &mut self,
         value: Zval,
         hint: &TypeHint,

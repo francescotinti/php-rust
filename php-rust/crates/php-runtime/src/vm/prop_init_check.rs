@@ -218,3 +218,15 @@ pub(super) fn objlike(v: &Zval) -> bool {
         v => matches!(v, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)),
     }
 }
+
+impl<'m> Vm<'m> {
+    /// [`Self::coerce_or_check_hint_raw`] naming a rejected bool by its value
+    /// ("true"/"false"), as zend_zval_value_name does in type errors (PHP 8.3+).
+    pub(super) fn coerce_or_check_hint(&mut self, value: Zval, hint: &TypeHint, strict: bool) -> Result<Zval, String> {
+        let b = match &value { Zval::Bool(b) => Some(*b), Zval::Ref(c) => match &*c.borrow() { Zval::Bool(b) => Some(*b), _ => None }, _ => None };
+        self.coerce_or_check_hint_raw(value, hint, strict).map_err(|g| match b {
+            Some(b) if g == "bool" => if b { "true".to_string() } else { "false".to_string() },
+            _ => g,
+        })
+    }
+}
