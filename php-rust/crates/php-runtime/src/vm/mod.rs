@@ -46,6 +46,8 @@ use crate::hir::{
 
 mod arrays;
 mod native_frame;
+mod offset_err;
+use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
 // module — the counters are compiled out of run_loop.
@@ -1033,7 +1035,7 @@ pub fn run_module_with_hir<'m>(
         None => vm.run(),
     };
     vm.final_flush = true;
-    let (fatal, return_value) = match run_result {
+    let (mut fatal, return_value) = match run_result {
         Ok(v) => (None, v),
         Err(PhpError::Exit(code)) => {
             exit_code = Some(code);
@@ -1043,7 +1045,7 @@ pub fn run_module_with_hir<'m>(
         // there (no fatal banner; PHP exits cleanly); otherwise it is the fatal.
         // A link-time fatal is Zend's compile-time kind: never a throwable, so
         // it bypasses the exception handler and renders a plain banner below.
-        Err(e) if !is_link_fatal && vm.handle_uncaught_exception(&e) => (None, Zval::Null),
+        Err(e) if !is_link_fatal => (vm.route_uncaught(e), Zval::Null),
         Err(e) => (Some(e), Zval::Null),
     };
     // Flush any diagnostics still staged, then render the uncaught fatal at the
@@ -2054,7 +2056,7 @@ pub fn run_module_with_hir<'m>(
     // S-73.2 (WP-73): Correct teardown ordering per php_request_shutdown:
     // shutdown-fns → ob_end_all → dtor-walk → break
     // (Output buffer handlers must run with a live VM, before destructors.)
-    vm.run_shutdown_functions();
+    if let Some(e) = vm.run_shutdown_functions() { fatal = fatal.or(Some(e)); }
     // Flush any output buffers BEFORE destructors — so handlers run with a live VM.
     // MOVED HERE from after destructors (was incorrectly after finalize_filtered_streams).
     vm.flush_all_output_buffers();
@@ -3791,7 +3793,7 @@ impl<'m> Vm<'m> {
         // S-73.2 (WP-73): Correct teardown ordering per php_request_shutdown:
         // shutdown-fns → ob_end_all → dtor-walk → break
         // (Output buffer handlers must run with a live VM, before destructors.)
-        self.run_shutdown_functions();
+        let _ = self.run_shutdown_functions();
         // Flush any output buffers BEFORE destructors — so handlers run with a live VM.
         self.flush_all_output_buffers();
         // End-of-script destructors (LIFO over the objects still tracked), run after
@@ -14100,7 +14102,7 @@ impl<'m> Vm<'m> {
     ) -> Result<DimIsLeaf, PhpError> {
         loop {
             match out {
-                SilentOut::Missing => return Ok(DimIsLeaf::Missing),
+                SilentOut::Missing => return Ok(DimIsLeaf::Missing), SilentOut::Illegal(k) => return Err(illegal_offset(&k, "access", "in isset or empty").expect("illegal key")),
                 SilentOut::Verdict(b) => return Ok(DimIsLeaf::Verdict(b)),
                 SilentOut::Object(obj, at) => {
                     if !self.object_implements(&obj, b"arrayaccess") {
@@ -17588,8 +17590,7 @@ fn path_walk(cell: &mut Zval, keys: &[Zval], i: usize, last: Last, diags: &mut D
             ensure_array(cell)?;
             let Zval::Array(rc) = cell else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
-            let key = coerce_key_diag(k, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let key = coerce_key_diag(k, diags).ok_or_else(|| offset_error(k))?;
             // ONE lookup, no key clone (WP-32 B2) — semantics identical to
             // the old contains_key + insert(Null) + get_mut composite.
             let child = arr.slot_or_vivify(key);
@@ -17649,8 +17650,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
     let arr = Rc::make_mut(rc);
     match last {
         Last::Set { key, value } => {
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
             // Write *through* an existing reference element (REF-4) so an alias
             // sees the update; otherwise overwrite / insert — ONE lookup on
             // the hit path (WP-32 B3). The displaced element is handed back
@@ -17681,8 +17681,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             Ok(value)
         }
         Last::OpSet { key, op, rhs } => {
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
             // A ref element whose cell is mid-write on this very statement
             // (cycle, H-70.1) has an unreadable old value — park the whole
             // compound for `path_op`'s drain, which supplies the expression
@@ -17722,8 +17721,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             Ok(result)
         }
         Last::IncDec { key, inc, pre } => {
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
             // Operate through a reference element (REF-4) so an alias updates
             // too — ONE lookup, no key clone (WP-32 B2).
             let slot = arr.slot_or_vivify(k);

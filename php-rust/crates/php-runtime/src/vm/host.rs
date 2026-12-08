@@ -4284,7 +4284,7 @@ impl<'m> super::Vm<'m> {
     /// `set_exception_handler($callable)` (Session 1b): install a top-level handler
     /// for uncaught throwables; returns the previously-active handler (or null).
     pub(super) fn ho_set_exception_handler(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let prev = self.exception_handlers.last().cloned();
+        let prev = self.exception_handlers.last().cloned().filter(|h| !matches!(h, Zval::Undef));
         let handler = args.into_iter().next().unwrap_or(Zval::Null);
         self.exception_handlers.push(handler);
         Ok(prev.unwrap_or(Zval::Null))
@@ -4324,7 +4324,7 @@ impl<'m> super::Vm<'m> {
     /// `get_exception_handler(): ?callable` (8.5): the current top-level exception
     /// handler, or `null`.
     pub(super) fn ho_get_exception_handler(&mut self) -> Result<Zval, PhpError> {
-        Ok(self.exception_handlers.last().cloned().unwrap_or(Zval::Null))
+        Ok(self.exception_handlers.last().cloned().filter(|h| !matches!(h, Zval::Undef)).unwrap_or(Zval::Null))
     }
     /// `serialize($value)`: the pure formatter (php-builtins) does the encoding;
     /// this host wrapper first runs the object hooks (`__serialize`/`__sleep`)

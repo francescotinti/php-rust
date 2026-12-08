@@ -73,27 +73,28 @@ impl<'m> Vm<'m> {
             PhpError::Thrown(v @ Zval::Object(_)) => Some(v.clone()),
             _ => None,
         });
+        let mut chain = String::new();
         let (class, message, line, trace, file) = match throwable {
             Some(Zval::Object(o)) => {
-                let b = o.borrow();
-                let class = String::from_utf8_lossy(b.class_name.as_bytes()).into_owned();
-                let message = match b.props.get(b"message") {
-                    Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
-                    _ => String::new(),
-                };
-                let line = match b.props.get(b"line") {
-                    Some(Zval::Long(n)) => *n,
-                    _ => fault_line as i64,
-                };
-                let trace = match b.props.get(self.host_prop_key(b.class_id as usize, b"traceString").as_slice()) {
-                    Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
-                    _ => "#0 {main}".to_string(),
-                };
-                let file = match b.props.get(b"file") {
-                    Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
-                    _ => module_file.clone(),
-                };
-                (class, message, line, trace, file)
+                // Zend renders `__toString()`: the previous exceptions first,
+                // innermost first, each followed by "Next".
+                let mut prevs = Vec::new();
+                let mut cur = o.clone();
+                while prevs.len() < 10_000 {
+                    let key = self.host_prop_key(cur.borrow().class_id as usize, b"previous");
+                    let next = cur.borrow().props.get(key.as_slice()).cloned();
+                    match next {
+                        Some(Zval::Object(p)) if !Rc::ptr_eq(&p, &o) => { prevs.push(p.clone()); cur = p; }
+                        _ => break,
+                    }
+                }
+                for p in prevs.iter().rev() {
+                    let (c, m, l, t, f) = self.throwable_parts(p, fault_line, &module_file);
+                    let j = if c == "TypeError" && m.contains(", called in ") { " and defined in" } else { " in" };
+                    let lbl = if m.is_empty() { c } else { format!("{c}: {m}") };
+                    chain.push_str(&format!("{lbl}{j} {f}:{l}\nStack trace:\n{t}\n\nNext "));
+                }
+                self.throwable_parts(&o, fault_line, &module_file)
             }
             _ => (
                 err.class_name().to_string(),
@@ -111,9 +112,9 @@ impl<'m> Vm<'m> {
         // empty message, rendering "Uncaught Exception in F:L" rather than
         // "Uncaught Exception:  in F:L" (note the doubled space).
         let label = if message.is_empty() {
-            format!("Uncaught {class}")
+            format!("Uncaught {chain}{class}")
         } else {
-            format!("Uncaught {class}: {message}")
+            format!("Uncaught {chain}{class}: {message}")
         };
         // An *argument* TypeError names the call site in its message ("…called in F
         // on line N") and reports the *definition* site here as " and defined in
@@ -207,6 +208,30 @@ impl<'m> Vm<'m> {
                 self.error_level = saved;
             }
         }
+    }
+
+    /// (class, message, line, trace, file) of a throwable object.
+    fn throwable_parts(&self, o: &Rc<RefCell<php_types::Object>>, fault_line: Line, module_file: &str) -> (String, String, i64, String, String) {
+        let module_file = module_file.to_string();
+        let b = o.borrow();
+        let class = String::from_utf8_lossy(b.class_name.as_bytes()).into_owned();
+        let message = match b.props.get(b"message") {
+            Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            _ => String::new(),
+        };
+        let line = match b.props.get(b"line") {
+            Some(Zval::Long(n)) => *n,
+            _ => fault_line as i64,
+        };
+        let trace = match b.props.get(self.host_prop_key(b.class_id as usize, b"traceString").as_slice()) {
+            Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            _ => "#0 {main}".to_string(),
+        };
+        let file = match b.props.get(b"file") {
+            Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            _ => module_file.clone(),
+        };
+        (class, message, line, trace, file)
     }
 
     /// Zend's `zend_exception_set_previous`: `old` becomes the `previous` of
@@ -416,17 +441,60 @@ impl<'m> Vm<'m> {
     /// throwables through the same path as the CLI main (a script with a
     /// set_exception_handler must not grow a banner over HTTP).
     pub fn handle_uncaught_exception(&mut self, e: &PhpError) -> bool {
-        let Some(handler) = self.exception_handlers.last().cloned() else {
-            return false;
-        };
-        let Some(obj) = self.error_to_throwable(e) else {
-            return false;
-        };
-        let line = self.fatal_line;
-        // Reached only after `final_flush` is set, so routing is skipped and this
-        // never errs; the now-fallible signature is discharged with `let _`.
-        let _ = self.flush_diags(line);
-        self.call_callable(handler, vec![obj]).is_ok()
+        self.route_uncaught(e.clone()).is_none()
+    }
+
+    /// Zend's `zend_user_exception_handler`: hand uncaught `e` to the active
+    /// exception handler; `None` when handled, else the error left to render
+    /// as the fatal (`e` itself without a handler, or what the handler threw).
+    /// The handler is unset while it runs: one it sets meanwhile receives the
+    /// handler's own exception; otherwise the old one is restored (GH-10695).
+    pub fn route_uncaught(&mut self, e: PhpError) -> Option<PhpError> {
+        let mut e = e;
+        for _ in 0..64 {
+            if self.exception_handlers.last().is_none_or(|h| matches!(h, Zval::Null | Zval::Undef)) {
+                return Some(e);
+            }
+            // The throwable `unwind` stashed for `e` (its trace was captured
+            // while the frames lived) is consumed here.
+            let stash = self.uncaught_throwable.take();
+            let obj = match (&e, stash) {
+                (PhpError::Thrown(v @ Zval::Object(_)), _) => Some(v.clone()),
+                (_, Some(s)) => Some(s),
+                _ => self.error_to_throwable(&e),
+            };
+            let Some(obj) = obj else { return Some(e) };
+            // Zend: the running handler is UNDEF, the old one sits on the stack
+            // (a `restore_exception_handler()` inside drops it for good).
+            let handler = self.exception_handlers.last().cloned().expect("handler");
+            self.exception_handlers.push(Zval::Undef);
+            let depth = self.exception_handlers.len();
+            let line = self.fatal_line;
+            // Reached only after `final_flush` is set, so routing is skipped and this
+            // never errs; the now-fallible signature is discharged with `let _`.
+            let _ = self.flush_diags(line);
+            let r = self.call_engine_callback(handler, vec![obj]);
+            let new_set = self.exception_handlers.len() > depth;
+            if matches!(self.exception_handlers.last(), Some(Zval::Undef)) {
+                self.exception_handlers.pop();
+            }
+            match r {
+                Ok(_) => return None,
+                Err(e2 @ (PhpError::Exit(_) | PhpError::FatalAt { .. })) => return Some(e2),
+                Err(e2) if new_set => e = e2,
+                Err(e2) => return Some(e2),
+            }
+        }
+        Some(e)
+    }
+
+    /// Call `cb` the way the engine does (exception handler, shutdown
+    /// function): its frame shows as called from `[internal function]`.
+    pub(super) fn call_engine_callback(&mut self, cb: Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        self.host_calls.push((self.frames.len(), b"", Vec::new()));
+        let r = self.call_callable(cb, args);
+        self.host_calls.pop();
+        r
     }
 
     /// Build a Throwable object of `cid` carrying `message`, used to materialise

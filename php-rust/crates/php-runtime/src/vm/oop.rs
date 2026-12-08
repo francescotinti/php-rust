@@ -21,6 +21,12 @@ pub(super) fn read_property(recv: &Zval, name: &[u8], diags: &mut Diags) -> Zval
             diags.push(Diag::Warning(format!("Attempt to read property \"{prop}\" on null")));
             Zval::Null
         }
+        // Closure/Generator are objects without (dynamic) properties.
+        Zval::Closure(_) | Zval::Generator(_) => {
+            let cls = if matches!(recv, Zval::Closure(_)) { "Closure" } else { "Generator" };
+            diags.push(Diag::Warning(format!("Undefined property: {cls}::${}", String::from_utf8_lossy(name))));
+            Zval::Null
+        }
         other => {
             let prop = String::from_utf8_lossy(name).into_owned();
             diags.push(Diag::Warning(format!(
@@ -55,8 +61,9 @@ pub(super) fn write_property(recv: &Zval, name: &[u8], value: Zval) -> Result<Op
         }
         Zval::Ref(rc) => write_property(&rc.borrow(), name, value),
         // A Generator is an object whose class forbids dynamic properties.
-        Zval::Generator(_) => Err(PhpError::Error(format!(
-            "Cannot create dynamic property Generator::${}",
+        Zval::Generator(_) | Zval::Closure(_) => Err(PhpError::Error(format!(
+            "Cannot create dynamic property {}::${}",
+            if matches!(recv, Zval::Closure(_)) { "Closure" } else { "Generator" },
             String::from_utf8_lossy(name)
         ))),
         other => Err(PhpError::Error(format!(
@@ -285,6 +292,20 @@ pub(super) fn find_const_runtime(classes: &[&CompiledClass], start: ClassId, nam
 
 /// The "call to undefined method" fatal, shared by instance and static dispatch.
 pub(super) fn undefined_method(classes: &[&CompiledClass], cid: ClassId, method: &[u8]) -> PhpError {
+    // An unimplemented abstract method, named on the topmost class carrying it.
+    let has = |c: ClassId| classes[c].abstract_methods.iter().find(|m| m.eq_ignore_ascii_case(method)).cloned();
+    if let Some(mut name) = has(cid) {
+        let mut decl = cid;
+        while let Some(p) = classes[decl].parent {
+            let Some(n) = has(p) else { break };
+            (decl, name) = (p, n);
+        }
+        return PhpError::Error(format!(
+            "Cannot call abstract method {}::{}()",
+            String::from_utf8_lossy(&classes[decl].name),
+            String::from_utf8_lossy(&name)
+        ));
+    }
     PhpError::Error(format!(
         "Call to undefined method {}::{}()",
         String::from_utf8_lossy(&classes[cid].name),
@@ -1088,10 +1109,10 @@ impl<'m> Vm<'m> {
     /// end — after the main run (and any uncaught-fatal banner), before object
     /// destructors. A synthetic `main` frame gives `call_callable` a caller frame
     /// for value-builtin results. A throw inside a callback is swallowed (PHP turns
-    /// it into a separate shutdown-time fatal, not modelled here).
-    pub(super) fn run_shutdown_functions(&mut self) {
+    /// it into the exception handler's call or a shutdown-time fatal).
+    pub(super) fn run_shutdown_functions(&mut self) -> Option<PhpError> {
         if self.shutdown_fns.is_empty() {
-            return;
+            return None;
         }
         // Zend runs shutdown callbacks BEFORE the globals teardown: the bottom
         // (global) frame must survive, because its slots ARE the global
@@ -1106,14 +1127,31 @@ impl<'m> Vm<'m> {
                 None => self.frames.push(Frame::new(&self.module.main, self.module)),
             }
         }
+        let mut fatal = None;
         for (cb, args) in std::mem::take(&mut self.shutdown_fns) {
             // `exit`/`die` in a shutdown callback aborts the remaining callbacks
-            // (PHP). Other throws are swallowed (a separate fatal is not modelled).
-            if let Err(PhpError::Exit(_)) = self.call_callable(cb, args) {
-                break;
+            // (PHP). An uncaught throwable goes to the exception handler; without
+            // one it is the fatal (banner, remaining callbacks skipped, exit 255).
+            // User error handlers stay active inside shutdown callbacks.
+            let ff = std::mem::replace(&mut self.final_flush, false);
+            let r = self.call_engine_callback(cb, args);
+            if ff { let _ = self.flush_diags(self.fatal_line); }
+            self.final_flush = ff;
+            match r.map_err(|e| match e { PhpError::Exit(_) => Some(e), e => self.route_uncaught(e) }) {
+                Err(Some(PhpError::Exit(_))) => break,
+                Err(None) | Ok(_) => {}
+                Err(Some(e)) => {
+                    let line = self.fatal_line;
+                    let _ = self.flush_diags(line);
+                    self.flush_all_output_buffers();
+                    self.render_fatal(&e, line);
+                    fatal = Some(e);
+                    break;
+                }
             }
         }
         self.frames.truncate(1);
+        fatal
     }
 
     pub(super) fn run_shutdown_destructors(&mut self) {

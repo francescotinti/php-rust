@@ -51,6 +51,7 @@ pub(super) fn silent_get_path(cell: &Zval, keys: &[Zval]) -> Option<Zval> {
 /// levels is safe.
 pub(super) enum SilentOut {
     Missing,
+    Illegal(Zval), // an array step keyed by an illegal type: php's TypeError
     Verdict(bool),
     Object(Zval, usize),
 }
@@ -75,9 +76,10 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
         },
         Some((k, rest)) => match cell {
             Zval::Object(_) => SilentOut::Object(cell.clone(), depth),
-            Zval::Array(a) => match coerce_key_silent(k).and_then(|key| a.get(&key)) {
-                Some(child) => silent_walk(child, rest, depth + 1, mode),
-                None => SilentOut::Missing,
+            Zval::Array(a) => match coerce_key_silent(k).map(|key| a.get(&key)) {
+                Some(Some(child)) => silent_walk(child, rest, depth + 1, mode),
+                None if illegal_offset(k, "access", "").is_some() => SilentOut::Illegal(k.clone()),
+                _ => SilentOut::Missing,
             },
             // A string offset can sit at ANY step (`isset($s[0][0])` chains
             // through one-byte strings — the per-key walk it replaces saw a
@@ -174,7 +176,7 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
             } else if let Some(child) = arr.get_mut(&key) {
                 return unset_into_walk(child, keys, i + 1, aa);
             }
-        }
+        } else if illegal_offset(k, "unset", "").is_some() { *aa = Some(UnsetAa::Illegal(k.clone())); }
     } else if matches!(cell, Zval::Object(_)) {
         // M-72.1: a dim step on an object defers to the VM drain (the
         // leaf/one-key AA forms are dispatched at the op level; what
@@ -405,8 +407,7 @@ fn field_write_walk(
             ensure_array(target)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
             if rest.is_empty() {
                 // Overwrite a plain element, but write *through* an existing
                 // reference element (the continued walk derefs at its top —
@@ -733,6 +734,7 @@ enum UnsetWalk {
 /// indirect-modification notice and nothing is removed). Mirrors [`AaOp`]:
 /// the walker parks, the VM drains — user code never runs under a walk guard.
 pub(super) enum UnsetAa {
+    Illegal(Zval), // an array step keyed by an illegal type: php's TypeError
     Unset { obj: Zval, key: Zval },
     Descend { obj: Zval, key: Zval, rest: Vec<FieldStep>, keys: Vec<Zval> },
 }
@@ -1018,7 +1020,7 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
                     Ok(Zval::Null)
                 }
             },
-            None => Ok(Zval::Null),
+            None => illegal_offset(key, "access", "on array").map_or(Ok(Zval::Null), Err),
         },
         Zval::Ref(rc) => read_dim_warn(&rc.borrow(), key, diags),
         // `$false[0]` & co.: PHP 7.4+ warns naming the value (false/null/…)
@@ -2121,21 +2123,17 @@ impl<'m> Vm<'m> {
         let mut pending = aa;
         while let Some(op) = pending.take() {
             let recv = match &op {
+                UnsetAa::Illegal(k) => return Err(illegal_offset(k, "unset", "on array").expect("illegal key")),
                 UnsetAa::Unset { obj, .. } | UnsetAa::Descend { obj, .. } => obj,
             };
             if !self.object_implements(recv, b"arrayaccess") {
-                let name = deref_object(recv)
-                    .and_then(|o| {
-                        o.try_borrow().ok().map(|b| {
-                            String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                        })
-                    })
-                    .unwrap_or_default();
+                let name = deref_object(recv).and_then(|o| o.try_borrow().ok().map(|b| String::from_utf8_lossy(b.class_name.as_bytes()).into_owned())).unwrap_or_default();
                 return Err(PhpError::Error(format!(
                     "Cannot use object of type {name} as array"
                 )));
             }
             match op {
+                UnsetAa::Illegal(_) => unreachable!("returned above"),
                 UnsetAa::Unset { obj, key } => {
                     self.call_method_sync(obj, b"offsetUnset", vec![key])?;
                 }

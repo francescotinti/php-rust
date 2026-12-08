@@ -1189,6 +1189,12 @@ pub fn array_key_exists(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
             ))
         }
     };
+    if matches!(key.deref_clone(), Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+        return Err(PhpError::TypeError(format!(
+            "Cannot access offset of type {} on array",
+            key.deref_clone().type_name_for_error()
+        )));
+    }
     let k = zval_to_key(key, ctx);
     Ok(Zval::Bool(arr.contains_key(&k)))
 }

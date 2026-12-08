@@ -2499,8 +2499,7 @@ impl<'m> super::Vm<'m> {
                     let key = self.frames[top].stack.pop().expect("ArrayInsert key");
                     let mut arr = self.frames[top].stack.pop().expect("ArrayInsert array");
                     if let Zval::Array(rc) = &mut arr {
-                        let k = coerce_key_diag(&key, &mut self.diags)
-                            .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                        let k = coerce_key_diag(&key, &mut self.diags).ok_or_else(|| offset_error(&key))?;
                         Rc::make_mut(rc).insert(k, value);
                     }
                     self.frames[top].stack.push(arr);
@@ -2661,8 +2660,7 @@ impl<'m> super::Vm<'m> {
                         };
                         if is_plain_arr {
                             let key = keys.pop().expect("AssignPath key");
-                            let k = coerce_key_diag(&key, &mut self.diags)
-                                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                            let k = coerce_key_diag(&key, &mut self.diags).ok_or_else(|| offset_error(&key))?;
                             let lw = {
                                 let cell = match *base {
                                     DimBase::Local(s) => &mut self.frames[top].slots[s as usize],
