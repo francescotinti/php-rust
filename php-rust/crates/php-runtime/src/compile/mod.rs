@@ -1594,13 +1594,14 @@ impl<'a> FnCompiler<'a> {
             ExprKind::Var(slot) => {
                 self.emit(Op::LoadSlot(*slot));
             }
+            ExprKind::GlobalVar(s) => self.global_silent(*s),
             ExprKind::Index { base, index } => {
                 self.coalesce_load(base)?;
                 self.expr(index)?;
                 self.emit(Op::CoalesceFetchDim);
             }
             ExprKind::PropGetDyn { object, name, nullsafe } if !nullsafe => {
-                self.expr(object)?;
+                self.coalesce_load(object)?;
                 self.expr(name)?;
                 self.emit(Op::PropGetDynamicSilent);
             }
@@ -1609,7 +1610,7 @@ impl<'a> FnCompiler<'a> {
                 // "Undefined property" warning, and `__get` runs only when
                 // `__isset` says the property exists) — same gate the top-level
                 // `$o->p ?? d` uses.
-                self.expr(object)?; // [obj]
+                self.coalesce_load(object)?; // [obj]
                 self.emit(Op::Dup); // [obj, obj]
                 // Fetch gate (BP_VAR_IS): `__get` without `__isset` serves the
                 // base (`WP_Block->attributes['k'] ?? d`).

@@ -457,6 +457,7 @@ impl<'m> super::Vm<'m> {
             Some(v) => v,
             None => self.binary_value_ab(op, a, bv)?,
         };
+        if matches!(self.frames[top].slots[l as usize], Zval::Undef) { self.rw_undef(top, l as usize)?; }
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         // S-112 H-A2b: stessa guardia inline del combine qui
         // sopra — hoisting puro della prima riga di
@@ -524,6 +525,7 @@ impl<'m> super::Vm<'m> {
         super::zvalcensus::note_recv_load(&self.frames[top].slots[l as usize]);
         scn!(BinarySTDst: Pop = 1);
         let rhs = self.frames[top].stack.pop().expect("BinarySTDst rhs");
+        if matches!(self.frames[top].slots[l as usize], Zval::Undef) { self.rw_undef(top, l as usize)?; }
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         #[cfg(feature = "zval-census")]
         {
@@ -657,6 +659,7 @@ impl<'m> super::Vm<'m> {
     #[inline(never)]
     fn incdec_slot_discard_slow(&mut self, top: usize, i: usize, inc: bool) -> Result<(), PhpError> {
         if matches!(self.frames[top].slots[i], Zval::Undef) {
+            self.rw_undef(top, i)?;
             self.frames[top].slots[i] = Zval::Null;
         }
         let old = self.frames[top].slots[i].deref_clone();
@@ -687,6 +690,7 @@ impl<'m> super::Vm<'m> {
                 }
             }
         }
+        if matches!(self.frames[top].slots[s as usize], Zval::Undef) { self.rw_undef(top, s as usize)?; }
         let (mut lhs, mut rhs) = (read_slot(&self.frames[top].slots[s as usize]), rhs);
         if matches!(lhs, Zval::Object(_)) { lhs = Zval::Str(self.vm_stringify(&lhs)?); } // `__toString`, left then right
         if matches!(rhs, Zval::Object(_)) { rhs = Zval::Str(self.vm_stringify(&rhs)?); }
@@ -1278,6 +1282,7 @@ impl<'m> super::Vm<'m> {
         ic: &crate::bytecode::PropIc,
     ) -> Result<(), PhpError> {
         let cur = self.frames[top].class;
+        if !matches!(target, Zval::Object(_)) { self.rw_prop_read(top, &target, name)?; }
         let sk = crate::bytecode::PropIc::scope_key(cur);
         // FAST PATH (WP-25): a present, initialized slot on a
         // non-lazy instance of a hook-free all-public class reads
@@ -1642,6 +1647,9 @@ impl<'m> super::Vm<'m> {
                     scn!(LoadSlot: op);
                     scn!(LoadSlot: Push = 1);
                     let v = read_slot(&self.frames[top].slots[*s as usize]);
+                    if matches!(v, Zval::Null) && matches!(self.frames[top].slots[*s as usize], Zval::Undef) && matches!(func.ops.get(ip + 1), Some(Op::Swap)) {
+                        self.rw_undef(top, *s as usize)?; // S-195: `LoadSlot; Swap` is the read of `$u OP= x` (the only emitter)
+                    }
                     self.frames[top].stack.push(v);
                 }
                 Op::LoadVar { slot, name } => {
@@ -1771,6 +1779,7 @@ impl<'m> super::Vm<'m> {
                 Op::LoadGlobal(s) => {
                     // `$GLOBALS['x']` read: the global lives in the script frame.
                     let v = read_slot(&self.frames[0].slots[*s as usize]);
+                    if matches!(v, Zval::Null) && matches!(self.frames[0].slots[*s as usize], Zval::Undef) { self.rw_global(top, *s as usize)?; }
                     self.frames[top].stack.push(v);
                 }
                 Op::StoreGlobal(s) => {
@@ -1782,6 +1791,7 @@ impl<'m> super::Vm<'m> {
                 Op::IncDecGlobal { slot, inc, pre } => {
                     let i = *slot as usize;
                     if matches!(self.frames[0].slots[i], Zval::Undef) {
+                        self.rw_global(top, i)?;
                         self.frames[0].slots[i] = Zval::Null;
                     }
                     // Value snapshot + write-through (see IncDecSlot: a reference
@@ -1940,6 +1950,7 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if matches!(self.frames[top].slots[i], Zval::Undef) {
+                        self.rw_undef(top, i)?; // S-195: "Undefined variable", before the write
                         self.frames[top].slots[i] = Zval::Null;
                     }
                     // Snapshot the VALUE (deref a reference slot): the postfix
@@ -2743,14 +2754,16 @@ impl<'m> super::Vm<'m> {
                 Op::AssignOpPath { base, nkeys, op } => {
                     let rhs = self.frames[top].stack.pop().expect("AssignOpPath rhs");
                     let mut keys = self.pop_keys(top, *nkeys);
-                    let key = keys.pop().expect("AssignOpPath key");
+                    let mut key = keys.pop().expect("AssignOpPath key");
+                    self.rw_path(*base, top, &mut keys, &mut key)?;
                     let last = self.concat_last(*base, top, &keys, key, *op, rhs)?;
                     let result = self.path_op(*base, top, keys, last)?;
                     self.frames[top].stack.push(result);
                 }
                 Op::IncDecPath { base, nkeys, inc, pre } => {
                     let mut keys = self.pop_keys(top, *nkeys);
-                    let key = keys.pop().expect("IncDecPath key");
+                    let mut key = keys.pop().expect("IncDecPath key");
+                    self.rw_path(*base, top, &mut keys, &mut key)?;
                     let result = self.path_op(*base, top, keys, Last::IncDec { key, inc: *inc, pre: *pre })?;
                     self.frames[top].stack.push(result);
                 }
@@ -5258,6 +5271,7 @@ impl<'m> super::Vm<'m> {
                     // V3 (S-119 treno-2): il ricevitore è POSSEDUTO (pop) —
                     // il deref_clone serve solo a un Ref; altrimenti si muove.
                     let obj_d = if matches!(obj, Zval::Ref(_)) { obj.deref_clone() } else { obj };
+                    if !matches!(obj_d, Zval::Object(_)) { return Err(Self::rw_non_object(&obj_d, name, "increment/decrement")); }
                     // INLINE CACHE (WP-30): the RMW twin of the PropSet hit.
                     // Fills only from a `plain_set_props` class (below), so a
                     // class-id match re-implies every per-class check the slow
@@ -6563,6 +6577,8 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.push(result);
                         continue;
                     }
+                    let mut keys = keys;
+                    self.rw_field(*base, top, &steps, &mut keys, "assign")?;
                     let old = self.field_value(*base, top, &steps, keys.clone()).unwrap_or(Zval::Null);
                     #[cfg(feature = "op-census")]
                     if matches!(*op, crate::hir::BinOp::Concat) {
@@ -6626,6 +6642,8 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.push(if *pre { newv } else { old });
                         continue;
                     }
+                    let mut keys = keys;
+                    self.rw_field(*base, top, &steps, &mut keys, "increment/decrement")?;
                     let old = self.field_value(*base, top, &steps, keys.clone()).unwrap_or(Zval::Null);
                     let mut newv = old.clone();
                     if *inc {

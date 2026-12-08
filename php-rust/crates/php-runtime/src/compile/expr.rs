@@ -425,11 +425,7 @@ impl<'a> super::FnCompiler<'a> {
                 }
                 // Left read silently — `??` suppresses the undefined-variable
                 // warning, so a plain `$x` uses the silent LoadSlot, not LoadVar.
-                if let ExprKind::Var(slot) = &a.kind {
-                    self.emit(Op::LoadSlot(*slot));
-                } else {
-                    self.expr(a)?;
-                }
+                self.coalesce_load(a)?;
                 let to_end = self.emit(Op::JumpIfNotNull(Addr::MAX));
                 self.expr(b)?;
                 let end = self.here();

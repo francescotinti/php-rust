@@ -952,7 +952,33 @@ impl<'a> super::FnCompiler<'a> {
             }
             return Ok(());
         }
+        if let (PlaceBase::Global(s), true) = (&place.base, place.steps.is_empty()) {
+            // `$GLOBALS['x'] ??= rhs` (S-195).
+            let s = *s;
+            self.global_silent(s);
+            let to_end = self.emit(Op::JumpIfNotNull(Addr::MAX));
+            self.expr(rhs)?;
+            self.emit(Op::Dup);
+            self.emit(Op::StoreGlobal(s));
+            let end = self.here();
+            self.patch(to_end, Op::JumpIfNotNull(end));
+            return Ok(());
+        }
         Err(CompileError::Unsupported("`??=` on this place".into()))
+    }
+
+    /// `$GLOBALS['x']` read the isset way: `null` without a word when the global is not set (`LoadGlobal` warns).
+    pub(super) fn global_silent(&mut self, s: crate::hir::Slot) {
+        self.emit(Op::IssetPath { base: DimBase::Global(s), nkeys: 0 });
+        let to_null = self.emit(Op::JumpIfFalse(Addr::MAX));
+        self.emit(Op::LoadGlobal(s));
+        let to_end = self.emit(Op::Jump(Addr::MAX));
+        let null_at = self.here();
+        self.patch(to_null, Op::JumpIfFalse(null_at));
+        let k = self.konst(Const::Null);
+        self.emit(Op::PushConst(k));
+        let end = self.here();
+        self.patch(to_end, Op::Jump(end));
     }
 
     /// Compile a compound element write `$a[…][k] op= rhs`.
@@ -977,6 +1003,7 @@ impl<'a> super::FnCompiler<'a> {
             });
         }
         if let Some(name) = self.prop_place(place)? {
+            self.rw_recv();
             // `$o->p op= rhs` as read-modify-write so a magic property routes
             // through `__get` then `__set`. Zend evaluates the RHS *before*
             // reading the property (ASSIGN_OBJ_OP), so a RHS that mutates the
@@ -1035,6 +1062,19 @@ impl<'a> super::FnCompiler<'a> {
         Ok(())
     }
 
+    /// The receiver `prop_place` just loaded is fetched for RW (`$u->p++`, `$u->p OP= x`): an undefined variable
+    /// is reported (S-195). Declared residue: for `OP=` Zend reports it after evaluating the right-hand side.
+    fn rw_recv(&mut self) {
+        if let Some(Op::LoadSlot(s)) = self.ops.last() {
+            let s = *s;
+            if let Some(name) = self.slot_names.get(s as usize).filter(|n| !n.is_empty()).cloned() {
+                let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+                let at = self.ops.len() as Addr - 1;
+                self.patch(at, Op::LoadVar { slot: s, name: k });
+            }
+        }
+    }
+
     /// Compile `++`/`--` on an array element `$a[…][k]`.
     pub(super) fn incdec_place(&mut self, place: &Place, inc: bool, pre: bool) -> R<()> {
         if let PlaceBase::Value(e) = &place.base {
@@ -1047,6 +1087,7 @@ impl<'a> super::FnCompiler<'a> {
             });
         }
         if let Some(name) = self.prop_place(place)? {
+            self.rw_recv();
             self.emit(Op::PropIncDec { name: name.into(), inc, pre, ic: PropIc::default() });
             return Ok(());
         }

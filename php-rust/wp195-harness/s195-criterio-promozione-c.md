@@ -356,3 +356,18 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
   morsi contro s192). Da ora ogni pin si confronta anche col pin precedente (`sonde-gate.py <pin-1> <pin> sonde`).
 - Esito pin G17 `52c5fb1dc4989c42`: batteria rc 0; sonde 2007, 0 morsi contro s192 e 0 contro G15 (uguali all'oracolo
   166.476); fuzz 0; secondarie 60 (invariato).
+- Cura 31 (forma 63) — lettura-modifica-scrittura su ciò che manca. Criterio scritto prima delle cifre: `$u++`,
+  `++$u`, `$u OP= x`, `$a[k]…[kn]++ / OP=`, i percorsi con proprietà (`$o->p[k]++`, `$o->q->r .= x`) e
+  `$GLOBALS['x']` (letta, `++`, `OP=`, `??=`) danno gli stessi avvisi di PHP 8.5.7 — «Undefined variable»,
+  «Undefined global variable», «Undefined array key», «Undefined property», la deprecazione di false→array e delle
+  chiavi null/float — PRIMA della scrittura e una volta sola; su un non-oggetto l'Error porta il verbo dell'op
+  («increment/decrement», «assign», «modify»). Matrice: 122 forme × 4 gestori (lancia, stampa, tocca, rifiuta) + 30
+  forme su proprietà + 13 su globali, uguali all'oracolo salvo i residui. Residui dichiarati: (a) `$u->p++` e
+  `$u->p OP= x` con `$u` non definita e un gestore che LANCIA: PHP lancia l'Error con l'eccezione del gestore come
+  `previous`, noi l'eccezione del gestore; (b) per `$u->p OP= rhs` l'avviso su `$u` esce prima di valutare `rhs`
+  (Zend dopo); (c) un passo servito da `__get`, hook o proprietà non accessibile ferma la pre-passeggiata (nessun
+  avviso sulle chiavi a valle). Costo annotato per la fase 2: un test Undef in più su `LoadSlot`/`LoadGlobal`, una
+  passeggiata in lettura per ogni `IncDecPath`/`AssignOpPath`/`FieldIncDec`/`FieldAssignOp` del ramo pieno.
+- Esito pin G18 `587ca3d73d4a6720`: batteria rc 0 (due denti interni che fissavano il silenzio sbagliato portati a
+  `@`); sonde 2012, 0 morsi contro s192 e 0 contro G17 (uguali all'oracolo 166.628 → 166.965); fuzz 74 cartelle, 0
+  morsi di blocco; secondarie 56 (erano 60).
