@@ -193,11 +193,11 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// Whether `callee` resolves to a prelude function or method that lacks one of the names.
+    /// Whether `callee` resolves to a prelude function or method that lacks one of the names (and has no variadic to collect it).
     fn prelude_unknown_name(&self, callee: &Zval, named: &Named) -> bool {
         self.callee_func(callee).is_some_and(|f| {
             let fixed = f.variadic_slot.map_or(f.n_params as usize, |s| s as usize);
-            f.file.as_ref() == b"prelude" && named.iter().any(|(n, _)| &n[..] != POS_AFTER_NAMED && &n[..] != POS_ORDER && !f.param_names[..fixed].iter().any(|pn| pn[..] == n[..]))
+            f.file.as_ref() == b"prelude" && f.variadic_slot.is_none() && named.iter().any(|(n, _)| &n[..] != POS_AFTER_NAMED && &n[..] != POS_ORDER && !f.param_names[..fixed].iter().any(|pn| pn[..] == n[..]))
         })
     }
 
@@ -279,32 +279,16 @@ impl<'m> Vm<'m> {
             let frame = build_named_frame(f, fmod, &qn, args, named)?;
             return self.enter_callee(frame);
         }
-        // BUG(port): a builtin outside the name table, one given a name the table
-        // does not carry, or one left with a hole, still receives the named values
-        // in array order (the behaviour before S-195): the table of
-        // `compile::builtin_param_names` is partial (trailing and by-ref
-        // parameters are missing), so it is trusted to reorder, not to refuse.
+        // BUG(port): a builtin the stub table cannot lay out (by-reference or variadic
+        // parameters, a gap whose default the table does not carry) still receives
+        // the named values in array order, unchecked.
         magic_named_check(&named)?; // S-195: a builtin too refuses a name given twice and a misplaced positional
-        let mut slots: Vec<Option<Zval>> = args.iter().cloned().map(Some).collect();
-        let mut known = crate::compile::builtin_param_names(name);
-        for (n, v) in &named {
-            let p = if &n[..] == POS_AFTER_NAMED { Some(slots.len()) } else { known.and_then(|t| t.iter().position(|pn| *pn == &n[..])) };
-            let Some(p) = p else {
-                known = None; // a name the table does not carry: the table is not trusted to refuse it
-                break;
-            };
-            if p >= slots.len() {
-                slots.resize(p + 1, None);
+        match self.named_layout(name, &args, &named)? {
+            Some(laid) => args = laid,
+            None => {
+                self.zpp_off = true;
+                args.extend(named.into_iter().map(|(_, v)| v));
             }
-            if slots[p].is_some() {
-                return Err(PhpError::Error(format!("Named parameter ${} overwrites previous argument", String::from_utf8_lossy(n))));
-            }
-            slots[p] = Some(v.clone());
-        }
-        if known.is_some() && slots.iter().all(|s| s.is_some()) {
-            args = slots.into_iter().flatten().collect();
-        } else {
-            args.extend(named.into_iter().map(|(_, v)| v));
         }
         self.invoke_named(written, args)
     }

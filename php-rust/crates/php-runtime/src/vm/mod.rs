@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod main_temps; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod main_temps; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -781,7 +781,7 @@ pub fn vm_new<'m>(
         gc_buf_head: 0, cb_log: (0, Vec::new()),
         gc_probe_mark: 0,
         gc_flight: (0, 0),
-        host_weak: false,
+        host_weak: false, zpp_off: false,
         magic_memo: Default::default(),
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
@@ -3327,7 +3327,7 @@ pub struct Vm<'m> {
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
     gc_flight: (usize, usize), // buffer length and frame index at the last destructor launch (`gc_flight_holds`)
-    host_weak: bool, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
+    zpp_off: bool, host_weak: bool, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
     /// `gc_collect_cycles`): a candidate the sweep popped that was not

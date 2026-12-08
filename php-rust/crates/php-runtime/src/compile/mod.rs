@@ -35,7 +35,7 @@ use crate::hir::{
     Visibility,
 };
 
-mod arg_hazard;
+mod arg_hazard; mod named_builtin;
 pub(crate) mod reg_slice;
 mod class;
 mod func;

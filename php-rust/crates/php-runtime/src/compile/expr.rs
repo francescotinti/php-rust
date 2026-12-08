@@ -1033,7 +1033,7 @@ impl<'a> super::FnCompiler<'a> {
                     return self.call(name, fallback, &combined, &[]);
                 }
             }
-            return Err(CompileError::Unsupported("builtin call with named arguments".into()));
+            return self.builtin_named_at_run_time(bname, args, named); // S-195 (compile/named_builtin)
         }
         // Host builtins with a by-reference *output* parameter (`preg_match`'s
         // `&$matches` at index 2): checked BEFORE the plain host table because a

@@ -7,17 +7,17 @@ addslashes	string $string
 apache_child_terminate	
 apache_get_modules	
 apache_get_version	
-apache_getenv	string $variable;bool $walk_to_top=
+apache_getenv	string $variable;bool $walk_to_top=false
 apache_lookup_uri	string $filename
-apache_note	string $note_name;?string $note_value=
+apache_note	string $note_name;?string $note_value=null
 apache_request_headers	
 apache_response_headers	
-apache_setenv	string $variable;string $value;bool $walk_to_top=
+apache_setenv	string $variable;string $value;bool $walk_to_top=false
 array_all	array $array;callable $callback
 array_any	array $array;callable $callback
-array_change_key_case	array $array;int $case=
-array_chunk	array $array;int $length;bool $preserve_keys=
-array_column	array $array;int|string|null $column_key;int|string|null $index_key=
+array_change_key_case	array $array;int $case=CASE_LOWER
+array_chunk	array $array;int $length;bool $preserve_keys=false
+array_column	array $array;int|string|null $column_key;int|string|null $index_key=null
 array_combine	array $keys;array $values
 array_count_values	array $array
 array_diff	array $array;array ...$arrays
@@ -27,7 +27,7 @@ array_diff_uassoc	array $array; ...$rest
 array_diff_ukey	array $array; ...$rest
 array_fill	int $start_index;int $count;mixed $value
 array_fill_keys	array $keys;mixed $value
-array_filter	array $array;?callable $callback=;int $mode=
+array_filter	array $array;?callable $callback=null;int $mode=0
 array_find	array $array;callable $callback
 array_find_key	array $array;callable $callback
 array_first	array $array
@@ -41,7 +41,7 @@ array_is_list	array $array
 array_key_exists	 $key;array $array
 array_key_first	array $array
 array_key_last	array $array
-array_keys	array $array;mixed $filter_value=;bool $strict=
+array_keys	array $array;mixed $filter_value=?;bool $strict=false
 array_last	array $array
 array_map	?callable $callback;array $array;array ...$arrays
 array_merge	array ...$arrays
@@ -51,15 +51,15 @@ array_pad	array $array;int $length;mixed $value
 array_pop	array &$array
 array_product	array $array
 array_push	array &$array;mixed ...$values
-array_rand	array $array;int $num=
-array_reduce	array $array;callable $callback;mixed $initial=
+array_rand	array $array;int $num=1
+array_reduce	array $array;callable $callback;mixed $initial=null
 array_replace	array $array;array ...$replacements
 array_replace_recursive	array $array;array ...$replacements
-array_reverse	array $array;bool $preserve_keys=
-array_search	mixed $needle;array $haystack;bool $strict=
+array_reverse	array $array;bool $preserve_keys=false
+array_search	mixed $needle;array $haystack;bool $strict=false
 array_shift	array &$array
-array_slice	array $array;int $offset;?int $length=;bool $preserve_keys=
-array_splice	array &$array;int $offset;?int $length=;mixed $replacement=
+array_slice	array $array;int $offset;?int $length=null;bool $preserve_keys=false
+array_splice	array &$array;int $offset;?int $length=null;mixed $replacement=[]
 array_sum	array $array
 array_udiff	array $array; ...$rest
 array_udiff_assoc	array $array; ...$rest
@@ -67,65 +67,65 @@ array_udiff_uassoc	array $array; ...$rest
 array_uintersect	array $array; ...$rest
 array_uintersect_assoc	array $array; ...$rest
 array_uintersect_uassoc	array $array; ...$rest
-array_unique	array $array;int $flags=
+array_unique	array $array;int $flags=SORT_STRING
 array_unshift	array &$array;mixed ...$values
 array_values	array $array
-array_walk	array|object &$array;callable $callback;mixed $arg=
-array_walk_recursive	array|object &$array;callable $callback;mixed $arg=
-arsort	array &$array;int $flags=
+array_walk	array|object &$array;callable $callback;mixed $arg=?
+array_walk_recursive	array|object &$array;callable $callback;mixed $arg=?
+arsort	array &$array;int $flags=SORT_REGULAR
 asin	float $num
 asinh	float $num
-asort	array &$array;int $flags=
-assert	mixed $assertion;Throwable|string|null $description=
-assert_options	int $option;mixed $value=
+asort	array &$array;int $flags=SORT_REGULAR
+assert	mixed $assertion;Throwable|string|null $description=null
+assert_options	int $option;mixed $value=?
 atan	float $num
 atan2	float $y;float $x
 atanh	float $num
-base64_decode	string $string;bool $strict=
+base64_decode	string $string;bool $strict=false
 base64_encode	string $string
 base_convert	string $num;int $from_base;int $to_base
-basename	string $path;string $suffix=
+basename	string $path;string $suffix=""
 bin2hex	string $string
-bind_textdomain_codeset	string $domain;?string $codeset=
+bind_textdomain_codeset	string $domain;?string $codeset=null
 bindec	string $binary_string
-bindtextdomain	string $domain;?string $directory=
+bindtextdomain	string $domain;?string $directory=null
 boolval	mixed $value
 bzclose	 $bz
-bzcompress	string $data;int $block_size=;int $work_factor=
-bzdecompress	string $data;bool $use_less_memory=
+bzcompress	string $data;int $block_size=4;int $work_factor=0
+bzdecompress	string $data;bool $use_less_memory=false
 bzerrno	 $bz
 bzerror	 $bz
 bzerrstr	 $bz
 bzflush	 $bz
-bzread	 $bz;int $length=
-bzwrite	 $bz;string $data;?int $length=
+bzread	 $bz;int $length=1024
+bzwrite	 $bz;string $data;?int $length=null
 cal_days_in_month	int $calendar;int $month;int $year
 cal_from_jd	int $julian_day;int $calendar
-cal_info	int $calendar=
+cal_info	int $calendar=-1
 cal_to_jd	int $calendar;int $month;int $day;int $year
 call_user_func	callable $callback;mixed ...$args
 call_user_func_array	callable $callback;array $args
 ceil	int|float $num
 chdir	string $directory
 checkdate	int $month;int $day;int $year
-checkdnsrr	string $hostname;string $type=
+checkdnsrr	string $hostname;string $type="MX"
 chgrp	string $filename;string|int $group
 chmod	string $filename;int $permissions
 chop	string $string;string $characters=
 chown	string $filename;string|int $user
 chr	int $codepoint
 chroot	string $directory
-chunk_split	string $string;int $length=;string $separator=
-class_alias	string $class;string $alias;bool $autoload=
-class_exists	string $class;bool $autoload=
-class_implements	 $object_or_class;bool $autoload=
-class_parents	 $object_or_class;bool $autoload=
-class_uses	 $object_or_class;bool $autoload=
-clearstatcache	bool $clear_realpath_cache=;string $filename=
+chunk_split	string $string;int $length=76;string $separator=
+class_alias	string $class;string $alias;bool $autoload=true
+class_exists	string $class;bool $autoload=true
+class_implements	 $object_or_class;bool $autoload=true
+class_parents	 $object_or_class;bool $autoload=true
+class_uses	 $object_or_class;bool $autoload=true
+clearstatcache	bool $clear_realpath_cache=false;string $filename=""
 cli_get_process_title	
 cli_set_process_title	string $title
-clone	object $object;array $withProperties=
-closedir	 $dir_handle=
+clone	object $object;array $withProperties=[]
+closedir	 $dir_handle=null
 closelog	
 collator_asort	Collator $object;array &$array;int $flags=
 collator_compare	Collator $object;string $string1;string $string2
@@ -141,11 +141,11 @@ collator_set_strength	Collator $object;int $strength
 collator_sort	Collator $object;array &$array;int $flags=
 collator_sort_with_sort_keys	Collator $object;array &$array
 com_create_guid	
-com_event_sink	variant $variant;object $sink_object;array|string|null $sink_interface=
-com_get_active_object	string $prog_id;?int $codepage=
-com_load_typelib	string $typelib;bool $case_insensitive=
-com_message_pump	int $timeout_milliseconds=
-com_print_typeinfo	variant|string $variant;?string $dispatch_interface=;bool $display_sink=
+com_event_sink	variant $variant;object $sink_object;array|string|null $sink_interface=null
+com_get_active_object	string $prog_id;?int $codepage=null
+com_load_typelib	string $typelib;bool $case_insensitive=true
+com_message_pump	int $timeout_milliseconds=0
+com_print_typeinfo	variant|string $variant;?string $dispatch_interface=null;bool $display_sink=false
 compact	 $var_name; ...$var_names
 config_get_hash	
 connection_aborted	
@@ -153,11 +153,11 @@ connection_status
 constant	string $name
 convert_uudecode	string $string
 convert_uuencode	string $string
-copy	string $from;string $to; $context=
+copy	string $from;string $to; $context=null
 cos	float $num
 cosh	float $num
-count	Countable|array $value;int $mode=
-count_chars	string $string;int $mode=
+count	Countable|array $value;int $mode=COUNT_NORMAL
+count_chars	string $string;int $mode=0
 crc32	string $string
 crypt	string $string;string $salt
 ctype_alnum	mixed $text
@@ -177,19 +177,19 @@ curl_errno	CurlHandle $handle
 curl_error	CurlHandle $handle
 curl_escape	CurlHandle $handle;string $string
 curl_exec	CurlHandle $handle
-curl_file_create	string $filename;?string $mime_type=;?string $posted_filename=
-curl_getinfo	CurlHandle $handle;?int $option=
-curl_init	?string $url=
+curl_file_create	string $filename;?string $mime_type=null;?string $posted_filename=null
+curl_getinfo	CurlHandle $handle;?int $option=null
+curl_init	?string $url=null
 curl_multi_add_handle	CurlMultiHandle $multi_handle;CurlHandle $handle
 curl_multi_close	CurlMultiHandle $multi_handle
 curl_multi_errno	CurlMultiHandle $multi_handle
 curl_multi_exec	CurlMultiHandle $multi_handle; &$still_running
 curl_multi_get_handles	CurlMultiHandle $multi_handle
 curl_multi_getcontent	CurlHandle $handle
-curl_multi_info_read	CurlMultiHandle $multi_handle; &$queued_messages=
+curl_multi_info_read	CurlMultiHandle $multi_handle; &$queued_messages=null
 curl_multi_init	
 curl_multi_remove_handle	CurlMultiHandle $multi_handle;CurlHandle $handle
-curl_multi_select	CurlMultiHandle $multi_handle;float $timeout=
+curl_multi_select	CurlMultiHandle $multi_handle;float $timeout=1.0
 curl_multi_setopt	CurlMultiHandle $multi_handle;int $option;mixed $value
 curl_multi_strerror	int $error_code
 curl_pause	CurlHandle $handle;int $flags
@@ -207,84 +207,84 @@ curl_unescape	CurlHandle $handle;string $string
 curl_upkeep	CurlHandle $handle
 curl_version	
 current	array|object $array
-date	string $format;?int $timestamp=
+date	string $format;?int $timestamp=null
 date_add	DateTime $object;DateInterval $interval
-date_create	string $datetime=;?DateTimeZone $timezone=
-date_create_from_format	string $format;string $datetime;?DateTimeZone $timezone=
-date_create_immutable	string $datetime=;?DateTimeZone $timezone=
-date_create_immutable_from_format	string $format;string $datetime;?DateTimeZone $timezone=
+date_create	string $datetime="now";?DateTimeZone $timezone=null
+date_create_from_format	string $format;string $datetime;?DateTimeZone $timezone=null
+date_create_immutable	string $datetime="now";?DateTimeZone $timezone=null
+date_create_immutable_from_format	string $format;string $datetime;?DateTimeZone $timezone=null
 date_date_set	DateTime $object;int $year;int $month;int $day
 date_default_timezone_get	
 date_default_timezone_set	string $timezoneId
-date_diff	DateTimeInterface $baseObject;DateTimeInterface $targetObject;bool $absolute=
+date_diff	DateTimeInterface $baseObject;DateTimeInterface $targetObject;bool $absolute=false
 date_format	DateTimeInterface $object;string $format
 date_get_last_errors	
 date_interval_create_from_date_string	string $datetime
 date_interval_format	DateInterval $object;string $format
-date_isodate_set	DateTime $object;int $year;int $week;int $dayOfWeek=
+date_isodate_set	DateTime $object;int $year;int $week;int $dayOfWeek=1
 date_modify	DateTime $object;string $modifier
 date_offset_get	DateTimeInterface $object
 date_parse	string $datetime
 date_parse_from_format	string $format;string $datetime
 date_sub	DateTime $object;DateInterval $interval
 date_sun_info	int $timestamp;float $latitude;float $longitude
-date_sunrise	int $timestamp;int $returnFormat=;?float $latitude=;?float $longitude=;?float $zenith=;?float $utcOffset=
-date_sunset	int $timestamp;int $returnFormat=;?float $latitude=;?float $longitude=;?float $zenith=;?float $utcOffset=
-date_time_set	DateTime $object;int $hour;int $minute;int $second=;int $microsecond=
+date_sunrise	int $timestamp;int $returnFormat=SUNFUNCS_RET_STRING;?float $latitude=null;?float $longitude=null;?float $zenith=null;?float $utcOffset=null
+date_sunset	int $timestamp;int $returnFormat=SUNFUNCS_RET_STRING;?float $latitude=null;?float $longitude=null;?float $zenith=null;?float $utcOffset=null
+date_time_set	DateTime $object;int $hour;int $minute;int $second=0;int $microsecond=0
 date_timestamp_get	DateTimeInterface $object
 date_timestamp_set	DateTime $object;int $timestamp
 date_timezone_get	DateTimeInterface $object
 date_timezone_set	DateTime $object;DateTimeZone $timezone
-datefmt_create	?string $locale;int $dateType=;int $timeType=;IntlTimeZone|DateTimeZone|string|null $timezone=;IntlCalendar|int|null $calendar=;?string $pattern=
+datefmt_create	?string $locale;int $dateType=;int $timeType=;IntlTimeZone|DateTimeZone|string|null $timezone=null;IntlCalendar|int|null $calendar=null;?string $pattern=null
 datefmt_format	IntlDateFormatter $formatter; $datetime
-datefmt_format_object	 $datetime; $format=;?string $locale=
+datefmt_format_object	 $datetime; $format=null;?string $locale=null
 datefmt_get_calendar	IntlDateFormatter $formatter
 datefmt_get_calendar_object	IntlDateFormatter $formatter
 datefmt_get_datetype	IntlDateFormatter $formatter
 datefmt_get_error_code	IntlDateFormatter $formatter
 datefmt_get_error_message	IntlDateFormatter $formatter
-datefmt_get_locale	IntlDateFormatter $formatter;int $type=
+datefmt_get_locale	IntlDateFormatter $formatter;int $type=ULOC_ACTUAL_LOCALE
 datefmt_get_pattern	IntlDateFormatter $formatter
 datefmt_get_timetype	IntlDateFormatter $formatter
 datefmt_get_timezone	IntlDateFormatter $formatter
 datefmt_get_timezone_id	IntlDateFormatter $formatter
 datefmt_is_lenient	IntlDateFormatter $formatter
-datefmt_localtime	IntlDateFormatter $formatter;string $string; &$offset=
-datefmt_parse	IntlDateFormatter $formatter;string $string; &$offset=
+datefmt_localtime	IntlDateFormatter $formatter;string $string; &$offset=null
+datefmt_parse	IntlDateFormatter $formatter;string $string; &$offset=null
 datefmt_set_calendar	IntlDateFormatter $formatter;IntlCalendar|int|null $calendar
 datefmt_set_lenient	IntlDateFormatter $formatter;bool $lenient
 datefmt_set_pattern	IntlDateFormatter $formatter;string $pattern
 datefmt_set_timezone	IntlDateFormatter $formatter;IntlTimeZone|DateTimeZone|string|null $timezone
 dcgettext	string $domain;string $message;int $category
 dcngettext	string $domain;string $singular;string $plural;int $count;int $category
-debug_backtrace	int $options=;int $limit=
-debug_print_backtrace	int $options=;int $limit=
+debug_backtrace	int $options=DEBUG_BACKTRACE_PROVIDE_OBJECT;int $limit=0
+debug_print_backtrace	int $options=0;int $limit=0
 debug_zval_dump	mixed $value;mixed ...$values
 decbin	int $num
 dechex	int $num
 decoct	int $num
-define	string $constant_name;mixed $value;bool $case_insensitive=
+define	string $constant_name;mixed $value;bool $case_insensitive=false
 defined	string $constant_name
-deflate_add	DeflateContext $context;string $data;int $flush_mode=
-deflate_init	int $encoding;array|object $options=
+deflate_add	DeflateContext $context;string $data;int $flush_mode=ZLIB_SYNC_FLUSH
+deflate_init	int $encoding;array|object $options=[]
 deg2rad	float $num
 dgettext	string $domain;string $message
-die	string|int $status=
-dir	string $directory; $context=
-dirname	string $path;int $levels=
+die	string|int $status=0
+dir	string $directory; $context=null
+dirname	string $path;int $levels=1
 disk_free_space	string $directory
 disk_total_space	string $directory
 diskfreespace	string $directory
 dl	string $extension_filename
 dl_test_test1	
-dl_test_test2	string $str=
+dl_test_test2	string $str=""
 dngettext	string $domain;string $singular;string $plural;int $count
-dns_check_record	string $hostname;string $type=
-dns_get_mx	string $hostname; &$hosts; &$weights=
-dns_get_record	string $hostname;int $type=; &$authoritative_name_servers=; &$additional_records=;bool $raw=
+dns_check_record	string $hostname;string $type="MX"
+dns_get_mx	string $hostname; &$hosts; &$weights=null
+dns_get_record	string $hostname;int $type=DNS_ANY; &$authoritative_name_servers=null; &$additional_records=null;bool $raw=false
 doubleval	mixed $value
-easter_date	?int $year=;int $mode=
-easter_days	?int $year=;int $mode=
+easter_date	?int $year=null;int $mode=CAL_EASTER_DEFAULT
+easter_days	?int $year=null;int $mode=CAL_EASTER_DEFAULT
 enchant_broker_describe	EnchantBroker $broker
 enchant_broker_dict_exists	EnchantBroker $broker;string $tag
 enchant_broker_free	EnchantBroker $broker
@@ -305,30 +305,30 @@ enchant_dict_describe	EnchantDictionary $dictionary
 enchant_dict_get_error	EnchantDictionary $dictionary
 enchant_dict_is_added	EnchantDictionary $dictionary;string $word
 enchant_dict_is_in_session	EnchantDictionary $dictionary;string $word
-enchant_dict_quick_check	EnchantDictionary $dictionary;string $word; &$suggestions=
+enchant_dict_quick_check	EnchantDictionary $dictionary;string $word; &$suggestions=null
 enchant_dict_remove	EnchantDictionary $dictionary;string $word
 enchant_dict_remove_from_session	EnchantDictionary $dictionary;string $word
 enchant_dict_store_replacement	EnchantDictionary $dictionary;string $misspelled;string $correct
 enchant_dict_suggest	EnchantDictionary $dictionary;string $word
 end	array|object &$array
-enum_exists	string $enum;bool $autoload=
+enum_exists	string $enum;bool $autoload=true
 error_clear_last	
 error_get_last	
-error_log	string $message;int $message_type=;?string $destination=;?string $additional_headers=
-error_reporting	?int $error_level=
+error_log	string $message;int $message_type=0;?string $destination=null;?string $additional_headers=null
+error_reporting	?int $error_level=null
 escapeshellarg	string $arg
 escapeshellcmd	string $command
-exec	string $command; &$output=; &$result_code=
+exec	string $command; &$output=null; &$result_code=null
 exif_imagetype	string $filename
-exif_read_data	 $file;?string $required_sections=;bool $as_arrays=;bool $read_thumbnail=
+exif_read_data	 $file;?string $required_sections=null;bool $as_arrays=false;bool $read_thumbnail=false
 exif_tagname	int $index
-exif_thumbnail	 $file; &$width=; &$height=; &$image_type=
-exit	string|int $status=
+exif_thumbnail	 $file; &$width=null; &$height=null; &$image_type=null
+exit	string|int $status=0
 exp	float $num
-explode	string $separator;string $string;int $limit=
+explode	string $separator;string $string;int $limit=PHP_INT_MAX
 expm1	float $num
 extension_loaded	string $extension
-extract	array &$array;int $flags=;string $prefix=
+extract	array &$array;int $flags=EXTR_OVERWRITE;string $prefix=""
 fastcgi_finish_request	
 fclose	 $stream
 fdatasync	 $stream
@@ -336,12 +336,12 @@ fdiv	float $num1;float $num2
 feof	 $stream
 fflush	 $stream
 fgetc	 $stream
-fgetcsv	 $stream;?int $length=;string $separator=;string $enclosure=;string $escape=
-fgets	 $stream;?int $length=
-file	string $filename;int $flags=; $context=
+fgetcsv	 $stream;?int $length=null;string $separator=",";string $enclosure=;string $escape=
+fgets	 $stream;?int $length=null
+file	string $filename;int $flags=0; $context=null
 file_exists	string $filename
-file_get_contents	string $filename;bool $use_include_path=; $context=;int $offset=;?int $length=
-file_put_contents	string $filename;mixed $data;int $flags=; $context=
+file_get_contents	string $filename;bool $use_include_path=false; $context=null;int $offset=0;?int $length=null
+file_put_contents	string $filename;mixed $data;int $flags=0; $context=null
 fileatime	string $filename
 filectime	string $filename
 filegroup	string $filename
@@ -353,36 +353,36 @@ filesize	string $filename
 filetype	string $filename
 filter_has_var	int $input_type;string $var_name
 filter_id	string $name
-filter_input	int $type;string $var_name;int $filter=;array|int $options=
-filter_input_array	int $type;array|int $options=;bool $add_empty=
+filter_input	int $type;string $var_name;int $filter=FILTER_DEFAULT;array|int $options=0
+filter_input_array	int $type;array|int $options=FILTER_DEFAULT;bool $add_empty=true
 filter_list	
-filter_var	mixed $value;int $filter=;array|int $options=
-filter_var_array	array $array;array|int $options=;bool $add_empty=
-finfo_buffer	finfo $finfo;string $string;int $flags=; $context=
+filter_var	mixed $value;int $filter=FILTER_DEFAULT;array|int $options=0
+filter_var_array	array $array;array|int $options=FILTER_DEFAULT;bool $add_empty=true
+finfo_buffer	finfo $finfo;string $string;int $flags=FILEINFO_NONE; $context=null
 finfo_close	finfo $finfo
-finfo_file	finfo $finfo;string $filename;int $flags=; $context=
-finfo_open	int $flags=;?string $magic_database=
+finfo_file	finfo $finfo;string $filename;int $flags=FILEINFO_NONE; $context=null
+finfo_open	int $flags=FILEINFO_NONE;?string $magic_database=null
 finfo_set_flags	finfo $finfo;int $flags
 floatval	mixed $value
-flock	 $stream;int $operation; &$would_block=
+flock	 $stream;int $operation; &$would_block=null
 floor	int|float $num
 flush	
 fmod	float $num1;float $num2
-fnmatch	string $pattern;string $filename;int $flags=
-fopen	string $filename;string $mode;bool $use_include_path=; $context=
+fnmatch	string $pattern;string $filename;int $flags=0
+fopen	string $filename;string $mode;bool $use_include_path=false; $context=null
 forward_static_call	callable $callback;mixed ...$args
 forward_static_call_array	callable $callback;array $args
 fpassthru	 $stream
 fpm_get_status	
 fpow	float $num;float $exponent
 fprintf	 $stream;string $format;mixed ...$values
-fputcsv	 $stream;array $fields;string $separator=;string $enclosure=;string $escape=;string $eol=
-fputs	 $stream;string $data;?int $length=
+fputcsv	 $stream;array $fields;string $separator=",";string $enclosure=;string $escape=;string $eol=
+fputs	 $stream;string $data;?int $length=null
 fread	 $stream;int $length
 frenchtojd	int $month;int $day;int $year
 fscanf	 $stream;string $format;mixed &...$vars
-fseek	 $stream;int $offset;int $whence=
-fsockopen	string $hostname;int $port=; &$error_code=; &$error_message=;?float $timeout=
+fseek	 $stream;int $offset;int $whence=SEEK_SET
+fsockopen	string $hostname;int $port=-1; &$error_code=null; &$error_message=null;?float $timeout=null
 fstat	 $stream
 fsync	 $stream
 ftell	 $stream
@@ -392,7 +392,7 @@ func_get_arg	int $position
 func_get_args	
 func_num_args	
 function_exists	string $function
-fwrite	 $stream;string $data;?int $length=
+fwrite	 $stream;string $data;?int $length=null
 gc_collect_cycles	
 gc_disable	
 gc_enable	
@@ -400,10 +400,10 @@ gc_enabled
 gc_mem_caches	
 gc_status	
 gd_info	
-get_browser	?string $user_agent=;bool $return_array=
+get_browser	?string $user_agent=null;bool $return_array=false
 get_called_class	
 get_cfg_var	string $option
-get_class	object $object=
+get_class	object $object=?
 get_class_methods	object|string $object_or_class
 get_class_vars	string $class
 get_current_user	
@@ -411,53 +411,53 @@ get_debug_type	mixed $value
 get_declared_classes	
 get_declared_interfaces	
 get_declared_traits	
-get_defined_constants	bool $categorize=
-get_defined_functions	bool $exclude_disabled=
+get_defined_constants	bool $categorize=false
+get_defined_functions	bool $exclude_disabled=true
 get_defined_vars	
 get_error_handler	
 get_exception_handler	
 get_extension_funcs	string $extension
-get_headers	string $url;bool $associative=; $context=
-get_html_translation_table	int $table=;int $flags=;string $encoding=
+get_headers	string $url;bool $associative=false; $context=null
+get_html_translation_table	int $table=HTML_SPECIALCHARS;int $flags=ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401;string $encoding="UTF-8"
 get_include_path	
 get_included_files	
-get_loaded_extensions	bool $zend_extensions=
+get_loaded_extensions	bool $zend_extensions=false
 get_mangled_object_vars	object $object
-get_meta_tags	string $filename;bool $use_include_path=
+get_meta_tags	string $filename;bool $use_include_path=false
 get_object_vars	object $object
-get_parent_class	object|string $object_or_class=
+get_parent_class	object|string $object_or_class=?
 get_required_files	
 get_resource_id	 $resource
 get_resource_type	 $resource
-get_resources	?string $type=
+get_resources	?string $type=null
 getallheaders	
 getcwd	
-getdate	?int $timestamp=
-getenv	?string $name=;bool $local_only=
+getdate	?int $timestamp=null
+getenv	?string $name=null;bool $local_only=false
 gethostbyaddr	string $ip
 gethostbyname	string $hostname
 gethostbynamel	string $hostname
 gethostname	
-getimagesize	string $filename; &$image_info=
-getimagesizefromstring	string $string; &$image_info=
+getimagesize	string $filename; &$image_info=null
+getimagesizefromstring	string $string; &$image_info=null
 getlastmod	
-getmxrr	string $hostname; &$hosts; &$weights=
+getmxrr	string $hostname; &$hosts; &$weights=null
 getmygid	
 getmyinode	
 getmypid	
 getmyuid	
-getopt	string $short_options;array $long_options=; &$rest_index=
+getopt	string $short_options;array $long_options=[]; &$rest_index=null
 getprotobyname	string $protocol
 getprotobynumber	int $protocol
-getrusage	int $mode=
+getrusage	int $mode=0
 getservbyname	string $service;string $protocol
 getservbyport	int $port;string $protocol
 gettext	string $message
-gettimeofday	bool $as_float=
+gettimeofday	bool $as_float=false
 gettype	mixed $value
-glob	string $pattern;int $flags=
-gmdate	string $format;?int $timestamp=
-gmmktime	int $hour;?int $minute=;?int $second=;?int $month=;?int $day=;?int $year=
+glob	string $pattern;int $flags=0
+gmdate	string $format;?int $timestamp=null
+gmmktime	int $hour;?int $minute=null;?int $second=null;?int $month=null;?int $day=null;?int $year=null
 gmp_abs	GMP|int|string $num
 gmp_add	GMP|int|string $num1;GMP|int|string $num2
 gmp_and	GMP|int|string $num1;GMP|int|string $num2
@@ -465,18 +465,18 @@ gmp_binomial	GMP|int|string $n;int $k
 gmp_clrbit	GMP $num;int $index
 gmp_cmp	GMP|int|string $num1;GMP|int|string $num2
 gmp_com	GMP|int|string $num
-gmp_div	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=
-gmp_div_q	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=
-gmp_div_qr	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=
-gmp_div_r	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=
+gmp_div	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=GMP_ROUND_ZERO
+gmp_div_q	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=GMP_ROUND_ZERO
+gmp_div_qr	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=GMP_ROUND_ZERO
+gmp_div_r	GMP|int|string $num1;GMP|int|string $num2;int $rounding_mode=GMP_ROUND_ZERO
 gmp_divexact	GMP|int|string $num1;GMP|int|string $num2
-gmp_export	GMP|int|string $num;int $word_size=;int $flags=
+gmp_export	GMP|int|string $num;int $word_size=1;int $flags=GMP_MSW_FIRST | GMP_NATIVE_ENDIAN
 gmp_fact	GMP|int|string $num
 gmp_gcd	GMP|int|string $num1;GMP|int|string $num2
 gmp_gcdext	GMP|int|string $num1;GMP|int|string $num2
 gmp_hamdist	GMP|int|string $num1;GMP|int|string $num2
-gmp_import	string $data;int $word_size=;int $flags=
-gmp_init	int|string $num;int $base=
+gmp_import	string $data;int $word_size=1;int $flags=GMP_MSW_FIRST | GMP_NATIVE_ENDIAN
+gmp_init	int|string $num;int $base=0
 gmp_intval	GMP|int|string $num
 gmp_invert	GMP|int|string $num1;GMP|int|string $num2
 gmp_jacobi	GMP|int|string $num1;GMP|int|string $num2
@@ -493,7 +493,7 @@ gmp_perfect_square	GMP|int|string $num
 gmp_popcount	GMP|int|string $num
 gmp_pow	GMP|int|string $num;int $exponent
 gmp_powm	GMP|int|string $num;GMP|int|string $exponent;GMP|int|string $modulus
-gmp_prob_prime	GMP|int|string $num;int $repetitions=
+gmp_prob_prime	GMP|int|string $num;int $repetitions=10
 gmp_random_bits	int $bits
 gmp_random_range	GMP|int|string $min;GMP|int|string $max
 gmp_random_seed	GMP|int|string $seed
@@ -501,105 +501,105 @@ gmp_root	GMP|int|string $num;int $nth
 gmp_rootrem	GMP|int|string $num;int $nth
 gmp_scan0	GMP|int|string $num1;int $start
 gmp_scan1	GMP|int|string $num1;int $start
-gmp_setbit	GMP $num;int $index;bool $value=
+gmp_setbit	GMP $num;int $index;bool $value=true
 gmp_sign	GMP|int|string $num
 gmp_sqrt	GMP|int|string $num
 gmp_sqrtrem	GMP|int|string $num
-gmp_strval	GMP|int|string $num;int $base=
+gmp_strval	GMP|int|string $num;int $base=10
 gmp_sub	GMP|int|string $num1;GMP|int|string $num2
 gmp_testbit	GMP|int|string $num;int $index
 gmp_xor	GMP|int|string $num1;GMP|int|string $num2
-gmstrftime	string $format;?int $timestamp=
-grapheme_extract	string $haystack;int $size;int $type=;int $offset=; &$next=
-grapheme_levenshtein	string $string1;string $string2;int $insertion_cost=;int $replacement_cost=;int $deletion_cost=;string $locale=
-grapheme_str_split	string $string;int $length=
-grapheme_stripos	string $haystack;string $needle;int $offset=;string $locale=
-grapheme_stristr	string $haystack;string $needle;bool $beforeNeedle=;string $locale=
+gmstrftime	string $format;?int $timestamp=null
+grapheme_extract	string $haystack;int $size;int $type=GRAPHEME_EXTR_COUNT;int $offset=0; &$next=null
+grapheme_levenshtein	string $string1;string $string2;int $insertion_cost=1;int $replacement_cost=1;int $deletion_cost=1;string $locale=""
+grapheme_str_split	string $string;int $length=1
+grapheme_stripos	string $haystack;string $needle;int $offset=0;string $locale=""
+grapheme_stristr	string $haystack;string $needle;bool $beforeNeedle=false;string $locale=""
 grapheme_strlen	string $string
-grapheme_strpos	string $haystack;string $needle;int $offset=;string $locale=
-grapheme_strripos	string $haystack;string $needle;int $offset=;string $locale=
-grapheme_strrpos	string $haystack;string $needle;int $offset=;string $locale=
-grapheme_strstr	string $haystack;string $needle;bool $beforeNeedle=;string $locale=
-grapheme_substr	string $string;int $offset;?int $length=;string $locale=
+grapheme_strpos	string $haystack;string $needle;int $offset=0;string $locale=""
+grapheme_strripos	string $haystack;string $needle;int $offset=0;string $locale=""
+grapheme_strrpos	string $haystack;string $needle;int $offset=0;string $locale=""
+grapheme_strstr	string $haystack;string $needle;bool $beforeNeedle=false;string $locale=""
+grapheme_substr	string $string;int $offset;?int $length=null;string $locale=""
 gregoriantojd	int $month;int $day;int $year
 gzclose	 $stream
-gzcompress	string $data;int $level=;int $encoding=
-gzdecode	string $data;int $max_length=
-gzdeflate	string $data;int $level=;int $encoding=
-gzencode	string $data;int $level=;int $encoding=
+gzcompress	string $data;int $level=-1;int $encoding=ZLIB_ENCODING_DEFLATE
+gzdecode	string $data;int $max_length=0
+gzdeflate	string $data;int $level=-1;int $encoding=ZLIB_ENCODING_RAW
+gzencode	string $data;int $level=-1;int $encoding=ZLIB_ENCODING_GZIP
 gzeof	 $stream
-gzfile	string $filename;bool $use_include_path=
+gzfile	string $filename;bool $use_include_path=false
 gzgetc	 $stream
-gzgets	 $stream;?int $length=
-gzinflate	string $data;int $max_length=
-gzopen	string $filename;string $mode;bool $use_include_path=
+gzgets	 $stream;?int $length=null
+gzinflate	string $data;int $max_length=0
+gzopen	string $filename;string $mode;bool $use_include_path=false
 gzpassthru	 $stream
-gzputs	 $stream;string $data;?int $length=
+gzputs	 $stream;string $data;?int $length=null
 gzread	 $stream;int $length
 gzrewind	 $stream
-gzseek	 $stream;int $offset;int $whence=
+gzseek	 $stream;int $offset;int $whence=SEEK_SET
 gztell	 $stream
-gzuncompress	string $data;int $max_length=
-gzwrite	 $stream;string $data;?int $length=
-hash	string $algo;string $data;bool $binary=;array $options=
+gzuncompress	string $data;int $max_length=0
+gzwrite	 $stream;string $data;?int $length=null
+hash	string $algo;string $data;bool $binary=false;array $options=[]
 hash_algos	
 hash_copy	HashContext $context
 hash_equals	string $known_string;string $user_string
-hash_file	string $algo;string $filename;bool $binary=;array $options=
-hash_final	HashContext $context;bool $binary=
-hash_hkdf	string $algo;string $key;int $length=;string $info=;string $salt=
-hash_hmac	string $algo;string $data;string $key;bool $binary=
+hash_file	string $algo;string $filename;bool $binary=false;array $options=[]
+hash_final	HashContext $context;bool $binary=false
+hash_hkdf	string $algo;string $key;int $length=0;string $info="";string $salt=""
+hash_hmac	string $algo;string $data;string $key;bool $binary=false
 hash_hmac_algos	
-hash_hmac_file	string $algo;string $filename;string $key;bool $binary=
-hash_init	string $algo;int $flags=;string $key=;array $options=
-hash_pbkdf2	string $algo;string $password;string $salt;int $iterations;int $length=;bool $binary=;array $options=
+hash_hmac_file	string $algo;string $filename;string $key;bool $binary=false
+hash_init	string $algo;int $flags=0;string $key="";array $options=[]
+hash_pbkdf2	string $algo;string $password;string $salt;int $iterations;int $length=0;bool $binary=false;array $options=[]
 hash_update	HashContext $context;string $data
-hash_update_file	HashContext $context;string $filename; $stream_context=
-hash_update_stream	HashContext $context; $stream;int $length=
-header	string $header;bool $replace=;int $response_code=
+hash_update_file	HashContext $context;string $filename; $stream_context=null
+hash_update_stream	HashContext $context; $stream;int $length=-1
+header	string $header;bool $replace=true;int $response_code=0
 header_register_callback	callable $callback
-header_remove	?string $name=
+header_remove	?string $name=null
 headers_list	
-headers_sent	 &$filename=; &$line=
-hebrev	string $string;int $max_chars_per_line=
+headers_sent	 &$filename=null; &$line=null
+hebrev	string $string;int $max_chars_per_line=0
 hex2bin	string $string
 hexdec	string $hex_string
-highlight_file	string $filename;bool $return=
-highlight_string	string $string;bool $return=
-hrtime	bool $as_number=
-html_entity_decode	string $string;int $flags=;?string $encoding=
-htmlentities	string $string;int $flags=;?string $encoding=;bool $double_encode=
-htmlspecialchars	string $string;int $flags=;?string $encoding=;bool $double_encode=
-htmlspecialchars_decode	string $string;int $flags=
-http_build_query	array|object $data;string $numeric_prefix=;?string $arg_separator=;int $encoding_type=
+highlight_file	string $filename;bool $return=false
+highlight_string	string $string;bool $return=false
+hrtime	bool $as_number=false
+html_entity_decode	string $string;int $flags=ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401;?string $encoding=null
+htmlentities	string $string;int $flags=ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401;?string $encoding=null;bool $double_encode=true
+htmlspecialchars	string $string;int $flags=ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401;?string $encoding=null;bool $double_encode=true
+htmlspecialchars_decode	string $string;int $flags=ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401
+http_build_query	array|object $data;string $numeric_prefix="";?string $arg_separator=null;int $encoding_type=PHP_QUERY_RFC1738
 http_clear_last_response_headers	
 http_get_last_response_headers	
-http_response_code	int $response_code=
+http_response_code	int $response_code=0
 hypot	float $x;float $y
 iconv	string $from_encoding;string $to_encoding;string $string
-iconv_get_encoding	string $type=
-iconv_mime_decode	string $string;int $mode=;?string $encoding=
-iconv_mime_decode_headers	string $headers;int $mode=;?string $encoding=
-iconv_mime_encode	string $field_name;string $field_value;array $options=
+iconv_get_encoding	string $type="all"
+iconv_mime_decode	string $string;int $mode=0;?string $encoding=null
+iconv_mime_decode_headers	string $headers;int $mode=0;?string $encoding=null
+iconv_mime_encode	string $field_name;string $field_value;array $options=[]
 iconv_set_encoding	string $type;string $encoding
-iconv_strlen	string $string;?string $encoding=
-iconv_strpos	string $haystack;string $needle;int $offset=;?string $encoding=
-iconv_strrpos	string $haystack;string $needle;?string $encoding=
-iconv_substr	string $string;int $offset;?int $length=;?string $encoding=
-idate	string $format;?int $timestamp=
-idn_to_ascii	string $domain;int $flags=;int $variant=; &$idna_info=
-idn_to_utf8	string $domain;int $flags=;int $variant=; &$idna_info=
-ignore_user_abort	?bool $enable=
-image_type_to_extension	int $image_type;bool $include_dot=
+iconv_strlen	string $string;?string $encoding=null
+iconv_strpos	string $haystack;string $needle;int $offset=0;?string $encoding=null
+iconv_strrpos	string $haystack;string $needle;?string $encoding=null
+iconv_substr	string $string;int $offset;?int $length=null;?string $encoding=null
+idate	string $format;?int $timestamp=null
+idn_to_ascii	string $domain;int $flags=IDNA_DEFAULT;int $variant=INTL_IDNA_VARIANT_UTS46; &$idna_info=null
+idn_to_utf8	string $domain;int $flags=IDNA_DEFAULT;int $variant=INTL_IDNA_VARIANT_UTS46; &$idna_info=null
+ignore_user_abort	?bool $enable=null
+image_type_to_extension	int $image_type;bool $include_dot=true
 image_type_to_mime_type	int $image_type
-imageaffine	GdImage $image;array $affine;?array $clip=
+imageaffine	GdImage $image;array $affine;?array $clip=null
 imageaffinematrixconcat	array $matrix1;array $matrix2
 imageaffinematrixget	int $type; $options
 imagealphablending	GdImage $image;bool $enable
 imageantialias	GdImage $image;bool $enable
 imagearc	GdImage $image;int $center_x;int $center_y;int $width;int $height;int $start_angle;int $end_angle;int $color
-imageavif	GdImage $image; $file=;int $quality=;int $speed=
-imagebmp	GdImage $image; $file=;bool $compressed=
+imageavif	GdImage $image; $file=null;int $quality=-1;int $speed=-1
+imagebmp	GdImage $image; $file=null;bool $compressed=true
 imagechar	GdImage $image;GdFont|int $font;int $x;int $y;string $char;int $color
 imagecharup	GdImage $image;GdFont|int $font;int $x;int $y;string $char;int $color
 imagecolorallocate	GdImage $image;int $red;int $green;int $blue
@@ -614,10 +614,10 @@ imagecolorexactalpha	GdImage $image;int $red;int $green;int $blue;int $alpha
 imagecolormatch	GdImage $image1;GdImage $image2
 imagecolorresolve	GdImage $image;int $red;int $green;int $blue
 imagecolorresolvealpha	GdImage $image;int $red;int $green;int $blue;int $alpha
-imagecolorset	GdImage $image;int $color;int $red;int $green;int $blue;int $alpha=
+imagecolorset	GdImage $image;int $color;int $red;int $green;int $blue;int $alpha=0
 imagecolorsforindex	GdImage $image;int $color
 imagecolorstotal	GdImage $image
-imagecolortransparent	GdImage $image;?int $color=
+imagecolortransparent	GdImage $image;?int $color=null
 imageconvolution	GdImage $image;array $matrix;float $divisor;float $offset
 imagecopy	GdImage $dst_image;GdImage $src_image;int $dst_x;int $dst_y;int $src_x;int $src_y;int $src_width;int $src_height
 imagecopymerge	GdImage $dst_image;GdImage $src_image;int $dst_x;int $dst_y;int $src_x;int $src_y;int $src_width;int $src_height;int $pct
@@ -641,49 +641,49 @@ imagecreatefromxbm	string $filename
 imagecreatefromxpm	string $filename
 imagecreatetruecolor	int $width;int $height
 imagecrop	GdImage $image;array $rectangle
-imagecropauto	GdImage $image;int $mode=;float $threshold=;int $color=
+imagecropauto	GdImage $image;int $mode=IMG_CROP_DEFAULT;float $threshold=0.5;int $color=-1
 imagedashedline	GdImage $image;int $x1;int $y1;int $x2;int $y2;int $color
 imagedestroy	GdImage $image
 imageellipse	GdImage $image;int $center_x;int $center_y;int $width;int $height;int $color
 imagefill	GdImage $image;int $x;int $y;int $color
 imagefilledarc	GdImage $image;int $center_x;int $center_y;int $width;int $height;int $start_angle;int $end_angle;int $color;int $style
 imagefilledellipse	GdImage $image;int $center_x;int $center_y;int $width;int $height;int $color
-imagefilledpolygon	GdImage $image;array $points;int $num_points_or_color;?int $color=
+imagefilledpolygon	GdImage $image;array $points;int $num_points_or_color;?int $color=null
 imagefilledrectangle	GdImage $image;int $x1;int $y1;int $x2;int $y2;int $color
 imagefilltoborder	GdImage $image;int $x;int $y;int $border_color;int $color
 imagefilter	GdImage $image;int $filter; ...$args
 imageflip	GdImage $image;int $mode
 imagefontheight	GdFont|int $font
 imagefontwidth	GdFont|int $font
-imageftbbox	float $size;float $angle;string $font_filename;string $string;array $options=
-imagefttext	GdImage $image;float $size;float $angle;int $x;int $y;int $color;string $font_filename;string $text;array $options=
+imageftbbox	float $size;float $angle;string $font_filename;string $string;array $options=[]
+imagefttext	GdImage $image;float $size;float $angle;int $x;int $y;int $color;string $font_filename;string $text;array $options=[]
 imagegammacorrect	GdImage $image;float $input_gamma;float $output_gamma
-imagegd	GdImage $image;?string $file=
-imagegd2	GdImage $image;?string $file=;int $chunk_size=;int $mode=
+imagegd	GdImage $image;?string $file=null
+imagegd2	GdImage $image;?string $file=null;int $chunk_size=128;int $mode=IMG_GD2_RAW
 imagegetclip	GdImage $image
 imagegetinterpolation	GdImage $image
-imagegif	GdImage $image; $file=
+imagegif	GdImage $image; $file=null
 imagegrabscreen	
-imagegrabwindow	int $handle;bool $client_area=
-imageinterlace	GdImage $image;?bool $enable=
+imagegrabwindow	int $handle;bool $client_area=false
+imageinterlace	GdImage $image;?bool $enable=null
 imageistruecolor	GdImage $image
-imagejpeg	GdImage $image; $file=;int $quality=
+imagejpeg	GdImage $image; $file=null;int $quality=-1
 imagelayereffect	GdImage $image;int $effect
 imageline	GdImage $image;int $x1;int $y1;int $x2;int $y2;int $color
 imageloadfont	string $filename
-imageopenpolygon	GdImage $image;array $points;int $num_points_or_color;?int $color=
+imageopenpolygon	GdImage $image;array $points;int $num_points_or_color;?int $color=null
 imagepalettecopy	GdImage $dst;GdImage $src
 imagepalettetotruecolor	GdImage $image
-imagepng	GdImage $image; $file=;int $quality=;int $filters=
-imagepolygon	GdImage $image;array $points;int $num_points_or_color;?int $color=
+imagepng	GdImage $image; $file=null;int $quality=-1;int $filters=-1
+imagepolygon	GdImage $image;array $points;int $num_points_or_color;?int $color=null
 imagerectangle	GdImage $image;int $x1;int $y1;int $x2;int $y2;int $color
-imageresolution	GdImage $image;?int $resolution_x=;?int $resolution_y=
+imageresolution	GdImage $image;?int $resolution_x=null;?int $resolution_y=null
 imagerotate	GdImage $image;float $angle;int $background_color
 imagesavealpha	GdImage $image;bool $enable
-imagescale	GdImage $image;int $width;int $height=;int $mode=
+imagescale	GdImage $image;int $width;int $height=-1;int $mode=IMG_BILINEAR_FIXED
 imagesetbrush	GdImage $image;GdImage $brush
 imagesetclip	GdImage $image;int $x1;int $y1;int $x2;int $y2
-imagesetinterpolation	GdImage $image;int $method=
+imagesetinterpolation	GdImage $image;int $method=IMG_BILINEAR_FIXED
 imagesetpixel	GdImage $image;int $x;int $y;int $color
 imagesetstyle	GdImage $image;array $style
 imagesetthickness	GdImage $image;int $thickness
@@ -693,28 +693,28 @@ imagestringup	GdImage $image;GdFont|int $font;int $x;int $y;string $string;int $
 imagesx	GdImage $image
 imagesy	GdImage $image
 imagetruecolortopalette	GdImage $image;bool $dither;int $num_colors
-imagettfbbox	float $size;float $angle;string $font_filename;string $string;array $options=
-imagettftext	GdImage $image;float $size;float $angle;int $x;int $y;int $color;string $font_filename;string $text;array $options=
+imagettfbbox	float $size;float $angle;string $font_filename;string $string;array $options=[]
+imagettftext	GdImage $image;float $size;float $angle;int $x;int $y;int $color;string $font_filename;string $text;array $options=[]
 imagetypes	
-imagewbmp	GdImage $image; $file=;?int $foreground_color=
-imagewebp	GdImage $image; $file=;int $quality=
-imagexbm	GdImage $image;?string $filename;?int $foreground_color=
-implode	string|array $separator;?array $array=
-in_array	mixed $needle;array $haystack;bool $strict=
+imagewbmp	GdImage $image; $file=null;?int $foreground_color=null
+imagewebp	GdImage $image; $file=null;int $quality=-1
+imagexbm	GdImage $image;?string $filename;?int $foreground_color=null
+implode	string|array $separator;?array $array=null
+in_array	mixed $needle;array $haystack;~bool $strict=false
 inet_ntop	string $ip
 inet_pton	string $ip
-inflate_add	InflateContext $context;string $data;int $flush_mode=
+inflate_add	InflateContext $context;string $data;int $flush_mode=ZLIB_SYNC_FLUSH
 inflate_get_read_len	InflateContext $context
 inflate_get_status	InflateContext $context
-inflate_init	int $encoding;array|object $options=
+inflate_init	int $encoding;array|object $options=[]
 ini_alter	string $option;string|int|float|bool|null $value
 ini_get	string $option
-ini_get_all	?string $extension=;bool $details=
+ini_get_all	?string $extension=null;bool $details=true
 ini_parse_quantity	string $shorthand
 ini_restore	string $option
 ini_set	string $option;string|int|float|bool|null $value
 intdiv	int $num1;int $num2
-interface_exists	string $interface;bool $autoload=
+interface_exists	string $interface;bool $autoload=true
 intl_error_name	int $errorCode
 intl_get_error_code	
 intl_get_error_message	
@@ -722,11 +722,11 @@ intl_is_failure	int $errorCode
 intlcal_add	IntlCalendar $calendar;int $field;int $value
 intlcal_after	IntlCalendar $calendar;IntlCalendar $other
 intlcal_before	IntlCalendar $calendar;IntlCalendar $other
-intlcal_clear	IntlCalendar $calendar;?int $field=
-intlcal_create_instance	IntlTimeZone|DateTimeZone|string|null $timezone=;?string $locale=
+intlcal_clear	IntlCalendar $calendar;?int $field=null
+intlcal_create_instance	IntlTimeZone|DateTimeZone|string|null $timezone=null;?string $locale=null
 intlcal_equals	IntlCalendar $calendar;IntlCalendar $other
 intlcal_field_difference	IntlCalendar $calendar;float $timestamp;int $field
-intlcal_from_date_time	DateTime|string $datetime;?string $locale=
+intlcal_from_date_time	DateTime|string $datetime;?string $locale=null
 intlcal_get	IntlCalendar $calendar;int $field
 intlcal_get_actual_maximum	IntlCalendar $calendar;int $field
 intlcal_get_actual_minimum	IntlCalendar $calendar;int $field
@@ -753,9 +753,9 @@ intlcal_in_daylight_time	IntlCalendar $calendar
 intlcal_is_equivalent_to	IntlCalendar $calendar;IntlCalendar $other
 intlcal_is_lenient	IntlCalendar $calendar
 intlcal_is_set	IntlCalendar $calendar;int $field
-intlcal_is_weekend	IntlCalendar $calendar;?float $timestamp=
+intlcal_is_weekend	IntlCalendar $calendar;?float $timestamp=null
 intlcal_roll	IntlCalendar $calendar;int $field; $value
-intlcal_set	IntlCalendar $calendar;int $year;int $month;int $dayOfMonth=;int $hour=;int $minute=;int $second=
+intlcal_set	IntlCalendar $calendar;int $year;int $month;int $dayOfMonth=?;int $hour=?;int $minute=?;int $second=?
 intlcal_set_first_day_of_week	IntlCalendar $calendar;int $dayOfWeek
 intlcal_set_lenient	IntlCalendar $calendar;bool $lenient
 intlcal_set_minimal_days_in_first_week	IntlCalendar $calendar;int $days
@@ -764,18 +764,18 @@ intlcal_set_skipped_wall_time_option	IntlCalendar $calendar;int $option
 intlcal_set_time	IntlCalendar $calendar;float $timestamp
 intlcal_set_time_zone	IntlCalendar $calendar;IntlTimeZone|DateTimeZone|string|null $timezone
 intlcal_to_date_time	IntlCalendar $calendar
-intlgregcal_create_instance	 $timezoneOrYear=; $localeOrMonth=; $day=; $hour=; $minute=; $second=
+intlgregcal_create_instance	 $timezoneOrYear=?; $localeOrMonth=?; $day=?; $hour=?; $minute=?; $second=?
 intlgregcal_get_gregorian_change	IntlGregorianCalendar $calendar
 intlgregcal_is_leap_year	IntlGregorianCalendar $calendar;int $year
 intlgregcal_set_gregorian_change	IntlGregorianCalendar $calendar;float $timestamp
 intltz_count_equivalent_ids	string $timezoneId
 intltz_create_default	
-intltz_create_enumeration	string|int|null $countryOrRawOffset=
+intltz_create_enumeration	string|int|null $countryOrRawOffset=null
 intltz_create_time_zone	string $timezoneId
-intltz_create_time_zone_id_enumeration	int $type;?string $region=;?int $rawOffset=
+intltz_create_time_zone_id_enumeration	int $type;?string $region=null;?int $rawOffset=null
 intltz_from_date_time_zone	DateTimeZone $timezone
-intltz_get_canonical_id	string $timezoneId; &$isSystemId=
-intltz_get_display_name	IntlTimeZone $timezone;bool $dst=;int $style=;?string $locale=
+intltz_get_canonical_id	string $timezoneId; &$isSystemId=null
+intltz_get_display_name	IntlTimeZone $timezone;bool $dst=false;int $style=;?string $locale=null
 intltz_get_dst_savings	IntlTimeZone $timezone
 intltz_get_equivalent_id	string $timezoneId;int $offset
 intltz_get_error_code	IntlTimeZone $timezone
@@ -783,7 +783,7 @@ intltz_get_error_message	IntlTimeZone $timezone
 intltz_get_gmt	
 intltz_get_iana_id	string $timezoneId
 intltz_get_id	IntlTimeZone $timezone
-intltz_get_id_for_windows_id	string $timezoneId;?string $region=
+intltz_get_id_for_windows_id	string $timezoneId;?string $region=null
 intltz_get_offset	IntlTimeZone $timezone;float $timestamp;bool $local; &$rawOffset; &$dstOffset
 intltz_get_raw_offset	IntlTimeZone $timezone
 intltz_get_region	string $timezoneId
@@ -793,14 +793,14 @@ intltz_get_windows_id	string $timezoneId
 intltz_has_same_rules	IntlTimeZone $timezone;IntlTimeZone $other
 intltz_to_date_time_zone	IntlTimeZone $timezone
 intltz_use_daylight_time	IntlTimeZone $timezone
-intval	mixed $value;int $base=
+intval	mixed $value;int $base=10
 ip2long	string $ip
-iptcembed	string $iptc_data;string $filename;int $spool=
+iptcembed	string $iptc_data;string $filename;int $spool=0
 iptcparse	string $iptc_block
-is_a	mixed $object_or_class;string $class;bool $allow_string=
+is_a	mixed $object_or_class;string $class;bool $allow_string=false
 is_array	mixed $value
 is_bool	mixed $value
-is_callable	mixed $value;bool $syntax_only=; &$callable_name=
+is_callable	mixed $value;bool $syntax_only=false; &$callable_name=null
 is_countable	mixed $value
 is_dir	string $filename
 is_double	mixed $value
@@ -822,44 +822,44 @@ is_readable	string $filename
 is_resource	mixed $value
 is_scalar	mixed $value
 is_string	mixed $value
-is_subclass_of	mixed $object_or_class;string $class;bool $allow_string=
+is_subclass_of	mixed $object_or_class;string $class;bool $allow_string=true
 is_uploaded_file	string $filename
 is_writable	string $filename
 is_writeable	string $filename
-iterator_apply	Traversable $iterator;callable $callback;?array $args=
+iterator_apply	Traversable $iterator;callable $callback;?array $args=null
 iterator_count	iterable $iterator
-iterator_to_array	iterable $iterator;bool $preserve_keys=
-jddayofweek	int $julian_day;int $mode=
+iterator_to_array	iterable $iterator;bool $preserve_keys=true
+jddayofweek	int $julian_day;int $mode=CAL_DOW_DAYNO
 jdmonthname	int $julian_day;int $mode
 jdtofrench	int $julian_day
 jdtogregorian	int $julian_day
-jdtojewish	int $julian_day;bool $hebrew=;int $flags=
+jdtojewish	int $julian_day;bool $hebrew=false;int $flags=0
 jdtojulian	int $julian_day
 jdtounix	int $julian_day
 jewishtojd	int $month;int $day;int $year
-join	string|array $separator;?array $array=
-json_decode	string $json;?bool $associative=;int $depth=;int $flags=
-json_encode	mixed $value;int $flags=;int $depth=
+join	string|array $separator;?array $array=null
+json_decode	string $json;?bool $associative=null;int $depth=512;int $flags=0
+json_encode	mixed $value;int $flags=0;int $depth=512
 json_last_error	
 json_last_error_msg	
-json_validate	string $json;int $depth=;int $flags=
+json_validate	string $json;int $depth=512;int $flags=0
 juliantojd	int $month;int $day;int $year
 key	array|object $array
 key_exists	 $key;array $array
-krsort	array &$array;int $flags=
-ksort	array &$array;int $flags=
+krsort	array &$array;int $flags=SORT_REGULAR
+ksort	array &$array;int $flags=SORT_REGULAR
 lcfirst	string $string
 lchgrp	string $filename;string|int $group
 lchown	string $filename;string|int $user
-levenshtein	string $string1;string $string2;int $insertion_cost=;int $replacement_cost=;int $deletion_cost=
+levenshtein	string $string1;string $string2;int $insertion_cost=1;int $replacement_cost=1;int $deletion_cost=1
 libxml_clear_errors	
-libxml_disable_entity_loader	bool $disable=
+libxml_disable_entity_loader	bool $disable=true
 libxml_get_errors	
 libxml_get_external_entity_loader	
 libxml_get_last_error	
 libxml_set_external_entity_loader	?callable $resolver_function
 libxml_set_streams_context	 $context
-libxml_use_internal_errors	?bool $use_errors=
+libxml_use_internal_errors	?bool $use_errors=null
 link	string $target;string $link
 linkinfo	string $path
 litespeed_finish_request	
@@ -869,121 +869,121 @@ locale_accept_from_http	string $header
 locale_add_likely_subtags	string $locale
 locale_canonicalize	string $locale
 locale_compose	array $subtags
-locale_filter_matches	string $languageTag;string $locale;bool $canonicalize=
+locale_filter_matches	string $languageTag;string $locale;bool $canonicalize=false
 locale_get_all_variants	string $locale
 locale_get_default	
-locale_get_display_language	string $locale;?string $displayLocale=
-locale_get_display_name	string $locale;?string $displayLocale=
-locale_get_display_region	string $locale;?string $displayLocale=
-locale_get_display_script	string $locale;?string $displayLocale=
-locale_get_display_variant	string $locale;?string $displayLocale=
+locale_get_display_language	string $locale;?string $displayLocale=null
+locale_get_display_name	string $locale;?string $displayLocale=null
+locale_get_display_region	string $locale;?string $displayLocale=null
+locale_get_display_script	string $locale;?string $displayLocale=null
+locale_get_display_variant	string $locale;?string $displayLocale=null
 locale_get_keywords	string $locale
 locale_get_primary_language	string $locale
 locale_get_region	string $locale
 locale_get_script	string $locale
 locale_is_right_to_left	string $locale
-locale_lookup	array $languageTag;string $locale;bool $canonicalize=;?string $defaultLocale=
+locale_lookup	array $languageTag;string $locale;bool $canonicalize=false;?string $defaultLocale=null
 locale_minimize_subtags	string $locale
 locale_parse	string $locale
 locale_set_default	string $locale
 localeconv	
-localtime	?int $timestamp=;bool $associative=
-log	float $num;float $base=
+localtime	?int $timestamp=null;bool $associative=false
+log	float $num;float $base=M_E
 log10	float $num
 log1p	float $num
 long2ip	int $ip
 lstat	string $filename
 ltrim	string $string;string $characters=
-mail	string $to;string $subject;string $message;array|string $additional_headers=;string $additional_params=
+mail	string $to;string $subject;string $message;array|string $additional_headers=[];string $additional_params=""
 max	mixed $value;mixed ...$values
-mb_check_encoding	array|string|null $value=;?string $encoding=
-mb_chr	int $codepoint;?string $encoding=
-mb_convert_case	string $string;int $mode;?string $encoding=
-mb_convert_encoding	array|string $string;string $to_encoding;array|string|null $from_encoding=
-mb_convert_kana	string $string;string $mode=;?string $encoding=
+mb_check_encoding	array|string|null $value=null;?string $encoding=null
+mb_chr	int $codepoint;?string $encoding=null
+mb_convert_case	string $string;int $mode;?string $encoding=null
+mb_convert_encoding	array|string $string;string $to_encoding;array|string|null $from_encoding=null
+mb_convert_kana	string $string;string $mode="KV";?string $encoding=null
 mb_convert_variables	string $to_encoding;array|string $from_encoding;mixed &$var;mixed &...$vars
 mb_decode_mimeheader	string $string
-mb_decode_numericentity	string $string;array $map;?string $encoding=
-mb_detect_encoding	string $string;array|string|null $encodings=;bool $strict=
-mb_detect_order	array|string|null $encoding=
-mb_encode_mimeheader	string $string;?string $charset=;?string $transfer_encoding=;string $newline=;int $indent=
-mb_encode_numericentity	string $string;array $map;?string $encoding=;bool $hex=
+mb_decode_numericentity	string $string;array $map;?string $encoding=null
+mb_detect_encoding	string $string;array|string|null $encodings=null;bool $strict=false
+mb_detect_order	array|string|null $encoding=null
+mb_encode_mimeheader	string $string;?string $charset=null;?string $transfer_encoding=null;string $newline=;int $indent=0
+mb_encode_numericentity	string $string;array $map;?string $encoding=null;bool $hex=false
 mb_encoding_aliases	string $encoding
-mb_ereg	string $pattern;string $string; &$matches=
-mb_ereg_match	string $pattern;string $string;?string $options=
-mb_ereg_replace	string $pattern;string $replacement;string $string;?string $options=
-mb_ereg_replace_callback	string $pattern;callable $callback;string $string;?string $options=
-mb_ereg_search	?string $pattern=;?string $options=
+mb_ereg	string $pattern;string $string; &$matches=null
+mb_ereg_match	string $pattern;string $string;?string $options=null
+mb_ereg_replace	string $pattern;string $replacement;string $string;?string $options=null
+mb_ereg_replace_callback	string $pattern;callable $callback;string $string;?string $options=null
+mb_ereg_search	?string $pattern=null;?string $options=null
 mb_ereg_search_getpos	
 mb_ereg_search_getregs	
-mb_ereg_search_init	string $string;?string $pattern=;?string $options=
-mb_ereg_search_pos	?string $pattern=;?string $options=
-mb_ereg_search_regs	?string $pattern=;?string $options=
+mb_ereg_search_init	string $string;?string $pattern=null;?string $options=null
+mb_ereg_search_pos	?string $pattern=null;?string $options=null
+mb_ereg_search_regs	?string $pattern=null;?string $options=null
 mb_ereg_search_setpos	int $offset
-mb_eregi	string $pattern;string $string; &$matches=
-mb_eregi_replace	string $pattern;string $replacement;string $string;?string $options=
-mb_get_info	string $type=
-mb_http_input	?string $type=
-mb_http_output	?string $encoding=
-mb_internal_encoding	?string $encoding=
-mb_language	?string $language=
-mb_lcfirst	string $string;?string $encoding=
+mb_eregi	string $pattern;string $string; &$matches=null
+mb_eregi_replace	string $pattern;string $replacement;string $string;?string $options=null
+mb_get_info	string $type="all"
+mb_http_input	?string $type=null
+mb_http_output	?string $encoding=null
+mb_internal_encoding	?string $encoding=null
+mb_language	?string $language=null
+mb_lcfirst	string $string;?string $encoding=null
 mb_list_encodings	
-mb_ltrim	string $string;?string $characters=;?string $encoding=
-mb_ord	string $string;?string $encoding=
+mb_ltrim	string $string;?string $characters=null;?string $encoding=null
+mb_ord	string $string;?string $encoding=null
 mb_output_handler	string $string;int $status
 mb_parse_str	string $string; &$result
 mb_preferred_mime_name	string $encoding
-mb_regex_encoding	?string $encoding=
-mb_regex_set_options	?string $options=
-mb_rtrim	string $string;?string $characters=;?string $encoding=
-mb_scrub	string $string;?string $encoding=
-mb_send_mail	string $to;string $subject;string $message;array|string $additional_headers=;?string $additional_params=
-mb_split	string $pattern;string $string;int $limit=
-mb_str_pad	string $string;int $length;string $pad_string=;int $pad_type=;?string $encoding=
-mb_str_split	string $string;int $length=;?string $encoding=
-mb_strcut	string $string;int $start;?int $length=;?string $encoding=
-mb_strimwidth	string $string;int $start;int $width;string $trim_marker=;?string $encoding=
-mb_stripos	string $haystack;string $needle;int $offset=;?string $encoding=
-mb_stristr	string $haystack;string $needle;bool $before_needle=;?string $encoding=
-mb_strlen	string $string;?string $encoding=
-mb_strpos	string $haystack;string $needle;int $offset=;?string $encoding=
-mb_strrchr	string $haystack;string $needle;bool $before_needle=;?string $encoding=
-mb_strrichr	string $haystack;string $needle;bool $before_needle=;?string $encoding=
-mb_strripos	string $haystack;string $needle;int $offset=;?string $encoding=
-mb_strrpos	string $haystack;string $needle;int $offset=;?string $encoding=
-mb_strstr	string $haystack;string $needle;bool $before_needle=;?string $encoding=
-mb_strtolower	string $string;?string $encoding=
-mb_strtoupper	string $string;?string $encoding=
-mb_strwidth	string $string;?string $encoding=
-mb_substitute_character	string|int|null $substitute_character=
-mb_substr	string $string;int $start;?int $length=;?string $encoding=
-mb_substr_count	string $haystack;string $needle;?string $encoding=
-mb_trim	string $string;?string $characters=;?string $encoding=
-mb_ucfirst	string $string;?string $encoding=
-md5	string $string;bool $binary=
-md5_file	string $filename;bool $binary=
-memory_get_peak_usage	bool $real_usage=
-memory_get_usage	bool $real_usage=
+mb_regex_encoding	?string $encoding=null
+mb_regex_set_options	?string $options=null
+mb_rtrim	string $string;?string $characters=null;?string $encoding=null
+mb_scrub	string $string;?string $encoding=null
+mb_send_mail	string $to;string $subject;string $message;array|string $additional_headers=[];?string $additional_params=null
+mb_split	string $pattern;string $string;int $limit=-1
+mb_str_pad	string $string;int $length;string $pad_string=" ";int $pad_type=STR_PAD_RIGHT;?string $encoding=null
+mb_str_split	string $string;int $length=1;?string $encoding=null
+mb_strcut	string $string;int $start;?int $length=null;?string $encoding=null
+mb_strimwidth	string $string;int $start;int $width;string $trim_marker="";?string $encoding=null
+mb_stripos	string $haystack;string $needle;int $offset=0;?string $encoding=null
+mb_stristr	string $haystack;string $needle;bool $before_needle=false;?string $encoding=null
+mb_strlen	string $string;?string $encoding=null
+mb_strpos	string $haystack;string $needle;int $offset=0;?string $encoding=null
+mb_strrchr	string $haystack;string $needle;bool $before_needle=false;?string $encoding=null
+mb_strrichr	string $haystack;string $needle;bool $before_needle=false;?string $encoding=null
+mb_strripos	string $haystack;string $needle;int $offset=0;?string $encoding=null
+mb_strrpos	string $haystack;string $needle;int $offset=0;?string $encoding=null
+mb_strstr	string $haystack;string $needle;bool $before_needle=false;?string $encoding=null
+mb_strtolower	string $string;?string $encoding=null
+mb_strtoupper	string $string;?string $encoding=null
+mb_strwidth	string $string;?string $encoding=null
+mb_substitute_character	string|int|null $substitute_character=null
+mb_substr	string $string;int $start;?int $length=null;?string $encoding=null
+mb_substr_count	string $haystack;string $needle;?string $encoding=null
+mb_trim	string $string;?string $characters=null;?string $encoding=null
+mb_ucfirst	string $string;?string $encoding=null
+md5	string $string;bool $binary=false
+md5_file	string $filename;bool $binary=false
+memory_get_peak_usage	bool $real_usage=false
+memory_get_usage	bool $real_usage=false
 memory_reset_peak_usage	
-metaphone	string $string;int $max_phonemes=
+metaphone	string $string;int $max_phonemes=0
 method_exists	 $object_or_class;string $method
-mhash	int $algo;string $data;?string $key=
+mhash	int $algo;string $data;?string $key=null
 mhash_count	
 mhash_get_block_size	int $algo
 mhash_get_hash_name	int $algo
 mhash_keygen_s2k	int $algo;string $password;string $salt;int $length
-microtime	bool $as_float=
+microtime	bool $as_float=false
 mime_content_type	 $filename
 min	mixed $value;mixed ...$values
-mkdir	string $directory;int $permissions=;bool $recursive=; $context=
-mktime	int $hour;?int $minute=;?int $second=;?int $month=;?int $day=;?int $year=
+mkdir	string $directory;int $permissions=0777;bool $recursive=false; $context=null
+mktime	int $hour;?int $minute=null;?int $second=null;?int $month=null;?int $day=null;?int $year=null
 move_uploaded_file	string $from;string $to
-msg_get_queue	int $key;int $permissions=
+msg_get_queue	int $key;int $permissions=0666
 msg_queue_exists	int $key
-msg_receive	SysvMessageQueue $queue;int $desired_message_type; &$received_message_type;int $max_message_size;mixed &$message;bool $unserialize=;int $flags=; &$error_code=
+msg_receive	SysvMessageQueue $queue;int $desired_message_type; &$received_message_type;int $max_message_size;mixed &$message;bool $unserialize=true;int $flags=0; &$error_code=null
 msg_remove_queue	SysvMessageQueue $queue
-msg_send	SysvMessageQueue $queue;int $message_type; $message;bool $serialize=;bool $blocking=; &$error_code=
+msg_send	SysvMessageQueue $queue;int $message_type; $message;bool $serialize=true;bool $blocking=true; &$error_code=null
 msg_set_queue	SysvMessageQueue $queue;array $data
 msg_stat_queue	SysvMessageQueue $queue
 msgfmt_create	string $locale;string $pattern
@@ -998,12 +998,12 @@ msgfmt_parse_message	string $locale;string $pattern;string $message
 msgfmt_set_pattern	MessageFormatter $formatter;string $pattern
 mysqli_affected_rows	mysqli $mysql
 mysqli_autocommit	mysqli $mysql;bool $enable
-mysqli_begin_transaction	mysqli $mysql;int $flags=;?string $name=
+mysqli_begin_transaction	mysqli $mysql;int $flags=0;?string $name=null
 mysqli_change_user	mysqli $mysql;string $username;string $password;?string $database
 mysqli_character_set_name	mysqli $mysql
 mysqli_close	mysqli $mysql
-mysqli_commit	mysqli $mysql;int $flags=;?string $name=
-mysqli_connect	?string $hostname=;?string $username=;?string $password=;?string $database=;?int $port=;?string $socket=
+mysqli_commit	mysqli $mysql;int $flags=0;?string $name=null
+mysqli_connect	?string $hostname=null;?string $username=null;?string $password=null;?string $database=null;?int $port=null;?string $socket=null
 mysqli_connect_errno	
 mysqli_connect_error	
 mysqli_data_seek	mysqli_result $result;int $offset
@@ -1013,24 +1013,24 @@ mysqli_errno	mysqli $mysql
 mysqli_error	mysqli $mysql
 mysqli_error_list	mysqli $mysql
 mysqli_escape_string	mysqli $mysql;string $string
-mysqli_execute	mysqli_stmt $statement;?array $params=
-mysqli_execute_query	mysqli $mysql;string $query;?array $params=
-mysqli_fetch_all	mysqli_result $result;int $mode=
-mysqli_fetch_array	mysqli_result $result;int $mode=
+mysqli_execute	mysqli_stmt $statement;?array $params=null
+mysqli_execute_query	mysqli $mysql;string $query;?array $params=null
+mysqli_fetch_all	mysqli_result $result;int $mode=MYSQLI_NUM
+mysqli_fetch_array	mysqli_result $result;int $mode=MYSQLI_BOTH
 mysqli_fetch_assoc	mysqli_result $result
-mysqli_fetch_column	mysqli_result $result;int $column=
+mysqli_fetch_column	mysqli_result $result;int $column=0
 mysqli_fetch_field	mysqli_result $result
 mysqli_fetch_field_direct	mysqli_result $result;int $index
 mysqli_fetch_fields	mysqli_result $result
 mysqli_fetch_lengths	mysqli_result $result
-mysqli_fetch_object	mysqli_result $result;string $class=;array $constructor_args=
+mysqli_fetch_object	mysqli_result $result;string $class="stdClass";array $constructor_args=[]
 mysqli_fetch_row	mysqli_result $result
 mysqli_field_count	mysqli $mysql
 mysqli_field_seek	mysqli_result $result;int $index
 mysqli_field_tell	mysqli_result $result
 mysqli_free_result	mysqli_result $result
 mysqli_get_charset	mysqli $mysql
-mysqli_get_client_info	?mysqli $mysql=
+mysqli_get_client_info	?mysqli $mysql=null
 mysqli_get_client_stats	
 mysqli_get_client_version	
 mysqli_get_connection_stats	mysqli $mysql
@@ -1051,17 +1051,17 @@ mysqli_num_fields	mysqli_result $result
 mysqli_num_rows	mysqli_result $result
 mysqli_options	mysqli $mysql;int $option; $value
 mysqli_ping	mysqli $mysql
-mysqli_poll	?array &$read;?array &$error;array &$reject;int $seconds;int $microseconds=
+mysqli_poll	?array &$read;?array &$error;array &$reject;int $seconds;int $microseconds=0
 mysqli_prepare	mysqli $mysql;string $query
-mysqli_query	mysqli $mysql;string $query;int $result_mode=
-mysqli_real_connect	mysqli $mysql;?string $hostname=;?string $username=;?string $password=;?string $database=;?int $port=;?string $socket=;int $flags=
+mysqli_query	mysqli $mysql;string $query;int $result_mode=MYSQLI_STORE_RESULT
+mysqli_real_connect	mysqli $mysql;?string $hostname=null;?string $username=null;?string $password=null;?string $database=null;?int $port=null;?string $socket=null;int $flags=0
 mysqli_real_escape_string	mysqli $mysql;string $string
 mysqli_real_query	mysqli $mysql;string $query
 mysqli_reap_async_query	mysqli $mysql
 mysqli_refresh	mysqli $mysql;int $flags
 mysqli_release_savepoint	mysqli $mysql;string $name
 mysqli_report	int $flags
-mysqli_rollback	mysqli $mysql;int $flags=;?string $name=
+mysqli_rollback	mysqli $mysql;int $flags=0;?string $name=null
 mysqli_savepoint	mysqli $mysql;string $name
 mysqli_select_db	mysqli $mysql;string $database
 mysqli_set_charset	mysqli $mysql;string $charset
@@ -1079,7 +1079,7 @@ mysqli_stmt_data_seek	mysqli_stmt $statement;int $offset
 mysqli_stmt_errno	mysqli_stmt $statement
 mysqli_stmt_error	mysqli_stmt $statement
 mysqli_stmt_error_list	mysqli_stmt $statement
-mysqli_stmt_execute	mysqli_stmt $statement;?array $params=
+mysqli_stmt_execute	mysqli_stmt $statement;?array $params=null
 mysqli_stmt_fetch	mysqli_stmt $statement
 mysqli_stmt_field_count	mysqli_stmt $statement
 mysqli_stmt_free_result	mysqli_stmt $statement
@@ -1097,7 +1097,7 @@ mysqli_stmt_result_metadata	mysqli_stmt $statement
 mysqli_stmt_send_long_data	mysqli_stmt $statement;int $param_num;string $data
 mysqli_stmt_sqlstate	mysqli_stmt $statement
 mysqli_stmt_store_result	mysqli_stmt $statement
-mysqli_store_result	mysqli $mysql;int $mode=
+mysqli_store_result	mysqli $mysql;int $mode=0
 mysqli_thread_id	mysqli $mysql
 mysqli_thread_safe	
 mysqli_use_result	mysqli $mysql
@@ -1107,24 +1107,24 @@ natsort	array &$array
 net_get_interfaces	
 next	array|object &$array
 ngettext	string $singular;string $plural;int $count
-nl2br	string $string;bool $use_xhtml=
+nl2br	string $string;bool $use_xhtml=true
 nl_langinfo	int $item
 normalizer_get_raw_decomposition	string $string;int $form=
 normalizer_is_normalized	string $string;int $form=
 normalizer_normalize	string $string;int $form=
-number_format	float $num;int $decimals=;?string $decimal_separator=;?string $thousands_separator=
-numfmt_create	string $locale;int $style;?string $pattern=
+number_format	int|float $num;int $decimals=0;?string $decimal_separator=".";?string $thousands_separator=","
+numfmt_create	string $locale;int $style;?string $pattern=null
 numfmt_format	NumberFormatter $formatter;int|float $num;int $type=
 numfmt_format_currency	NumberFormatter $formatter;float $amount;string $currency
 numfmt_get_attribute	NumberFormatter $formatter;int $attribute
 numfmt_get_error_code	NumberFormatter $formatter
 numfmt_get_error_message	NumberFormatter $formatter
-numfmt_get_locale	NumberFormatter $formatter;int $type=
+numfmt_get_locale	NumberFormatter $formatter;int $type=ULOC_ACTUAL_LOCALE
 numfmt_get_pattern	NumberFormatter $formatter
 numfmt_get_symbol	NumberFormatter $formatter;int $symbol
 numfmt_get_text_attribute	NumberFormatter $formatter;int $attribute
-numfmt_parse	NumberFormatter $formatter;string $string;int $type=; &$offset=
-numfmt_parse_currency	NumberFormatter $formatter;string $string; &$currency; &$offset=
+numfmt_parse	NumberFormatter $formatter;string $string;int $type=; &$offset=null
+numfmt_parse_currency	NumberFormatter $formatter;string $string; &$currency; &$offset=null
 numfmt_set_attribute	NumberFormatter $formatter;int $attribute;int|float $value
 numfmt_set_pattern	NumberFormatter $formatter;string $pattern
 numfmt_set_symbol	NumberFormatter $formatter;int $symbol;string $value
@@ -1138,132 +1138,132 @@ ob_get_contents
 ob_get_flush	
 ob_get_length	
 ob_get_level	
-ob_get_status	bool $full_status=
+ob_get_status	bool $full_status=false
 ob_gzhandler	string $data;int $flags
-ob_implicit_flush	bool $enable=
+ob_implicit_flush	bool $enable=true
 ob_list_handlers	
-ob_start	 $callback=;int $chunk_size=;int $flags=
+ob_start	 $callback=null;int $chunk_size=0;int $flags=PHP_OUTPUT_HANDLER_STDFLAGS
 octdec	string $octal_string
 opcache_compile_file	string $filename
 opcache_get_configuration	
-opcache_get_status	bool $include_scripts=
-opcache_invalidate	string $filename;bool $force=
+opcache_get_status	bool $include_scripts=true
+opcache_invalidate	string $filename;bool $force=false
 opcache_is_script_cached	string $filename
 opcache_is_script_cached_in_file_cache	string $filename
 opcache_jit_blacklist	Closure $closure
 opcache_reset	
-opendir	string $directory; $context=
+opendir	string $directory; $context=null
 openlog	string $prefix;int $flags;int $facility
 openssl_cipher_iv_length	string $cipher_algo
 openssl_cipher_key_length	string $cipher_algo
-openssl_cms_decrypt	string $input_filename;string $output_filename; $certificate; $private_key=;int $encoding=
-openssl_cms_encrypt	string $input_filename;string $output_filename; $certificate;?array $headers;int $flags=;int $encoding=;string|int $cipher_algo=
+openssl_cms_decrypt	string $input_filename;string $output_filename; $certificate; $private_key=null;int $encoding=OPENSSL_ENCODING_SMIME
+openssl_cms_encrypt	string $input_filename;string $output_filename; $certificate;?array $headers;int $flags=0;int $encoding=OPENSSL_ENCODING_SMIME;string|int $cipher_algo=OPENSSL_CIPHER_AES_128_CBC
 openssl_cms_read	string $input_filename; &$certificates
-openssl_cms_sign	string $input_filename;string $output_filename;OpenSSLCertificate|string $certificate; $private_key;?array $headers;int $flags=;int $encoding=;?string $untrusted_certificates_filename=
-openssl_cms_verify	string $input_filename;int $flags=;?string $certificates=;array $ca_info=;?string $untrusted_certificates_filename=;?string $content=;?string $pk7=;?string $sigfile=;int $encoding=
-openssl_csr_export	OpenSSLCertificateSigningRequest|string $csr; &$output;bool $no_text=
-openssl_csr_export_to_file	OpenSSLCertificateSigningRequest|string $csr;string $output_filename;bool $no_text=
-openssl_csr_get_public_key	OpenSSLCertificateSigningRequest|string $csr;bool $short_names=
-openssl_csr_get_subject	OpenSSLCertificateSigningRequest|string $csr;bool $short_names=
-openssl_csr_new	array $distinguished_names; &$private_key;?array $options=;?array $extra_attributes=
-openssl_csr_sign	OpenSSLCertificateSigningRequest|string $csr;OpenSSLCertificate|string|null $ca_certificate; $private_key;int $days;?array $options=;int $serial=;?string $serial_hex=
-openssl_decrypt	string $data;string $cipher_algo;string $passphrase;int $options=;string $iv=;?string $tag=;string $aad=
+openssl_cms_sign	string $input_filename;string $output_filename;OpenSSLCertificate|string $certificate; $private_key;?array $headers;int $flags=0;int $encoding=OPENSSL_ENCODING_SMIME;?string $untrusted_certificates_filename=null
+openssl_cms_verify	string $input_filename;int $flags=0;?string $certificates=null;array $ca_info=[];?string $untrusted_certificates_filename=null;?string $content=null;?string $pk7=null;?string $sigfile=null;int $encoding=OPENSSL_ENCODING_SMIME
+openssl_csr_export	OpenSSLCertificateSigningRequest|string $csr; &$output;bool $no_text=true
+openssl_csr_export_to_file	OpenSSLCertificateSigningRequest|string $csr;string $output_filename;bool $no_text=true
+openssl_csr_get_public_key	OpenSSLCertificateSigningRequest|string $csr;bool $short_names=true
+openssl_csr_get_subject	OpenSSLCertificateSigningRequest|string $csr;bool $short_names=true
+openssl_csr_new	array $distinguished_names; &$private_key;?array $options=null;?array $extra_attributes=null
+openssl_csr_sign	OpenSSLCertificateSigningRequest|string $csr;OpenSSLCertificate|string|null $ca_certificate; $private_key;int $days;?array $options=null;int $serial=0;?string $serial_hex=null
+openssl_decrypt	string $data;string $cipher_algo;string $passphrase;int $options=0;string $iv="";?string $tag=null;string $aad=""
 openssl_dh_compute_key	string $public_key;OpenSSLAsymmetricKey $private_key
-openssl_digest	string $data;string $digest_algo;bool $binary=
-openssl_encrypt	string $data;string $cipher_algo;string $passphrase;int $options=;string $iv=; &$tag=;string $aad=;int $tag_length=
+openssl_digest	string $data;string $digest_algo;bool $binary=false
+openssl_encrypt	string $data;string $cipher_algo;string $passphrase;int $options=0;string $iv=""; &$tag=null;string $aad="";int $tag_length=16
 openssl_error_string	
 openssl_free_key	OpenSSLAsymmetricKey $key
 openssl_get_cert_locations	
-openssl_get_cipher_methods	bool $aliases=
+openssl_get_cipher_methods	bool $aliases=false
 openssl_get_curve_names	
-openssl_get_md_methods	bool $aliases=
-openssl_get_privatekey	 $private_key;?string $passphrase=
+openssl_get_md_methods	bool $aliases=false
+openssl_get_privatekey	 $private_key;?string $passphrase=null
 openssl_get_publickey	 $public_key
-openssl_open	string $data; &$output;string $encrypted_key; $private_key;string $cipher_algo;?string $iv=
-openssl_password_hash	string $algo;string $password;array $options=
+openssl_open	string $data; &$output;string $encrypted_key; $private_key;string $cipher_algo;?string $iv=null
+openssl_password_hash	string $algo;string $password;array $options=[]
 openssl_password_verify	string $algo;string $password;string $hash
-openssl_pbkdf2	string $password;string $salt;int $key_length;int $iterations;string $digest_algo=
-openssl_pkcs12_export	OpenSSLCertificate|string $certificate; &$output; $private_key;string $passphrase;array $options=
-openssl_pkcs12_export_to_file	OpenSSLCertificate|string $certificate;string $output_filename; $private_key;string $passphrase;array $options=
+openssl_pbkdf2	string $password;string $salt;int $key_length;int $iterations;string $digest_algo="sha1"
+openssl_pkcs12_export	OpenSSLCertificate|string $certificate; &$output; $private_key;string $passphrase;array $options=[]
+openssl_pkcs12_export_to_file	OpenSSLCertificate|string $certificate;string $output_filename; $private_key;string $passphrase;array $options=[]
 openssl_pkcs12_read	string $pkcs12; &$certificates;string $passphrase
-openssl_pkcs7_decrypt	string $input_filename;string $output_filename; $certificate; $private_key=
-openssl_pkcs7_encrypt	string $input_filename;string $output_filename; $certificate;?array $headers;int $flags=;int $cipher_algo=
+openssl_pkcs7_decrypt	string $input_filename;string $output_filename; $certificate; $private_key=null
+openssl_pkcs7_encrypt	string $input_filename;string $output_filename; $certificate;?array $headers;int $flags=0;int $cipher_algo=OPENSSL_CIPHER_AES_128_CBC
 openssl_pkcs7_read	string $data; &$certificates
-openssl_pkcs7_sign	string $input_filename;string $output_filename;OpenSSLCertificate|string $certificate; $private_key;?array $headers;int $flags=;?string $untrusted_certificates_filename=
-openssl_pkcs7_verify	string $input_filename;int $flags;?string $signers_certificates_filename=;array $ca_info=;?string $untrusted_certificates_filename=;?string $content=;?string $output_filename=
-openssl_pkey_derive	 $public_key; $private_key;int $key_length=
-openssl_pkey_export	 $key; &$output;?string $passphrase=;?array $options=
-openssl_pkey_export_to_file	 $key;string $output_filename;?string $passphrase=;?array $options=
+openssl_pkcs7_sign	string $input_filename;string $output_filename;OpenSSLCertificate|string $certificate; $private_key;?array $headers;int $flags=PKCS7_DETACHED;?string $untrusted_certificates_filename=null
+openssl_pkcs7_verify	string $input_filename;int $flags;?string $signers_certificates_filename=null;array $ca_info=[];?string $untrusted_certificates_filename=null;?string $content=null;?string $output_filename=null
+openssl_pkey_derive	 $public_key; $private_key;int $key_length=0
+openssl_pkey_export	 $key; &$output;?string $passphrase=null;?array $options=null
+openssl_pkey_export_to_file	 $key;string $output_filename;?string $passphrase=null;?array $options=null
 openssl_pkey_free	OpenSSLAsymmetricKey $key
 openssl_pkey_get_details	OpenSSLAsymmetricKey $key
-openssl_pkey_get_private	 $private_key;?string $passphrase=
+openssl_pkey_get_private	 $private_key;?string $passphrase=null
 openssl_pkey_get_public	 $public_key
-openssl_pkey_new	?array $options=
-openssl_private_decrypt	string $data; &$decrypted_data; $private_key;int $padding=;?string $digest_algo=
-openssl_private_encrypt	string $data; &$encrypted_data; $private_key;int $padding=
-openssl_public_decrypt	string $data; &$decrypted_data; $public_key;int $padding=
-openssl_public_encrypt	string $data; &$encrypted_data; $public_key;int $padding=;?string $digest_algo=
-openssl_random_pseudo_bytes	int $length; &$strong_result=
-openssl_seal	string $data; &$sealed_data; &$encrypted_keys;array $public_key;string $cipher_algo; &$iv=
-openssl_sign	string $data; &$signature; $private_key;string|int $algorithm=;int $padding=
+openssl_pkey_new	?array $options=null
+openssl_private_decrypt	string $data; &$decrypted_data; $private_key;int $padding=OPENSSL_PKCS1_PADDING;?string $digest_algo=null
+openssl_private_encrypt	string $data; &$encrypted_data; $private_key;int $padding=OPENSSL_PKCS1_PADDING
+openssl_public_decrypt	string $data; &$decrypted_data; $public_key;int $padding=OPENSSL_PKCS1_PADDING
+openssl_public_encrypt	string $data; &$encrypted_data; $public_key;int $padding=OPENSSL_PKCS1_PADDING;?string $digest_algo=null
+openssl_random_pseudo_bytes	int $length; &$strong_result=null
+openssl_seal	string $data; &$sealed_data; &$encrypted_keys;array $public_key;string $cipher_algo; &$iv=null
+openssl_sign	string $data; &$signature; $private_key;string|int $algorithm=OPENSSL_ALGO_SHA1;int $padding=0
 openssl_spki_export	string $spki
 openssl_spki_export_challenge	string $spki
-openssl_spki_new	OpenSSLAsymmetricKey $private_key;string $challenge;int $digest_algo=
+openssl_spki_new	OpenSSLAsymmetricKey $private_key;string $challenge;int $digest_algo=OPENSSL_ALGO_MD5
 openssl_spki_verify	string $spki
-openssl_verify	string $data;string $signature; $public_key;string|int $algorithm=;int $padding=
+openssl_verify	string $data;string $signature; $public_key;string|int $algorithm=OPENSSL_ALGO_SHA1;int $padding=0
 openssl_x509_check_private_key	OpenSSLCertificate|string $certificate; $private_key
-openssl_x509_checkpurpose	OpenSSLCertificate|string $certificate;int $purpose;array $ca_info=;?string $untrusted_certificates_file=
-openssl_x509_export	OpenSSLCertificate|string $certificate; &$output;bool $no_text=
-openssl_x509_export_to_file	OpenSSLCertificate|string $certificate;string $output_filename;bool $no_text=
-openssl_x509_fingerprint	OpenSSLCertificate|string $certificate;string $digest_algo=;bool $binary=
+openssl_x509_checkpurpose	OpenSSLCertificate|string $certificate;int $purpose;array $ca_info=[];?string $untrusted_certificates_file=null
+openssl_x509_export	OpenSSLCertificate|string $certificate; &$output;bool $no_text=true
+openssl_x509_export_to_file	OpenSSLCertificate|string $certificate;string $output_filename;bool $no_text=true
+openssl_x509_fingerprint	OpenSSLCertificate|string $certificate;string $digest_algo="sha1";bool $binary=false
 openssl_x509_free	OpenSSLCertificate $certificate
-openssl_x509_parse	OpenSSLCertificate|string $certificate;bool $short_names=
+openssl_x509_parse	OpenSSLCertificate|string $certificate;bool $short_names=true
 openssl_x509_read	OpenSSLCertificate|string $certificate
 openssl_x509_verify	OpenSSLCertificate|string $certificate; $public_key
 ord	string $character
 output_add_rewrite_var	string $name;string $value
 output_reset_rewrite_vars	
 pack	string $format;mixed ...$values
-parse_ini_file	string $filename;bool $process_sections=;int $scanner_mode=
-parse_ini_string	string $ini_string;bool $process_sections=;int $scanner_mode=
+parse_ini_file	string $filename;bool $process_sections=false;int $scanner_mode=INI_SCANNER_NORMAL
+parse_ini_string	string $ini_string;bool $process_sections=false;int $scanner_mode=INI_SCANNER_NORMAL
 parse_str	string $string; &$result
-parse_url	string $url;int $component=
-passthru	string $command; &$result_code=
+parse_url	string $url;int $component=-1
+passthru	string $command; &$result_code=null
 password_algos	
 password_get_info	string $hash
-password_hash	string $password;string|int|null $algo;array $options=
-password_needs_rehash	string $hash;string|int|null $algo;array $options=
+password_hash	string $password;string|int|null $algo;array $options=[]
+password_needs_rehash	string $hash;string|int|null $algo;array $options=[]
 password_verify	string $password;string $hash
-pathinfo	string $path;int $flags=
+pathinfo	string $path;int $flags=PATHINFO_ALL
 pclose	 $handle
 pcntl_wifcontinued	int $status
 pdo_drivers	
-pfsockopen	string $hostname;int $port=; &$error_code=; &$error_message=;?float $timeout=
+pfsockopen	string $hostname;int $port=-1; &$error_code=null; &$error_message=null;?float $timeout=null
 php_ini_loaded_file	
 php_ini_scanned_files	
 php_sapi_name	
 php_strip_whitespace	string $filename
-php_uname	string $mode=
-phpcredits	int $flags=
+php_uname	string $mode="a"
+phpcredits	int $flags=CREDITS_ALL
 phpdbg_break_file	string $file;int $line
 phpdbg_break_function	string $function
 phpdbg_break_method	string $class;string $method
 phpdbg_break_next	
 phpdbg_clear	
 phpdbg_color	int $element;string $color
-phpdbg_end_oplog	array $options=
+phpdbg_end_oplog	array $options=[]
 phpdbg_exec	string $context
-phpdbg_get_executable	array $options=
+phpdbg_get_executable	array $options=[]
 phpdbg_prompt	string $string
 phpdbg_start_oplog	
-phpinfo	int $flags=
-phpversion	?string $extension=
+phpinfo	int $flags=INFO_ALL
+phpversion	?string $extension=null
 pi	
 popen	string $command;string $mode
 pos	array|object $array
-posix_access	string $filename;int $flags=
+posix_access	string $filename;int $flags=0
 posix_ctermid	
-posix_eaccess	string $filename;int $flags=
+posix_eaccess	string $filename;int $flags=0
 posix_errno	
 posix_fpathconf	 $file_descriptor;int $name
 posix_get_last_error	
@@ -1281,14 +1281,14 @@ posix_getpid
 posix_getppid	
 posix_getpwnam	string $username
 posix_getpwuid	int $user_id
-posix_getrlimit	?int $resource=
+posix_getrlimit	?int $resource=null
 posix_getsid	int $process_id
 posix_getuid	
 posix_initgroups	string $username;int $group_id
 posix_isatty	 $file_descriptor
 posix_kill	int $process_id;int $signal
 posix_mkfifo	string $filename;int $permissions
-posix_mknod	string $filename;int $flags;int $major=;int $minor=
+posix_mknod	string $filename;int $flags;int $major=0;int $minor=0
 posix_pathconf	string $path;int $name
 posix_setegid	int $group_id
 posix_seteuid	int $user_id
@@ -1303,122 +1303,122 @@ posix_times
 posix_ttyname	 $file_descriptor
 posix_uname	
 pow	mixed $num;mixed $exponent
-preg_filter	string|array $pattern;string|array $replacement;string|array $subject;int $limit=; &$count=
-preg_grep	string $pattern;array $array;int $flags=
+preg_filter	string|array $pattern;string|array $replacement;string|array $subject;int $limit=-1; &$count=null
+preg_grep	string $pattern;array $array;int $flags=0
 preg_last_error	
 preg_last_error_msg	
-preg_match	string $pattern;string $subject; &$matches=;int $flags=;int $offset=
-preg_match_all	string $pattern;string $subject; &$matches=;int $flags=;int $offset=
-preg_quote	string $str;?string $delimiter=
-preg_replace	string|array $pattern;string|array $replacement;string|array $subject;int $limit=; &$count=
-preg_replace_callback	string|array $pattern;callable $callback;string|array $subject;int $limit=; &$count=;int $flags=
-preg_replace_callback_array	array $pattern;string|array $subject;int $limit=; &$count=;int $flags=
-preg_split	string $pattern;string $subject;int $limit=;int $flags=
+preg_match	string $pattern;string $subject; &$matches=null;int $flags=0;int $offset=0
+preg_match_all	string $pattern;string $subject; &$matches=null;int $flags=0;int $offset=0
+preg_quote	string $str;?string $delimiter=null
+preg_replace	string|array $pattern;string|array $replacement;string|array $subject;int $limit=-1; &$count=null
+preg_replace_callback	string|array $pattern;callable $callback;string|array $subject;int $limit=-1; &$count=null;int $flags=0
+preg_replace_callback_array	array $pattern;string|array $subject;int $limit=-1; &$count=null;int $flags=0
+preg_split	string $pattern;string $subject;int $limit=-1;int $flags=0
 prev	array|object &$array
-print_r	mixed $value;bool $return=
+print_r	mixed $value;bool $return=false
 printf	string $format;mixed ...$values
 proc_close	 $process
 proc_get_status	 $process
 proc_nice	int $priority
-proc_open	array|string $command;array $descriptor_spec; &$pipes;?string $cwd=;?array $env_vars=;?array $options=
-proc_terminate	 $process;int $signal=
+proc_open	array|string $command;array $descriptor_spec; &$pipes;?string $cwd=null;?array $env_vars=null;?array $options=null
+proc_terminate	 $process;int $signal=15
 property_exists	 $object_or_class;string $property
 putenv	string $assignment
 quoted_printable_decode	string $string
 quoted_printable_encode	string $string
 quotemeta	string $string
 rad2deg	float $num
-range	string|int|float $start;string|int|float $end;int|float $step=
+range	string|int|float $start;string|int|float $end;int|float $step=1
 rawurldecode	string $string
 rawurlencode	string $string
-readdir	 $dir_handle=
-readfile	string $filename;bool $use_include_path=; $context=
-readgzfile	string $filename;bool $use_include_path=
-readline	?string $prompt=
+readdir	 $dir_handle=null
+readfile	string $filename;bool $use_include_path=false; $context=null
+readgzfile	string $filename;bool $use_include_path=false
+readline	?string $prompt=null
 readline_add_history	string $prompt
 readline_callback_handler_install	string $prompt;callable $callback
 readline_callback_handler_remove	
 readline_callback_read_char	
 readline_clear_history	
 readline_completion_function	callable $callback
-readline_info	?string $var_name=; $value=
+readline_info	?string $var_name=null; $value=null
 readline_list_history	
 readline_on_new_line	
-readline_read_history	?string $filename=
+readline_read_history	?string $filename=null
 readline_redisplay	
-readline_write_history	?string $filename=
+readline_write_history	?string $filename=null
 readlink	string $path
 realpath	string $path
 realpath_cache_get	
 realpath_cache_size	
 register_shutdown_function	callable $callback;mixed ...$args
 register_tick_function	callable $callback;mixed ...$args
-rename	string $from;string $to; $context=
-request_parse_body	?array $options=
+rename	string $from;string $to; $context=null
+request_parse_body	?array $options=null
 reset	array|object &$array
 resourcebundle_count	ResourceBundle $bundle
-resourcebundle_create	?string $locale;?string $bundle;bool $fallback=
-resourcebundle_get	ResourceBundle $bundle;string|int $index;bool $fallback=
+resourcebundle_create	?string $locale;?string $bundle;bool $fallback=true
+resourcebundle_get	ResourceBundle $bundle;string|int $index;bool $fallback=true
 resourcebundle_get_error_code	ResourceBundle $bundle
 resourcebundle_get_error_message	ResourceBundle $bundle
 resourcebundle_locales	string $bundle
 restore_error_handler	
 restore_exception_handler	
 rewind	 $stream
-rewinddir	 $dir_handle=
-rmdir	string $directory; $context=
-round	int|float $num;int $precision=;int|RoundingMode $mode=
-rsort	array &$array;int $flags=
+rewinddir	 $dir_handle=null
+rmdir	string $directory; $context=null
+round	int|float $num;int $precision=0;int|RoundingMode $mode=
+rsort	array &$array;int $flags=SORT_REGULAR
 rtrim	string $string;string $characters=
 sapi_windows_cp_conv	int|string $in_codepage;int|string $out_codepage;string $subject
-sapi_windows_cp_get	string $kind=
+sapi_windows_cp_get	string $kind=""
 sapi_windows_cp_is_utf8	
 sapi_windows_cp_set	int $codepage
-sapi_windows_generate_ctrl_event	int $event;int $pid=
-sapi_windows_set_ctrl_handler	?callable $handler;bool $add=
-sapi_windows_vt100_support	 $stream;?bool $enable=
-scandir	string $directory;int $sorting_order=; $context=
-sem_acquire	SysvSemaphore $semaphore;bool $non_blocking=
-sem_get	int $key;int $max_acquire=;int $permissions=;bool $auto_release=
+sapi_windows_generate_ctrl_event	int $event;int $pid=0
+sapi_windows_set_ctrl_handler	?callable $handler;bool $add=true
+sapi_windows_vt100_support	 $stream;?bool $enable=null
+scandir	string $directory;int $sorting_order=SCANDIR_SORT_ASCENDING; $context=null
+sem_acquire	SysvSemaphore $semaphore;bool $non_blocking=false
+sem_get	int $key;int $max_acquire=1;int $permissions=0666;bool $auto_release=true
 sem_release	SysvSemaphore $semaphore
 sem_remove	SysvSemaphore $semaphore
 serialize	mixed $value
 session_abort	
-session_cache_expire	?int $value=
-session_cache_limiter	?string $value=
+session_cache_expire	?int $value=null
+session_cache_limiter	?string $value=null
 session_commit	
-session_create_id	string $prefix=
+session_create_id	string $prefix=""
 session_decode	string $data
 session_destroy	
 session_encode	
 session_gc	
 session_get_cookie_params	
-session_id	?string $id=
-session_module_name	?string $module=
-session_name	?string $name=
-session_regenerate_id	bool $delete_old_session=
+session_id	?string $id=null
+session_module_name	?string $module=null
+session_name	?string $name=null
+session_regenerate_id	bool $delete_old_session=false
 session_register_shutdown	
 session_reset	
-session_save_path	?string $path=
-session_set_cookie_params	array|int $lifetime_or_options;?string $path=;?string $domain=;?bool $secure=;?bool $httponly=
-session_set_save_handler	 $open; $close=;callable $read=;callable $write=;callable $destroy=;callable $gc=;?callable $create_sid=;?callable $validate_sid=;?callable $update_timestamp=
-session_start	array $options=
+session_save_path	?string $path=null
+session_set_cookie_params	array|int $lifetime_or_options;?string $path=null;?string $domain=null;?bool $secure=null;?bool $httponly=null
+session_set_save_handler	 $open; $close=?;callable $read=?;callable $write=?;callable $destroy=?;callable $gc=?;?callable $create_sid=null;?callable $validate_sid=null;?callable $update_timestamp=null
+session_start	array $options=[]
 session_status	
 session_unset	
 session_write_close	
-set_error_handler	?callable $callback;int $error_levels=
+set_error_handler	?callable $callback;int $error_levels=E_ALL
 set_exception_handler	?callable $callback
 set_file_buffer	 $stream;int $size
 set_include_path	string $include_path
 set_time_limit	int $seconds
-setcookie	string $name;string $value=;array|int $expires_or_options=;string $path=;string $domain=;bool $secure=;bool $httponly=
+setcookie	string $name;string $value="";array|int $expires_or_options=0;string $path="";string $domain="";bool $secure=false;bool $httponly=false
 setlocale	int $category; $locales; ...$rest
-setrawcookie	string $name;string $value=;array|int $expires_or_options=;string $path=;string $domain=;bool $secure=;bool $httponly=
+setrawcookie	string $name;string $value="";array|int $expires_or_options=0;string $path="";string $domain="";bool $secure=false;bool $httponly=false
 settype	mixed &$var;string $type
-sha1	string $string;bool $binary=
-sha1_file	string $filename;bool $binary=
+sha1	string $string;bool $binary=false
+sha1_file	string $filename;bool $binary=false
 shell_exec	string $command
-shm_attach	int $key;?int $size=;int $permissions=
+shm_attach	int $key;?int $size=null;int $permissions=0666
 shm_detach	SysvSharedMemory $shm
 shm_get_var	SysvSharedMemory $shm;int $key
 shm_has_var	SysvSharedMemory $shm;int $key
@@ -1431,26 +1431,26 @@ shmop_open	int $key;string $mode;int $permissions;int $size
 shmop_read	Shmop $shmop;int $offset;int $size
 shmop_size	Shmop $shmop
 shmop_write	Shmop $shmop;string $data;int $offset
-show_source	string $filename;bool $return=
+show_source	string $filename;bool $return=false
 shuffle	array &$array
-similar_text	string $string1;string $string2; &$percent=
+similar_text	string $string1;string $string2; &$percent=null
 simplexml_import_dom	object $node;?string $class_name=
-simplexml_load_file	string $filename;?string $class_name=;int $options=;string $namespace_or_prefix=;bool $is_prefix=
-simplexml_load_string	string $data;?string $class_name=;int $options=;string $namespace_or_prefix=;bool $is_prefix=
+simplexml_load_file	string $filename;?string $class_name=;int $options=0;string $namespace_or_prefix="";bool $is_prefix=false
+simplexml_load_string	string $data;?string $class_name=;int $options=0;string $namespace_or_prefix="";bool $is_prefix=false
 sin	float $num
 sinh	float $num
-sizeof	Countable|array $value;int $mode=
+sizeof	Countable|array $value;int $mode=COUNT_NORMAL
 sleep	int $seconds
-snmp2_get	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmp2_getnext	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmp2_real_walk	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmp2_set	string $hostname;string $community;array|string $object_id;array|string $type;array|string $value;int $timeout=;int $retries=
-snmp2_walk	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmp3_get	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=;int $retries=
-snmp3_getnext	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=;int $retries=
-snmp3_real_walk	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=;int $retries=
-snmp3_set	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;array|string $type;array|string $value;int $timeout=;int $retries=
-snmp3_walk	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=;int $retries=
+snmp2_get	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmp2_getnext	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmp2_real_walk	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmp2_set	string $hostname;string $community;array|string $object_id;array|string $type;array|string $value;int $timeout=-1;int $retries=-1
+snmp2_walk	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmp3_get	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=-1;int $retries=-1
+snmp3_getnext	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=-1;int $retries=-1
+snmp3_real_walk	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=-1;int $retries=-1
+snmp3_set	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;array|string $type;array|string $value;int $timeout=-1;int $retries=-1
+snmp3_walk	string $hostname;string $security_name;string $security_level;string $auth_protocol;string $auth_passphrase;string $privacy_protocol;string $privacy_passphrase;array|string $object_id;int $timeout=-1;int $retries=-1
 snmp_get_quick_print	
 snmp_get_valueretrieval	
 snmp_read_mib	string $filename
@@ -1459,57 +1459,57 @@ snmp_set_oid_numeric_print	int $format
 snmp_set_oid_output_format	int $format
 snmp_set_quick_print	bool $enable
 snmp_set_valueretrieval	int $method
-snmpget	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmpgetnext	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmprealwalk	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmpset	string $hostname;string $community;array|string $object_id;array|string $type;array|string $value;int $timeout=;int $retries=
-snmpwalk	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
-snmpwalkoid	string $hostname;string $community;array|string $object_id;int $timeout=;int $retries=
+snmpget	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmpgetnext	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmprealwalk	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmpset	string $hostname;string $community;array|string $object_id;array|string $type;array|string $value;int $timeout=-1;int $retries=-1
+snmpwalk	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
+snmpwalkoid	string $hostname;string $community;array|string $object_id;int $timeout=-1;int $retries=-1
 socket_accept	Socket $socket
 socket_addrinfo_bind	AddressInfo $address
 socket_addrinfo_connect	AddressInfo $address
 socket_addrinfo_explain	AddressInfo $address
-socket_addrinfo_lookup	string $host;?string $service=;array $hints=
+socket_addrinfo_lookup	string $host;?string $service=null;array $hints=[]
 socket_atmark	Socket $socket
-socket_bind	Socket $socket;string $address;int $port=
-socket_clear_error	?Socket $socket=
+socket_bind	Socket $socket;string $address;int $port=0
+socket_clear_error	?Socket $socket=null
 socket_close	Socket $socket
-socket_cmsg_space	int $level;int $type;int $num=
-socket_connect	Socket $socket;string $address;?int $port=
+socket_cmsg_space	int $level;int $type;int $num=0
+socket_connect	Socket $socket;string $address;?int $port=null
 socket_create	int $domain;int $type;int $protocol
-socket_create_listen	int $port;int $backlog=
+socket_create_listen	int $port;int $backlog=SOMAXCONN
 socket_create_pair	int $domain;int $type;int $protocol; &$pair
 socket_export_stream	Socket $socket
 socket_get_option	Socket $socket;int $level;int $option
 socket_get_status	 $stream
 socket_getopt	Socket $socket;int $level;int $option
-socket_getpeername	Socket $socket; &$address; &$port=
-socket_getsockname	Socket $socket; &$address; &$port=
+socket_getpeername	Socket $socket; &$address; &$port=null
+socket_getsockname	Socket $socket; &$address; &$port=null
 socket_import_stream	 $stream
-socket_last_error	?Socket $socket=
-socket_listen	Socket $socket;int $backlog=
-socket_read	Socket $socket;int $length;int $mode=
+socket_last_error	?Socket $socket=null
+socket_listen	Socket $socket;int $backlog=0
+socket_read	Socket $socket;int $length;int $mode=PHP_BINARY_READ
 socket_recv	Socket $socket; &$data;int $length;int $flags
-socket_recvfrom	Socket $socket; &$data;int $length;int $flags; &$address; &$port=
-socket_recvmsg	Socket $socket;array &$message;int $flags=
-socket_select	?array &$read;?array &$write;?array &$except;?int $seconds;int $microseconds=
+socket_recvfrom	Socket $socket; &$data;int $length;int $flags; &$address; &$port=null
+socket_recvmsg	Socket $socket;array &$message;int $flags=0
+socket_select	?array &$read;?array &$write;?array &$except;?int $seconds;int $microseconds=0
 socket_send	Socket $socket;string $data;int $length;int $flags
-socket_sendmsg	Socket $socket;array $message;int $flags=
-socket_sendto	Socket $socket;string $data;int $length;int $flags;string $address;?int $port=
+socket_sendmsg	Socket $socket;array $message;int $flags=0
+socket_sendto	Socket $socket;string $data;int $length;int $flags;string $address;?int $port=null
 socket_set_block	Socket $socket
 socket_set_blocking	 $stream;bool $enable
 socket_set_nonblock	Socket $socket
 socket_set_option	Socket $socket;int $level;int $option; $value
-socket_set_timeout	 $stream;int $seconds;int $microseconds=
+socket_set_timeout	 $stream;int $seconds;int $microseconds=0
 socket_setopt	Socket $socket;int $level;int $option; $value
-socket_shutdown	Socket $socket;int $mode=
+socket_shutdown	Socket $socket;int $mode=2
 socket_strerror	int $error_code
-socket_write	Socket $socket;string $data;?int $length=
+socket_write	Socket $socket;string $data;?int $length=null
 socket_wsaprotocol_info_export	Socket $socket;int $process_id
 socket_wsaprotocol_info_import	string $info_id
 socket_wsaprotocol_info_release	string $info_id
 sodium_add	string &$string1;string $string2
-sodium_base642bin	string $string;int $id;string $ignore=
+sodium_base642bin	string $string;int $id;string $ignore=""
 sodium_bin2base64	string $string;int $id
 sodium_bin2hex	string $string
 sodium_compare	string $string1;string $string2
@@ -1558,9 +1558,9 @@ sodium_crypto_core_ristretto255_scalar_random
 sodium_crypto_core_ristretto255_scalar_reduce	string $s
 sodium_crypto_core_ristretto255_scalar_sub	string $x;string $y
 sodium_crypto_core_ristretto255_sub	string $p;string $q
-sodium_crypto_generichash	string $message;string $key=;int $length=
-sodium_crypto_generichash_final	string &$state;int $length=
-sodium_crypto_generichash_init	string $key=;int $length=
+sodium_crypto_generichash	string $message;string $key="";int $length=SODIUM_CRYPTO_GENERICHASH_BYTES
+sodium_crypto_generichash_final	string &$state;int $length=SODIUM_CRYPTO_GENERICHASH_BYTES
+sodium_crypto_generichash_init	string $key="";int $length=SODIUM_CRYPTO_GENERICHASH_BYTES
 sodium_crypto_generichash_keygen	
 sodium_crypto_generichash_update	string &$state;string $message
 sodium_crypto_kdf_derive_from_key	int $subkey_length;int $subkey_id;string $context;string $key
@@ -1571,7 +1571,7 @@ sodium_crypto_kx_publickey	string $key_pair
 sodium_crypto_kx_secretkey	string $key_pair
 sodium_crypto_kx_seed_keypair	string $seed
 sodium_crypto_kx_server_session_keys	string $server_key_pair;string $client_key
-sodium_crypto_pwhash	int $length;string $password;string $salt;int $opslimit;int $memlimit;int $algo=
+sodium_crypto_pwhash	int $length;string $password;string $salt;int $opslimit;int $memlimit;int $algo=SODIUM_CRYPTO_PWHASH_ALG_DEFAULT
 sodium_crypto_pwhash_scryptsalsa208sha256	int $length;string $password;string $salt;int $opslimit;int $memlimit
 sodium_crypto_pwhash_scryptsalsa208sha256_str	string $password;int $opslimit;int $memlimit
 sodium_crypto_pwhash_scryptsalsa208sha256_str_verify	string $hash;string $password
@@ -1588,8 +1588,8 @@ sodium_crypto_secretbox_open	string $ciphertext;string $nonce;string $key
 sodium_crypto_secretstream_xchacha20poly1305_init_pull	string $header;string $key
 sodium_crypto_secretstream_xchacha20poly1305_init_push	string $key
 sodium_crypto_secretstream_xchacha20poly1305_keygen	
-sodium_crypto_secretstream_xchacha20poly1305_pull	string &$state;string $ciphertext;string $additional_data=
-sodium_crypto_secretstream_xchacha20poly1305_push	string &$state;string $message;string $additional_data=;int $tag=
+sodium_crypto_secretstream_xchacha20poly1305_pull	string &$state;string $ciphertext;string $additional_data=""
+sodium_crypto_secretstream_xchacha20poly1305_push	string &$state;string $message;string $additional_data="";int $tag=SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE
 sodium_crypto_secretstream_xchacha20poly1305_rekey	string &$state
 sodium_crypto_shorthash	string $message;string $key
 sodium_crypto_shorthash_keygen	
@@ -1612,19 +1612,19 @@ sodium_crypto_stream_xchacha20_keygen
 sodium_crypto_stream_xchacha20_xor	string $message;string $nonce;string $key
 sodium_crypto_stream_xchacha20_xor_ic	string $message;string $nonce;int $counter;string $key
 sodium_crypto_stream_xor	string $message;string $nonce;string $key
-sodium_hex2bin	string $string;string $ignore=
+sodium_hex2bin	string $string;string $ignore=""
 sodium_increment	string &$string
 sodium_memcmp	string $string1;string $string2
 sodium_memzero	string &$string
 sodium_pad	string $string;int $block_size
 sodium_unpad	string $string;int $block_size
-sort	array &$array;int $flags=
+sort	array &$array;int $flags=SORT_REGULAR
 soundex	string $string
-spl_autoload	string $class;?string $file_extensions=
+spl_autoload	string $class;?string $file_extensions=null
 spl_autoload_call	string $class
-spl_autoload_extensions	?string $file_extensions=
+spl_autoload_extensions	?string $file_extensions=null
 spl_autoload_functions	
-spl_autoload_register	?callable $callback=;bool $throw=;bool $prepend=
+spl_autoload_register	?callable $callback=null;bool $throw=true;bool $prepend=false
 spl_autoload_unregister	callable $callback
 spl_classes	
 spl_object_hash	object $object
@@ -1636,109 +1636,109 @@ stat	string $filename
 str_contains	string $haystack;string $needle
 str_decrement	string $string
 str_ends_with	string $haystack;string $needle
-str_getcsv	string $string;string $separator=;string $enclosure=;string $escape=
+str_getcsv	string $string;string $separator=",";string $enclosure=;string $escape=
 str_increment	string $string
-str_ireplace	array|string $search;array|string $replace;string|array $subject; &$count=
-str_pad	string $string;int $length;string $pad_string=;int $pad_type=
+str_ireplace	array|string $search;array|string $replace;string|array $subject; &$count=null
+str_pad	string $string;int $length;string $pad_string=" ";int $pad_type=STR_PAD_RIGHT
 str_repeat	string $string;int $times
-str_replace	array|string $search;array|string $replace;string|array $subject; &$count=
+str_replace	array|string $search;array|string $replace;string|array $subject; &$count=null
 str_rot13	string $string
 str_shuffle	string $string
-str_split	string $string;int $length=
+str_split	string $string;int $length=1
 str_starts_with	string $haystack;string $needle
-str_word_count	string $string;int $format=;?string $characters=
+str_word_count	string $string;int $format=0;?string $characters=null
 strcasecmp	string $string1;string $string2
-strchr	string $haystack;string $needle;bool $before_needle=
+strchr	string $haystack;string $needle;bool $before_needle=false
 strcmp	string $string1;string $string2
 strcoll	string $string1;string $string2
-strcspn	string $string;string $characters;int $offset=;?int $length=
+strcspn	string $string;string $characters;int $offset=0;?int $length=null
 stream_bucket_append	 $brigade;StreamBucket $bucket
 stream_bucket_make_writeable	 $brigade
 stream_bucket_new	 $stream;string $buffer
 stream_bucket_prepend	 $brigade;StreamBucket $bucket
-stream_context_create	?array $options=;?array $params=
-stream_context_get_default	?array $options=
+stream_context_create	?array $options=null;?array $params=null
+stream_context_get_default	?array $options=null
 stream_context_get_options	 $stream_or_context
 stream_context_get_params	 $context
 stream_context_set_default	array $options
-stream_context_set_option	 $context;array|string $wrapper_or_options;?string $option_name=;mixed $value=
+stream_context_set_option	 $context;array|string $wrapper_or_options;?string $option_name=null;mixed $value=?
 stream_context_set_options	 $context;array $options
 stream_context_set_params	 $context;array $params
-stream_copy_to_stream	 $from; $to;?int $length=;int $offset=
-stream_filter_append	 $stream;string $filter_name;int $mode=;mixed $params=
-stream_filter_prepend	 $stream;string $filter_name;int $mode=;mixed $params=
+stream_copy_to_stream	 $from; $to;?int $length=null;int $offset=0
+stream_filter_append	 $stream;string $filter_name;int $mode=0;mixed $params=?
+stream_filter_prepend	 $stream;string $filter_name;int $mode=0;mixed $params=?
 stream_filter_register	string $filter_name;string $class
 stream_filter_remove	 $stream_filter
-stream_get_contents	 $stream;?int $length=;int $offset=
+stream_get_contents	 $stream;?int $length=null;int $offset=-1
 stream_get_filters	
-stream_get_line	 $stream;int $length;string $ending=
+stream_get_line	 $stream;int $length;string $ending=""
 stream_get_meta_data	 $stream
 stream_get_transports	
 stream_get_wrappers	
 stream_is_local	 $stream
 stream_isatty	 $stream
-stream_register_wrapper	string $protocol;string $class;int $flags=
+stream_register_wrapper	string $protocol;string $class;int $flags=0
 stream_resolve_include_path	string $filename
-stream_select	?array &$read;?array &$write;?array &$except;?int $seconds;?int $microseconds=
+stream_select	?array &$read;?array &$write;?array &$except;?int $seconds;?int $microseconds=null
 stream_set_blocking	 $stream;bool $enable
 stream_set_chunk_size	 $stream;int $size
 stream_set_read_buffer	 $stream;int $size
-stream_set_timeout	 $stream;int $seconds;int $microseconds=
+stream_set_timeout	 $stream;int $seconds;int $microseconds=0
 stream_set_write_buffer	 $stream;int $size
-stream_socket_accept	 $socket;?float $timeout=; &$peer_name=
-stream_socket_client	string $address; &$error_code=; &$error_message=;?float $timeout=;int $flags=; $context=
-stream_socket_enable_crypto	 $stream;bool $enable;?int $crypto_method=; $session_stream=
+stream_socket_accept	 $socket;?float $timeout=null; &$peer_name=null
+stream_socket_client	string $address; &$error_code=null; &$error_message=null;?float $timeout=null;int $flags=STREAM_CLIENT_CONNECT; $context=null
+stream_socket_enable_crypto	 $stream;bool $enable;?int $crypto_method=null; $session_stream=null
 stream_socket_get_name	 $socket;bool $remote
 stream_socket_pair	int $domain;int $type;int $protocol
-stream_socket_recvfrom	 $socket;int $length;int $flags=; &$address=
-stream_socket_sendto	 $socket;string $data;int $flags=;string $address=
-stream_socket_server	string $address; &$error_code=; &$error_message=;int $flags=; $context=
+stream_socket_recvfrom	 $socket;int $length;int $flags=0; &$address=null
+stream_socket_sendto	 $socket;string $data;int $flags=0;string $address=""
+stream_socket_server	string $address; &$error_code=null; &$error_message=null;int $flags=STREAM_SERVER_BIND | STREAM_SERVER_LISTEN; $context=null
 stream_socket_shutdown	 $stream;int $mode
 stream_supports_lock	 $stream
-stream_wrapper_register	string $protocol;string $class;int $flags=
+stream_wrapper_register	string $protocol;string $class;int $flags=0
 stream_wrapper_restore	string $protocol
 stream_wrapper_unregister	string $protocol
-strftime	string $format;?int $timestamp=
-strip_tags	string $string;array|string|null $allowed_tags=
+strftime	string $format;?int $timestamp=null
+strip_tags	string $string;array|string|null $allowed_tags=null
 stripcslashes	string $string
-stripos	string $haystack;string $needle;int $offset=
+stripos	string $haystack;string $needle;int $offset=0
 stripslashes	string $string
-stristr	string $haystack;string $needle;bool $before_needle=
+stristr	string $haystack;string $needle;bool $before_needle=false
 strlen	string $string
 strnatcasecmp	string $string1;string $string2
 strnatcmp	string $string1;string $string2
 strncasecmp	string $string1;string $string2;int $length
 strncmp	string $string1;string $string2;int $length
 strpbrk	string $string;string $characters
-strpos	string $haystack;string $needle;int $offset=
+strpos	string $haystack;string $needle;int $offset=0
 strptime	string $timestamp;string $format
-strrchr	string $haystack;string $needle;bool $before_needle=
+strrchr	string $haystack;string $needle;bool $before_needle=false
 strrev	string $string
-strripos	string $haystack;string $needle;int $offset=
-strrpos	string $haystack;string $needle;int $offset=
-strspn	string $string;string $characters;int $offset=;?int $length=
-strstr	string $haystack;string $needle;bool $before_needle=
-strtok	string $string;?string $token=
+strripos	string $haystack;string $needle;int $offset=0
+strrpos	string $haystack;string $needle;int $offset=0
+strspn	string $string;string $characters;int $offset=0;?int $length=null
+strstr	string $haystack;string $needle;bool $before_needle=false
+strtok	string $string;?string $token=null
 strtolower	string $string
-strtotime	string $datetime;?int $baseTimestamp=
+strtotime	string $datetime;?int $baseTimestamp=null
 strtoupper	string $string
-strtr	string $string;string|array $from;?string $to=
+strtr	string $string;string|array $from;?string $to=null
 strval	mixed $value
-substr	string $string;int $offset;?int $length=
-substr_compare	string $haystack;string $needle;int $offset;?int $length=;bool $case_insensitive=
-substr_count	string $haystack;string $needle;int $offset=;?int $length=
-substr_replace	array|string $string;array|string $replace;array|int $offset;array|int|null $length=
+substr	string $string;int $offset;?int $length=null
+substr_compare	string $haystack;string $needle;int $offset;?int $length=null;bool $case_insensitive=false
+substr_count	string $haystack;string $needle;int $offset=0;?int $length=null
+substr_replace	array|string $string;array|string $replace;array|int $offset;array|int|null $length=null
 symlink	string $target;string $link
 sys_get_temp_dir	
 sys_getloadavg	
 syslog	int $priority;string $message
-system	string $command; &$result_code=
+system	string $command; &$result_code=null
 tan	float $num
 tanh	float $num
 tempnam	string $directory;string $prefix
 test1	
-test2	string $str=
-textdomain	?string $domain=
+test2	string $str=""
+textdomain	?string $domain=null
 tidy_access_count	tidy $tidy
 tidy_clean_repair	tidy $tidy
 tidy_config_count	tidy $tidy
@@ -1758,63 +1758,63 @@ tidy_get_status	tidy $tidy
 tidy_getopt	tidy $tidy;string $option
 tidy_is_xhtml	tidy $tidy
 tidy_is_xml	tidy $tidy
-tidy_parse_file	string $filename;array|string|null $config=;?string $encoding=;bool $useIncludePath=
-tidy_parse_string	string $string;array|string|null $config=;?string $encoding=
-tidy_repair_file	string $filename;array|string|null $config=;?string $encoding=;bool $useIncludePath=
-tidy_repair_string	string $string;array|string|null $config=;?string $encoding=
+tidy_parse_file	string $filename;array|string|null $config=null;?string $encoding=null;bool $useIncludePath=false
+tidy_parse_string	string $string;array|string|null $config=null;?string $encoding=null
+tidy_repair_file	string $filename;array|string|null $config=null;?string $encoding=null;bool $useIncludePath=false
+tidy_repair_string	string $string;array|string|null $config=null;?string $encoding=null
 tidy_warning_count	tidy $tidy
 time	
 time_nanosleep	int $seconds;int $nanoseconds
 time_sleep_until	float $timestamp
 timezone_abbreviations_list	
-timezone_identifiers_list	int $timezoneGroup=;?string $countryCode=
+timezone_identifiers_list	int $timezoneGroup=;?string $countryCode=null
 timezone_location_get	DateTimeZone $object
-timezone_name_from_abbr	string $abbr;int $utcOffset=;int $isDST=
+timezone_name_from_abbr	string $abbr;int $utcOffset=-1;int $isDST=-1
 timezone_name_get	DateTimeZone $object
 timezone_offset_get	DateTimeZone $object;DateTimeInterface $datetime
 timezone_open	string $timezone
-timezone_transitions_get	DateTimeZone $object;int $timestampBegin=;int $timestampEnd=
+timezone_transitions_get	DateTimeZone $object;int $timestampBegin=PHP_INT_MIN;int $timestampEnd=2147483647
 timezone_version_get	
 tmpfile	
-token_get_all	string $code;int $flags=
+token_get_all	string $code;int $flags=0
 token_name	int $id
-touch	string $filename;?int $mtime=;?int $atime=
-trait_exists	string $trait;bool $autoload=
+touch	string $filename;?int $mtime=null;?int $atime=null
+trait_exists	string $trait;bool $autoload=true
 transliterator_create	string $id;int $direction=
 transliterator_create_from_rules	string $rules;int $direction=
 transliterator_create_inverse	Transliterator $transliterator
 transliterator_get_error_code	Transliterator $transliterator
 transliterator_get_error_message	Transliterator $transliterator
 transliterator_list_ids	
-transliterator_transliterate	Transliterator|string $transliterator;string $string;int $start=;int $end=
-trigger_error	string $message;int $error_level=
+transliterator_transliterate	Transliterator|string $transliterator;string $string;int $start=0;int $end=-1
+trigger_error	string $message;int $error_level=E_USER_NOTICE
 trim	string $string;string $characters=
 uasort	array &$array;callable $callback
 ucfirst	string $string
 ucwords	string $string;string $separators=
 uksort	array &$array;callable $callback
-umask	?int $mask=
-uniqid	string $prefix=;bool $more_entropy=
-unixtojd	?int $timestamp=
-unlink	string $filename; $context=
-unpack	string $format;string $string;int $offset=
+umask	?int $mask=null
+uniqid	string $prefix="";bool $more_entropy=false
+unixtojd	?int $timestamp=null
+unlink	string $filename; $context=null
+unpack	string $format;string $string;int $offset=0
 unregister_tick_function	callable $callback
-unserialize	string $data;array $options=
+unserialize	string $data;array $options=[]
 urldecode	string $string
 urlencode	string $string
-user_error	string $message;int $error_level=
+user_error	string $message;int $error_level=E_USER_NOTICE
 usleep	int $microseconds
 usort	array &$array;callable $callback
 utf8_decode	string $string
 utf8_encode	string $string
 var_dump	mixed $value;mixed ...$values
-var_export	mixed $value;bool $return=
+var_export	mixed $value;bool $return=false
 variant_abs	mixed $value
 variant_add	mixed $left;mixed $right
 variant_and	mixed $left;mixed $right
 variant_cast	variant $variant;int $type
 variant_cat	mixed $left;mixed $right
-variant_cmp	mixed $left;mixed $right;int $locale_id=;int $flags=
+variant_cmp	mixed $left;mixed $right;int $locale_id=LOCALE_SYSTEM_DEFAULT;int $flags=0
 variant_date_from_timestamp	int $timestamp
 variant_date_to_timestamp	variant $variant
 variant_div	mixed $left;mixed $right
@@ -1835,21 +1835,21 @@ variant_set	variant $variant;mixed $value
 variant_set_type	variant $variant;int $type
 variant_sub	mixed $left;mixed $right
 variant_xor	mixed $left;mixed $right
-version_compare	string $version1;string $version2;?string $operator=
+version_compare	string $version1;string $version2;?string $operator=null
 vfprintf	 $stream;string $format;array $values
 virtual	string $uri
 vprintf	string $format;array $values
 vsprintf	string $format;array $values
-wordwrap	string $string;int $width=;string $break=;bool $cut_long_words=
+wordwrap	string $string;int $width=75;string $break=;bool $cut_long_words=false
 xml_error_string	int $error_code
 xml_get_current_byte_index	XMLParser $parser
 xml_get_current_column_number	XMLParser $parser
 xml_get_current_line_number	XMLParser $parser
 xml_get_error_code	XMLParser $parser
-xml_parse	XMLParser $parser;string $data;bool $is_final=
-xml_parse_into_struct	XMLParser $parser;string $data; &$values; &$index=
-xml_parser_create	?string $encoding=
-xml_parser_create_ns	?string $encoding=;string $separator=
+xml_parse	XMLParser $parser;string $data;bool $is_final=false
+xml_parse_into_struct	XMLParser $parser;string $data; &$values; &$index=null
+xml_parser_create	?string $encoding=null
+xml_parser_create_ns	?string $encoding=null;string $separator=":"
 xml_parser_free	XMLParser $parser
 xml_parser_get_option	XMLParser $parser;int $option
 xml_parser_set_option	XMLParser $parser;int $option; $value
@@ -1873,19 +1873,19 @@ xmlwriter_end_dtd_element	XMLWriter $writer
 xmlwriter_end_dtd_entity	XMLWriter $writer
 xmlwriter_end_element	XMLWriter $writer
 xmlwriter_end_pi	XMLWriter $writer
-xmlwriter_flush	XMLWriter $writer;bool $empty=
+xmlwriter_flush	XMLWriter $writer;bool $empty=true
 xmlwriter_full_end_element	XMLWriter $writer
 xmlwriter_open_memory	
 xmlwriter_open_uri	string $uri
-xmlwriter_output_memory	XMLWriter $writer;bool $flush=
+xmlwriter_output_memory	XMLWriter $writer;bool $flush=true
 xmlwriter_set_indent	XMLWriter $writer;bool $enable
 xmlwriter_set_indent_string	XMLWriter $writer;string $indentation
 xmlwriter_start_attribute	XMLWriter $writer;string $name
 xmlwriter_start_attribute_ns	XMLWriter $writer;?string $prefix;string $name;?string $namespace
 xmlwriter_start_cdata	XMLWriter $writer
 xmlwriter_start_comment	XMLWriter $writer
-xmlwriter_start_document	XMLWriter $writer;?string $version=;?string $encoding=;?string $standalone=
-xmlwriter_start_dtd	XMLWriter $writer;string $qualifiedName;?string $publicId=;?string $systemId=
+xmlwriter_start_document	XMLWriter $writer;?string $version="1.0";?string $encoding=null;?string $standalone=null
+xmlwriter_start_dtd	XMLWriter $writer;string $qualifiedName;?string $publicId=null;?string $systemId=null
 xmlwriter_start_dtd_attlist	XMLWriter $writer;string $name
 xmlwriter_start_dtd_element	XMLWriter $writer;string $qualifiedName
 xmlwriter_start_dtd_entity	XMLWriter $writer;string $name;bool $isParam
@@ -1897,12 +1897,12 @@ xmlwriter_write_attribute	XMLWriter $writer;string $name;string $value
 xmlwriter_write_attribute_ns	XMLWriter $writer;?string $prefix;string $name;?string $namespace;string $value
 xmlwriter_write_cdata	XMLWriter $writer;string $content
 xmlwriter_write_comment	XMLWriter $writer;string $content
-xmlwriter_write_dtd	XMLWriter $writer;string $name;?string $publicId=;?string $systemId=;?string $content=
+xmlwriter_write_dtd	XMLWriter $writer;string $name;?string $publicId=null;?string $systemId=null;?string $content=null
 xmlwriter_write_dtd_attlist	XMLWriter $writer;string $name;string $content
 xmlwriter_write_dtd_element	XMLWriter $writer;string $name;string $content
-xmlwriter_write_dtd_entity	XMLWriter $writer;string $name;string $content;bool $isParam=;?string $publicId=;?string $systemId=;?string $notationData=
-xmlwriter_write_element	XMLWriter $writer;string $name;?string $content=
-xmlwriter_write_element_ns	XMLWriter $writer;?string $prefix;string $name;?string $namespace;?string $content=
+xmlwriter_write_dtd_entity	XMLWriter $writer;string $name;string $content;bool $isParam=false;?string $publicId=null;?string $systemId=null;?string $notationData=null
+xmlwriter_write_element	XMLWriter $writer;string $name;?string $content=null
+xmlwriter_write_element_ns	XMLWriter $writer;?string $prefix;string $name;?string $namespace;?string $content=null
 xmlwriter_write_pi	XMLWriter $writer;string $target;string $content
 xmlwriter_write_raw	XMLWriter $writer;string $content
 zend_test_override_libxml_global_state	
@@ -1914,10 +1914,10 @@ zip_entry_compressedsize	 $zip_entry
 zip_entry_compressionmethod	 $zip_entry
 zip_entry_filesize	 $zip_entry
 zip_entry_name	 $zip_entry
-zip_entry_open	 $zip_dp; $zip_entry;string $mode=
-zip_entry_read	 $zip_entry;int $len=
+zip_entry_open	 $zip_dp; $zip_entry;string $mode="rb"
+zip_entry_read	 $zip_entry;int $len=1024
 zip_open	string $filename
 zip_read	 $zip
-zlib_decode	string $data;int $max_length=
-zlib_encode	string $data;int $encoding;int $level=
+zlib_decode	string $data;int $max_length=0
+zlib_encode	string $data;int $encoding;int $level=-1
 zlib_get_coding_type	

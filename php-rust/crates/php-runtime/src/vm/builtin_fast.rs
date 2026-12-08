@@ -175,6 +175,9 @@ impl<'m> Vm<'m> {
         args: &mut [super::Zval],
     ) -> Result<super::Zval, super::PhpError> {
         use super::Zval;
+        if !args.is_empty() {
+            self.zpp(top, name, args)?;
+        }
         if fl & !(BF_STR_COERCE | BF_COUNT) != 0
             || self.diags_pending()
             || args.iter().any(|a| matches!(a, Zval::Ref(_)) || (fl != 0 && matches!(a, Zval::Object(_))))

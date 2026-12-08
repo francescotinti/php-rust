@@ -3921,33 +3921,31 @@ impl<'m> super::Vm<'m> {
                     // Flatten components to positional values; int-keyed unpacks are
                     // positional, string-keyed are named (rejected for a builtin).
                     let mut args: Vec<Zval> = Vec::new();
-                    let mut seen_named = false;
+                    let mut named: Vec<(Box<[u8]>, Zval)> = Vec::new();
                     for (&is_spread, val) in spreads.iter().zip(comp_vals) {
                         if is_spread {
                             for (k, v) in self.spread_pairs(val)? {
                                 match k {
                                     Key::Int(_) => {
-                                        if seen_named {
+                                        if !named.is_empty() {
                                             return Err(PhpError::Error("Cannot use positional argument after named argument during unpacking".to_string()));
                                         }
                                         args.push(v);
                                     }
-                                    Key::Str(_) => seen_named = true,
+                                    Key::Str(s) => named.push((s.as_bytes().into(), v)),
                                 }
                             }
                         } else {
-                            if seen_named {
+                            if !named.is_empty() {
                                 return Err(PhpError::Error("Cannot use positional argument after named argument".to_string()));
                             }
                             args.push(val);
                         }
                     }
-                    if seen_named {
-                        return Err(PhpError::Error(format!(
-                            "{}() does not accept unknown named parameters",
-                            String::from_utf8_lossy(&name)
-                        )));
+                    if !named.is_empty() {
+                        args = self.spread_named_layout(&name, args, named)?; // S-195: laid out from the stub table (vm/zpp)
                     }
+                    self.zpp(top, &name, &mut args)?;
                     let result = match f {
                         Some(f) => {
                             let line = self.cur_line(top);
@@ -3995,6 +3993,7 @@ impl<'m> super::Vm<'m> {
                             *slot = self.frames[top].stack.pop().expect("host builtin args");
                         }
                         self.flush_diags(line)?;
+                        self.zpp(top, &name, &mut buf[..n])?;
                         match self.dispatch_host_builtin_slice(&name, &mut buf[..n]) {
                             Some(result) => result?,
                             None => {
@@ -4006,8 +4005,9 @@ impl<'m> super::Vm<'m> {
                             }
                         }
                     } else {
-                        let args = self.pop_keys(top, *argc);
+                        let mut args = self.pop_keys(top, *argc);
                         self.flush_diags(line)?;
+                        self.zpp(top, &name, &mut args)?;
                         self.dispatch_host_builtin(&name, args)?
                     };
                     self.flush_diags(line)?;
@@ -4055,6 +4055,7 @@ impl<'m> super::Vm<'m> {
                     // connect Warning renders at the call, not the next statement.
                     let line = self.cur_line(top);
                     self.flush_diags(line)?;
+                    self.zpp(top, &name, &mut args)?;
                     let (result, out_val, out_val2) =
                         self.dispatch_host_builtin_out(&name, args, *out_index as usize)?;
                     self.flush_diags(line)?;

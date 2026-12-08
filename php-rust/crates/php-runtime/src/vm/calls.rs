@@ -1477,6 +1477,7 @@ impl<'m> Vm<'m> {
             let top = self.frames.len() - 1;
             self.materialize_arg_places(top, &mut args, None)?;
         }
+        self.zpp(self.frames.len() - 1, name, &mut args)?;
         match self.registry.get(name) {
             Some(Builtin::Value(f)) => {
                 let f = *f;

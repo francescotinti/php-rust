@@ -1,0 +1,55 @@
+<?php
+class Foo { function __toString(){ return 'bar'; } }
+class Thr { function __toString(){ throw new LogicException('ts'); } }
+set_error_handler(function($no,$s){ echo "[E$no $s]"; return true; });
+function t($f){ static $n=0; echo "#",++$n," "; try { echo json_encode($f()); } catch(Throwable $e){ echo get_class($e),':',$e->getMessage(); } echo "\n"; }
+t(fn() => strlen(new Foo));
+t(fn() => str_repeat(new Foo, 2));
+t(fn() => array_map('strlen', [new Foo]));
+t(fn() => call_user_func('strlen', new Foo));
+t(fn() => strlen(5));
+t(fn() => str_replace('a', new Foo, 'aa'));
+t(fn() => number_format(1.5, 1, new Foo));
+t(fn() => htmlspecialchars(new Foo));
+t(fn() => strlen(new stdClass));
+t(fn() => str_replace('a', new stdClass, 'aa'));
+t(fn() => trim(null));
+t(fn() => strtoupper(1.5));
+t(fn() => str_repeat('a', '3'));
+t(fn() => str_repeat('a', 2.5));
+t(fn() => str_repeat('a', 'x'));
+t(fn() => str_repeat('a', null));
+t(fn() => str_repeat('a', []));
+t(fn() => str_repeat([], 2));
+t(fn() => abs('5'));
+t(fn() => abs(null));
+t(fn() => abs('x'));
+t(fn() => round('1.5'));
+t(fn() => array_sum(5));
+t(fn() => count(null));
+t(fn() => in_array('a', ['a'], 1));
+t(fn() => in_array('a', ['a'], []));
+t(fn() => ucfirst(true));
+t(fn() => substr('abc', '1'));
+t(fn() => substr('abc', 1, null));
+t(fn() => md5(new Thr));
+t(fn() => ucwords(new Thr));
+t(fn() => array_map('ucfirst', [5, null]));
+t(fn() => array_map('str_repeat', ['a'], ['2']));
+t(fn() => array_map('str_repeat', ['a'], [new stdClass]));
+t(fn() => call_user_func('str_repeat', 'a', '2'));
+t(fn() => call_user_func_array('str_repeat', ['a', '2']));
+$f = 'str_repeat'; t(fn() => $f('a', '2'));
+t(fn() => $f(new stdClass, 2));
+t(fn() => STRLEN(new stdClass));
+t(fn() => preg_quote(new stdClass));
+t(fn() => preg_quote(null));
+t(fn() => preg_match('/a/', []));
+t(fn() => max(1, 'a'));
+t(fn() => sprintf('%s', null));
+t(fn() => intdiv('6', 2));
+t(fn() => chr(65.0));
+t(fn() => chr('65'));
+t(fn() => dechex(1.5));
+t(fn() => str_pad('a', 3, 0));
+t(fn() => explode(',', 'a,b', '1'));
