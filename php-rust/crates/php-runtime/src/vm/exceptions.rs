@@ -237,7 +237,9 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// `old` (the object `o`) goes to the end of `n`'s `previous` chain; never a cycle (then `old` is only noted).
+    /// Zend's `zend_exception_set_previous`, step for step: `old` (the object `o`) goes to the end of `n`'s
+    /// `previous` chain unless a link of that chain is already an ancestor of `o`, or `o` is in it (then `old` is
+    /// only noted) — Zend/tests/exceptions/bug70944.phpt. (The bound is phpr's: a chain user code made cyclic.)
     pub(super) fn set_previous(&mut self, n: &Rc<RefCell<Object>>, o: &Rc<RefCell<Object>>, old: Zval) {
         let prev = |vm: &Self, x: &Rc<RefCell<Object>>| {
             let b = x.borrow();
@@ -246,20 +248,47 @@ impl<'m> Vm<'m> {
                 _ => None,
             }
         };
-        let (mut anc, mut tail, mut cyclic) = (Some(o.clone()), n.clone(), false);
-        while let Some(a) = anc {
-            cyclic |= Rc::ptr_eq(&a, n);
-            anc = if cyclic { None } else { prev(self, &a) };
+        let (mut ex, mut left) = (n.clone(), 100_000u32);
+        while !Rc::ptr_eq(&ex, o) || Rc::ptr_eq(&ex, n) {
+            let mut anc = if Rc::ptr_eq(n, o) { None } else { prev(self, o) };
+            while let Some(a) = anc {
+                left = left.saturating_sub(1);
+                if Rc::ptr_eq(&a, &ex) || left == 0 {
+                    return self.gc_note(&old);
+                }
+                anc = prev(self, &a);
+            }
+            if Rc::ptr_eq(n, o) {
+                break;
+            }
+            match prev(self, &ex) {
+                None => {
+                    let key = self.host_prop_key(ex.borrow().class_id as usize, b"previous");
+                    ex.borrow_mut().props.set(key.as_slice(), old);
+                    return;
+                }
+                Some(p) => ex = p,
+            }
         }
-        while let Some(p) = if cyclic { None } else { prev(self, &tail) } {
-            cyclic |= Rc::ptr_eq(&p, o);
-            tail = p;
+        self.gc_note(&old)
+    }
+
+    /// The `try` region that protects op `at`, innermost first. The ops that finish a `break`/`continue`/`goto`
+    /// AFTER a finally it crossed (`ParkJump; Jump(finally)`, then the loops left open are freed, then the jump) lie
+    /// inside that `try`'s range but have left it: an exception raised there (a destructor an `IterPop` runs) is not
+    /// that `try`'s to catch, nor its finally's to run again (Zend/tests/try/try_finally_016.phpt, _017).
+    fn region_at(func: &crate::bytecode::Func, at: usize) -> Option<crate::bytecode::ExcRegion> {
+        let (ops, mut j, mut left) = (&func.ops, at, None);
+        while j >= 2 && left.is_none() {
+            j -= 1;
+            match (&ops[j], &ops[j - 1]) {
+                (Op::Jump(e), Op::ParkJump(a)) if *a as usize == j + 1 => left = func.exc_table.iter().find(|r| r.is_finally && r.target == *e).map(|r| (r.start, r.end)),
+                (Op::IterPop | Op::Sweep { .. }, _) => continue,
+                _ => {}
+            }
+            break;
         }
-        if cyclic {
-            return self.gc_note(&old);
-        }
-        let key = self.host_prop_key(tail.borrow().class_id as usize, b"previous");
-        tail.borrow_mut().props.set(key.as_slice(), old);
+        func.exc_table.iter().find(|r| at >= r.start as usize && at < r.end as usize && !left.is_some_and(|(s, e)| r.start >= s && r.end <= e)).copied()
     }
 
     /// `Op::EndFinally` (EXC-2/2b) takes only what was parked FOR THIS finally — tagged at or after its `try`'s start;
@@ -379,12 +408,7 @@ impl<'m> Vm<'m> {
         loop {
             let top = self.frames.len() - 1;
             let faulting = self.frames[top].ip.saturating_sub(1);
-            let region = self.frames[top]
-                .func
-                .exc_table
-                .iter()
-                .find(|r| faulting >= r.start as usize && faulting < r.end as usize)
-                .copied();
+            let region = Self::region_at(self.frames[top].func, faulting);
             if let Some(r) = region {
                 // Caught: any earlier "uncaught" trace stashed by a deeper unwind is
                 // void (the exception is handled after all).

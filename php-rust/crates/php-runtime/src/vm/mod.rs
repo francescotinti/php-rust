@@ -7902,7 +7902,7 @@ impl<'m> Vm<'m> {
                 // A virtual hooked property with no set hook is read-only; a
                 // *backed* one without a set hook writes its backing directly
                 // (falls through to the plain write below).
-                if self.is_virtual_hooked(ocid, name) {
+                if self.virtual_hooked_for(cur, ocid, name, true) {
                     return Err(PhpError::Error(format!(
                         "Property {}::${} is read-only",
                         String::from_utf8_lossy(&self.classes[ocid].name),
@@ -11890,7 +11890,7 @@ impl<'m> Vm<'m> {
                     return self.drive_to_return(baseline);
                 }
                 // A virtual hooked property with no get hook is write-only.
-                if self.is_virtual_hooked(cid, name) {
+                if self.virtual_hooked_for(cur, cid, name, false) {
                     return Err(PhpError::Error(format!(
                         "Property {}::${} is write-only",
                         String::from_utf8_lossy(&self.classes[cid].name),

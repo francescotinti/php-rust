@@ -1164,6 +1164,14 @@ impl<'m> Vm<'m> {
         Ok(Some(f))
     }
 
+    /// `is_virtual_hooked` for the access `prop_hook_for` just declined: not when the property is out of the scope's
+    /// reach and the magic accessor takes it (Zend/tests/property_hooks/hooked_with_magic_method.phpt).
+    pub(super) fn virtual_hooked_for(&self, cur: Option<ClassId>, cid: ClassId, name: &[u8], set: bool) -> bool {
+        self.is_virtual_hooked(cid, name)
+            && !(matches!(super::resolve_prop_access(&self.classes, cid, name, cur), super::PropAccess::Denied { .. })
+                && super::resolve_method_runtime(&self.classes, cid, if set { b"__set" } else { b"__get" }).is_some())
+    }
+
     /// S-195: on the error path of a plain `$o->p = v`, the write site (which knows the slot) takes the stashed float
     /// back when the slot is NOT a reference cell: only then is the write "by copy" and the widening the oracle's.
     #[cold]

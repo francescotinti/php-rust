@@ -1520,6 +1520,7 @@ impl<'a> FnCompiler<'a> {
         let Some(d) = self.finally_scopes.last().map(|s| s.loop_depth) else { self.emit(Op::Ret); return };
         let mut again = false;
         for _ in 0..self.loops[d.min(self.loops.len())..].iter().filter(|l| l.has_iter).count() { self.iter_pop(&mut again); }
+        if again { self.emit(Op::Sweep { main: self.is_main }); } // what the loops held is destroyed before the finally runs
         self.emit(Op::ParkReturn);
         let jmp = self.emit(Op::Jump(Addr::MAX));
         self.finally_scopes.last_mut().unwrap().sites.push(jmp);
@@ -1565,6 +1566,7 @@ impl<'a> FnCompiler<'a> {
             let lo = d.max(first).min(hi);
             for _ in 0..self.loops[lo..hi].iter().filter(|l| l.has_iter).count() { self.iter_pop(&mut again); }
             hi = lo;
+            if std::mem::take(&mut again) { self.emit(Op::Sweep { main: self.is_main }); } // destroyed before the finally runs
             self.emit(Op::ParkJump(self.here() + 2));
             let jmp = self.emit(Op::Jump(Addr::MAX));
             self.finally_scopes[scope_i].sites.push(jmp);

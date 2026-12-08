@@ -1325,3 +1325,33 @@ t(8,function(){ $r = f2(); echo '|', $r; });
 #8 b1F~c2|d3|"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_ninth_matrix_the_tail_of_a_jump_past_a_finally_has_left_its_try_stays_cured() {
+    let script = r##"class A { public $a = 1; function __construct(public $n='A'){} function __destruct() { echo "~{$this->n}"; } }
+class T { public $a = 1; function __destruct() { throw new Exception('d'); } }
+class H { private $prop { get { echo 'get '; return 42; } set { echo 'set '; } } function __get($n) { return $this->{$n}; } function __set($n, $v) { $this->{$n} = $v; } }
+function t($n,$f){ echo "#$n "; try { $r=$f(); echo '=',json_encode($r); } catch(Throwable $e){ echo '|',get_class($e),':',$e->getMessage(); } echo "|\n"; }
+t(1,function(){ foreach ([0] as $_) { try { foreach (new A as $v) { try { break 2; } finally { echo "f1"; } } } finally { echo "f2"; } } echo 'end'; });
+t(2,function(){ foreach ([0] as $_) { try { foreach (new T as $v) { try { return 5; } finally { echo "f1"; } } } catch (Exception $e) { echo 'c2'; } finally { echo "f2"; } } echo 'end'; return 6; });
+t(3,function(){ foreach ([0] as $_) { foreach (new T as $v) { try { break 2; } catch (Exception $e) { echo 'c1'; } finally { echo "f1"; } } } echo 'end'; });
+t(4,function(){ try { foreach (new T as $v) { try { goto out; } catch (Exception $e) { echo 'c1'; } finally { echo "f1"; } } out: echo 'end'; } catch (Exception $e) { echo 'c0'; } });
+t(5,function(){ $e = new Exception('Foo'); try { throw new Exception('Bar', 0, $e); } finally { throw new Exception('Dummy', 0, $e); } });
+t(6,function(){ $h = new H; $h->prop; $h->prop = 1; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 f1~Af2end=null|
+#2 f1c2f2end=6|
+#3 f1|Exception:d|
+#4 f1c0=null|
+#5 |Exception:Dummy|
+#6 get set =null|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
