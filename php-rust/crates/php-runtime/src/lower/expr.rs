@@ -106,7 +106,7 @@ impl<'f> Lowerer<'f> {
                 UnaryPostfixOperator::PostDecrement(_) => self.lower_incdec(u.operand, false, false, line)?,
             },
 
-            Expression::Assignment(a) => {
+            Expression::Assignment(a) => { if matches!(a.operator, AssignmentOperator::Assign(_)) && super::list_order::is_this(a.lhs) { return Err(super::list_order::this_fatal("Cannot re-assign $this", line)); }
                 // `$target = &$source`: reference binding (step 11a). Detect it
                 // up front — `&$source` would otherwise reach the rejected
                 // reference operator. Only bare-variable targets and sources are
@@ -1897,6 +1897,7 @@ impl<'f> Lowerer<'f> {
         src: Option<Place>,
         line: Line,
     ) -> Result<Expr, LowerError> {
+        if super::list_order::is_this(target) { return Err(super::list_order::this_fatal("Cannot re-assign $this", line)); }
         // `[&$x] = …`: bind `$x` as a reference to the source element. When `src`
         // names the real source array element, the reference is promoted there
         // (list-reference writeback); otherwise it aliases the value copy `temp[key]`.

@@ -1081,6 +1081,7 @@ impl<'m> super::Vm<'m> {
                 _ => None,
             };
             if let Some(name) = target {
+                if name == b"this" && extr_type == EXTR_OVERWRITE { return Err(PhpError::Error("Cannot re-assign $this".to_string())); } // php_extract_overwrite
                 if Self::is_valid_php_label(&name) && name != b"this" && name != b"GLOBALS" {
                     self.var_dyn_write(top, &name, value)?;
                     count += 1;

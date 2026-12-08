@@ -52,3 +52,18 @@ pub(super) fn has_nullsafe(e: &Expression) -> bool {
         _ => false,
     }
 }
+
+/// The bare `$this` variable (also through `&$this`): Zend rejects it as a
+/// write target at compile time ("Cannot re-assign $this" and siblings).
+pub(super) fn is_this(e: &Expression) -> bool {
+    match e {
+        Expression::Variable(mago_syntax::ast::Variable::Direct(d)) => d.name.eq_ignore_ascii_case(b"$this"),
+        Expression::UnaryPrefix(u) if matches!(u.operator, mago_syntax::ast::UnaryPrefixOperator::Reference(_)) => is_this(u.operand),
+        Expression::Parenthesized(p) => is_this(p.expression),
+        _ => false,
+    }
+}
+
+pub(super) fn this_fatal(message: &str, line: Line) -> LowerError {
+    LowerError::Fatal { message: message.into(), line }
+}

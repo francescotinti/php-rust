@@ -134,6 +134,7 @@ impl<'f> Lowerer<'f> {
                 // `as [$a,$b]` / `as list(...)` / a writable place: bind the
                 // element to a temp and assign at the top of the body (step 51).
                 super::list_mix::check(value_target, line)?;
+                if super::list_order::is_this(value_target) || key_target.is_some_and(super::list_order::is_this) { return Err(super::list_order::this_fatal("Cannot re-assign $this", line)); }
                 let (value, by_ref, value_prelude) =
                     match self.foreach_destructure(value_target, line)? {
                         Some((temp, stmt, r)) => (temp, r, Some(stmt)),
@@ -189,6 +190,7 @@ impl<'f> Lowerer<'f> {
                 let mut out: Vec<Stmt> = Vec::new();
                 let mut places = Vec::new();
                 for v in node.values.iter() {
+                    if super::list_order::is_this(v) { return Err(super::list_order::this_fatal("Cannot unset $this", line)); }
                     if let Expression::Variable(var @ (Variable::Nested(_) | Variable::Indirect(_))) = v {
                         if !places.is_empty() {
                             out.push(Stmt { line, kind: StmtKind::Unset(std::mem::take(&mut places)) });
@@ -219,6 +221,7 @@ impl<'f> Lowerer<'f> {
                 let mut items = Vec::new();
                 for v in node.variables.iter() {
                     let name = match v {
+                        Variable::Direct(d) if d.name.eq_ignore_ascii_case(b"$this") => return Err(super::list_order::this_fatal("Cannot use $this as global variable", line)),
                         Variable::Direct(d) => strip_dollar(d.name),
                         // `global $$x` / `global ${expr}`: the NAME is a
                         // runtime value — carry its expression and bind at
@@ -274,6 +277,7 @@ impl<'f> Lowerer<'f> {
                             (&c.variable, Some(self.lower_expr(c.value)?))
                         }
                     };
+                    if var.name.eq_ignore_ascii_case(b"$this") { return Err(super::list_order::this_fatal("Cannot use $this as static variable", line)); }
                     let name = strip_dollar(var.name);
                     let slot = self.slot_for(name);
                     let id = self.static_count;
@@ -447,10 +451,8 @@ impl<'f> Lowerer<'f> {
                 for c in node.catch_clauses.iter() {
                     let mut types = Vec::new();
                     collect_catch_types(self, &c.hint, line, &mut types)?;
-                    let var = c
-                        .variable
-                        .as_ref()
-                        .map(|d| self.slot_for(strip_dollar(d.name)));
+                    if let Some(d) = c.variable.as_ref().filter(|d| d.name.eq_ignore_ascii_case(b"$this")) { return Err(super::list_order::this_fatal("Cannot re-assign $this", self.line_of(d.span))); }
+                    let var = c.variable.as_ref().map(|d| self.slot_for(strip_dollar(d.name)));
                     let cbody = self.lower_stmts(c.block.statements.as_slice())?;
                     catches.push(crate::hir::CatchClause {
                         types,

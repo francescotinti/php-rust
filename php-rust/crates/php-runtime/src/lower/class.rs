@@ -1875,7 +1875,7 @@ impl<'f> Lowerer<'f> {
         for p in plist.parameters.iter() {
             let by_ref = p.ampersand.is_some();
             let variadic = p.ellipsis.is_some();
-            let slot = self.slot_for(strip_dollar(p.variable.name));
+            if p.variable.name.eq_ignore_ascii_case(b"$this") { return Err(super::list_order::this_fatal("Cannot use $this as parameter", _line)); } let slot = self.slot_for(strip_dollar(p.variable.name));
             // The `#[Attr]` list on the parameter is shared by the parameter itself
             // (ReflectionParameter) and, if promoted, the property it declares.
             let attributes = self.lower_attributes(&p.attribute_lists, _line)?;
@@ -1947,7 +1947,7 @@ impl<'f> Lowerer<'f> {
         let mut use_specs: Vec<(Box<[u8]>, Slot, bool)> = Vec::new();
         if let Some(use_clause) = &closure.use_clause {
             for u in use_clause.variables.iter() {
-                let name = strip_dollar(u.variable.name);
+                if u.variable.name.eq_ignore_ascii_case(b"$this") { return Err(super::list_order::this_fatal("Cannot use $this as lexical variable", line)); } let name = strip_dollar(u.variable.name);
                 let src = self.slot_for(name);
                 use_specs.push((name.into(), src, u.ampersand.is_some()));
             }
