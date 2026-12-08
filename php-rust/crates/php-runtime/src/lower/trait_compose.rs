@@ -128,3 +128,27 @@ impl<'f> Lowerer<'f> {
 pub(super) fn defers(e: &LowerError) -> bool {
     matches!(e, LowerError::Fatal { message, .. } if message.contains(") in the composition of "))
 }
+
+impl<'f> Lowerer<'f> {
+    /// `m as alias;` without a trait name, for a method two used traits both
+    /// define (zend_traits_init_trait_structures): Zend refuses to guess.
+    pub(super) fn alias_ambiguity(&self, uses: &[&TraitUse], method_lc: &[u8], method_orig: &[u8], line: Line) -> Result<(), LowerError> {
+        let mut owners: Vec<Box<[u8]>> = Vec::new();
+        for u in uses {
+            for tn in u.trait_names.iter() {
+                let tkey = self.resolve_class(tn).to_ascii_lowercase();
+                if self.traits.get(&tkey).is_some_and(|t| t.methods.iter().any(|m| m.decl.name.eq_ignore_ascii_case(method_lc))) {
+                    owners.push(bare_last_segment(tn).into());
+                }
+            }
+        }
+        if let [a, b, ..] = &owners[..] {
+            let (a, b, m) = (String::from_utf8_lossy(a), String::from_utf8_lossy(b), String::from_utf8_lossy(method_orig));
+            return Err(LowerError::Fatal {
+                message: format!("An alias was defined for method {m}(), which exists in both {a} and {b}. Use {a}::{m} or {b}::{m} to resolve the ambiguity"),
+                line,
+            });
+        }
+        Ok(())
+    }
+}

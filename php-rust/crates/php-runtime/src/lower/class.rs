@@ -247,8 +247,7 @@ impl<'f> Lowerer<'f> {
                         TraitUseAdaptation::Precedence(p) => {
                             let m_lc = p.method_reference.method_name.value.to_ascii_lowercase();
                             for loser in p.trait_names.iter() {
-                                excluded
-                                    .insert((self.resolve_class(loser).to_ascii_lowercase(), m_lc.clone()));
+                                if !excluded.insert((self.resolve_class(loser).to_ascii_lowercase(), m_lc.clone())) { return Err(LowerError::Fatal { message: format!("Failed to evaluate a trait precedence ({}). Method of trait {} was defined to be excluded multiple times", String::from_utf8_lossy(p.method_reference.method_name.value), String::from_utf8_lossy(bare_last_segment(loser))), line }); }
                             }
                         }
                         TraitUseAdaptation::Alias(a) => {
@@ -311,6 +310,7 @@ impl<'f> Lowerer<'f> {
                     if excluded.contains(&(tkey.clone(), m_lc.clone())) || own_m.contains(&m_lc) {
                         continue;
                     }
+                    if from_trait.contains_key(&m_lc) && methods.iter().any(|x| x.decl.name.eq_ignore_ascii_case(&m.decl.name) && x.decl.file == m.decl.file && x.decl.line == m.decl.line) { continue; } // diamond: the same method via two traits
                     if let Some((a_trait, a_method)) = from_trait.get(&m_lc) {
                         return Err(LowerError::Fatal {
                             message: format!(
@@ -328,7 +328,7 @@ impl<'f> Lowerer<'f> {
                     }
                     from_trait.insert(m_lc, (torig.clone(), m.decl.name.clone()));
                     let mut m = m.clone();
-                    m.decl.closure_shift += mshift;
+                    m.decl.closure_shift += mshift; if !into_trait && super::trait_statics::has_statics(&m.decl.body) { super::trait_statics::renumber(&mut m.decl.body, &mut self.static_count); }
                     methods.push(m);
                 }
                 for p in &lt.props {
@@ -352,6 +352,7 @@ impl<'f> Lowerer<'f> {
 
         // --- apply `as` aliases (sourced straight from the trait table) ---
         for a in &aliases {
+            if a.trait_lc.is_none() { self.alias_ambiguity(uses, &a.method_lc, &a.method_orig, line)?; }
             let src = self.find_trait_method(uses, a.trait_lc.as_deref(), &a.method_lc);
             let mut src = match src {
                 Some(s) => s,
@@ -431,6 +432,7 @@ impl<'f> Lowerer<'f> {
                         src.visibility = v;
                     }
                     methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
+                    if !into_trait && super::trait_statics::has_statics(&src.decl.body) { super::trait_statics::renumber(&mut src.decl.body, &mut self.static_count); }
                     methods.push(src);
                 }
                 None => {

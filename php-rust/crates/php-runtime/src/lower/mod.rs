@@ -35,7 +35,7 @@ use crate::hir::{
 };
 
 mod stmt;
-mod class; mod trait_compose;
+mod class; mod trait_compose; mod trait_statics;
 mod curl_consts;
 mod expr;
 mod var_dyn;
