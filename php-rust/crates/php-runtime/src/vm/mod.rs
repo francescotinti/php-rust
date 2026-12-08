@@ -46,7 +46,7 @@ use crate::hir::{
 
 mod arrays;
 mod native_frame;
-mod offset_err; mod key_diag; mod settype_vm; mod iter_ref; mod finally_chain; mod gen_iter; mod prop_init_check;
+mod offset_err; mod key_diag; mod settype_vm; mod iter_ref; mod finally_chain; mod gen_iter; mod prop_init_check; mod typed_ref_elem;
 use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
@@ -11361,6 +11361,7 @@ impl<'m> Vm<'m> {
                 }
             }
             HintKind::Literal(b) => if matches!(v, Zval::Bool(x) if x == b) { Ok(value) } else { Err(v.type_name_for_error()) },
+            HintKind::Intersection(ns) => if ns.iter().all(|n| self.value_satisfies_class(v, n)) { Ok(value) } else { Err(v.type_name_for_error()) },
             HintKind::Union(members) => {
                 // zend_verify_arg_type on a union: an exact (check-only or
                 // same-scalar) member accepts as-is; only then weak mode tries
@@ -11386,6 +11387,7 @@ impl<'m> Vm<'m> {
                         }
                         HintKind::Class(name) => self.value_satisfies_class(v, name),
                         HintKind::Literal(b) => matches!(v, Zval::Bool(x) if x == b),
+                        HintKind::Intersection(ns) => ns.iter().all(|n| self.value_satisfies_class(v, n)),
                         HintKind::Union(_) => false, // unions do not nest
                     }
                 };
@@ -14827,7 +14829,7 @@ fn typehint_descriptor(hint: &Option<TypeHint>) -> Zval {
         HintKind::Literal(b) => (if *b { b"true" } else { b"false" }, true),
         // Composite hints reflect through `reflect_type_descriptor` (the
         // side-carried `ReflectType`), not this single-type descriptor.
-        HintKind::Union(_) => return Zval::Bool(false),
+        HintKind::Union(_) | HintKind::Intersection(_) => return Zval::Bool(false),
     };
     let mut a = php_types::PhpArray::new();
     a.insert(Key::Str(PhpStr::new(b"name".to_vec())), Zval::Str(PhpStr::new(name.to_vec())));
@@ -14869,7 +14871,7 @@ fn reflect_type_descriptor(rt: &Option<crate::hir::ReflectType>) -> Option<Zval>
             let has_null = members.iter().any(|m| m.name.eq_ignore_ascii_case(b"null"));
             let non_null: Vec<&ReflectNamed> = members.iter().filter(|m| !m.name.eq_ignore_ascii_case(b"null")).collect();
             // `T|null` (one non-null member + null) is a nullable single type.
-            if has_null && non_null.len() == 1 {
+            if has_null && non_null.len() == 1 && !non_null[0].name.starts_with(b"(") { // a DNF `(A&B)|null` stays a union
                 return Some(named(non_null[0], true));
             }
             // PHP canonicalises union member order: class types first (in source

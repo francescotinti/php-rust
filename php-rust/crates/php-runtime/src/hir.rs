@@ -581,6 +581,8 @@ pub enum HintKind {
     /// Literal `false` / `true` (PHP 8.0 / 8.2): accepts exactly that bool,
     /// never coerced.
     Literal(bool),
+    /// `A&B` (PHP 8.1): accepts an instance of every listed class/interface.
+    Intersection(Vec<Box<[u8]>>),
 }
 
 /// One member of a union / intersection [`ReflectType`]: a named type with its
@@ -621,7 +623,7 @@ impl TypeHint {
         if let HintKind::Union(members) = &self.kind {
             let rank = |k: &HintKind| -> u8 {
                 match k {
-                    HintKind::Class(_) => 0,
+                    HintKind::Class(_) | HintKind::Intersection(_) => 0,
                     HintKind::Callable => 1,
                     HintKind::Object => 2,
                     HintKind::Array => 3,
@@ -637,7 +639,10 @@ impl TypeHint {
             ordered.sort_by_key(|k| rank(k)); // stable: declared order within a rank
             let mut parts: Vec<String> = ordered
                 .into_iter()
-                .map(|k| TypeHint { kind: k.clone(), nullable: false }.display_name())
+                .map(|k| match k {
+                    HintKind::Intersection(_) => format!("({})", TypeHint { kind: k.clone(), nullable: false }.display_name()),
+                    _ => TypeHint { kind: k.clone(), nullable: false }.display_name(),
+                })
                 .collect();
             if self.nullable {
                 parts.push("null".to_string());
@@ -655,9 +660,13 @@ impl TypeHint {
             HintKind::Object => "object".into(),
             HintKind::Class(name) => String::from_utf8_lossy(name).into_owned().into(),
             HintKind::Literal(b) => if *b { "true" } else { "false" }.into(),
+            // Inside a DNF union a member intersection is parenthesised.
+            HintKind::Intersection(ns) => ns.iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect::<Vec<_>>().join("&").into(),
             HintKind::Union(_) => unreachable!("handled above"),
         };
-        if self.nullable && matches!(self.kind, HintKind::Iterable) {
+        if self.nullable && matches!(self.kind, HintKind::Intersection(_)) {
+            format!("({base})|null")
+        } else if self.nullable && matches!(self.kind, HintKind::Iterable) {
             format!("{base}|null")
         } else if self.nullable {
             format!("?{base}")

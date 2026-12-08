@@ -3595,7 +3595,7 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
                 _ => Some(TypeHint { kind: HintKind::Union(members), nullable }),
             };
         }
-        // Intersection / `self`/`parent` / `mixed` / `void` stay unenforced (lowered to `None`) for now.
+        Hint::Parenthesized(p) => return lower_hint(lo, p.hint), Hint::Intersection(_) => { let mut ms = Vec::new(); collect_intersection_members(lo, hint, &mut ms); if ms.is_empty() || ms.iter().any(|m| m.builtin || matches!(&m.name.to_ascii_lowercase()[..], b"self" | b"parent" | b"static")) { return None; } HintKind::Intersection(ms.into_iter().map(|m| m.name).collect()) } // `self`/`parent`/`mixed`/`void` stay unenforced (None)
         _ => return None,
     };
     Some(TypeHint { kind, nullable: false })
@@ -3696,7 +3696,7 @@ fn collect_union_members(lo: &Lowerer, hint: &Hint, out: &mut Vec<crate::hir::Re
             collect_union_members(lo, u.left, out);
             collect_union_members(lo, u.right, out);
         }
-        Hint::Parenthesized(p) => collect_union_members(lo, p.hint, out),
+        Hint::Parenthesized(p) => if let Hint::Intersection(_) = p.hint { let mut ms = Vec::new(); collect_intersection_members(lo, p.hint, &mut ms); let n = ms.iter().map(|m| String::from_utf8_lossy(&m.name).into_owned()).collect::<Vec<_>>().join("&"); out.push(crate::hir::ReflectNamed { name: format!("({n})").into_bytes().into(), builtin: false }); } else { collect_union_members(lo, p.hint, out) }, // DNF member: rendered `(A&B)`
         other => {
             if let Some(n) = reflect_named(lo, other) {
                 out.push(n);

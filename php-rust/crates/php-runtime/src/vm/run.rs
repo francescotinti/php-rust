@@ -641,9 +641,10 @@ impl<'m> super::Vm<'m> {
             self.frames[top].slots[i] = Zval::Null;
         }
         let old = self.frames[top].slots[i].deref_clone();
-        let (newv, diags) = self.compute_incdec(old, inc)?;
+        let (newv, diags) = self.compute_incdec(old.clone(), inc)?;
         // Raise before write-back (see IncDecGlobal).
         self.raise_diags(diags, self.cur_line(top))?;
+        let newv = match &self.frames[top].slots[i] { Zval::Ref(c) if !self.typed_refs.is_empty() => { let c = Rc::clone(c); let st = self.frames[top].module.strict; self.typed_ref_incdec(&c, &old, newv, inc, st)? } _ => newv };
         let _ = store_slot(&mut self.frames[top].slots[i], newv);
         Ok(())
     }
@@ -1953,6 +1954,7 @@ impl<'m> super::Vm<'m> {
                     let (newv, diags) = self.compute_incdec(old.clone(), *inc)?;
                     // Raise before write-back (see IncDecGlobal).
                     self.raise_diags(diags, self.cur_line(top))?;
+                    let newv = match &self.frames[top].slots[i] { Zval::Ref(c) if !self.typed_refs.is_empty() => { let c = Rc::clone(c); let st = self.frames[top].module.strict; self.typed_ref_incdec(&c, &old, newv, *inc, st)? } _ => newv };
                     let _ = store_slot(&mut self.frames[top].slots[i], newv.clone());
                     let pushed = if *pre { newv } else { old };
                     scn!(IncDecSlot: Push = 1);
@@ -2633,6 +2635,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(read_dim_nullable(&base, &key));
                 }
                 Op::AssignPath { base, nkeys, append } => {
+                    if !self.typed_refs.is_empty() && !*append && self.typed_ref_dim_write(top, *base, *nkeys, typed_ref_elem::TrMode::Set)? { continue; }
                     // Runtime peephole: a following `Pop` (statement `$a[k] = v;`) is folded
                     // into the fast path when the value is not a GC container (that Pop's
                     // gc_note would be a no-op): no value clone, one dispatch less.
@@ -2726,6 +2729,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::AssignOpPath { base, nkeys, op } => {
+                    if !self.typed_refs.is_empty() && self.typed_ref_dim_write(top, *base, *nkeys, typed_ref_elem::TrMode::Op(*op))? { continue; }
                     let rhs = self.frames[top].stack.pop().expect("AssignOpPath rhs");
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("AssignOpPath key");
@@ -2734,6 +2738,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::IncDecPath { base, nkeys, inc, pre } => {
+                    if !self.typed_refs.is_empty() && self.typed_ref_dim_write(top, *base, *nkeys, typed_ref_elem::TrMode::IncDec { inc: *inc, pre: *pre })? { continue; }
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("IncDecPath key");
                     if let DimBase::Local(s) = *base { if self.warn_undef_rmw(top, s as usize) { self.flush_diags(self.cur_line(top))?; } }
@@ -5284,6 +5289,10 @@ impl<'m> super::Vm<'m> {
                             }
                             r => r?,
                         };
+                    }
+                    if !self.typed_refs.is_empty() {
+                        let cell = deref_object(&obj).and_then(|o| match if let Some(i) = slot_idx { o.borrow().props.get_slot(i).cloned() } else { o.borrow().props.get(&key).cloned() } { Some(Zval::Ref(c)) => Some(c), _ => None });
+                        if let Some(c) = cell { let st = self.frames[top].module.strict; newv = self.typed_ref_incdec(&c, &old.deref_clone(), newv, *inc, st)?; }
                     }
                     if let Some(dropped) = write_property_at(&obj, &key, slot_idx, newv.clone())? {
                         self.gc_note(&dropped);
