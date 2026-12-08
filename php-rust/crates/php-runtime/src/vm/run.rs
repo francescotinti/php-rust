@@ -5050,6 +5050,11 @@ impl<'m> super::Vm<'m> {
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Get, b"__get")
                         {
+                            // BP_VAR_IS: `__isset` gates `__get` (static names: PropIssetFetchGate).
+                            if !self.magic_isset_gate(o, &name, cur)? {
+                                self.frames[top].stack.push(Zval::Null);
+                                continue;
+                            }
                             self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false);
                             continue;
                         }

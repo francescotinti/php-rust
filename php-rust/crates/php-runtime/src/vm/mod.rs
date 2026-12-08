@@ -11750,7 +11750,7 @@ impl<'m> Vm<'m> {
         method: &[u8],
         args: Vec<Zval>,
         ic: Option<&crate::bytecode::MethodIc>,
-        deref: bool,
+        deref: bool, trampoline_refs: bool, // a callable call (zend_call_function) keeps references for `__call`
     ) -> Result<(), PhpError> {
         // INLINE CACHE (WP-30): this site's last scope-independent resolution
         // for exactly this receiver class. Sound to skip resolve + private-
@@ -11828,7 +11828,7 @@ impl<'m> Vm<'m> {
                     // pushed by a dynamic call (SEND_VAR_EX).
                     let cf = &self.classes[cdefc].methods[cmidx].func;
                     let set_deref = deref && cf.by_ref && !cf.is_generator;
-                    self.push_magic_call(cdefc, cmidx, Some(this), cid, method, decay_args(args));
+                    self.push_magic_call(cdefc, cmidx, Some(this), cid, method, if trampoline_refs { args } else { decay_args(args) });
                     if set_deref {
                         self.frames
                             .last_mut()

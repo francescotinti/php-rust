@@ -583,7 +583,7 @@ impl<'m> Vm<'m> {
                     self.settle_instance_places(top, &callee, b"__invoke", &mut args)?; // S-194 C4
                     // `deref: false` preserves the pre-WP-53 behaviour: no
                     // `DerefTop` ever followed the CallValue family.
-                    self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false)
+                    self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false, true)
                 } else {
                     Err(PhpError::Error(format!(
                         "Object of type {} is not callable",
@@ -646,7 +646,7 @@ impl<'m> Vm<'m> {
                 self.settle_instance_places(top, &elems[0], &method, &mut args)?; // S-194 C4
                 // `deref: false`: no `DerefTop` ever followed a callable-array
                 // dispatch (pre-WP-53 behaviour preserved).
-                self.dispatch_instance_call(top, cid, elems[0].clone(), &method, args, None, false)
+                self.dispatch_instance_call(top, cid, elems[0].clone(), &method, args, None, false, true)
             }
             Zval::Str(_) => {
                 let (cid, fwd) = self.callable_class(&elems[0])?;

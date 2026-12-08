@@ -40,3 +40,21 @@ impl Lowerer<'_> {
         body.push(Stmt { line, kind: StmtKind::Expr(Expr { line, kind: call }) });
     }
 }
+
+impl Lowerer<'_> {
+    /// `__toString()` without a declared return type is implicitly `: string`
+    /// (PHP 8, zend_add_magic_method's Stringable rule): enforced on return,
+    /// "none returned" at the closing brace, and reflected.
+    pub(super) fn implicit_tostring_ret(&self, name: &[u8], is_generator: bool, ret_hint: &mut Option<TypeHint>, body: &mut Vec<Stmt>, end_line: Line) {
+        if ret_hint.is_some() || is_generator || !name.eq_ignore_ascii_case(b"__tostring") {
+            return;
+        }
+        *ret_hint = Some(TypeHint { kind: HintKind::Scalar(ScalarType::String), nullable: false });
+        if matches!(body.last().map(|s| &s.kind), Some(StmtKind::Return(_) | StmtKind::ReturnRef(_))) {
+            return;
+        }
+        let line = end_line;
+        let call = ExprKind::Call { name: b"__none_returned".to_vec().into(), fallback: None, args: vec![Expr { line, kind: ExprKind::Str(b"".as_slice().into()) }], named: Vec::new() };
+        body.push(Stmt { line, kind: StmtKind::Expr(Expr { line, kind: call }) });
+    }
+}

@@ -1703,17 +1703,14 @@ impl<'f> Lowerer<'f> {
             });
         }
         validate_goto(&body)?; // step 45: function-scoped goto/label check
-        let ret_hint = method
-            .return_type_hint
-            .as_ref()
-            .and_then(|r| lower_hint(self, &r.hint));
+        let mut ret_hint = method.return_type_hint.as_ref().and_then(|r| lower_hint(self, &r.hint));
         let ret_reflect_type = method
             .return_type_hint
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let _ = class_line;
         let attributes = self.lower_attributes(&method.attribute_lists, line)?;
-        self.nodiscard_prologue(&attributes, method.return_type_hint.as_ref(), name.eq_ignore_ascii_case(b"__construct"), &mut body, line)?; if matches!(method.body, MethodBody::Concrete(_)) { self.none_returned_epilogue(method.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(method.span())); }
+        self.nodiscard_prologue(&attributes, method.return_type_hint.as_ref(), name.eq_ignore_ascii_case(b"__construct"), &mut body, line)?; if matches!(method.body, MethodBody::Concrete(_)) { self.none_returned_epilogue(method.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(method.span())); self.implicit_tostring_ret(&name, is_generator, &mut ret_hint, &mut body, self.line_of_end(method.span())); }
         let file = self.unit_file();
         Ok(MethodDecl {
             visibility,

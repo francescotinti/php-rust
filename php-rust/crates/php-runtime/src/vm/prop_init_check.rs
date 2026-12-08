@@ -139,3 +139,19 @@ impl<'m> Vm<'m> {
         v.map_or(Zval::Null, |v| v.deref_clone())
     }
 }
+
+impl<'m> Vm<'m> {
+    /// The `__isset` half of a BP_VAR_IS magic read (`$o->$n ?? d`): true when
+    /// no `__isset` applies (then `__get` alone serves) or it answers truthy.
+    pub(super) fn magic_isset_gate(&mut self, o: &Rc<RefCell<php_types::Object>>, name: &[u8], cur: Option<ClassId>) -> Result<bool, PhpError> {
+        let Some((_, _, oid)) = self.magic_applies(o, name, cur, MagicKind::Isset, b"__isset") else { return Ok(true) };
+        let gkey = (oid, MagicKind::Isset, name.to_vec());
+        let ins = self.magic_guard.insert(gkey.clone());
+        let r = self.call_method_sync_raw(Zval::Object(o.clone()), b"__isset", vec![Zval::Str(PhpStr::new(name.to_vec()))]);
+        if ins {
+            self.magic_guard.remove(&gkey);
+        }
+        let v = r?.deref_clone();
+        Ok(convert::to_bool(&v, &mut self.diags))
+    }
+}

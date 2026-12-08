@@ -1427,7 +1427,7 @@ impl<'m> Vm<'m> {
                 )))
             }
         };
-        self.dispatch_instance_call(top, cid, this, method, args, ic, deref)
+        self.dispatch_instance_call(top, cid, this, method, args, ic, deref, false)
     }
 
     /// Dispatch an instance method call `$this->method(positional…, named…)` whose
