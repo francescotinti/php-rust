@@ -283,7 +283,9 @@ impl<'m> Vm<'m> {
         }
     }
 
-    pub(super) fn gc_note_unwound(&mut self, stack: Vec<Zval>, iters: Vec<IterState>, ops: &[Op], at: usize) {
+    /// `each` (a frame the exception kills; the buffer's length when its death began): what each value held is destroyed
+    /// before the next one is released — a sweep does not keep the order of its candidates.
+    pub(super) fn gc_note_unwound(&mut self, stack: Vec<Zval>, iters: Vec<IterState>, ops: &[Op], at: usize, each: Option<usize>) {
         // A `new` whose constructor did not complete (it threw, or its arguments did not bind) leaves an object that is
         // never destructed (Zend's zend_object_store_ctor_failed): it is the copy the constructor call left on the stack.
         self.ctor_failed(ops, at, stack.last());
@@ -291,6 +293,8 @@ impl<'m> Vm<'m> {
         for s in stack.iter_mut().rev().filter(|v| matches!(v, Zval::Object(_))) {
             let v = std::mem::replace(s, Zval::Null);
             self.gc_note_dying(&v);
+            drop(v);
+            if let Some(from) = each { self.sweep_at_landing(Vec::new(), from); }
         }
         let mut order: Vec<usize> = (0..iters.len()).collect();
         if iters.len() > 1 {
@@ -307,10 +311,14 @@ impl<'m> Vm<'m> {
         for j in order {
             if let Some(it) = iters[j].take() {
                 self.gc_note_iter(&it);
+                drop(it);
+                if let Some(from) = each { self.sweep_at_landing(Vec::new(), from); }
             }
         }
         for v in stack {
             self.gc_note_dying(&v);
+            drop(v);
+            if let Some(from) = each { self.sweep_at_landing(Vec::new(), from); }
         }
     }
 

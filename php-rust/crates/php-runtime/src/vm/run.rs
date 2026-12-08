@@ -3057,7 +3057,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::ParkReturn => {
                     let v = self.frames[top].stack.pop().unwrap_or(Zval::Null);
-                    self.park(top, Transfer::Return(v));
+                    self.park_return(top, v)?;
                 }
                 Op::ParkJump(addr) => self.park(top, Transfer::Jump(*addr)),
                 Op::DerefTop => {

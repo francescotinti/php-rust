@@ -187,7 +187,7 @@ impl<'m> Vm<'m> {
     /// the arguments PHP's trace would keep) may still hold it and release it with no note; its turn stays the next sweep.
     #[cold]
     #[inline(never)]
-    fn sweep_at_landing(&mut self, partial: Vec<Zval>, from: usize) {
+    pub(super) fn sweep_at_landing(&mut self, partial: Vec<Zval>, from: usize) {
         drop(partial);
         if self.gc_buf_head != 0 || self.gc_collecting {
             return;
@@ -333,6 +333,52 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// `Op::ParkReturn`: a `return` executed inside the BODY of a finally discards the return value that finally was
+    /// entered with (Zend's DISCARD_EXCEPTION, emitted for every finally body the `return` lies in): it dies here, at
+    /// once, not when the frame does. Then the new value is parked.
+    pub(super) fn park_return(&mut self, top: usize, v: Zval) -> Result<(), PhpError> {
+        if self.frames[top].ext().is_some_and(|e| e.parked.as_deref().is_some_and(|p| !p.transfers.is_empty())) {
+            self.discard_parked_returns(top);
+        }
+        self.park(top, super::Transfer::Return(v));
+        if self.gc_probe_mark < self.gc_buf.len() {
+            self.gc_ret_probe(top)?;
+        }
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn discard_parked_returns(&mut self, top: usize) {
+        let (func, at) = (self.frames[top].func, self.frames[top].ip.saturating_sub(1));
+        // The finally a transfer was parked for: the innermost one whose `try` holds the parking op; its body runs
+        // from the region's target to its `EndFinally`.
+        let in_body = |tag: super::Addr| {
+            func.exc_table.iter().find(|r| r.is_finally && tag >= r.start && tag < r.end).is_some_and(|r| {
+                let end = func.ops.iter().position(|o| matches!(o, Op::EndFinally { start, .. } if *start == r.start));
+                // …and not from inside a try-with-finally of that body: that finally runs first, and the tail it resumes
+                // (a `ParkReturn` again, or the `Ret`) discards then.
+                end.is_some_and(|end| (r.target as usize..=end).contains(&at)
+                    && !func.exc_table.iter().any(|i| i.is_finally && i.start >= r.target && i.end as usize <= end && at >= i.start as usize && at < i.end as usize))
+            })
+        };
+        let Some(p) = self.frames[top].ext_opt_mut().and_then(|e| e.parked.as_mut()) else { return };
+        let mut dead = Vec::new();
+        let mut i = 0;
+        while i < p.transfers.len() {
+            if matches!(p.transfers[i].1, super::Transfer::Return(_)) && in_body(p.transfers[i].0) {
+                dead.push(p.transfers.remove(i).1);
+            } else {
+                i += 1;
+            }
+        }
+        for t in dead {
+            if let super::Transfer::Return(v) = t {
+                self.gc_note_dying(&v);
+            }
+        }
+    }
+
     /// `Op::ParkReturn` / `Op::ParkJump`: park a control transfer while a finally runs, tagged with the address of the
     /// parking op.
     #[inline(never)]
@@ -451,7 +497,7 @@ impl<'m> Vm<'m> {
                 let at = self.frames[top].iters.len() - freed;
                 let left: Vec<_> = self.frames[top].iters.drain(at..).collect();
                 let ops = &self.frames[top].func.ops;
-                self.gc_note_unwound(std::mem::take(&mut partial), left, ops, faulting);
+                self.gc_note_unwound(std::mem::take(&mut partial), left, ops, faulting, None);
                 if freed > 0 {
                     self.sweep_at_landing(partial, from);
                 }
@@ -525,8 +571,24 @@ impl<'m> Vm<'m> {
             }
         }
         let (stack, iters) = (std::mem::take(&mut dead.stack), std::mem::take(&mut dead.iters));
+        // The operands and loops of the faulting statement first, then the locals in slot order (the variadic pack last),
+        // each destroyed before the next is released.
         let from = self.gc_buf.len();
-        self.gc_note_unwound(stack, iters, &dead.func.ops, dead.ip.saturating_sub(1));
+        self.gc_note_unwound(stack, iters, &dead.func.ops, dead.ip.saturating_sub(1), Some(from));
+        if let Some(p) = dead.ext_opt_mut().and_then(|e| e.parked.take()) {
+            self.gc_note_parked(&p);
+            drop(p);
+            self.sweep_at_landing(Vec::new(), from);
+        }
+        let vs = dead.func.variadic_slot.map_or(usize::MAX, |s| s as usize);
+        for i in (0..dead.slots.len()).filter(|&i| i != vs).chain((vs < dead.slots.len()).then_some(vs)) {
+            if matches!(dead.slots[i], Zval::Null) { continue; }
+            let v = std::mem::replace(&mut dead.slots[i], Zval::Null);
+            self.gc_note_dying(&v);
+            drop(v);
+            if !self.gen_dying.is_empty() { let _ = self.gen_reap(); }
+            self.sweep_at_landing(Vec::new(), from);
+        }
         self.gc_note_frame(&mut dead);
         self.recycle_frame(dead);
         // What only the dead frame held is destroyed NOW, frame by frame, as Zend does while it unwinds — before the

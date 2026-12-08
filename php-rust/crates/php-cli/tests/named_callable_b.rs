@@ -1355,3 +1355,39 @@ t(6,function(){ $h = new H; $h->prop; $h->prop = 1; });
 #6 get set =null|"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_ninth_matrix_a_discarded_return_value_dies_at_the_return_and_an_unwound_frame_dies_in_order_stays_cured() {
+    let script = r##"class XE extends LogicException {}
+class D { public $n; function __construct($n){ $this->n=$n; } function __destruct(){ echo '~',$this->n; } }
+class W extends D { public $w; function __construct($n){ parent::__construct($n); $this->w=WeakReference::create($this); } }
+function thr($m){ throw new XE($m); }
+function mayb($b,...$a){ if($b) throw new XE('m'); return $a[0]??null; }
+function t($n,$f){ echo "#$n "; try { $r=$f(); echo '|',is_object($r)?'obj':var_export($r,true); } catch(Throwable $e){ echo '|T ',$e->getMessage(); } unset($e,$r); echo "|\n"; }
+t(1,function(){ try { try { try { echo 'b1'; return new D('c2'); } finally { return 'd3'; } } finally { throw new XE('g6'); } } catch(XE $e0){ echo 'c[',$e0->getMessage(),']'; return new D('q16'); } });
+t(2,function(){ try { echo 'b1'; try { $p=new D('c2'); try { return new D('d3'); } finally { return 'g6'; } } finally { $r=new D('p15'); echo 'q16'; } } catch(XE $e0){ echo 'c'; } });
+t(3,function(){ try { try { return new D('a'); } finally { try { return new D('b'); } finally { echo 'F1'; } } } finally { echo 'F2'; } });
+t(4,function(){ try { try { return new D('a'); } finally { try { echo 'i'; } finally { return 'b'; } } } finally { echo 'F2'; } });
+t(5,function(){ $d1=new W('l'); str_repeat(new W('s'), mayb(1,1)); });
+t(6,function(){ $b=1; $a=1; $a=new W('a'); $b=new W('b'); mayb(1,1); });
+t(7,function(){ foreach([new W('i')] as $v) { $a=new W('a'); str_repeat(new W('s'), mayb(1,1)); } });
+t(8,function(){ $a=new W('a'); foreach([new W('i'), new W('j')] as $v) { str_repeat(new W('s'), mayb(1,1)); } });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 b1~c2c[g6]|obj~q16|
+#2 b1~d3q16~c2~p15|'g6'|
+#3 F1~aF2|obj~b|
+#4 i~aF2|'b'|
+#5 ~s~l|T m|
+#6 ~b~a|T m|
+#7 ~s~i~a|T m|
+#8 ~s~j~a~i|T m|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
