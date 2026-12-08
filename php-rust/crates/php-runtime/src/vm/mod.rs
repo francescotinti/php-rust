@@ -46,7 +46,7 @@ use crate::hir::{
 
 mod arrays;
 mod native_frame;
-mod offset_err;
+mod offset_err; mod key_diag;
 use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
@@ -14086,6 +14086,7 @@ impl<'m> Vm<'m> {
         keys: &[Zval],
         mode: IsMode,
     ) -> Result<DimIsLeaf, PhpError> {
+        let (d0, mut dd) = (self.diags.len(), Diags::new()); key_diag::is_walk_null_deps(self.base_cell(base, top), keys, &mut dd); self.diags.extend(dd); self.stamp_diags_since(top, d0)?;
         let first = silent_walk(self.base_cell(base, top), keys, 0, mode);
         self.is_walk_resume(first, keys, mode)
     }
@@ -14104,7 +14105,7 @@ impl<'m> Vm<'m> {
     ) -> Result<DimIsLeaf, PhpError> {
         loop {
             match out {
-                SilentOut::Missing => return Ok(DimIsLeaf::Missing), SilentOut::Illegal(k) => return Err(illegal_offset(&k, "access", "in isset or empty").expect("illegal key")),
+                SilentOut::Missing => return Ok(DimIsLeaf::Missing), SilentOut::Illegal(k, last) => return Err(illegal_offset(&k, "access", if last { "in isset or empty" } else { "on array" }).expect("illegal key")),
                 SilentOut::Verdict(b) => return Ok(DimIsLeaf::Verdict(b)),
                 SilentOut::Object(obj, at) => {
                     if !self.object_implements(&obj, b"arrayaccess") {
@@ -14114,13 +14115,11 @@ impl<'m> Vm<'m> {
                         return Ok(DimIsLeaf::Aa(obj, keys[at].clone()));
                     }
                     let k = &keys[at];
-                    let ex =
-                        self.call_method_sync(obj.clone(), b"offsetExists", vec![k.clone()])?;
+                    let ex = self.call_method_sync(obj.clone(), b"offsetExists", vec![k.clone()])?;
                     if !convert::is_true_silent(&ex.deref_clone()) {
                         return Ok(DimIsLeaf::Missing);
                     }
-                    let next =
-                        self.call_method_sync(obj, b"offsetGet", vec![k.clone()])?.deref_clone();
+                    let next = self.call_method_sync(obj, b"offsetGet", vec![k.clone()])?.deref_clone();
                     out = silent_walk(&next, &keys[at + 1..], at + 1, mode);
                 }
             }

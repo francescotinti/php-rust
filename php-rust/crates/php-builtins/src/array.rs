@@ -1200,6 +1200,9 @@ pub fn array_key_exists(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
             key.deref_clone().type_name_for_error()
         )));
     }
+    if matches!(key.deref_clone(), Zval::Null) {
+        ctx.diags.push(php_types::Diag::Deprecated("Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead".into()));
+    }
     let k = zval_to_key(key, ctx);
     Ok(Zval::Bool(arr.contains_key(&k)))
 }

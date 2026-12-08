@@ -2499,7 +2499,9 @@ impl<'m> super::Vm<'m> {
                     let key = self.frames[top].stack.pop().expect("ArrayInsert key");
                     let mut arr = self.frames[top].stack.pop().expect("ArrayInsert array");
                     if let Zval::Array(rc) = &mut arr {
+                        let d0 = self.diags.len();
                         let k = coerce_key_diag(&key, &mut self.diags).ok_or_else(|| offset_error(&key))?;
+                        self.stamp_diags_since(top, d0)?;
                         Rc::make_mut(rc).insert(k, value);
                     }
                     self.frames[top].stack.push(arr);
@@ -2573,7 +2575,7 @@ impl<'m> super::Vm<'m> {
                         self.enter_object_method(recv, b"offsetGet", vec![key], RetMode::Stack)?;
                         continue;
                     }
-                    let v = read_dim_warn_list(&base, &key, &mut self.diags);
+                    let v = super::key_diag::read_dim_warn_list(&base, &key, &mut self.diags)?;
                     self.frames[top].stack.push(v);
                 }
                 Op::CoalesceFetchDim => {
@@ -2617,6 +2619,9 @@ impl<'m> super::Vm<'m> {
                     }
                     if matches!(base.deref_clone(), Zval::Array(_)) {
                         if let Some(e) = illegal_offset(&key, "access", "on array") { return Err(e); }
+                        let d0 = self.diags.len();
+                        super::key_diag::is_walk_null_deps(&base, std::slice::from_ref(&key), &mut self.diags);
+                        self.stamp_diags_since(top, d0)?;
                     }
                     self.frames[top].stack.push(read_dim_nullable(&base, &key));
                 }
@@ -2663,7 +2668,9 @@ impl<'m> super::Vm<'m> {
                         };
                         if is_plain_arr {
                             let key = keys.pop().expect("AssignPath key");
+                            let d0 = self.diags.len();
                             let k = coerce_key_diag(&key, &mut self.diags).ok_or_else(|| offset_error(&key))?;
+                            self.stamp_diags_since(top, d0)?;
                             let lw = {
                                 let cell = match *base {
                                     DimBase::Local(s) => &mut self.frames[top].slots[s as usize],
@@ -2788,6 +2795,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::UnsetPath { base, nkeys } => {
                     let keys = self.pop_keys(top, *nkeys);
+                    self.unset_key_diags(*base, top, &keys)?;
                     // `unset($o[$k])` on an ArrayAccess object is `offsetUnset($k)`
                     // (a single step only).
                     if *nkeys == 1 {
@@ -3077,6 +3085,7 @@ impl<'m> super::Vm<'m> {
                     // cell, and push a reference to it. Keys (for `Index` steps)
                     // were pushed in source order and sit on top of the stack.
                     let keys = self.pop_field_keys(top, &steps);
+                    self.ref_fetch_key_diags(*base, top, &steps, &keys)?;
                     let cell = self.make_ref_cell(top, *base, &steps, keys)?;
                     self.frames[top].stack.push(Zval::Ref(cell));
                 }

@@ -1926,13 +1926,7 @@ impl<'f> Lowerer<'f> {
             _ => {}
         }
         // A leaf lvalue (`$x`, `$a[i]`, `$o->p`) gets a plain assignment.
-        let place = self.lower_place(target, line)?;
-        let kind = if let (PlaceBase::Local(slot), true) = (&place.base, place.steps.is_empty()) {
-            ExprKind::Assign(*slot, Box::new(elem))
-        } else {
-            ExprKind::AssignPlace(place, Box::new(elem))
-        };
-        Ok(Expr { line, kind })
+        self.list_leaf(target, elem, line)
     }
 
     /// `foreach (… as [$a,$b])` / `as list(...)`: when the value target is a list

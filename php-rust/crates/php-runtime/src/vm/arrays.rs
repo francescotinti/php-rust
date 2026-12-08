@@ -51,7 +51,7 @@ pub(super) fn silent_get_path(cell: &Zval, keys: &[Zval]) -> Option<Zval> {
 /// levels is safe.
 pub(super) enum SilentOut {
     Missing,
-    Illegal(Zval), // an array step keyed by an illegal type: php's TypeError
+    Illegal(Zval, bool), // an array step keyed by an illegal type (bool: the last key): php's TypeError
     Verdict(bool),
     Object(Zval, usize),
 }
@@ -78,7 +78,7 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
             Zval::Object(_) => SilentOut::Object(cell.clone(), depth),
             Zval::Array(a) => match coerce_key_silent(k).map(|key| a.get(&key)) {
                 Some(Some(child)) => silent_walk(child, rest, depth + 1, mode),
-                None if illegal_offset(k, "access", "").is_some() => SilentOut::Illegal(k.clone()),
+                None if illegal_offset(k, "access", "").is_some() => SilentOut::Illegal(k.clone(), rest.is_empty()),
                 _ => SilentOut::Missing,
             },
             // A string offset can sit at ANY step (`isset($s[0][0])` chains
@@ -106,7 +106,7 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
 /// `None` if out of range — the existence test behind `isset($s[i])`.
 pub(super) fn string_offset(s: &PhpStr, key: &Zval) -> Option<u8> {
     let kd = key.deref_clone();
-    if matches!(kd, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+    if matches!(kd, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) | Zval::Resource(_)) {
         return None;
     }
     // A STRING key is a valid offset only when it parses as an integer ('01'
@@ -176,7 +176,7 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
             } else if let Some(child) = arr.get_mut(&key) {
                 return unset_into_walk(child, keys, i + 1, aa);
             }
-        } else if illegal_offset(k, "unset", "").is_some() { *aa = Some(UnsetAa::Illegal(k.clone())); }
+        } else if illegal_offset(k, "unset", "").is_some() { *aa = Some(UnsetAa::Illegal(k.clone(), i + 1 == keys.len())); }
     } else if matches!(cell, Zval::Object(_)) {
         // M-72.1: a dim step on an object defers to the VM drain (the
         // leaf/one-key AA forms are dispatched at the op level; what
@@ -734,7 +734,7 @@ enum UnsetWalk {
 /// indirect-modification notice and nothing is removed). Mirrors [`AaOp`]:
 /// the walker parks, the VM drains — user code never runs under a walk guard.
 pub(super) enum UnsetAa {
-    Illegal(Zval), // an array step keyed by an illegal type: php's TypeError
+    Illegal(Zval, bool), // an array step keyed by an illegal type (bool: the last key): php's TypeError
     Unset { obj: Zval, key: Zval },
     Descend { obj: Zval, key: Zval, rest: Vec<FieldStep>, keys: Vec<Zval> },
 }
@@ -929,15 +929,12 @@ pub(super) fn coerce_key_diag(v: &Zval, diags: &mut Diags) -> Option<Key> {
     if let Zval::Double(d) = v {
         let l = convert::dval_to_lval(*d);
         if !convert::is_long_compatible(*d, l) {
-            let rendered = convert::to_zstr(&Zval::Double(*d), diags);
-            diags.push(Diag::Deprecated(format!(
-                "Implicit conversion from float {} to int loses precision",
-                String::from_utf8_lossy(rendered.as_bytes())
-            )));
+            let rendered = php_types::dtoa::double_to_shortest(*d);
+            diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", String::from_utf8_lossy(&rendered))));
         }
         return Some(Key::Int(l));
     }
-    coerce_key_silent(v)
+    super::key_diag::key_extra_diag(v, diags).unwrap_or_else(|| coerce_key_silent(v))
 }
 
 pub(super) fn coerce_key_silent(v: &Zval) -> Option<Key> {
@@ -947,6 +944,7 @@ pub(super) fn coerce_key_silent(v: &Zval) -> Option<Key> {
         Zval::Double(d) => Some(Key::Int(convert::dval_to_lval(*d))),
         Zval::Str(s) => Some(Key::from_zstr(s)),
         Zval::Null | Zval::Undef => Some(Key::from_bytes(b"")),
+        Zval::Resource(r) => Some(Key::Int(r.borrow().id as i64)),
         // H-72.5: try-routed for the same reason as coerce_key_diag — the
         // walkers call this inside a prop-step guard.
         Zval::Ref(c) => match c.try_borrow() {
@@ -1095,17 +1093,6 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
     }
 }
 
-/// [`read_dim_warn`] for a `list()` element read ([`crate::bytecode::Op::FetchDimList`]):
-/// the undefined-key Warning stays, but a scalar base is SILENT — Zend's list
-/// path raises no offset-on-scalar warning (`list($a) = null` is quiet).
-pub(super) fn read_dim_warn_list(base: &Zval, key: &Zval, diags: &mut Diags) -> Zval {
-    match base {
-        Zval::Array(_) => read_dim_warn(base, key, diags).unwrap_or(Zval::Null),
-        Zval::Ref(rc) => read_dim_warn_list(&rc.borrow(), key, diags),
-        _ => read_dim(base, key),
-    }
-}
-
 /// String byte-offset read `$s[i]` (silent): integer index, negatives count from
 /// the end, out-of-range yields `""`.
 pub(super) fn read_string_offset(s: &PhpStr, key: &Zval) -> Zval {
@@ -1123,7 +1110,7 @@ pub(super) fn read_dim_nullable(base: &Zval, key: &Zval) -> Zval {
     match base {
         // Only an integer-valued key is a valid string offset for `isset`; a
         // non-numeric string key (`$s["str"]`) is unset → NULL.
-        Zval::Str(s) => match coerce_key_silent(key) {
+        Zval::Str(s) => match coerce_key_silent(key).filter(|_| !matches!(key.deref_clone(), Zval::Null)).or(Some(Key::Int(0))) {
             Some(Key::Int(_)) => match string_offset(s, key) {
                 Some(byte) => Zval::Str(PhpStr::new(vec![byte])),
                 None => Zval::Null,
@@ -1247,10 +1234,12 @@ impl<'m> Vm<'m> {
         let mut dropped = None;
         let mut aa = None;
         let mut refw = None;
+        let d0 = self.diags.len();
         let result = path_apply(cell, &keys, last, &mut self.diags, &mut dropped, &mut aa, &mut refw);
         if let Some(d) = &dropped {
             self.gc_note(d);
         }
+        self.stamp_diags_since(top, d0)?;
         let mut result = result?;
         // H-70.1 drain: a leaf write whose target ref-cell was mid-write on
         // this very statement (a reference cycle) parks here; every walk
@@ -2123,7 +2112,7 @@ impl<'m> Vm<'m> {
         let mut pending = aa;
         while let Some(op) = pending.take() {
             let recv = match &op {
-                UnsetAa::Illegal(k) => return Err(illegal_offset(k, "unset", "on array").expect("illegal key")),
+                UnsetAa::Illegal(k, last) => return Err(illegal_offset(k, if *last { "unset" } else { "access" }, "on array").expect("illegal key")),
                 UnsetAa::Unset { obj, .. } | UnsetAa::Descend { obj, .. } => obj,
             };
             if !self.object_implements(recv, b"arrayaccess") {
@@ -2133,7 +2122,7 @@ impl<'m> Vm<'m> {
                 )));
             }
             match op {
-                UnsetAa::Illegal(_) => unreachable!("returned above"),
+                UnsetAa::Illegal(..) => unreachable!("returned above"),
                 UnsetAa::Unset { obj, key } => {
                     self.call_method_sync(obj, b"offsetUnset", vec![key])?;
                 }

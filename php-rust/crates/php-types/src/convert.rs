@@ -128,7 +128,7 @@ pub fn dval_to_lval_safe(d: f64, diags: &mut Diags) -> i64 {
     if !is_long_compatible(d, l) && fits_long(d) {
         diags.push(Diag::Deprecated(format!(
             "Implicit conversion from float {} to int loses precision",
-            String::from_utf8_lossy(&double_to_echo(d))
+            String::from_utf8_lossy(&crate::dtoa::double_to_shortest(d))
         )));
     }
     l

@@ -39,7 +39,7 @@ mod class;
 mod curl_consts;
 mod expr;
 mod var_dyn;
-mod used_traits; mod line_memo; mod compile_deprecations; mod deprecated_traits; mod none_returned; mod list_mix; mod nodiscard; mod std_consts; mod deprecated_consts; pub(crate) use deprecated_consts::deprecated_const_msg;
+mod used_traits; mod list_order; mod line_memo; mod compile_deprecations; mod deprecated_traits; mod none_returned; mod list_mix; mod nodiscard; mod std_consts; mod deprecated_consts; pub(crate) use deprecated_consts::deprecated_const_msg;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]

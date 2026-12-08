@@ -9,7 +9,7 @@ use super::*;
 /// type (a busy reference cell, see [`coerce_key_diag`]).
 pub(super) fn illegal_offset(key: &Zval, verb: &str, ctx: &str) -> Option<PhpError> {
     let key = key.deref_clone();
-    matches!(key, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) | Zval::Resource(_))
+    matches!(key, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_))
         .then(|| PhpError::TypeError(format!("Cannot {verb} offset of type {} {ctx}", key.type_name_for_error())))
 }
 
