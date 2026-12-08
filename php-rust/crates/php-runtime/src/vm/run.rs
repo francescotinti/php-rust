@@ -2615,6 +2615,9 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.push(v);
                         continue;
                     }
+                    if matches!(base.deref_clone(), Zval::Array(_)) {
+                        if let Some(e) = illegal_offset(&key, "access", "on array") { return Err(e); }
+                    }
                     self.frames[top].stack.push(read_dim_nullable(&base, &key));
                 }
                 Op::AssignPath { base, nkeys, append } => {
@@ -4468,6 +4471,11 @@ impl<'m> super::Vm<'m> {
                 Op::AllocDynamic => {
                     // `new $cls` (PAR): resolve the class reference at run time.
                     let classval = self.frames[top].stack.pop().expect("AllocDynamic class");
+                    if let Zval::Str(s) = classval.deref_clone() { // builtin value types, not classes in phpr
+                        let n = s.as_bytes().strip_prefix(b"\\").unwrap_or(s.as_bytes());
+                        if n.eq_ignore_ascii_case(b"closure") { return Err(PhpError::Error("Instantiation of class Closure is not allowed".into())); }
+                        if n.eq_ignore_ascii_case(b"generator") { return Err(PhpError::Error("The \"Generator\" class is reserved for internal use and cannot be manually instantiated".into())); }
+                    }
                     let cid = self.resolve_dynamic_class(&classval)?;
                     self.check_new_ctor_access(self.frames[top].class, cid)?;
                     let obj = self.alloc_object(cid)?;

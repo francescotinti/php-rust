@@ -11854,6 +11854,7 @@ impl<'m> Vm<'m> {
     /// anyway (non-object/native receiver, `__call` routing, unresolved or
     /// invisible method).
     fn instance_arg_ref_target(&self, top: usize, this: &Zval, method: &[u8]) -> Option<&'m Func> {
+        if let Zval::Closure(cl) = this { return if method.eq_ignore_ascii_case(b"__invoke") { self.closure_func_mod(cl).map(|(f, _)| f) } else { None }; }
         let Zval::Object(o) = this else { return None };
         let cid = o.borrow().class_id as usize;
         let resolved = resolve_method_runtime(&self.classes, cid, method);
