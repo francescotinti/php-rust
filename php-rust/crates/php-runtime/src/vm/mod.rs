@@ -18525,6 +18525,18 @@ fn store_slot(cell: &mut Zval, v: Zval) -> Zval {
     }
 }
 
+/// The class of an object operand that reached a concat funnel unconverted: it has no `__toString` (or the funnel has no
+/// way to run it) — PHP's Error, where the infallible conversion would append the class name under a warning.
+fn unstringable(v: &Zval) -> Option<String> {
+    match v {
+        Zval::Object(o) => Some(String::from_utf8_lossy(o.borrow().class_name.as_bytes()).into_owned()),
+        Zval::Closure(_) => Some("Closure".into()),
+        Zval::Generator(_) => Some("Generator".into()),
+        Zval::Ref(c) => unstringable(&c.borrow()),
+        _ => None,
+    }
+}
+
 fn apply_binop(op: BinOp, a: &Zval, b: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
     use BinOp::*;
     Ok(match op {
@@ -18534,7 +18546,10 @@ fn apply_binop(op: BinOp, a: &Zval, b: &Zval, d: &mut Diags) -> Result<Zval, Php
         Div => ops::div(a, b, d)?,
         Mod => ops::modulo(a, b, d)?,
         Pow => ops::pow(a, b, d)?,
-        Concat => ops::concat(a, b, d)?,
+        Concat => match [a, b].into_iter().find_map(unstringable) {
+            Some(class) => return Err(PhpError::Error(format!("Object of class {class} could not be converted to string"))),
+            None => ops::concat(a, b, d)?,
+        },
         BitAnd => ops::bw_and(a, b, d)?,
         BitOr => ops::bw_or(a, b, d)?,
         BitXor => ops::bw_xor(a, b, d)?,
@@ -25481,7 +25496,7 @@ mod tests {
         // Error throwable and handed to the handler.
         let out = vm_outcome(b"<?php set_exception_handler(function($e){ echo 'H:'.get_class($e); }); $x->foo();");
         assert!(out.fatal.is_none(), "fatal: {:?}", out.fatal);
-        assert_eq!(out.stdout, b"H:Error");
+        assert_eq!(out.stdout, b"\nWarning: Undefined variable $x in test.php on line 1\nH:Error"); // as PHP: the warning first
     }
 
     #[test]

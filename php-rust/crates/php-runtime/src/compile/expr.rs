@@ -804,7 +804,7 @@ impl<'a> super::FnCompiler<'a> {
                             self.emit(Op::StaticPropSetDynamic { name: name.clone().into() });
                         }
                         StaticAssignOp::Op(b) => {
-                            self.expr(rhs)?;
+                            self.assign_op_rhs(*b, rhs)?;
                             self.push_class_value(class)?;
                             self.emit(Op::StaticPropOpSetDynamic { name: name.clone().into(), op: *b });
                         }
@@ -836,7 +836,7 @@ impl<'a> super::FnCompiler<'a> {
                         self.emit(Op::StaticPropSet { target, name: name.clone().into() });
                     }
                     StaticAssignOp::Op(b) => {
-                        self.expr(rhs)?;
+                        self.assign_op_rhs(*b, rhs)?;
                         self.emit(Op::StaticPropOpSet { target, name: name.clone().into(), op: *b });
                     }
                     StaticAssignOp::Coalesce => {

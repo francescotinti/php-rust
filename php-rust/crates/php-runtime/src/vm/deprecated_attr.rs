@@ -16,6 +16,7 @@ impl<'m> Vm<'m> {
     pub(super) fn deprecated_notice(&mut self, func: &'m Func, module: &'m Module, class: Option<ClassId>, line: Line) -> Result<(), PhpError> {
         let is = |a: &&crate::bytecode::CompiledAttribute| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Deprecated");
         let Some(attr) = func.attributes.iter().find(is) else { return Ok(()) };
+        self.flush_diags(line)?; // S-195 p.56: what the caller left pending goes first, through the handler (and in ITS frame)
         let baseline = self.frames.len();
         self.frames.push(Frame::new(&attr.args_thunk, module));
         let args = self.drive_to_return(baseline)?;
@@ -48,7 +49,7 @@ impl<'m> Vm<'m> {
             msg.push_str(", ");
             msg.push_str(&t);
         }
-        self.flush_diags(line)?; // S-195 p.56: what the caller left pending goes first, through the handler
+        self.flush_diags(line)?;
         self.raise_diagnostic(16384, &msg, line)
     }
 }

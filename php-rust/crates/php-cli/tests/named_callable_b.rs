@@ -1459,3 +1459,234 @@ fn the_forty_ninth_matrix_a_jump_out_of_a_finally_block_is_refused_at_compile_ti
     }
     assert_eq!(run(r##"function a(){ try { echo 1; } finally { foreach([1,2] as $v){ break; } a: echo 3; if (0) goto a; } } a(); echo 'x';"##), "13x");
 }
+
+#[test]
+fn the_forty_ninth_matrix_a_warning_is_delivered_where_it_arises_before_the_side_effects_that_follow_stays_cured() {
+    let script = r##"set_error_handler(function($no,$msg,$file,$line){ throw new ErrorException($msg, 0, $no, $file, $line); });
+$log = [];
+function side($s){ global $log; $log[] = $s; return $s; }
+function t($n,$f){ global $log; $log=[]; echo "#$n "; try { $r=$f(); echo '=',json_encode($r); } catch(Throwable $e){ echo '|',get_class($e),':',$e->getMessage(),'@',$e->getLine(),' tr=',count($e->getTrace()),':',$e->getTrace()[0]['function']??'-'; } echo ' log=',implode(',',$log),"|\n"; }
+function a1(){ $a=[1];
+  $x = "$a";
+  side('after');
+  return 1;
+}
+function a2(){ $a=[1];
+  $x = "$a"; $y = side('s');
+  return $y;
+}
+function a3(){
+  $x = "5 apples" + 1;
+  $GLOBALS['log'][] = 'g';
+  return $x;
+}
+function a4(){ $a=[1];
+  return side("$a");
+}
+function a5(){ $a=[1];
+  $o = new stdClass;
+  $o->p = "$a";
+  $o->q = 2;
+  return $o->q;
+}
+function a6(){ $a=[1];
+  for ($i=0; $i<3; $i++) {
+    $x = "$a";
+    side("i$i");
+  }
+  return 1;
+}
+function a7(){ $a=[1];
+  if ("$a" === 'Array') {
+    side('then');
+  }
+  return 1;
+}
+function a8(){ $a = [];
+  $v = $a['nokey'];
+  side('after');
+  return $v;
+}
+function a9(){
+  $v = 1 + "3 x";
+  try { side('in-try'); } catch (ErrorException $e) { side('caught-inner'); }
+  return $v;
+}
+function a10(){ $a=[1];
+  try { $x = "$a"; side('after'); } catch (ErrorException $e) { side('caught'); }
+  return 1;
+}
+class C { function m(){ $a=[1]; $x = "$a"; side('m-after'); return 1; } }
+t(1,'a1'); t(2,'a2'); t(3,'a3'); t(4,'a4'); t(5,'a5'); t(6,'a6'); t(7,'a7'); t(8,'a8'); t(9,'a9'); t(10,'a10');
+t(11,function(){ return (new C)->m(); });
+t(12,function(){ $a=[1]; $s = "$a"; side('closure-after'); return 1; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 |ErrorException:Array to string conversion@6 tr=3:{closure:Command line code:1} log=|
+#2 |ErrorException:Array to string conversion@11 tr=3:{closure:Command line code:1} log=|
+#3 |ErrorException:A non-numeric value encountered@15 tr=3:{closure:Command line code:1} log=|
+#4 |ErrorException:Array to string conversion@20 tr=3:{closure:Command line code:1} log=|
+#5 |ErrorException:Array to string conversion@24 tr=3:{closure:Command line code:1} log=|
+#6 |ErrorException:Array to string conversion@30 tr=3:{closure:Command line code:1} log=|
+#7 |ErrorException:Array to string conversion@36 tr=3:{closure:Command line code:1} log=|
+#8 |ErrorException:Undefined array key "nokey"@42 tr=3:{closure:Command line code:1} log=|
+#9 |ErrorException:A non-numeric value encountered@47 tr=3:{closure:Command line code:1} log=|
+#10 =1 log=caught|
+#11 |ErrorException:Array to string conversion@55 tr=4:{closure:Command line code:1} log=|
+#12 |ErrorException:Array to string conversion@58 tr=3:{closure:Command line code:1} log=|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_a_warning_inside_a_function_carries_its_own_line_stays_cured() {
+    let script = r##"set_error_handler(function($no,$msg,$file,$line){ echo "[$line:$msg]"; return true; });
+function k1(){
+  return "5 apples" + 1;
+}
+function k2(){ $a=[1];
+  return "$a";
+}
+function k3($u){
+  return $u[5];
+}
+function k4(){
+  return $undef;
+}
+function k5($o){
+  return $o->nope;
+}
+function k6(){ $a=[1];
+  return (string)$a;
+}
+function k7(){ $a=[1];
+  $x = "$a"; return 1;
+}
+function k8(){
+  return intdiv(1, 1) + "3 x";
+}
+function k9($a){
+  return $a . "x";
+}
+function k10($a){
+  if ($a == "1 x") {
+    return 1 + "2 y";
+  }
+  return 0;
+}
+echo k1(), "\n";
+echo k2(), "\n";
+echo k3([1]), "\n";
+echo k4(), "\n";
+echo k5(new stdClass), "\n";
+echo k6(), "\n";
+echo k7(), "\n";
+echo k8(), "\n";
+echo k9([2]), "\n";
+echo k10("1 x"), "\n";
+$c = fn($a) => "$a";
+echo $c([1]),
+  "\n";
+echo implode(',', array_map(function($a){
+  return "$a";
+}, [[1]])), "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"[3:A non-numeric value encountered]6
+[6:Array to string conversion]Array
+[9:Undefined array key 5]
+[12:Undefined variable $undef]
+[15:Undefined property: stdClass::$nope]
+[18:Array to string conversion]Array
+[21:Array to string conversion]1
+[24:A non-numeric value encountered]4
+[27:Array to string conversion]Arrayx
+[31:A non-numeric value encountered]3
+[45:Array to string conversion]Array
+[49:Array to string conversion]Array"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_concat_assign_runs_to_string_and_throws_for_an_object_without_it_stays_cured() {
+    let script = r##"class Foo { function __construct(public $v='bar'){} function __toString(){ echo '<ts>'; return $this->v; } }
+class P { public $p = 'p'; public static $sp = 'sp'; public array $arr = ['x']; }
+function t($n,$f){ echo "#$n "; try { $r=$f(); echo '=',json_encode($r); } catch(Throwable $e){ echo '|',get_class($e),':',$e->getMessage(); } echo "|\n"; }
+t(1,function(){ $s='a'; $s .= new Foo; return $s; });
+t(2,function(){ $a=['a']; $a[0] .= new Foo; return $a; });
+t(3,function(){ $o=new P; $o->p .= new Foo; return $o->p; });
+t(4,function(){ P::$sp .= new Foo; return P::$sp; });
+t(5,function(){ $s = new Foo('L'); $s .= 'x'; return $s; });
+t(7,function(){ $o=new P; $o->arr[0] .= new Foo; return $o->arr; });
+t(8,function(){ global $g; $g='g'; $g .= new Foo; return $g; });
+t(9,function(){ $s='a'; $r=&$s; $r .= new Foo; return $s; });
+t(10,function(){ $a=[new Foo('1'), new Foo('2')]; foreach($a as &$v){ $v .= '!'; } unset($v); return $a; });
+t(11,function(){ $s='a'; $s .= new Foo('1') . new Foo('2'); return $s; });
+t(12,function(){ $o=new P; $o->p .= $o->p . new Foo; return $o->p; });
+t(13,function(){ $x = ['a'=>['b'=>'c']]; $x['a']['b'] .= new Foo; return $x; });
+t(14,function(){ static $st = 's'; $st .= new Foo; return $st; });
+t(15,function(){ $s = 5; $s .= new Foo; return $s; });
+t(16,function(){ $s = null; $s .= new Foo; return $s; });
+t(17,function(){ $f = new Foo('a'); return $f <=> 'a'; });
+t(18,function(){ $f = new Foo('a'); return [$f == 'a', 'a' == $f, $f == new Foo('a'), $f . '' === 'a']; });
+t(20,function(){ return str_replace('a', new Foo, 'aa') . strlen(new Foo) . implode(',', [new Foo, new Foo('z')]); });
+t(105,function(){ $s='a'; $s .= new stdClass; return $s; });
+t(106,function(){ $a=['a']; try { $a[0] .= new stdClass; } catch (Error $e) { echo 'E:',$e->getMessage(); } return $a; });
+t(107,function(){ $o=new P; try { $o->p .= new stdClass; } catch (Error $e) { echo 'E'; } return $o->p; });
+t(108,function(){ try { P::$sp .= new stdClass; } catch (Error $e) { echo 'E'; } return P::$sp; });
+t(109,function(){ $a=[new stdClass]; try { foreach ($a as &$v) { $v .= '!'; } } catch (Error $e) { echo 'E'; } unset($v); return $a; });
+t(110,function(){ $s = new stdClass; try { $s .= 'x'; } catch (Error $e) { echo 'E'; } return $s; });
+t(111,function(){ $a=[[new stdClass]]; try { $a[0][0] .= 'x'; } catch (Error $e) { echo 'E'; } return $a; });
+t(112,function(){ $s='a'; $f = function(){}; try { $s .= $f; } catch (Error $e) { echo 'E:',$e->getMessage(); } return $s; });
+t(114,function(){ global $g; $g = 'g'; try { $g .= new stdClass; } catch (Error $e) { echo 'E'; } return $g; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 <ts>="abar"|
+#2 <ts>=["abar"]|
+#3 <ts>="pbar"|
+#4 <ts>="spbar"|
+#5 <ts>="Lx"|
+#7 <ts>=["xbar"]|
+#8 <ts>="gbar"|
+#9 <ts>="abar"|
+#10 <ts><ts>=["1!","2!"]|
+#11 <ts><ts>="a12"|
+#12 <ts>="ppbar"|
+#13 <ts>={"a":{"b":"cbar"}}|
+#14 <ts>="sbar"|
+#15 <ts>="5bar"|
+#16 <ts>="bar"|
+#17 <ts>=0|
+#18 <ts><ts><ts>=[true,true,true,true]|
+#20 <ts><ts><ts><ts>="barbar3bar,z"|
+#105 |Error:Object of class stdClass could not be converted to string|
+#106 E:Object of class stdClass could not be converted to string=["a"]|
+#107 E="p"|
+#108 E="spbar"|
+#109 E=[{}]|
+#110 E={}|
+#111 E=[[{}]]|
+#112 E:Object of class Closure could not be converted to string="a"|
+#114 E="g"|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

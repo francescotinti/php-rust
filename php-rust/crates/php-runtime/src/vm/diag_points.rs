@@ -81,6 +81,44 @@ impl<'m> Vm<'m> {
         self.flush_diags(line)
     }
 
+    /// The op at `ip` of frame `top` left diagnostics pending (S-195, "correct first"): they are delivered at once, in
+    /// its frame and at its line — a handler that throws does so THERE, before the statement goes on (a conversion
+    /// warning turned into an ErrorException used to surface at the caller's next delivery point, after the side
+    /// effects that follow it). Not when the op changed the frame (a call that bound its arguments, a return): the
+    /// next op delivers. Nothing is delivered while an error handler runs.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn diag_after_op(&mut self, top: usize, ip: usize) -> Result<(), PhpError> {
+        if self.in_error_handler || self.frames.len() != top + 1 {
+            return Ok(());
+        }
+        // A plain variable that `return`/`yield` takes as its operand is read BY that op in Zend: its "Undefined
+        // variable" belongs to the leave, not to the `try` around it — left to the delivery points, as before.
+        // (With a declared return type the variable is read by the type check, inside the `try`.) Internal PHP code
+        // delivers nothing of its own accord either.
+        use crate::bytecode::Op;
+        let f = self.frames[top].func;
+        let leave = |at: usize| match f.ops.get(at) {
+            Some(Op::Ret | Op::ParkReturn) => f.ret_hint.is_none() || f.is_generator,
+            Some(Op::Yield { .. }) => true,
+            _ => false,
+        };
+        let var = |at: usize| matches!(f.ops.get(at), Some(Op::LoadVar { .. } | Op::LoadSlot(_)));
+        let key = matches!(f.ops.get(ip), Some(Op::LoadVarPushConst { .. })) && matches!(f.ops.get(ip + 1), Some(Op::Yield { has_key: true }))
+            || var(ip) && var(ip + 1) && matches!(f.ops.get(ip + 2), Some(Op::Yield { has_key: true }));
+        if (var(ip) && leave(ip + 1)) || key || &f.file[..] == b"prelude" {
+            return Ok(());
+        }
+        // (a jump has already moved `ip`: the op's own line, and its own `try` if the handler throws)
+        let (line, at) = (self.frames[top].func.lines.get(ip).copied().unwrap_or(0), self.frames[top].ip);
+        self.frames[top].ip = ip + 1;
+        let r = self.flush_diags(line);
+        if r.is_ok() && self.frames.len() == top + 1 {
+            self.frames[top].ip = at;
+        }
+        r
+    }
+
     /// Deliver the pending diagnostics before index `upto` at the call site of frame `top`, its frame set aside.
     fn flush_at_caller(&mut self, top: usize, upto: usize) -> Result<(), PhpError> {
         let line = self.cur_line(top - 1);

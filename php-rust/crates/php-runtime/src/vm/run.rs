@@ -686,7 +686,9 @@ impl<'m> super::Vm<'m> {
                 }
             }
         }
-        let lhs = read_slot(&self.frames[top].slots[s as usize]);
+        let (mut lhs, mut rhs) = (read_slot(&self.frames[top].slots[s as usize]), rhs);
+        if matches!(lhs, Zval::Object(_)) { lhs = Zval::Str(self.vm_stringify(&lhs)?); } // `__toString`, left then right
+        if matches!(rhs, Zval::Object(_)) { rhs = Zval::Str(self.vm_stringify(&rhs)?); }
         let v = self.binary_value_ab(BinOp::Concat, lhs, rhs)?;
         let mut stored = v.clone();
         if !self.typed_refs.is_empty() {
@@ -7004,6 +7006,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::Nop => if self.diags_pending() { self.diag_point(top)?; }, // S-195: a delivery point
             }
+            if self.diags_rendered < self.diags.len() { self.diag_after_op(top, ip)?; } // delivered where they arise
         }
     }
 

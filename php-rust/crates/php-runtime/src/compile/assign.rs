@@ -956,6 +956,16 @@ impl<'a> super::FnCompiler<'a> {
     }
 
     /// Compile a compound element write `$a[…][k] op= rhs`.
+    /// The right side of `place OP= rhs`. For `.=` it is converted to a string HERE, by the op that can run
+    /// `__toString` (the write funnels cannot: `$a[0] .= $stringable` appended the class name, on every pin).
+    pub(super) fn assign_op_rhs(&mut self, op: crate::hir::BinOp, rhs: &Expr) -> R<()> {
+        self.expr(rhs)?;
+        if op == crate::hir::BinOp::Concat && !matches!(&rhs.kind, ExprKind::Str(_) | ExprKind::Binary(crate::hir::BinOp::Concat, ..)) {
+            self.emit(Op::Stringify);
+        }
+        Ok(())
+    }
+
     pub(super) fn assign_op_place(&mut self, op: crate::hir::BinOp, place: &Place, rhs: &Expr) -> R<()> {
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
@@ -973,9 +983,10 @@ impl<'a> super::FnCompiler<'a> {
             // target contributes its post-mutation value:
             // [obj] → Dup → rhs → Swap → PropGet → Swap → Binary → PropSet.
             self.emit(Op::Dup); // [obj, obj]
-            self.expr(rhs)?; // [obj, obj, rhs]
+            self.assign_op_rhs(op, rhs)?; // [obj, obj, rhs]
             self.emit(Op::Swap); // [obj, rhs, obj]
             self.emit(Op::PropGet { name: name.clone().into(), ic: PropIc::default() }); // [obj, rhs, val]
+            if op == crate::hir::BinOp::Concat { self.emit(Op::Stringify); } // an object held there: its `__toString`
             self.emit(Op::Swap); // [obj, val, rhs]
             self.emit_binary(op);
             self.emit(Op::PropSet { name: name.into(), ic: PropIc::default() });
@@ -983,15 +994,16 @@ impl<'a> super::FnCompiler<'a> {
         }
         if place_has_prop(place) {
             let (base, steps) = self.field_path(place)?;
-            self.expr(rhs)?;
+            self.assign_op_rhs(op, rhs)?;
             self.emit(Op::FieldAssignOp { base, steps: steps.into(), op, ic: PropIc::default() });
             return Ok(());
         }
         if let PlaceBase::Global(s) = place.base {
             if place.steps.is_empty() {
                 // `$GLOBALS['x'] op= rhs` (RHS first, like every ASSIGN_OP).
-                self.expr(rhs)?;
+                self.assign_op_rhs(op, rhs)?;
                 self.emit(Op::LoadGlobal(s));
+                if op == crate::hir::BinOp::Concat { self.emit(Op::Stringify); }
                 self.emit(Op::Swap);
                 self.emit_binary(op);
                 self.emit(Op::Dup);
@@ -1002,7 +1014,7 @@ impl<'a> super::FnCompiler<'a> {
         if let PlaceBase::Superglobal(i) = place.base {
             if place.steps.is_empty() {
                 // `$_SERVER op= rhs` (RHS first, like every ASSIGN_OP).
-                self.expr(rhs)?;
+                self.assign_op_rhs(op, rhs)?;
                 self.emit(Op::LoadSuperglobal(i));
                 self.emit(Op::Swap);
                 self.emit_binary(op);
@@ -1016,7 +1028,7 @@ impl<'a> super::FnCompiler<'a> {
         if append || nkeys == 0 {
             return Err(CompileError::Unsupported("`[]` has no value for reading".into()));
         }
-        self.expr(rhs)?;
+        self.assign_op_rhs(op, rhs)?;
         self.emit(Op::AssignOpPath { base, nkeys, op });
         Ok(())
     }
