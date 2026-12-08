@@ -12137,6 +12137,7 @@ impl<'m> Vm<'m> {
             Some(hit) => Some(hit),
             None => {
                 resolved = resolve_method_runtime(&self.classes, start, method);
+                if resolved.is_none() && method.eq_ignore_ascii_case(b"__construct") { return Err(PhpError::Error("Cannot call constructor".into())); } // ZEND_INIT_STATIC_METHOD_CALL, op2 UNUSED: no `__callStatic` fallback
                 let usable = resolved.filter(|&(defc, midx)| {
                     method_visible_from(&self.classes, self.frames[top].class, self.classes[defc].methods[midx].visibility, defc, method)
                 });

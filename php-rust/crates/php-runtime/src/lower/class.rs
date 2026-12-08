@@ -517,13 +517,10 @@ impl<'f> Lowerer<'f> {
     /// method bodies are absent, so only constants are materialised.
     pub(super) fn lower_interface(&mut self, iface: &Interface) -> Result<ClassDecl, LowerError> {
         let line = self.line_of(iface.span());
-        let interfaces = match &iface.extends {
-            Some(ext) => {
-                let names: Vec<Box<[u8]>> = ext.types.iter().map(|id| self.resolve_class(id)).collect();
-                self.resolve_interfaces(&names, line)?
-            }
-            None => Vec::new(),
-        };
+        let mut names: Vec<Box<[u8]>> = iface.extends.iter().flat_map(|ext| ext.types.iter()).map(|id| self.resolve_class(id)).collect();
+        // zend_compile's add_stringable_interface: a declared `__toString` appends `Stringable`.
+        if iface.members.iter().any(|m| matches!(m, ClassLikeMember::Method(m) if m.name.value.eq_ignore_ascii_case(b"__toString"))) && !names.iter().any(|n| n.eq_ignore_ascii_case(b"Stringable")) && self.class_index.contains_key(b"stringable".as_slice()) && !join_ns(&self.cur_namespace, iface.name.value).eq_ignore_ascii_case(b"Stringable") { names.push(b"Stringable".as_slice().into()); }
+        let interfaces = self.resolve_interfaces(&names, line)?;
         let mut consts = Vec::new();
         let mut abstract_methods = Vec::new();
         let mut abstract_sigs = Vec::new();
