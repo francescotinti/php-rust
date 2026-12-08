@@ -32,4 +32,49 @@ impl<'m> Vm<'m> {
         }
         Ok(())
     }
+
+    /// `__get` serving an unset typed property (zend_std_read_property): its result
+    /// must satisfy the property's type, under the reading caller's strict_types.
+    pub(super) fn magic_get_typed_ret(&mut self, guard: &[(u32, MagicKind, Vec<u8>)], top: usize, ret: Zval) -> Result<Zval, PhpError> {
+        let Some((_, _, name)) = guard.iter().find(|k| k.1 == MagicKind::Get) else { return Ok(ret) };
+        let Some(Zval::Object(o)) = self.frames[top].this.as_ref() else { return Ok(ret) };
+        let cid = o.borrow().class_id as ClassId;
+        // An inaccessible declared property is served like a dynamic one: unchecked.
+        let scope = self.frames.get(top.wrapping_sub(1)).and_then(|f| f.class);
+        if !matches!(resolve_prop_access(&self.classes, cid, name, scope), PropAccess::Slot { .. }) { return Ok(ret) }
+        let Some((decl, hint)) = prop_type_decl(&self.classes, cid, name) else { return Ok(ret) };
+        let strict = self.frames.get(top.wrapping_sub(1)).map_or(false, |f| f.module.strict);
+        match self.coerce_or_check_hint(ret.clone(), &hint, strict) {
+            Ok(v) => Ok(v),
+            Err(given) => Err(PhpError::TypeError(format!(
+                "Value of type {given} returned from {}::__get() must be compatible with unset property {}::${} of type {}",
+                String::from_utf8_lossy(&self.classes[cid].name),
+                String::from_utf8_lossy(&self.classes[decl].name),
+                String::from_utf8_lossy(name),
+                hint.display_name(),
+            ))),
+        }
+    }
+
+    /// `&$base->a->b->prop` (a chain of plain property steps): register the cell
+    /// as a typed-property reference of the object the last step lands on.
+    pub(super) fn register_chain_typed_ref(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], cell: &Rc<RefCell<Zval>>) {
+        let Some((FieldStep::Prop(name), prefix)) = steps.split_last() else { return };
+        let mut cur = match base {
+            FieldBase::Local(s) => self.frames[top].slots.get(s as usize).map(|v| v.deref_clone()),
+            FieldBase::Global(s) => self.frames[0].slots.get(s as usize).map(|v| v.deref_clone()),
+            FieldBase::Superglobal(i) => self.superglobals.get(i as usize).map(|v| v.deref_clone()),
+            FieldBase::This => self.frames[top].this.as_ref().map(|v| v.deref_clone()),
+        };
+        for st in prefix {
+            let FieldStep::Prop(n) = st else { return };
+            let Some(o) = cur.as_ref().and_then(deref_object) else { return };
+            cur = o.borrow().props.get(n).map(|v| v.deref_clone());
+        }
+        let Some(o) = cur.map(|v| self.proxy_view(v)).as_ref().and_then(deref_object) else { return };
+        let cid = o.borrow().class_id as usize;
+        if let Some((decl, hint)) = prop_type_decl(&self.classes, cid, name) {
+            self.register_typed_ref(cell, &o, decl, name, hint);
+        }
+    }
 }

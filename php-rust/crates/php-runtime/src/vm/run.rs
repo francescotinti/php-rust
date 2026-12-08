@@ -7147,6 +7147,7 @@ impl<'m> super::Vm<'m> {
             .frames[top]
             .ext_opt_mut()
             .map(|e| std::mem::take(&mut e.guard_release));
+        let magic_chk = guard.as_deref().filter(|g| !g.is_empty()).map(|g| self.magic_get_typed_ret(g, top, ret.clone())); // raised after the pop (no __get trace frame)
         // A `clone`-driven `__clone` is finishing: revoke any remaining
         // readonly re-init permission on the copy (PHP 8.3), so writes
         // after the clone — or via a manual `__clone()` — fatal again.
@@ -7228,6 +7229,7 @@ impl<'m> super::Vm<'m> {
                 self.magic_guard.remove(&key);
             }
         }
+        if let Some(r) = magic_chk { ret = r?; }
         if let Some(cell) = ret_cell {
             // Init thunk / discarded magic return: store into the cell;
             // the caller already has (or re-reads) its own value.
@@ -7517,6 +7519,7 @@ impl<'m> super::Vm<'m> {
                         self.register_prop_typed_ref(base, top, &name, &cell);
                     }
                 }
+                [.., FieldStep::Prop(_)] => self.register_chain_typed_ref(base, top, &steps, &cell),
                 _ => {}
             }
             Ok(cell)
