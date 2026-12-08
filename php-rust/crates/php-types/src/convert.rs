@@ -201,7 +201,13 @@ pub fn to_zstr(v: &Zval, diags: &mut Diags) -> ZStr {
         Zval::Long(l) => PhpStr::from_i64(*l),
         // NAN converts silently here (oracle: null . NAN); the explicit
         // (string) cast warns — see to_zstr_cast.
-        Zval::Double(d) => PhpStr::new(double_to_echo(*d)),
+        Zval::Double(d) => {
+            if d.is_nan() {
+                // PHP 8.5: every NAN-to-string conversion warns.
+                diags.push(Diag::Warning("unexpected NAN value was coerced to string".to_string()));
+            }
+            PhpStr::new(double_to_echo(*d))
+        }
         Zval::Str(s) => s.clone(),
         Zval::Array(_) => {
             diags.push(Diag::Warning("Array to string conversion".to_string()));
@@ -249,13 +255,6 @@ pub fn to_zstr(v: &Zval, diags: &mut Diags) -> ZStr {
 /// Explicit (string) cast: like to_zstr but NAN warns
 /// (oracle: "Warning: unexpected NAN value was coerced to string").
 pub fn to_zstr_cast(v: &Zval, diags: &mut Diags) -> ZStr {
-    if let Zval::Double(d) = v {
-        if d.is_nan() {
-            diags.push(Diag::Warning(
-                "unexpected NAN value was coerced to string".to_string(),
-            ));
-        }
-    }
     to_zstr(v, diags)
 }
 

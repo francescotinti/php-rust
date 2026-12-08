@@ -1537,6 +1537,7 @@ impl<'m> Vm<'m> {
         }
         if func.has_hints {
             let strict = caller_strict;
+            let d0 = self.diags.len();
             for i in 0..func.n_params as usize {
                 if Some(i as Slot) == func.variadic_slot {
                     continue;
@@ -1581,6 +1582,8 @@ impl<'m> Vm<'m> {
                     }
                 }
             }
+            // Zend's RECV ops carry the declaration line: so do their coercion warnings.
+            if self.diags.len() > d0 { self.mark_pending_diag_lines(d0, func.line); }
         }
         // The variadic pack (`T ...$rest`): each collected element is checked /
         // coerced against the element hint at its true call-argument position — the

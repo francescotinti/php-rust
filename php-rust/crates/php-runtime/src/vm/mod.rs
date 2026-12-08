@@ -18793,7 +18793,7 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
         // stored properties copy over verbatim — *raw* storage keys, so a private
         // surfaces as its mangled `\0Class\0name`, exactly PHP — and a scalar
         // wraps into a single `[0 => v]` element (mirrors `eval::array_cast`).
-        CastKind::Array => match a.deref_clone() {
+        CastKind::Array => match a.deref_clone() { f @ Zval::Double(_) if matches!(f, Zval::Double(x) if x.is_nan()) => { d.push(Diag::Warning("unexpected NAN value was coerced to array".into())); let mut arr = PhpArray::new(); arr.insert(Key::Int(0), f); Zval::Array(Rc::new(arr)) }
             arr @ Zval::Array(_) => arr,
             Zval::Null | Zval::Undef => Zval::Array(Rc::new(PhpArray::new())),
             Zval::Object(o) => {

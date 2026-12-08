@@ -486,6 +486,11 @@ fn format_one(conv: u8, arg: &Zval, spec: &Spec, diags: &mut Diags) -> Vec<u8> {
             let n = convert::to_long_cast(arg, diags);
             vec![n as u8]
         }
+        // php_sprintf_appenddouble: NaN / [-]INF ignore width, sign flag and padding.
+        b'f' | b'F' | b'e' | b'E' | b'g' | b'G' | b'h' | b'H' if !convert::to_double(arg).is_finite() => {
+            let v = convert::to_double(arg);
+            if v.is_nan() { b"NaN".to_vec() } else if v < 0.0 { b"-INF".to_vec() } else { b"INF".to_vec() }
+        }
         b'f' | b'F' => {
             let v = convert::to_double(arg);
             let prec = spec.precision.unwrap_or(6).max(0) as usize;

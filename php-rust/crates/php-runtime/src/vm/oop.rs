@@ -937,6 +937,7 @@ impl<'m> Vm<'m> {
     /// is an empty stdClass; a scalar becomes `stdClass { scalar: v }`. Mirrors
     /// `eval::object_cast`.
     pub(super) fn object_cast(&mut self, v: Zval) -> Result<Zval, PhpError> {
+        if matches!(v.deref_clone(), Zval::Double(d) if d.is_nan()) { self.diags.push(Diag::Warning("unexpected NAN value was coerced to object".into())); }
         match v.deref_clone() {
             // Any object-flavoured value passes through unchanged: in PHP
             // `(object)$o` on an object (closures and generators included) is

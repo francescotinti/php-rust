@@ -783,6 +783,8 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
             spaces(out, indent);
             out.extend_from_slice(b")\n");
         }
+        // print_r never warns on NAN (GH-23662): format doubles directly.
+        Zval::Double(_) => out.extend_from_slice(convert::to_zstr(v, &mut Vec::new()).as_bytes()),
         scalar => out.extend_from_slice(convert::to_zstr(scalar, ctx.diags).as_bytes()),
     }
 }

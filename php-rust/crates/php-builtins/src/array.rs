@@ -392,6 +392,10 @@ pub fn settype(var: &mut Zval, args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
         PhpError::ArgumentCountError("settype() expects exactly 2 arguments, 1 given".into())
     })?;
     let lc = convert::to_zstr(ty, ctx.diags).as_bytes().to_ascii_lowercase();
+    // PHP 8.5: NAN converted to null/array/object warns (bool/string/int warn in their casts).
+    if matches!(var.deref_clone(), Zval::Double(d) if d.is_nan()) && matches!(lc.as_slice(), b"null" | b"array") {
+        ctx.diags.push(php_types::Diag::Warning(format!("unexpected NAN value was coerced to {}", String::from_utf8_lossy(&lc))));
+    }
     let new = match lc.as_slice() {
         b"int" | b"integer" => Zval::Long(convert::to_long_cast(var, ctx.diags)),
         b"float" | b"double" => Zval::Double(convert::to_double(var)),
