@@ -1172,7 +1172,7 @@ struct Lowerer<'f> {
     /// Monotonic counter for the synthetic temp slots that array destructuring
     /// (`[$a,$b] = …`) stashes its right-hand side into (step 51). Names use a `@`
     /// prefix, which no PHP variable can have, so they never collide with locals.
-    list_temp: u32,
+    list_temp: u32, fin_scopes: Vec<(Vec<Box<[u8]>>, Vec<(Box<[u8]>, Line)>)>, // labels / gotos (lines) inside each enclosing `finally` body
     /// Anonymous classes (`new class {…}`, step 51) discovered while lowering
     /// expressions, with their synthetic `class@anonymous…` names. Appended to
     /// `classes` (and registered in `class_index`) after the main pass, so they get
@@ -1285,7 +1285,7 @@ impl<'f> Lowerer<'f> {
             promoted: Vec::new(),
             hook_prop: None,
             hook_backed: false,
-            list_temp: 0,
+            list_temp: 0, fin_scopes: Vec::new(),
             anon_classes: Vec::new(),
             anon_count: 0,
             const_attributes: Vec::new(),

@@ -461,7 +461,18 @@ impl<'f> Lowerer<'f> {
                     });
                 }
                 let finally = match &node.finally_clause {
-                    Some(f) => self.lower_stmts(f.block.statements.as_slice())?,
+                    Some(f) => {
+                        self.fin_scopes.push((Vec::new(), Vec::new()));
+                        let body = self.lower_stmts(f.block.statements.as_slice());
+                        let (labels, gotos) = self.fin_scopes.pop().expect("finally scope");
+                        let body = body?;
+                        // zend_resolve_goto_label: a goto may not leave a finally body.
+                        if let Some((_, l)) = gotos.iter().find(|(g, _)| !labels.contains(g)) {
+                            return Err(LowerError::Fatal { message: "jump out of a finally block is disallowed".into(), line: *l });
+                        }
+                        if let Some(outer) = self.fin_scopes.last_mut() { outer.0.extend(labels); outer.1.extend(gotos); }
+                        body
+                    }
                     None => Vec::new(),
                 };
                 StmtKind::Try {
@@ -476,9 +487,11 @@ impl<'f> Lowerer<'f> {
             // jump into a loop/switch) is checked in a later compile-time pass
             // over the lowered body; here we just record the marker / jump.
             Statement::Goto(node) => {
+                if let Some(f) = self.fin_scopes.last_mut() { f.1.push((node.label.value.into(), line)); }
                 StmtKind::Goto(node.label.value.to_vec().into_boxed_slice())
             }
             Statement::Label(node) => {
+                if let Some(f) = self.fin_scopes.last_mut() { f.0.push(node.name.value.into()); }
                 StmtKind::Label(node.name.value.to_vec().into_boxed_slice())
             }
 

@@ -235,16 +235,32 @@ impl<'m> Vm<'m> {
     }
 
     /// Zend's `zend_exception_set_previous`: `old` becomes the `previous` of
-    /// the last exception in `new`'s chain (unless already in it).
+    /// the last exception in `new`'s chain — unless `old` is already in it, or
+    /// some link of that chain is already one of `old`'s ancestors (a cycle).
     fn chain_previous(&mut self, new: &Zval, old: Zval) {
         let (Zval::Object(n), Zval::Object(o)) = (new, &old) else { return };
+        // The fiber-destroy sentinel (the Fiber object itself) is Zend's
+        // graceful-exit marker: never chained.
+        if o.borrow().class_name.as_bytes().eq_ignore_ascii_case(b"Fiber") { return; }
+        let prev_of = |vm: &mut Self, x: &Rc<RefCell<Object>>| {
+            let key = vm.host_prop_key(x.borrow().class_id as usize, b"previous");
+            let p = x.borrow().props.get(key.as_slice()).cloned();
+            (key, p)
+        };
+        let mut ancestors = Vec::new();
+        let mut anc = o.clone();
+        for _ in 0..10_000 {
+            match prev_of(self, &anc).1 {
+                Some(Zval::Object(x)) => { ancestors.push(x.clone()); anc = x; }
+                _ => break,
+            }
+        }
         let mut cur = n.clone();
         for _ in 0..10_000 {
-            if Rc::ptr_eq(&cur, o) {
+            if Rc::ptr_eq(&cur, o) || ancestors.iter().any(|a| Rc::ptr_eq(a, &cur)) {
                 return;
             }
-            let key = self.host_prop_key(cur.borrow().class_id as usize, b"previous");
-            let next = cur.borrow().props.get(key.as_slice()).cloned();
+            let (key, next) = prev_of(self, &cur);
             match next {
                 Some(Zval::Object(x)) => cur = x,
                 _ => {
@@ -302,6 +318,17 @@ impl<'m> Vm<'m> {
                 .iter()
                 .find(|r| faulting >= r.start as usize && faulting < r.end as usize)
                 .copied();
+            // Thrown inside a finally body with a parked exception: unless a try
+            // nested in that body handles it, the parked one becomes `previous`.
+            let in_finally = self.frames[top].ext_opt_mut().is_some_and(|x| x.pending_throw.is_some())
+                .then(|| super::finally_chain::finally_body_at(self.frames[top].func, faulting)).flatten();
+            if let Some((fs, fe)) = in_finally {
+                if !region.is_some_and(|r| (r.start as usize) >= fs && (r.start as usize) < fe) {
+                    if let Some(old) = self.frames[top].ext_opt_mut().and_then(|x| x.pending_throw.take()) {
+                        self.chain_previous(&obj, old);
+                    }
+                }
+            }
             if let Some(r) = region {
                 // Caught: any earlier "uncaught" trace stashed by a deeper unwind is
                 // void (the exception is handled after all).
@@ -352,9 +379,7 @@ impl<'m> Vm<'m> {
                 } else {
                     // A new in-flight exception supersedes any exception parked by
                     // an earlier finally in this frame (e.g. a finally that threw).
-                    if let Some(old) =
-                        self.frames[top].ext_opt_mut().and_then(|e| e.pending_throw.take())
-                    {
+                    if let Some(old) = self.frames[top].ext_opt_mut().filter(|_| in_finally.is_none()).and_then(|e| e.pending_throw.take()) {
                         self.gc_note(&old);
                     }
                     self.frames[top].stack.push(obj);
@@ -405,6 +430,15 @@ impl<'m> Vm<'m> {
             // leave its property guarded (later writes would silently bypass
             // the hook — XSLTProcessor::$maxTemplateDepth validation).
             let dead = self.frames.pop().expect("unwound frame above floor");
+            // zend_object_store_ctor_failed: a constructor left by an exception
+            // never gets its object's destructor run.
+            if dead.flags.get(super::FrameFlags::NEW_CTOR) {
+                if let Some(Zval::Object(o)) = dead.this.as_ref().filter(|t| object_class_id(t).is_some_and(|c| self.magic_method(c, 0).is_some())) {
+                    let id = o.borrow().id;
+                    self.destructed.insert(id);
+                    o.borrow().gc.set_destructed(true);
+                }
+            }
             if let Some(e) = dead.ext() {
                 for key in &e.guard_release {
                     self.magic_guard.remove(key);

@@ -4313,7 +4313,7 @@ impl<'m> super::Vm<'m> {
                     let fused = {
                         let f = &self.frames[top];
                         f.func.ret_shape == 0
-                            && f.flags.bits() == 0
+                            && f.flags.bits() & !FrameFlags::NEW_CTOR == 0
                             && f.ret_cell.is_none()
                             && f.iters.is_empty()
                             && f.ext.is_none()
@@ -5737,6 +5737,7 @@ impl<'m> super::Vm<'m> {
                     frame.this = Some(this);
                     frame.class = Some(class);
                     frame.static_class = Some(lsb);
+                    frame.flags.set(FrameFlags::NEW_CTOR, true);
                     self.enter_callee(frame)?;
                 }
                 Op::InstanceOf { class } => {

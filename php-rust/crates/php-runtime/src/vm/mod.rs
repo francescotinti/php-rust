@@ -46,7 +46,7 @@ use crate::hir::{
 
 mod arrays;
 mod native_frame;
-mod offset_err; mod key_diag; mod settype_vm; mod iter_ref;
+mod offset_err; mod key_diag; mod settype_vm; mod iter_ref; mod finally_chain;
 use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
@@ -2697,7 +2697,7 @@ impl FrameFlags {
     const RET_DEREF: u8 = 1 << 3;
     const INIT_PROPS: u8 = 1 << 4;
     const CLONE_INIT: u8 = 1 << 5;
-    const IN_DESTRUCTOR: u8 = 1 << 6;
+    const IN_DESTRUCTOR: u8 = 1 << 6; const NEW_CTOR: u8 = 1 << 7; // the constructor call of a `new` (a throw marks the object destructed)
 
     #[inline]
     fn get(self, mask: u8) -> bool {

@@ -1652,7 +1652,7 @@ impl<'m> Vm<'m> {
     pub(super) fn ret_hint_exact(&self, top: usize) -> bool {
         let f = &self.frames[top];
         // The structural admission of the fused return (run_loop, `Op::Ret`), shape apart.
-        if !(top > 0 && f.flags.bits() == 0 && f.ret_cell.is_none() && f.iters.is_empty() && f.ext.is_none() && f.dyn_vars.is_none()) {
+        if !(top > 0 && f.flags.bits() & !FrameFlags::NEW_CTOR == 0 && f.ret_cell.is_none() && f.iters.is_empty() && f.ext.is_none() && f.dyn_vars.is_none()) {
             return false;
         }
         let (Some(hint), Some(v)) = (f.func.ret_hint.as_ref(), f.stack.last()) else { return false };
