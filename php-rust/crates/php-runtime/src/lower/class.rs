@@ -1330,7 +1330,7 @@ impl<'f> Lowerer<'f> {
                 PropertyItem::Abstract(a) => (&a.variable, None),
                 PropertyItem::Concrete(c) => (&c.variable, Some(self.lower_expr(c.value)?)),
             };
-            let name: Box<[u8]> = strip_dollar(var.name).into();
+            let name: Box<[u8]> = strip_dollar(var.name).into(); let mut default = default; if let Some(d) = default.as_mut().filter(|_| matches!(self.lower_prop_hint(plain.hint.as_ref(), &None), Some(crate::hir::TypeHint { kind: crate::hir::HintKind::Scalar(crate::hir::ScalarType::Float), .. }))) { if let ExprKind::Int(n) = d.kind { d.kind = ExprKind::Float(n as f64); } } // `float $f = 2` stores 2.0 (compile-time coercion)
             if is_static {
                 static_out.push(crate::hir::StaticPropDecl {
                     name,

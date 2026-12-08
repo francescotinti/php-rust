@@ -7167,6 +7167,8 @@ impl<'m> super::Vm<'m> {
             {
                 let cc = self.classes[cid];
                 if cc.props_template.0.get().is_none() {
+                    let o = Rc::clone(o);
+                    self.check_prop_init_types(cid, &o)?;
                     let _ = cc.props_template.0.set(o.borrow().props.clone());
                 }
             }

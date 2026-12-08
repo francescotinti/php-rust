@@ -46,7 +46,7 @@ use crate::hir::{
 
 mod arrays;
 mod native_frame;
-mod offset_err; mod key_diag; mod settype_vm; mod iter_ref; mod finally_chain; mod gen_iter;
+mod offset_err; mod key_diag; mod settype_vm; mod iter_ref; mod finally_chain; mod gen_iter; mod prop_init_check;
 use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
