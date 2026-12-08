@@ -129,8 +129,9 @@ impl<'m> Vm<'m> {
             let v = std::mem::replace(&mut slots[i], Zval::Null);
             self.gc_note_dying(&v);
             drop(v);
-            if let (Some(c), true) = (caller, self.gc_probe_mark < self.gc_buf.len()) {
-                r = match (r, self.gc_ret_probe(c)) {
+            let reaped = if self.gen_dying.is_empty() { Ok(()) } else { self.gen_reap() };
+            if let (Some(c), true) = (caller, reaped.is_err() || self.gc_probe_mark < self.gc_buf.len()) {
+                r = match (r, reaped.and_then(|()| self.gc_ret_probe(c))) {
                     (Err(PhpError::Thrown(Zval::Object(o))), Err(PhpError::Thrown(Zval::Object(n)))) => {
                         self.set_previous(&n, &o, Zval::Object(o.clone()));
                         Err(PhpError::Thrown(Zval::Object(n)))
@@ -138,6 +139,105 @@ impl<'m> Vm<'m> {
                     (Err(e), _) | (Ok(()), Err(e)) => Err(e),
                     (Ok(()), Ok(())) => Ok(()),
                 };
+            }
+        }
+        r
+    }
+
+    /// A generator noted with ONE holder left, the one that is letting go: whether it really dies is known only once
+    /// that holder is gone, so it waits in `gen_dying` (the idle flag stays down) for `gen_reap`. What it last yielded
+    /// dies with it, unseen: a copy waits with it, to be noted after its frame.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn gen_note_dying(&mut self, g: &Rc<RefCell<GenState>>) {
+        let (id, vals) = { let b = g.borrow(); (b.id, [b.cur_key.clone(), b.cur_val.clone(), b.ret.clone()]) };
+        self.gen_dying.push((id, Rc::downgrade(g), vals));
+        self.gc_refresh_idle();
+    }
+
+    /// The generators of `gen_dying` that did die: the frame each left suspended is released like a frame that returns
+    /// (its locals were held until shutdown on every pin). The others were only passed on. The first error a `finally`
+    /// raised while its generator was being closed is the outcome; the rest are still reaped.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn gen_reap(&mut self) -> Result<(), PhpError> {
+        let mut r = Ok(());
+        for (id, w, vals) in std::mem::take(&mut self.gen_dying) {
+            if w.strong_count() == 0 {
+                let x = self.gen_reap_one(id, vals);
+                r = r.and(x);
+            }
+        }
+        r
+    }
+
+    fn gen_reap_one(&mut self, id: u32, vals: [Zval; 3]) -> Result<(), PhpError> {
+        let (mut r, mut own) = (Ok(()), true);
+        if let Some(mut frame) = self.generators.remove(&id) {
+            // The generator it was delegating to (`yield from`) goes first, as in Zend (what it last yielded is its own).
+            match frame.ext_opt_mut().and_then(|e| e.yield_from.take()) {
+                Some(super::YieldFromState::Gen { rc, .. }) if Rc::strong_count(&rc) == 1 => {
+                    let (iid, ivals) = { let b = rc.borrow(); (b.id, [b.cur_key.clone(), b.cur_val.clone(), b.ret.clone()]) };
+                    drop(rc);
+                    r = self.gen_reap_one(iid, ivals);
+                    own = false;
+                }
+                Some(super::YieldFromState::Array { entries, .. }) => entries.iter().for_each(|(k, v)| { self.gc_note(k); self.gc_note(v); }),
+                _ => {}
+            }
+            // Suspended inside a `try` with a `finally`: the finally blocks run, as for a `return` at the `yield`
+            // (Zend's zend_generator_dtor_storage); a `yield` reached meanwhile is an Error raised at it.
+            let at = frame.ip.saturating_sub(1);
+            match frame.func.exc_table.iter().find(|r| r.is_finally && at >= r.start as usize && at < r.end as usize).copied() {
+                Some(reg) => {
+                    while let Some(v) = frame.stack.pop() {
+                        self.gc_note_dying(&v);
+                    }
+                    while frame.iters.len() > reg.iters as usize {
+                        let it = frame.iters.pop().expect("iterator above the try");
+                        self.gc_note_iter(&it);
+                    }
+                    let base = self.frames.len();
+                    self.frames.push(frame);
+                    self.park(base, super::Transfer::Return(Zval::Null));
+                    self.frames[base].ip = reg.target as usize;
+                    let mut inject = None;
+                    let out = loop {
+                        let step = match inject.take() { Some(e) => Err(e), None => self.run_loop(base) };
+                        match step {
+                            Ok(super::RunExit::Returned(v)) => break Ok(Some(v)),
+                            Ok(super::RunExit::Yielded { value, .. }) => {
+                                self.gc_note_dying(&value);
+                                let Some(f) = self.generators.remove(&id) else { break Ok(None) };
+                                self.frames.push(f);
+                                inject = Some(PhpError::Error("Cannot yield from finally in a force-closed generator".to_string()));
+                            }
+                            Ok(_) => break Ok(None),
+                            Err(e) => match self.unwind(e, base) {
+                                None => continue,
+                                Some(e) => break Err(e),
+                            },
+                        }
+                    };
+                    match out {
+                        Ok(Some(v)) => self.gc_note_dying(&v),
+                        Ok(None) => {}
+                        Err(e) => {
+                            let dead = self.frames.pop().expect("dead generator frame");
+                            self.kill_unwound(dead);
+                            r = r.and(Err(e));
+                        }
+                    }
+                }
+                None => {
+                    self.gc_note_frame(&mut frame);
+                    self.recycle_frame(frame);
+                }
+            }
+        }
+        if own {
+            for v in vals {
+                self.gc_note_dying(&v);
             }
         }
         r

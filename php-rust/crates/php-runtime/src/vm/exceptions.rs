@@ -289,10 +289,16 @@ impl<'m> Vm<'m> {
         p.transfers.pop_if(|t| t.0 >= start).map(|t| t.1)
     }
 
-    /// The exceptions a dying frame still held parked lose their holder (out of line: `gc_note_frame` runs at every return).
+    /// What a dying frame still held parked loses its holder (out of line: `gc_note_frame` runs at every return): the
+    /// return values a later `return` superseded (Zend frees them at the leave, before the locals), then the exceptions.
     #[cold]
     #[inline(never)]
     pub(super) fn gc_note_parked(&mut self, p: &Parked) {
+        for (_, t) in &p.transfers {
+            if let super::Transfer::Return(v) = t {
+                self.gc_note_dying(v);
+            }
+        }
         for (_, x) in &p.throws {
             self.gc_note_dying(x);
         }

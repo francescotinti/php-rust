@@ -1288,3 +1288,40 @@ t(6,function(){ return fi(1); });
 #6 !lg0!a=1|"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_ninth_matrix_an_abandoned_generator_dies_with_its_finally_and_its_locals_stays_cured() {
+    let script = r##"class D { public $n; function __construct($n){ $this->n=$n; } function __destruct(){ echo '~',$this->n; } }
+function g8($t){ $l=new D('l'.$t); try { yield new D('y'.$t); yield 2; } finally { echo '[fin',$t,']'; } }
+function in2() { $l = new D('i'); try { yield 1; yield 2; } finally { echo '(fi)'; } }
+function out2() { $l = new D('o'); try { yield from in2(); } finally { echo '(fo)'; } }
+function out4() { try { try { yield 1; } finally { echo '(f1)'; yield 9; echo '(f1b)'; } } finally { echo '(f2)'; } }
+function f2(){ echo 'b1'; try { return new D('c2'); } finally { try { return 'd3'; } finally { echo 'F'; } } }
+function t($n,$f){ echo "#$n "; try { $f(); } catch(Throwable $e){ echo '|',get_class($e),':',$e->getMessage(); } echo "|\n"; }
+t(1,function(){ foreach(g8(1) as $v){ break; } echo 'end'; });
+t(2,function(){ $g=g8(2); $g->current(); unset($g); echo 'end'; });
+t(3,function(){ g8(3)->current(); echo 'end'; });
+t(4,function(){ $g=g8(4); $g->current(); echo 'mid'; $g->next(); echo 'end'; });
+t(5,function(){ $o=new stdClass; $o->g=g8(5); $o->g->current(); $o=null; echo 'end'; });
+t(6,function(){ $g = out2(); $g->current(); unset($g); echo 'G'; });
+t(7,function(){ $g = out4(); $g->current(); unset($g); echo 'G'; });
+t(8,function(){ $r = f2(); echo '|', $r; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 [fin1]~l1end~y1|
+#2 [fin2]~l2~y2end|
+#3 [fin3]~l3~y3end|
+#4 mid~y4end[fin4]~l4|
+#5 [fin5]~l5~y5end|
+#6 (fi)~i(fo)~oG|
+#7 (f1)(f2)|Error:Cannot yield from finally in a force-closed generator|
+#8 b1F~c2|d3|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

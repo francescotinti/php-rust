@@ -138,18 +138,22 @@ impl<'m> Vm<'m> {
                     }
                     GenKey::Keyed(z) | GenKey::Verbatim(z) => z,
                 };
-                gs.cur_key = resolved;
-                gs.cur_val = value;
+                let old = (std::mem::replace(&mut gs.cur_key, resolved), std::mem::replace(&mut gs.cur_val, value));
                 gs.status = GenStatus::Suspended;
+                drop(gs);
+                self.gc_note_dying(&old.0); // what the previous `yield` handed out dies here when no one kept it
+                self.gc_note_dying(&old.1);
                 Ok(())
             }
             Ok(RunExit::Returned(v)) => {
                 // The body returned; `Op::Ret` already popped the generator frame.
                 let mut gs = gs_rc.borrow_mut();
                 gs.ret = v;
-                gs.cur_key = Zval::Null;
-                gs.cur_val = Zval::Null;
+                let old = (std::mem::replace(&mut gs.cur_key, Zval::Null), std::mem::replace(&mut gs.cur_val, Zval::Null));
                 gs.status = GenStatus::Done;
+                drop(gs);
+                self.gc_note_dying(&old.0);
+                self.gc_note_dying(&old.1);
                 Ok(())
             }
             Ok(RunExit::Suspended { .. }) => {

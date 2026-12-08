@@ -286,14 +286,9 @@ impl Zval {
             // the Hoare/Stogov conflict dissolves at the call sites — the
             // enforcing assert lives in the descend, on the never-nested
             // invariant).
-            Zval::Object(_) | Zval::Ref(_) | Zval::Array(_) | Zval::Closure(_) => true,
+            Zval::Object(_) | Zval::Ref(_) | Zval::Array(_) | Zval::Closure(_) | Zval::Generator(_) => true,
             // Refcounted but NEVER collectable in Zend (no GC_MAY_LEAK).
             Zval::Str(_) | Zval::Resource(_) => false,
-            // Generator: an object in Zend, NOT noted today — the documented
-            // PRE-existing hole A-HO-103-2 (backlog: birth-track evidence or
-            // fixture). Explicit here so the hole is a named decision, not a
-            // wildcard accident.
-            Zval::Generator(_) => false,
             // Non-refcounted scalars / never-owning placeholders.
             Zval::Undef
             | Zval::Null

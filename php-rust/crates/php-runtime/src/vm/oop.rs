@@ -1345,6 +1345,7 @@ impl<'m> Vm<'m> {
             let result =
                 if deref && matches!(result, Zval::Ref(_)) { result.deref_clone() } else { result };
             self.frames[top].stack.push(result);
+            self.gc_note(&this); // a temporary receiver (`gen()->current()`) dies here
             return Ok(());
         }
         // A `Fiber` instance's methods (start/resume/getReturn/is*) are dispatched

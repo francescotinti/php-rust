@@ -798,7 +798,7 @@ pub fn vm_new<'m>(
         gc_idle: [true; 2],
         gc_light_demoted: HashSet::default(),
         shutdown_fns: Vec::new(),
-        generators: HashMap::default(),
+        generators: HashMap::default(), gen_dying: Vec::new(),
         fibers: HashMap::default(),
         fiber_stack: Vec::new(),
         fiber_class_id: module.class_index.get(&b"fiber"[..]).copied(),
@@ -3435,7 +3435,7 @@ pub struct Vm<'m> {
     /// onto the main `frames` stack while running (resumed), and parked back on
     /// `yield`. This side-table is what lets a generator be a frame *outside* the
     /// call stack without the tree-walker's `corosensei`/`unsafe`.
-    generators: HashMap<u32, Frame<'m>>,
+    generators: HashMap<u32, Frame<'m>>, gen_dying: Vec<(u32, std::rc::Weak<RefCell<GenState>>, [Zval; 3])>, // (noted with one holder left: vm/gc_probe `gen_reap`)
     /// Suspended fiber state (GEN-4), keyed by the fiber's object handle id. An
     /// entry exists once the fiber has been started; its `parked` segment holds
     /// the whole suspended call stack while the fiber is `Suspended`.
@@ -4061,18 +4061,15 @@ impl<'m> Vm<'m> {
                     self.gc_root_clo(cl);
                 }
             }
-            // No wildcard (A-HO-103-1): a new Zval variant must be CLASSIFIED
-            // here and in `Zval::is_gc_container` — the guard above means
-            // these arms are unreachable, but listing them keeps the compiler
-            // as the tripwire. Generator is the named pre-existing hole
-            // (A-HO-103-2, backlog).
+            Zval::Generator(g) => if Rc::strong_count(g) == 1 { self.gen_note_dying(g) }, // (hole A-HO-103-2 closed, S-195 p.66)
+            // No wildcard (A-HO-103-1): a new Zval variant must be CLASSIFIED here and in `Zval::is_gc_container` — the
+            // guard above means these arms are unreachable, but listing them keeps the compiler as the tripwire.
             Zval::Undef
             | Zval::Null
             | Zval::Bool(_)
             | Zval::Long(_)
             | Zval::Double(_)
             | Zval::Str(_)
-            | Zval::Generator(_)
             | Zval::Resource(_)
             | Zval::WeakHandle(_)
             | Zval::ArgPlace(_) => {}
@@ -4154,7 +4151,8 @@ impl<'m> Vm<'m> {
         // scheduled destructor's throw). See `gc_idle`, s176-criterio-flag.md.
         #[cfg(feature = "census-time")]
         let _ct = census_time::scope(census_time::Class::Sweep);
-        let r = self.gc_sweep_body(resume, main);
+        let mut r = self.gc_sweep_body(resume, main);
+        while r.is_ok() && !self.gen_dying.is_empty() { r = self.gen_reap().and_then(|()| self.gc_sweep_body(resume, main)); } // a generator the sweep itself released
         self.gc_refresh_idle();
         r
     }
@@ -4163,6 +4161,7 @@ impl<'m> Vm<'m> {
     /// the `gc_idle` refresh.
     fn gc_sweep_body(&mut self, resume: Option<(usize, usize)>, main: bool) -> Result<(), PhpError> {
         if resume.is_some_and(|(top, _)| self.gc_flight_holds(top)) { return Ok(()); }
+        if !self.gen_dying.is_empty() { self.gen_reap()?; }
         #[cfg(feature = "gc-census")]
         gc_census::sweep(main);
         #[cfg(feature = "mem-census")]
@@ -4733,9 +4732,9 @@ impl<'m> Vm<'m> {
                     self.gc_note(cv);
                 }
             }
-            // `ByRef` aliases a frame slot; `Gen` holds a generator whose frame is
-            // tracked separately — neither owns a value to release here.
-            IterState::ByRef { .. } | IterState::Gen { .. } => {}
+            IterState::Gen { rc, .. } => if Rc::strong_count(rc) == 1 { self.gen_note_dying(rc) }, // the loop was its last holder
+            // `ByRef` aliases a frame slot: it owns no value to release here.
+            IterState::ByRef { .. } => {}
         }
     }
 
@@ -5218,7 +5217,7 @@ impl<'m> Vm<'m> {
     /// main sweep, collector pressure under the cached bound).
     #[inline]
     fn gc_idle_compute(&self) -> [bool; 2] {
-        let base = self.gc_buf_head >= self.gc_buf.len()
+        let base = self.gc_buf_head >= self.gc_buf.len() && self.gen_dying.is_empty()
             && (!self.gc_enabled
                 || self.gc_cycle_roots.len() + self.gc_ctr_roots.len() < self.gc_sweep_bound);
         [base, base && self.gc_light_demoted.is_empty()]
@@ -22565,9 +22564,9 @@ mod tests {
                 echo f5(1, new D('e1'), new D('e2')); $n = new D('e3'); unset($n); echo '.';"
             ),
             // RE-PINNED 2026-10-22 (cura §3.35): extra args `[e1][e2]` muoiono
-            // al `leave`, PRIMA di `f` (== oracle); il generatore resta a
-            // shutdown (oracle: `[d1][d2]G…`, buco A-HO-103-2 invariato).
-            b"G[d3].[e1][e2]f[e3].[d2][d1]"
+            // al `leave`, PRIMA di `f` (== oracle). RE-PINNED S-195 p.66: il
+            // generatore abbandonato muore all'unset (buco A-HO-103-2 chiuso) == oracle.
+            b"[d1][d2]G[d3].[e1][e2]f[e3]."
         );
     }
 
