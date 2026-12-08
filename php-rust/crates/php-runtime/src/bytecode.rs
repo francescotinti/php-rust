@@ -701,7 +701,7 @@ pub enum Op {
     /// not pushed (the Pop discarded it). Every other effect — hooks,
     /// `__set`, typed/readonly enforcement, gc_note on the displaced value
     /// — is the PropSet arm's own code (const-generic DISCARD entry).
-    PropSetPop { name: Rc<[u8]>, ic: PropIc },
+    PropSetPop { name: Rc<[u8]>, ic: PropIc }, PropSetRecvPop { recv: u16, val: u16, cst: bool, name: Rc<[u8]>, ic: PropIc }, // Recv: fused `LoadSlot(recv); LoadVar(val) | PushConst(val); PropSetPop` (vm/run/dim_fast.rs)
     /// `[] -> [string]` — fused `LoadVar(slot); Stringify` (str/arr key
     /// interpolation): LoadVar warning parity, then the exact Stringify
     /// entry (shared method — `__toString` frames included).
@@ -798,7 +798,7 @@ pub enum Op {
     /// offset); a missing key / non-subscriptable base yields NULL. Read context
     /// is silent in the proof slice (the undefined-key warning rides the
     /// diagnostics-ordering work, like the undefined-variable notice).
-    FetchDim,
+    FetchDim, FetchDimSS { base: u16, key: u16 }, FetchDimSC { base: u16, cidx: u16 }, // SS/SC: fused `LoadVar(base); LoadVar(key) | PushConst(cidx); FetchDim` (vm/run/dim_fast.rs)
     /// `[base, key] -> [v]` — like [`Op::FetchDim`] but isset-aware for the `??`
     /// read context: a not-set leaf (missing array key, or out-of-range /
     /// non-integer string offset) yields NULL rather than `""`, so `$x[k] ?? d`
@@ -1805,6 +1805,7 @@ pub struct ExcRegion {
     pub end: Addr,
     pub target: Addr,
     pub is_finally: bool,
+    pub iters: u32, // foreach iterators open at the try; deeper ones freed on catch (FE_FREE)
 }
 
 /// The root of a mixed property/index write path ([`Op::FieldAssign`] &c.): a
@@ -1928,6 +1929,8 @@ pub struct CompiledStaticProp {
     pub name: Box<[u8]>,
     pub visibility: Visibility,
     pub init: StaticInit,
+    /// Instance properties the class declared before this one (reflection order).
+    pub after: u32, pub hint: Option<crate::hir::TypeHint>, // enforced: vm/static_types.rs
 }
 
 /// A class constant compiled onto a class (same index space as the source
@@ -2188,6 +2191,8 @@ pub struct PropInfo {
     /// The `/** … */` doc comment of the most-derived declaration, for
     /// `ReflectionProperty::getDocComment()` and the class export. `None` if absent.
     pub doc: Option<Box<[u8]>>,
+    /// Abstract hooks of the declaration (`abstract public int $p { get; }`): bit 1 get, 2 set.
+    pub abstract_hooks: u8,
 }
 
 /// A whole compiled program: the script body plus the flat function / closure /

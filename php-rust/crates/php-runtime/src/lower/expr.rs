@@ -88,7 +88,7 @@ impl<'f> Lowerer<'f> {
                         kind: ExprKind::InstanceOf { expr, class },
                     });
                 }
-                let l = Box::new(self.lower_expr(b.lhs)?);
+                let l = Box::new(if matches!(b.operator, BinaryOperator::NullCoalesce(_)) { self.quiet_or_expr(b.lhs, line)? } else { self.lower_expr(b.lhs)? });
                 let r = Box::new(self.lower_expr(b.rhs)?);
                 match b.operator {
                     BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => ExprKind::And(l, r),
@@ -106,7 +106,7 @@ impl<'f> Lowerer<'f> {
                 UnaryPostfixOperator::PostDecrement(_) => self.lower_incdec(u.operand, false, false, line)?,
             },
 
-            Expression::Assignment(a) => {
+            Expression::Assignment(a) => { if matches!(a.operator, AssignmentOperator::Assign(_)) && super::list_order::is_this(a.lhs) { return Err(super::list_order::this_fatal("Cannot re-assign $this", line)); }
                 // `$target = &$source`: reference binding (step 11a). Detect it
                 // up front — `&$source` would otherwise reach the rejected
                 // reference operator. Only bare-variable targets and sources are
@@ -139,7 +139,7 @@ impl<'f> Lowerer<'f> {
                             };
                             return Ok(Expr {
                                 line,
-                                kind: ExprKind::AssignRef { target, source },
+                                kind: ExprKind::AssignRef { target: Box::new(target), source: Box::new(source) },
                             });
                         }
                     }
@@ -256,6 +256,7 @@ impl<'f> Lowerer<'f> {
                 // `[$a, $b] = rhs` / `list($a, $b) = rhs` array destructuring: the
                 // LHS is an array/list *pattern*, only valid with plain `=` (step 51).
                 if let AssignmentOperator::Assign(_) = a.operator {
+                    super::list_mix::check(a.lhs, line)?;
                     match a.lhs {
                         Expression::Array(arr) => {
                             return Ok(Expr {
@@ -333,6 +334,7 @@ impl<'f> Lowerer<'f> {
             // `input |> callable` (PHP 8.5): `callable(input)`, operands evaluated
             // left-to-right. The callable is any expression resolving to a callable
             // (string name, closure, first-class callable, `[obj, m]`).
+            Expression::Pipe(p) if matches!(p.callable, Expression::ArrowFunction(_)) => return Err(LowerError::Fatal { message: "Arrow functions on the right hand side of |> must be parenthesized".into(), line }),
             Expression::Pipe(p) => ExprKind::Pipe {
                 input: Box::new(self.lower_expr(p.input)?),
                 callable: Box::new(self.lower_expr(p.callable)?),
@@ -428,7 +430,7 @@ impl<'f> Lowerer<'f> {
                         Identifier::Qualified(_) => false,
                     };
                 if let Some(kind) = foldable.then(|| resolve_constant(bare)).flatten() {
-                    kind
+                    super::deprecated_consts::wrap(bare, kind, line)
                 } else {
                     // Otherwise a runtime read. An *unqualified* name inside a
                     // namespace resolves to `CURNS\NAME`, falling back to the global
@@ -520,15 +522,13 @@ impl<'f> Lowerer<'f> {
                     Ok(place) => ExprKind::Empty(place),
                     Err(_) => {
                         // `empty(f()['k'])` on a value-access ⟺ `!(f()['k'] ?? null)`
-                        // (missing / null / falsy → empty), evaluating the base once
-                        // via the coalesce path. Any other expression (PHP 5.5+:
-                        // `empty(trim($s))`) is simply `!expr` — it always "exists",
-                        // so only falsiness is tested.
+                        // (missing/null/falsy → empty; base evaluated once). Any other
+                        // expression (`empty(trim($s))`) is `!expr`: only falsiness.
                         let is_value_access = matches!(
                             em.value,
-                            Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
+                            Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_))
                         );
-                        let val = self.lower_expr(em.value)?;
+                        let val = self.quiet_or_expr(em.value, line)?;
                         let operand = if is_value_access {
                             Expr {
                                 line,
@@ -626,7 +626,7 @@ impl<'f> Lowerer<'f> {
                     // Double-quoted strings process `\"` -> `"`.
                     kind: ExprKind::Str(unescape_double_quoted(l.value, true).into()),
                 },
-                StringPart::Expression(e) => self.lower_expr(e)?,
+                StringPart::Expression(e) => self.lower_interp(e)?,
                 StringPart::BracedExpression(b) => self.lower_expr(b.expression)?,
             };
             acc = Expr {
@@ -709,7 +709,7 @@ impl<'f> Lowerer<'f> {
                     };
                     Expr { line, kind: ExprKind::Str(value.into()) }
                 }
-                Seg::Dyn(e) => self.lower_expr(e)?,
+                Seg::Dyn(e) => self.lower_interp(e)?,
             };
             acc = Expr {
                 line,
@@ -812,12 +812,11 @@ impl<'f> Lowerer<'f> {
             P::BitwiseNot(_) => ExprKind::Unary(UnOp::BitNot, Box::new(self.lower_expr(operand)?)),
             P::PreIncrement(_) => self.lower_incdec(operand, true, true, line)?,
             P::PreDecrement(_) => self.lower_incdec(operand, false, true, line)?,
-            P::IntCast(..) | P::IntegerCast(..) => cast(CastKind::Int, self)?,
-            P::FloatCast(..) | P::DoubleCast(..) | P::RealCast(..) => cast(CastKind::Float, self)?,
-            P::StringCast(..) | P::BinaryCast(..) => cast(CastKind::String, self)?,
-            P::BoolCast(..) | P::BooleanCast(..) => cast(CastKind::Bool, self)?,
-            P::ArrayCast(..) => cast(CastKind::Array, self)?,
-            P::ObjectCast(..) => cast(CastKind::Object, self)?,
+            P::IntegerCast(..) | P::DoubleCast(..) | P::BinaryCast(..) | P::BooleanCast(..) => { let (old, new, k) = match op { P::IntegerCast(..) => ("integer", "int", CastKind::Int), P::DoubleCast(..) => ("double", "float", CastKind::Float), P::BinaryCast(..) => ("binary", "string", CastKind::String), _ => ("boolean", "bool", CastKind::Bool) };
+                self.compile_deprecated(format!("Non-canonical cast ({old}) is deprecated, use the ({new}) cast instead"), line); cast(k, self)? }
+            P::IntCast(..) => cast(CastKind::Int, self)?, P::FloatCast(..) | P::RealCast(..) => cast(CastKind::Float, self)?,
+            P::StringCast(..) => cast(CastKind::String, self)?, P::BoolCast(..) => cast(CastKind::Bool, self)?,
+            P::ArrayCast(..) => cast(CastKind::Array, self)?, P::ObjectCast(..) => cast(CastKind::Object, self)?,
             // `(unset)$x` was removed in PHP 8.0: the exact compile-time fatal.
             // `(void)` (8.5) casts to nothing and is valid only as a statement;
             // as a read it keeps the honest Unsupported.
@@ -1041,7 +1040,7 @@ impl<'f> Lowerer<'f> {
     /// forms added in step 48). `self`/`parent`/`static` and a bare identifier
     /// resolve statically; anything else (`$cls`, `$obj`, `Foo::CONST`, a call,
     /// …) becomes `ClassRef::Dynamic` and is resolved to a class at runtime.
-    fn class_ref_of(&mut self, class: &Expression, _line: Line) -> Result<ClassRef, LowerError> {
+    pub(super) fn class_ref_of(&mut self, class: &Expression, _line: Line) -> Result<ClassRef, LowerError> {
         match class {
             Expression::Self_(_) => Ok(ClassRef::SelfClass),
             Expression::Parent(_) => Ok(ClassRef::Parent),
@@ -1159,7 +1158,7 @@ impl<'f> Lowerer<'f> {
                         let val = self.lower_expr(other)?;
                         return Ok(ExprKind::StaticCall {
                             class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                            method: Box::from(&b"fromCallable"[..]),
+                            method: Box::from(&b"__fcc"[..]),
                             args: vec![val],
                             named: vec![],
                         });
@@ -1185,7 +1184,7 @@ impl<'f> Lowerer<'f> {
                 };
                 Ok(ExprKind::StaticCall {
                     class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                    method: Box::from(&b"fromCallable"[..]),
+                    method: Box::from(&b"__fcc"[..]),
                     args: vec![arr],
                     named: vec![],
                 })
@@ -1204,6 +1203,15 @@ impl<'f> Lowerer<'f> {
                     }
                     ClassRef::SelfClass | ClassRef::Static => match self.cur_class.clone() {
                         Some(c) => Expr { line, kind: ExprKind::Str(c.to_vec().into()) },
+                        // Inside a trait the class is the consumer, known only at
+                        // run time: `self::class` / `static::class` resolve it.
+                        None if self.cur_trait.is_some() => Expr {
+                            line,
+                            kind: ExprKind::ClassConst {
+                                class,
+                                name: Box::from(&b"class"[..]),
+                            },
+                        },
                         None => {
                             return Err(LowerError::Unsupported {
                                 what: "dynamic first-class callable",
@@ -1232,7 +1240,7 @@ impl<'f> Lowerer<'f> {
                 };
                 Ok(ExprKind::StaticCall {
                     class: ClassRef::Named(Box::from(&b"Closure"[..])),
-                    method: Box::from(&b"fromCallable"[..]),
+                    method: Box::from(&b"__fcc"[..]),
                     args: vec![arr],
                     named: vec![],
                 })
@@ -1255,10 +1263,13 @@ impl<'f> Lowerer<'f> {
         line: Line,
     ) -> Result<Vec<Expr>, LowerError> {
         let mut args = Vec::new();
-        let mut saw_spread = false;
+        let (mut saw_spread, mut saw_named) = (false, false);
         for arg in list.arguments.iter() {
             match arg {
                 Argument::Positional(p) if p.ellipsis.is_some() => {
+                    if saw_named {
+                        return Err(LowerError::Fatal { message: "Cannot use argument unpacking after named arguments".into(), line });
+                    }
                     saw_spread = true;
                     let inner = self.lower_expr(p.value)?;
                     args.push(Expr {
@@ -1267,20 +1278,19 @@ impl<'f> Lowerer<'f> {
                     });
                 }
                 Argument::Positional(p) => {
-                    if saw_spread {
-                        return Err(LowerError::Fatal {
-                            message: "Cannot use positional argument after argument unpacking"
-                                .to_string(),
-                            line,
-                        });
+                    if saw_spread || saw_named {
+                        let message = if saw_named { "Cannot use positional argument after named argument" } else { "Cannot use positional argument after argument unpacking" };
+                        return Err(LowerError::Fatal { message: message.to_string(), line });
                     }
                     args.push(self.lower_expr(p.value)?);
                 }
-                Argument::Named(_) => {
-                    return Err(LowerError::Unsupported {
-                        what: "named argument on a dynamic call",
-                        line,
-                    })
+                // `$f(a: 1)` ≡ `$f(...['a' => 1])`: a string key of an unpacked
+                // array binds by name at run time (same left-to-right order).
+                Argument::Named(n) => {
+                    saw_named = true; let key = Some(Expr { line, kind: ExprKind::Str(n.name.value.into()) });
+                    let value = self.lower_expr(n.value)?;
+                    let arr = Expr { line, kind: ExprKind::Array(vec![crate::hir::ArrayElem { key, value, by_ref: false }]) };
+                    args.push(Expr { line, kind: ExprKind::Spread(Box::new(arr)) });
                 }
             }
         }
@@ -1317,7 +1327,7 @@ impl<'f> Lowerer<'f> {
         list: &mago_syntax::ast::ArgumentList,
         line: Line,
     ) -> Result<(Vec<Expr>, Vec<(Box<[u8]>, Expr)>), LowerError> {
-        let mut args = Vec::new();
+        let mut args = Vec::with_capacity(list.arguments.len());
         let mut named: Vec<(Box<[u8]>, Expr)> = Vec::new();
         // Track whether a spread (`...$e`) has appeared: a plain positional after
         // one is a compile-time Fatal, matching PHP (step 40).
@@ -1425,12 +1435,12 @@ impl<'f> Lowerer<'f> {
             Err(e) => {
                 let is_value_access = matches!(
                     v,
-                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
-                );
+                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_)) | Expression::Variable(Variable::Nested(_) | Variable::Indirect(_))
+                ) || super::var_dyn::is_bare_this(v);
                 if !is_value_access {
                     return Err(e);
                 }
-                let val = self.lower_expr(v)?;
+                let val = self.quiet_or_expr(v, line)?;
                 let null = || Box::new(Expr { line, kind: ExprKind::Null });
                 let coalesce =
                     Expr { line, kind: ExprKind::Coalesce(Box::new(val), null()) };
@@ -1447,6 +1457,9 @@ impl<'f> Lowerer<'f> {
         e: &Expression,
         line: Line,
     ) -> Result<Place, LowerError> {
+        if super::var_dyn::is_bare_this(e) { // `isset($this)`: quiet value path (var_dyn.rs)
+            return Err(LowerError::Unsupported { what: "isset($this)", line });
+        }
         if let Expression::Access(Access::StaticProperty(sp)) = e {
             // Only the same-hierarchy keywords guarantee a fatal-free read.
             if matches!(
@@ -1648,6 +1661,12 @@ impl<'f> Lowerer<'f> {
                     steps: Vec::new(),
                 })
             }
+            // Constants, literals and operator results are temporaries: Zend's
+            // compile error (`E::A->value = 1`, `FOO['k'] = 1`).
+            Expression::ConstantAccess(_) | Expression::Literal(_) | Expression::MagicConstant(_) | Expression::Binary(_)
+            | Expression::Access(Access::ClassConstant(_)) | Expression::CompositeString(_) => {
+                Err(LowerError::Fatal { message: "Cannot use temporary expression in write context".into(), line })
+            }
             _ => Err(LowerError::Unsupported {
                 what: "assignment target",
                 line,
@@ -1799,7 +1818,13 @@ impl<'f> Lowerer<'f> {
         // it when `rhs` is an lvalue (a non-place rhs — e.g. `[&$v] = f()` — aliases
         // the value copy instead, with no writeback).
         let src_place = if elements.clone().any(elem_has_ref) {
-            self.lower_place(rhs, line).ok()
+            if super::list_order::has_nullsafe(rhs) { return Err(LowerError::Fatal { message: "Cannot take reference of a nullsafe chain".into(), line }); }
+            let p = self.lower_place(rhs, line).ok();
+            // zend_compile_assign: a by-ref pattern needs a variable or a call.
+            if p.is_none() && !matches!(rhs, Expression::Call(_)) {
+                return Err(LowerError::Fatal { message: "Cannot assign reference to non referenceable value".into(), line });
+            }
+            p
         } else {
             None
         };
@@ -1872,6 +1897,7 @@ impl<'f> Lowerer<'f> {
         src: Option<Place>,
         line: Line,
     ) -> Result<Expr, LowerError> {
+        if super::list_order::is_this(target) { return Err(super::list_order::this_fatal("Cannot re-assign $this", line)); }
         // `[&$x] = …`: bind `$x` as a reference to the source element. When `src`
         // names the real source array element, the reference is promoted there
         // (list-reference writeback); otherwise it aliases the value copy `temp[key]`.
@@ -1884,7 +1910,7 @@ impl<'f> Lowerer<'f> {
                 });
                 return Ok(Expr {
                     line,
-                    kind: ExprKind::AssignRef { target: tgt_place, source },
+                    kind: ExprKind::AssignRef { target: Box::new(tgt_place), source: Box::new(source) },
                 });
             }
         }
@@ -1907,13 +1933,7 @@ impl<'f> Lowerer<'f> {
             _ => {}
         }
         // A leaf lvalue (`$x`, `$a[i]`, `$o->p`) gets a plain assignment.
-        let place = self.lower_place(target, line)?;
-        let kind = if let (PlaceBase::Local(slot), true) = (&place.base, place.steps.is_empty()) {
-            ExprKind::Assign(*slot, Box::new(elem))
-        } else {
-            ExprKind::AssignPlace(place, Box::new(elem))
-        };
-        Ok(Expr { line, kind })
+        self.list_leaf(target, elem, line)
     }
 
     /// `foreach (… as [$a,$b])` / `as list(...)`: when the value target is a list
@@ -1943,11 +1963,11 @@ impl<'f> Lowerer<'f> {
                         kind: crate::hir::StmtKind::Expr(Expr {
                             line,
                             kind: ExprKind::AssignRef {
-                                target: place,
-                                source: Place {
+                                target: Box::new(place),
+                                source: Box::new(Place {
                                     base: PlaceBase::Local(temp),
                                     steps: Vec::new(),
-                                },
+                                }),
                             },
                         }),
                     };
@@ -1976,33 +1996,24 @@ impl<'f> Lowerer<'f> {
             }
             return Ok(None);
         }
-        // A by-reference target inside a `foreach` value pattern (`foreach ($a as
-        // [&$x])`) needs the loop to iterate by reference so the destructure can
-        // write back; that combination is unsupported, so keep the whole test a skip
-        // rather than silently iterating a value copy (no writeback).
-        if target_has_ref(target) {
-            return Err(LowerError::Unsupported { what: "by-reference destructuring", line });
-        }
+        // A `&$x` leaf in the pattern (`foreach ($a as [$x, &$y])`): iterate by
+        // reference into the temp and thread it as the source place, so the
+        // reference binds to the element itself.
+        let by_ref = target_has_ref(target);
         let temp = self.fresh_list_temp();
         let src = Expr { line, kind: ExprKind::Var(temp) };
-        // `foreach` binds the element into `temp` by value, so list-reference
-        // targets inside the pattern have no source place to write back to (passed
-        // as `None`); a `&$x` leaf there stays unsupported via `lower_place`.
+        let sp = by_ref.then(|| Place { base: PlaceBase::Local(temp), steps: Vec::new() });
         let kind = match target {
-            Expression::Array(arr) => {
-                self.destructure_into(arr.elements.iter(), src, None, line)?.kind
-            }
-            Expression::List(l) => self.destructure_into(l.elements.iter(), src, None, line)?.kind,
-            Expression::LegacyArray(la) => {
-                self.destructure_into(la.elements.iter(), src, None, line)?.kind
-            }
+            Expression::Array(arr) => self.destructure_into(arr.elements.iter(), src, sp, line)?.kind,
+            Expression::List(l) => self.destructure_into(l.elements.iter(), src, sp, line)?.kind,
+            Expression::LegacyArray(la) => self.destructure_into(la.elements.iter(), src, sp, line)?.kind,
             _ => unreachable!(),
         };
         let stmt = crate::hir::Stmt {
             line,
             kind: crate::hir::StmtKind::Expr(Expr { line, kind }),
         };
-        Ok(Some((temp, stmt, false)))
+        Ok(Some((temp, stmt, by_ref)))
     }
 }
 

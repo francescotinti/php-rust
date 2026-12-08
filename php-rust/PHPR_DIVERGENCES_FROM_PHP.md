@@ -551,9 +551,12 @@ chiavi engine-hardwired storiche. Divergenze deliberate:
 - `ini_get_all(null)` elenca ~45 direttive, non le ~291 di PHP; un'estensione
   diversa da `session` → warning "cannot be found" anche per estensioni che PHP
   conosce (`Core`, `standard`, …).
-- Le chiavi hardwired (`precision`, …) rifiutano `ini_set`
+- Le chiavi hardwired (…) rifiutano `ini_set`
   (ritorno `false`): meglio un set che fallisce di uno che mente (l'engine non
-  le consulterebbe).
+  le consulterebbe). `precision` e `serialize_precision` sono invece settabili
+  dal 2026-12-07 (formatter in `php_types::dtoa`, thread-local per VM); resta
+  diverso solo il constant folding a compile time di Zend (`1/3 . ""`,
+  `sprintf("%s", M_PI)` stampano sempre con precision 14 in PHP).
 - `include_path` è settabile e viene EMBEDDED nei messaggi di include-failure,
   ma il resolver resta cwd-based: `set_include_path('dir1:dir2')` non estende la
   ricerca (Zend/tests `bug39542`, `exceptions/exception_during_include_stat`
@@ -978,6 +981,9 @@ fixture `wp135-harness/fixtures-ap1.php` s8/s9/s12):
   scrittura non emette la Deprecated «null array offset» 8.5; `$f = false;
   $f[0] = 1` non emette la Deprecated «Automatic conversion of false to
   array» (il valore/verdetto finale è corretto in entrambi i casi).
+  **RISOLTA 2026-12-08** (perf-2): entrambe le Deprecated ora emesse
+  (vm/key_diag.rs), consegnate all'op con la sua riga — risolve anche (c)
+  per i cammini dim.
 - **(c) riga del Deprecated float-key attribuita a uno statement SUCCESSIVO
   (punto di FLUSH del canale diag)**: fixture s8 su una riga sola lo
   mascherava; spezzata (S-136) espone +1 nel probe del revisore (28 vs 27)
@@ -1191,8 +1197,17 @@ dopo), ricevitore temporaneo risorto in una static (`D::take()->m(1)`: cascata `
 prima di «E1:», phpr ora al primo Ret dentro il catch — `getMessage()` — invece che a fine istruzione). Cura di (2):
 nota GC al punto di morte dell'operando (pop dei temp oggetto nei FetchProp/MethodCall su temporaneo, unwind): da
 cercare per NOME nel fail-set congelato prima di toccare il loop caldo.
+**CURATO 2026-12-08 (branch perf-2) il rilascio allo SROTOLAMENTO**: quando `unwind` consegna l'eccezione a un handler
+chiama `gc_ret_probe` (come il `Ret`), quindi i locali dei frame srotolati e i temporanei scartati muoiono PRIMA del
+catch/finally (`[u1]C`, sentinella `frame_drop_order_sentinel_ret_shaping_and_finally` ri-pinnata == oracle); un
+distruttore che lancia lì srotola la nuova eccezione con quella in volo come `previous` (`zend_exception_set_previous`).
 
-### 3.36 `__CLASS__` e `__METHOD__` dentro i metodi di TRAIT (trovata S-187, 2026-11-02, a margine del PR #4)
+### 3.36 (CURATA 2026-12-07) `__CLASS__` e `__METHOD__` dentro i metodi di TRAIT (trovata S-187, 2026-11-02, a margine del PR #4)
+
+Cura (branch perf-2): nei metodi di trait `__CLASS__` si lowera come `self::class`
+(risolto a runtime sulla classe usante), `__METHOD__` e il nome delle closure
+portano il prefisso del trait (`T::m`, `{closure:T::m():N}`). Resta il caso
+limite di una funzione libera dichiarata dentro un metodo di trait.
 
 In PHP le costanti magiche dentro un metodo di trait sono legate alla classe
 USANTE a tempo di binding: `__CLASS__` vale il nome della classe (o enum) che fa
@@ -1340,6 +1355,95 @@ separato dopo la Parte B (leggere `timeout` del contesto, in difetto
 deve riportare 60; sonda bilaterale sull'oracle con server che accetta e tace;
 `file.rs` è al cap LOC ⇒ file nuovo).
 
+### 3.40 🟡 `openssl_*` simmetrico: solo la famiglia AES (trovata 2026-12-06, branch laravel-artisan, cookie cifrati di Laravel)
+
+phpr non linka OpenSSL. `openssl_encrypt`/`openssl_decrypt`/`openssl_cipher_iv_length`/
+`openssl_cipher_key_length` sono implementati in `php-builtins/src/openssl_cipher.rs` sui crate
+`aes` + `ghash` per AES-128/192/256 in ECB, CBC, CFB, CFB1, CFB8, OFB, CTR e GCM (byte-identici
+all'oracle, avvisi compresi: IV corto/lungo/vuoto, chiave corta con `OPENSSL_DONT_ZERO_PAD_KEY`,
+IV GCM di qualunque lunghezza, tag 1..16 byte). Ogni altro cifrario che OpenSSL 3 conosce (CCM, OCB,
+SIV, GCM-SIV, XTS, wrap, CBC-CTS, CBC-HMAC, ChaCha20, DES, Camellia, ARIA, SM4…) risponde
+«Unknown cipher algorithm». `openssl_get_cipher_methods` resta ASSENTE (una lista parziale
+mentirebbe). Repro: `openssl_cipher_iv_length('aes-128-ccm')` → 12 in php, `false` + warning in phpr.
+
+### 3.41 ✅ `htmlentities`/`htmlspecialchars` con `ENT_HTML5` (trovata 2026-12-06, RISOLTA 2026-12-07 con 870dae5a)
+
+Tabelle HTML5 generate in `php-builtins/src/html5_tables.rs`; resta aperto solo il caso dei
+charset non UTF-8.
+
+### 3.42 🟡 Zone abbreviazione vs identificatore con lo stesso nome (trovata 2026-12-07, branch perf-2)
+
+`createFromFormat`/`date_parse_from_format` sono un port di `timelib_parse_from_format`
+(`php-builtins/src/date_pbf.rs`): messaggi/posizioni di getLastErrors, abbreviazioni (`CEST`, `Z`,
+militari) e identificatori case-insensitive sono byte-identici. phpr però conserva di un DateTime
+solo l'etichetta della zona, quindi un nome che è insieme abbreviazione (tipo 2, offset fisso) e
+identificatore IANA (CET, EET, MET, WET; `utc` minuscolo) si risolve sempre come identificatore.
+Repro: `DateTime::createFromFormat('Y-m-d H:i T', '2024-07-05 10:00 cet')->format('P')` → `+01:00`
+in php, `+02:00` in phpr. strtotime/`new DateTime`/`date_parse` riconoscono il token di zona finale
+(abbreviazione o identificatore); `date_parse` con un identificatore minuscolo (`america/new_york`)
+non riproduce ancora gli errori di timelib.
+
+### 3.43 🟡 Parametri by-reference nelle chiamate dinamiche e nelle callback (trovata 2026-12-07, branch perf-2)
+
+Le builtin con primo argomento by-reference (`sort`, `next`, `usort`, `array_walk`, …) funzionano come
+string-callable: `$f($a)` lega la variabile, `call_user_func` avvisa ("must be passed by reference,
+value given") e lavora su una copia, `array_walk($w, 'sort')` passa l'elemento per riferimento
+(`vm/dyn_ref.rs`). Restano tre scarti: (1) `$f(5)` con un parametro by-ref, utente o builtin, in php è
+`Error: f(): Argument #1 ($x) could not be passed by reference`, in phpr esegue sul valore senza
+diagnostica (la chiamata dinamica non distingue un letterale da un valore del trampolino);
+(2) le callback invocate da builtin (`array_map('g', …)`, `array_filter($a, 'end')`) non emettono
+l'avviso "must be passed by reference" di `zend_call_function` (si eviterebbe solo con un controllo
+per chiamata sui percorsi caldi); (3) `current/key/next/prev/reset/end/pos` su un oggetto: php
+emette "Calling X() on an object is deprecated" e scorre la tabella delle proprietà, phpr lancia il
+TypeError (gli oggetti non hanno un cursore interno).
+Anche le builtin con out-parameter (`preg_match` `&$matches`, `similar_text`, `parse_str`, …) sono
+string-callable con il legame by-ref (`dyn_out`). Le tracce non hanno i frame delle funzioni interne
+(`#0 f.php(4): usort(NULL, 1)`, `[internal function]: {closure}` sotto `array_map`): phpr non registra
+frame nativi (aggiornamento 2026-12-07, e3823ea9: un errore di motore sollevato da un builtin chiamato direttamente, `Op::CallBuiltin`, ha ora il frame `#0 file(riga): max(Array)` come Zend; restano senza frame le varianti by-ref/spread/dinamiche, gli host builtin e il chiamante interno di una callback, ad es. `usort`). `preg_split` non controlla il tipo int di `$limit`/`$flags`.
+Lo spread su parametri by-ref (`preg_match(...$args)`, `sort(...$a)`, `g(...$a)` con `g(&$x)`) passa
+per la chiamata per nome: un elemento già riferimento (`[&$m]`) si lega; un elemento semplice in php
+diventa riferimento e riceve il valore (`$c = [1]; g(...$c)` modifica `$c[0]`), in phpr no. Restano
+errore di compilazione le forme miste con un argomento esplicito in posizione by-ref prima dello
+spread (`usort($a, ...$x)`).
+
+### 3.44 🟡 `iconv` `//TRANSLIT` e `iconv_strlen` (trovata 2026-12-07, branch perf-2)
+
+`iconv` è in Rust puro (`php-builtins/src/mbstring.rs`): con `//TRANSLIT` un carattere non
+rappresentabile diventa `?`, mentre php con la iconv di glibc (locale C.UTF-8) traslittera
+(`é` → `e`, `Ærøskøbing €` → `AEroskobing EUR`). Servono le tabelle translit di glibc (o una crate
+di normalizzazione Unicode: decisione del proprietario). `iconv_strlen`/`substr`/`strpos`/`strrpos` e
+`iconv_get/set_encoding` ci sono (`mbstring/iconv_str.rs` + prelude); manca `iconv_mime_encode`. Inoltre
+`rsort($a, SORT_STRING)` con un elemento array non emette gli avvisi "Array to string conversion"
+(il numero dipende dai confronti di zend_sort).
+
+### 3.45 🟡 Classi SPL interne: `Serializable`, ordine delle interfacce, viste di SplFixedArray (trovata 2026-12-07, branch perf-2)
+
+ArrayObject, ArrayIterator, SplObjectStorage e SplDoublyLinkedList non implementano `Serializable`
+(niente `serialize()`/`unserialize()` con i formati `x:i:0;…;m:…`). Per le classi interne
+`class_implements()`/`getInterfaceNames()` seguono l'ordine delle classi utente, non quello di
+`zend_class_implements` (es. ArrayIterator: php `SeekableIterator,Traversable,Iterator,…`). Di
+SplFixedArray, `(array)` e `var_export` non mostrano gli elementi (var_dump/print_r/serialize sì).
+`(new C)[k] = v` compila in phpr, in php è "Cannot use temporary expression in write context".
+
+### 3.46 🟡 PCRE: verbi di newline e limite di backtracking (trovata 2026-12-07, branch perf-2)
+
+I verbi iniziali `(*UTF)`, `(*UTF8)`, `(*UCP)`, `(*LF)`, `(*BSR_UNICODE)`, `(*NO_*)` e `(*LIMIT_*=n)` sono
+riconosciuti (`preg/verbs.rs`); `(*CR)`, `(*CRLF)`, `(*ANYCRLF)`, `(*ANY)`, `(*NUL)`, `(*BSR_ANYCRLF)` e
+`(*NOTEMPTY…)` no: il pattern non compila (false). Con `/u` le classi POSIX sono Unicode come con PCRE2_UCP,
+salvo le negazioni multi-proprietà (`[:^alnum:]`, `[:^word:]`, `[:^blank:]`), che restano ASCII. I motori Rust
+non fanno backtracking catastrofico: dove php esaurisce `pcre.backtrack_limit` (false, "Backtrack limit
+exhausted") phpr risponde col match vero.
+
+### 3.47 🟡 Stringhe relative con zona, errori di `date_parse` (trovata 2026-12-07, branch perf-2)
+
+Risolti (branch perf-2): gli orari ambigui/saltati al cambio d'ora seguono `do_adjust_timezone` di timelib
+(`tz::wall_to_epoch_timelib`, con il suggerimento `dst`: nessuno per le stringhe senza zona, UNSET=vero per un
+ID di zona nella stringa, il DST dell'oggetto per modify/setTime/add, quello di "adesso" per mktime);
+`modify('@N')` passa a +00:00, un'altra zona nel modificatore è ignorata e una data senza ora conserva l'ora
+dell'oggetto; un'espressione relativa seguita da abbreviazione o identificatore (`tomorrow EST`, `+1 day UTC`)
+si analizza. Anche le correzioni numeriche finali (`10:00 +05:00`, `tomorrow GMT-3`) si analizzano. Resta: gli errori di `date_parse('2024-13-45 25:61')` hanno
+posizioni diverse (php: 6, 11, 15).
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con
@@ -1368,6 +1472,23 @@ l'oracle e vanno preservati:
 
 ---
 
+
+### 3.48 🟡 Riflessione delle proprietà 8.4: hook, final (trovata 2026-12-07, branch perf-2)
+
+`getProperties()` elenca anche le statiche, nell'ordine di Zend (dichiarazioni proprie prima delle ereditate; per le classi interne prima il genitore) e applica `$filter`; `isVirtual/hasHooks/hasHook/isPrivateSet/isProtectedSet/isAbstract` e i bit 512/2048/4096/64 di `getModifiers()` seguono PHP, e una proprietà astratta (`abstract public int $p { get; }`) non ha più uno slot. Restano: `getHooks()`/`getHook()` danno `[]`/`null` (i corpi degli hook non sono ReflectionMethod in phpr); `final` esplicito su una proprietà non è modellato (`isFinal()` vale solo per l'implicito di `private(set)`); i privati del prelude di Exception/Error si chiamano `previous, trace, traceString` (PHP: `string, trace, previous`) e ArrayObject/ArrayIterator espongono `storage`.
+
+### 3.49 🟡 `DateInterval::createFromDateString`: modello "from_string" (trovata 2026-12-07, branch perf-2)
+
+PHP 8.3+ conserva la stringa (`var_dump`/`(array)` mostrano solo `from_string`/`date_string`) e `add()` applica la parte relativa di timelib (giorno della settimana, `N weekdays`, `next week` = lunedì successivo; `first/last day of` ignorati), mentre `sub()` lancia `DateInvalidOperationException` per le forme speciali. phpr accetta solo coppie `N unità` (`2 days ago`, `next month`, `monday`, `3 weekdays` → `Unknown or bad format`), non segnala "contains non-relative elements" e materializza un intervallo y/m/d ordinario. Prova: `/tmp/sw/iv2.php` (sessione 2026-12-07). Serve un port del ramo relativo di timelib, con attenzione a CarbonInterval, che estende DateInterval.
+### 3.50 🟢 Firme dei builtin in Reflection: `hash_init`/`hash_file`/`hash_update_file` (trovata 2026-12-07, branch perf-2)
+
+`ReflectionFunction`/`ReflectionParameter` su un builtin riportano la firma di php 8.5 (nomi, tipi, default — costanti valutate pigramente da `getDefaultValue()` —, by-ref, variadici) dalla tabella generata `vm/builtin_sigs_data.rs` (`scripts/gen-builtin-sigs.php`). Per un builtin scritto nel prelude la tabella vale solo se la lista dei parametri coincide (nomi, by-ref, variadico, opzionale); altrimenti resta la firma del prelude, non tipizzata. Oggi differiscono solo `hash_init`/`hash_file` (manca `array $options = []`) e `hash_update_file` (manca `$stream_context`). Nota: il prelude non supporta closure (gli indici delle closure sono per unità e collidono con quelli dello script utente): usare funzioni.
+### 3.51 🟡 Metodi delle classi del prelude: arità massima e `new Directory` (trovata 2026-12-07, branch perf-2)
+
+Un metodo interno di php lancia `ArgumentCountError` («Directory::read() expects exactly 0 arguments, 1 given») con argomenti in eccesso; i metodi scritti nel prelude li accettano in silenzio come un metodo utente. `new Directory()` in php lancia «Cannot directly construct Directory, use dir() instead» (handler get_constructor); phpr non ha il meccanismo e costruisce l'oggetto. Le firme riflesse invece coincidono (§3.50, `vm/builtin_msigs_data.rs`); restano assenti in phpr vari metodi (ArrayObject::getFlags/setFlags/serialize, SplFileInfo::getATime… — vedi `/tmp/sw/msw.php` della sessione).
+### 3.52 🟡 `Fiber::suspend()` da un driver annidato (trovata 2026-12-07, branch perf-2)
+
+Le fiber di phpr non hanno uno stack proprio: `suspend` parcheggia i frame VM sopra la base della fiber, cosa possibile solo dal `run_loop` che guida la fiber. Una sospensione da un distruttore, da un generatore ripreso (`foreach`/`yield from`/`->next()`) o da una callback di un builtin (`array_map`…) dentro la fiber lancia `FiberError: Cannot switch fibers in current execution context` (prima: panic). php 8.5 la consente (Zend/tests/fibers/destructors_*, gh15108-*).
 ### Changelog di questo documento
 
 Storico congelato: `doc/archive/DIVERGENCES_CHANGELOG_2026-07.md` (07-09 →

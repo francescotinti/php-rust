@@ -18,7 +18,7 @@ use php_types::{dtoa, Key, PhpError, PhpStr, Zval};
 pub fn serialize(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error("serialize() expects exactly 1 argument, 0 given".into()))?;
+        .ok_or_else(|| PhpError::ArgumentCountError("serialize() expects exactly 1 argument, 0 given".into()))?;
     let mut out = Vec::new();
     let mut sc = SerCtx::default();
     ser_into(&mut out, v, &mut sc)?;
@@ -119,7 +119,7 @@ fn ser_body(out: &mut Vec<u8>, v: &Zval, sc: &mut SerCtx) -> Result<(), PhpError
         // serialize_precision = -1: the shortest representation that round-trips.
         Zval::Double(d) => {
             out.extend_from_slice(b"d:");
-            out.extend_from_slice(&dtoa::double_to_shortest(*d));
+            out.extend_from_slice(&dtoa::double_to_serial(*d));
             out.push(b';');
         }
         Zval::Str(s) => ser_str(out, s.as_bytes()),
@@ -144,6 +144,18 @@ fn ser_body(out: &mut Vec<u8>, v: &Zval, sc: &mut SerCtx) -> Result<(), PhpError
         Zval::Object(o) => {
             let obj = o.borrow();
             let cname = obj.class_name.as_bytes();
+            // An enum case: `E:<len>:"Class:Case";` (no properties).
+            if obj.info.is_enum_case {
+                let mut s = cname.to_vec();
+                s.push(b':');
+                if let Some(Zval::Str(c)) = obj.props.get(b"name".as_slice()) {
+                    s.extend_from_slice(c.as_bytes());
+                }
+                out.extend_from_slice(format!("E:{}:\"", s.len()).as_bytes());
+                out.extend_from_slice(&s);
+                out.extend_from_slice(b"\";");
+                return Ok(());
+            }
             // A record staged by the VM for a legacy `Serializable` object
             // (its `serialize()` already produced the raw payload): emit
             // `C:<len>:"<class>":<len>:{<payload>}`; a missing payload (PHP:

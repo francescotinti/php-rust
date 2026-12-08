@@ -6,7 +6,7 @@ use php_types::{ops, PhpError, Zval};
 
 /// Coerce an int|float parameter: ints/floats/bools pass through, fully numeric
 /// strings are parsed, everything else is `None` (caller raises a `TypeError`).
-fn as_number(v: &Zval) -> Option<Num> {
+pub(crate) fn as_number(v: &Zval) -> Option<Num> {
     match v {
         Zval::Long(n) => Some(Num::Long(*n)),
         Zval::Double(d) => Some(Num::Double(*d)),
@@ -208,34 +208,21 @@ pub fn decbin(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 }
 
 /// The `hexdec`/`octdec`/`bindec` core: fold the digits of `base`, ignoring
-/// characters outside the alphabet (PHP semantics), overflowing into float.
+/// characters outside the alphabet with a deprecation, overflowing into float.
 fn basedec(args: &[Zval], base: u32, fname: &'static str, ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = args.first().ok_or_else(|| {
         PhpError::ArgumentCountError(format!("{fname}() expects exactly 1 argument, 0 given"))
     })?;
     let s = php_types::convert::to_zstr_cast(v, ctx.diags);
-    let mut int_acc: i64 = 0;
-    let mut float_acc: f64 = 0.0;
-    let mut overflow = false;
-    for &b in s.as_bytes() {
-        let d = match (b as char).to_digit(base) {
-            Some(d) => d,
-            None => continue,
-        };
-        if !overflow {
-            match int_acc.checked_mul(base as i64).and_then(|x| x.checked_add(d as i64)) {
-                Some(x) => int_acc = x,
-                None => {
-                    overflow = true;
-                    float_acc = int_acc as f64;
-                }
-            }
-        }
-        if overflow {
-            float_acc = float_acc * base as f64 + d as f64;
-        }
+    // `_php_math_basetozval`, shared with base_convert (0x/0o/0b prefixes, the
+    // "Invalid characters" deprecation).
+    let (long, dbl, is_dbl, invalid) = basetozval(s.as_bytes(), base as i64);
+    if invalid > 0 {
+        ctx.diags.push(php_types::Diag::Deprecated(
+            "Invalid characters passed for attempted conversion, these have been ignored".into(),
+        ));
     }
-    Ok(if overflow { Zval::Double(float_acc) } else { Zval::Long(int_acc) })
+    Ok(if is_dbl { Zval::Double(dbl) } else { Zval::Long(long) })
 }
 
 /// hexdec($hex_string): int (or float on overflow) value of the hex digits.
@@ -377,25 +364,6 @@ pub fn ceil(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Double(double_arg(args, "ceil")?.ceil()))
 }
 
-/// round($num[, $precision]): round half away from zero to `$precision` decimal
-/// places (which may be negative), returned as a float.
-pub fn round(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    let v = double_arg(args, "round")?;
-    let precision = match args.get(1) {
-        Some(p) => to_int_or_zero(p),
-        None => 0,
-    };
-    let factor = 10f64.powi(precision as i32);
-    let scaled = v * factor;
-    // Round half away from zero (PHP_ROUND_HALF_UP), matching PHP's default.
-    let rounded = if scaled >= 0.0 {
-        (scaled + 0.5).floor()
-    } else {
-        (scaled - 0.5).ceil()
-    };
-    Ok(Zval::Double(rounded / factor))
-}
-
 /// First int|float positional argument coerced to `f64`, or a `TypeError`.
 fn double_arg(args: &[Zval], fname: &str) -> Result<f64, PhpError> {
     let v = args.first().ok_or_else(|| {
@@ -409,19 +377,10 @@ fn double_arg(args: &[Zval], fname: &str) -> Result<f64, PhpError> {
     })
 }
 
-/// Lenient int coercion for the optional `round($precision)` argument.
-fn to_int_or_zero(v: &Zval) -> i64 {
-    match as_number(v) {
-        Some(Num::Long(n)) => n,
-        Some(Num::Double(d)) => d as i64,
-        None => 0,
-    }
-}
-
 /// abs($num): absolute value. abs(PHP_INT_MIN) overflows to a float.
 pub fn abs(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = args.first().ok_or_else(|| {
-        PhpError::Error("abs() expects exactly 1 argument, 0 given".to_string())
+        PhpError::ArgumentCountError("abs() expects exactly 1 argument, 0 given".to_string())
     })?;
     match as_number(v) {
         Some(Num::Long(n)) => {
@@ -565,6 +524,20 @@ pub fn fmod(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Double(a % b))
 }
 
+/// `fpow($num, $exponent)` (PHP 8.4): IEEE 754 `pow` on two floats.
+pub fn fpow(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let f = |i: usize, p: &str| {
+        num_arg(args, i, "fpow", i + 1, p)
+            .map(|n| match n { Num::Long(n) => n as f64, Num::Double(d) => d })
+            .map_err(|e| match e {
+                PhpError::TypeError(m) => PhpError::TypeError(m.replace("type int|float", "type float")),
+                PhpError::ArgumentCountError(_) => PhpError::ArgumentCountError(format!("fpow() expects exactly 2 arguments, {} given", args.len())),
+                e => e,
+            })
+    };
+    Ok(Zval::Double(f(0, "num")?.powf(f(1, "exponent")?)))
+}
+
 pub fn deg2rad(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     unary_f64(args, "deg2rad", "num", f64::to_radians)
 }
@@ -606,6 +579,8 @@ pub fn is_infinite(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 struct Mt19937 {
     state: [u32; 624],
     idx: usize,
+    /// MT_RAND_PHP: the pre-7.1 twist (`loBit(u)`) and range scaling.
+    php: bool,
 }
 
 impl Mt19937 {
@@ -618,7 +593,7 @@ impl Mt19937 {
                 .wrapping_mul(prev ^ (prev >> 30)))
                 .wrapping_add(i as u32);
         }
-        Mt19937 { state, idx: 624 }
+        Mt19937 { state, idx: 624, php: false }
     }
 
     fn next(&mut self) -> u32 {
@@ -626,7 +601,8 @@ impl Mt19937 {
             for i in 0..624 {
                 let y = (self.state[i] & 0x8000_0000) | (self.state[(i + 1) % 624] & 0x7fff_ffff);
                 let mut n = self.state[(i + 397) % 624] ^ (y >> 1);
-                if y & 1 != 0 {
+                let lo = if self.php { self.state[i] } else { y };
+                if lo & 1 != 0 {
                     n ^= 0x9908_b0df;
                 }
                 self.state[i] = n;
@@ -689,6 +665,11 @@ pub fn mt_rand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             "mt_rand(): Argument #1 ($min) must be less than or equal to argument #2 ($max)"
         )));
     }
+    if MT.with(|c| c.borrow().as_ref().is_some_and(|m| m.php)) {
+        // RAND_RANGE_BADSCALING over the 31-bit word (legacy mode only).
+        let n = (mt_next() >> 1) as f64;
+        return Ok(Zval::Long(min.wrapping_add(((max as f64 - min as f64 + 1.0) * (n / (2147483647.0 + 1.0))) as i64)));
+    }
     let umax = (max as i128 - min as i128) as u128;
     if umax <= u32::MAX as u128 {
         Ok(Zval::Long(min.wrapping_add(mt_range(umax as u32) as i64)))
@@ -700,8 +681,29 @@ pub fn mt_rand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     }
 }
 
+/// `rand()`: mt_rand's generator, but a reversed range is swapped instead of
+/// rejected (PHP_FUNCTION(rand)); errors name rand().
+pub fn rand(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let ren = |e: PhpError| match e {
+        PhpError::TypeError(m) => PhpError::TypeError(m.replacen("mt_rand()", "rand()", 1)),
+        e => e,
+    };
+    if args.len() >= 2 {
+        let min = to_int_arg(args, 0, "rand", 1, "min")?;
+        let max = to_int_arg(args, 1, "rand", 2, "max")?;
+        if max < min {
+            return mt_rand(&[Zval::Long(max), Zval::Long(min)], ctx).map_err(ren);
+        }
+    }
+    mt_rand(args, ctx).map_err(ren)
+}
+
 /// mt_srand($seed = unset) / srand: (re)seed the shared MT19937 state.
-pub fn mt_srand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+pub fn mt_srand(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let php = matches!(args.get(1), Some(Zval::Long(1)));
+    if php {
+        ctx.diags.push(php_types::Diag::Deprecated("The MT_RAND_PHP variant of Mt19937 is deprecated".into()));
+    }
     let seed = match args.first() {
         Some(v) => match v {
             Zval::Long(n) => *n as u32,
@@ -715,7 +717,7 @@ pub fn mt_srand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             u32::from_le_bytes(b)
         }
     };
-    MT.with(|c| *c.borrow_mut() = Some(Mt19937::seeded(seed)));
+    MT.with(|c| *c.borrow_mut() = Some(Mt19937 { php, ..Mt19937::seeded(seed) }));
     Ok(Zval::Null)
 }
 

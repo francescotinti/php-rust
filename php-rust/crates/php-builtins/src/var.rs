@@ -5,7 +5,7 @@ use super::*;
 
 pub(crate) fn var_dump(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     if args.is_empty() {
-        return Err(PhpError::Error(
+        return Err(PhpError::ArgumentCountError(
             "var_dump() expects at least 1 argument, 0 given".to_string(),
         ));
     }
@@ -23,6 +23,16 @@ pub(crate) fn pdo_hidden_prop(key: &[u8]) -> bool {
         || key.starts_with(b"\0PDOStatement\0__")
         || key.starts_with(b"\0PDORow\0__")
 }
+/// `"\0Class\0name"` → (`name`, Some(`Class`)); `"\0*\0name"` → (`name`, Some(`*`));
+/// a plain key → (key, None).
+fn split_mangled(k: &[u8]) -> (&[u8], Option<&[u8]>) {
+    if k.first() == Some(&0) {
+        if let Some(p) = k[1..].iter().position(|&c| c == 0) {
+            return (&k[p + 2..], Some(&k[1..p + 1]));
+        }
+    }
+    (k, None)
+}
 /// Whether a reference element points back into a container currently being
 /// dumped — the case Zend prints as a bare `*RECURSION*` (no `&` prefix:
 /// var.c emits it via PUTS, bypassing the COMMON reference marker).
@@ -30,6 +40,7 @@ fn ref_recurses(cell: &std::rc::Rc<std::cell::RefCell<Zval>>, seen: &[usize]) ->
     match &*cell.borrow() {
         Zval::Array(a) => seen.contains(&(Rc::as_ptr(a) as usize)),
         Zval::Object(o) => seen.contains(&(Rc::as_ptr(o) as usize)),
+        Zval::Closure(c) => seen.contains(&(Rc::as_ptr(c) as usize)),
         _ => false,
     }
 }
@@ -53,7 +64,7 @@ pub(crate) fn dump(
         Zval::Double(d) => {
             // var_dump uses serialize_precision=-1 → shortest roundtrip.
             out.extend_from_slice(b"float(");
-            out.extend_from_slice(&dtoa::double_to_shortest(*d));
+            out.extend_from_slice(&dtoa::double_to_serial(*d));
             out.extend_from_slice(b")\n");
         }
         Zval::Str(s) => {
@@ -106,10 +117,17 @@ pub(crate) fn dump(
         // A closure dumps as a `Closure` object with its name/file/line (or the
         // wrapped `function`) plus a `parameter` pseudo-property (step 18-7).
         Zval::Closure(c) => {
-            let props = closure_properties(c);
+            // A closure capturing itself by reference (`use (&$f)`) is a cycle.
+            let ptr = Rc::as_ptr(c) as usize;
+            if seen.contains(&ptr) {
+                out.extend_from_slice(b"*RECURSION*\n");
+                return;
+            }
+            let props = closure_properties(c, debug);
             out.extend_from_slice(
                 format!("object(Closure)#{} ({}) {{\n", c.id, props.len()).as_bytes(),
             );
+            seen.push(ptr);
             for (k, val) in &props {
                 spaces(out, indent + 2);
                 out.extend_from_slice(b"[\"");
@@ -118,6 +136,7 @@ pub(crate) fn dump(
                 spaces(out, indent + 2);
                 dump(out, val, indent + 2, seen, debug);
             }
+            seen.pop();
             spaces(out, indent);
             out.extend_from_slice(b"}\n");
         }
@@ -175,9 +194,18 @@ pub(crate) fn dump(
                     match key {
                         Key::Int(i) => out.extend_from_slice(format!("[{i}]=>\n").as_bytes()),
                         Key::Str(s) => {
+                            // Mangled keys dump with their visibility (Zend's
+                            // php_object_property_dump unmangles these too).
+                            let (disp, cls) = split_mangled(s.as_bytes());
                             out.extend_from_slice(b"[\"");
-                            out.extend_from_slice(s.as_bytes());
-                            out.extend_from_slice(b"\"]=>\n");
+                            out.extend_from_slice(disp);
+                            out.push(b'"');
+                            match cls {
+                                Some(b"*") => out.extend_from_slice(b":protected"),
+                                Some(c) => { out.extend_from_slice(b":\""); out.extend_from_slice(c); out.extend_from_slice(b"\":private"); }
+                                None => {}
+                            }
+                            out.extend_from_slice(b"]=>\n");
                         }
                     }
                     spaces(out, indent + 2);
@@ -348,11 +376,11 @@ pub(crate) fn dump(
             let count = obj
                 .props
                 .iter()
-                .filter(|(k, v)| !matches!(v, Zval::Undef) && !pdo_hidden_prop(k))
+                .filter(|(k, v)| !matches!(v, Zval::Undef) && !pdo_hidden_prop(k) && !obj.info.is_internal(k))
                 .count();
             out.extend_from_slice(format!(")#{} ({}) {{\n", obj.id, count).as_bytes());
             for (k, val) in obj.props.iter() {
-                if pdo_hidden_prop(k) {
+                if pdo_hidden_prop(k) || obj.info.is_internal(k) {
                     continue;
                 }
                 let (disp, vis) = php_types::unmangle_prop_key(k, &obj.info);
@@ -409,7 +437,7 @@ pub(crate) fn dump(
 /// (step 18-7, D-18.9): `name`/`file`/`line` for an anonymous/arrow closure or a
 /// single `function` for a first-class callable, then a `parameter` array iff
 /// the closure has any parameters.
-pub(crate) fn closure_properties(c: &Closure) -> Vec<(Vec<u8>, Zval)> {
+pub(crate) fn closure_properties(c: &Closure, debug: &std::collections::HashMap<u32, Zval>) -> Vec<(Vec<u8>, Zval)> {
     let mut props: Vec<(Vec<u8>, Zval)> = Vec::new();
     match &c.info.kind {
         ClosureRender::Closure { name, file, line } => {
@@ -421,10 +449,21 @@ pub(crate) fn closure_properties(c: &Closure) -> Vec<(Vec<u8>, Zval)> {
             props.push((b"function".to_vec(), Zval::Str(name.clone())));
         }
     }
+    // `static` / `this`, computed by the VM (vm/closure_dump.rs).
+    if let Some(Zval::Array(extra)) = debug.get(&c.id) {
+        for (k, v) in extra.iter() {
+            if let Key::Str(k) = k {
+                props.push((k.as_bytes().to_vec(), v.clone()));
+            }
+        }
+    }
     if !c.info.params.is_empty() {
         let mut parr = PhpArray::new();
         for p in &c.info.params {
-            let mut key = Vec::with_capacity(p.name.len() + 1);
+            let mut key = Vec::with_capacity(p.name.len() + 2);
+            if p.by_ref {
+                key.push(b'&');
+            }
             key.push(b'$');
             key.extend_from_slice(&p.name);
             let marker = if p.optional { "<optional>" } else { "<required>" };
@@ -538,6 +577,9 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
             // An opaque handle class (GdImage) exports none at all.
             if !php_types::is_opaque_handle_class(obj.class_name.as_bytes()) {
                 for (k, val) in obj.props.iter() {
+                    if obj.info.is_internal(k) {
+                        continue;
+                    }
                     let (disp, _) = php_types::unmangle_prop_key(k, &obj.info);
                     spaces(out, level + 2);
                     export_str(out, disp);
@@ -565,7 +607,7 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
 /// `var_export` float: shortest round-trip, but always a valid PHP float literal
 /// — if the result has no `.`/`e`/`E` and is finite, append `.0` (`1.0`, `-0.0`).
 pub(crate) fn export_float(d: f64) -> Vec<u8> {
-    let mut s = dtoa::double_to_shortest(d);
+    let mut s = dtoa::double_to_serial(d);
     if d.is_finite() && !s.iter().any(|&b| matches!(b, b'.' | b'e' | b'E')) {
         s.extend_from_slice(b".0");
     }
@@ -643,7 +685,7 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
         // A closure prints as a `Closure Object` with the same pseudo-properties
         // var_dump uses (step 18-7).
         Zval::Closure(c) => {
-            let props = closure_properties(c);
+            let props = closure_properties(c, ctx.debug_info);
             out.extend_from_slice(b"Closure Object\n");
             spaces(out, indent);
             out.extend_from_slice(b"(\n");
@@ -703,8 +745,30 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
             }
             seen.push(ptr);
             let opaque = php_types::is_opaque_handle_class(obj.class_name.as_bytes());
+            // `__debugInfo()` (precomputed by the VM) replaces the props.
+            if let Some(Zval::Array(dbg)) = ctx.debug_info.get(&obj.id).cloned() {
+                for (k, val) in dbg.iter() {
+                    spaces(out, indent + 4);
+                    out.push(b'[');
+                    match k {
+                        Key::Int(i) => out.extend_from_slice(i.to_string().as_bytes()),
+                        Key::Str(s) => match split_mangled(s.as_bytes()) {
+                            (d, None) => out.extend_from_slice(d),
+                            (d, Some(b"*")) => { out.extend_from_slice(d); out.extend_from_slice(b":protected"); }
+                            (d, Some(c)) => { out.extend_from_slice(d); out.push(b':'); out.extend_from_slice(c); out.extend_from_slice(b":private"); }
+                        },
+                    }
+                    out.extend_from_slice(b"] => ");
+                    print_r_into(out, val, indent + 8, ctx, seen);
+                    out.push(b'\n');
+                }
+                seen.pop();
+                spaces(out, indent);
+                out.extend_from_slice(b")\n");
+                return;
+            }
             for (k, val) in obj.props.iter() {
-                if pdo_hidden_prop(k) || opaque {
+                if pdo_hidden_prop(k) || obj.info.is_internal(k) || opaque {
                     continue;
                 }
                 let (disp, vis) = php_types::unmangle_prop_key(k, &obj.info);
@@ -728,6 +792,8 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
             spaces(out, indent);
             out.extend_from_slice(b")\n");
         }
+        // print_r never warns on NAN (GH-23662): format doubles directly.
+        Zval::Double(_) => out.extend_from_slice(convert::to_zstr(v, &mut Vec::new()).as_bytes()),
         scalar => out.extend_from_slice(convert::to_zstr(scalar, ctx.diags).as_bytes()),
     }
 }
@@ -818,7 +884,7 @@ pub(crate) fn intval(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             return Ok(Zval::Long(intval_base(s.as_bytes(), base)));
         }
     }
-    Ok(Zval::Long(convert::to_long_cast(v, ctx.diags)))
+    Ok(convert::obj_num_cast_warn(v, true, ctx.diags).unwrap_or_else(|| Zval::Long(convert::to_long_cast(v, ctx.diags))))
 }
 
 /// `intval($str, $base)` for base != 10: strtol semantics (leading whitespace,
@@ -876,8 +942,9 @@ fn intval_base(s: &[u8], base: i64) -> i64 {
     }
     if neg { acc.wrapping_neg() } else { acc }
 }
-pub(crate) fn floatval(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    Ok(Zval::Double(convert::to_double(arg1(args, "floatval")?)))
+pub(crate) fn floatval(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let v = arg1(args, "floatval")?;
+    Ok(convert::obj_num_cast_warn(v, false, ctx.diags).unwrap_or_else(|| Zval::Double(convert::to_double(v))))
 }
 pub(crate) fn strval(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = arg1(args, "strval")?;
@@ -1431,7 +1498,7 @@ pub(crate) fn filter_var_array(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "filter_var_array() expects at least 1 argument, 0 given".to_string(),
             ))
         }

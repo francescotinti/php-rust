@@ -148,6 +148,15 @@ pub(super) fn value_builtin_string_coerces(name: &[u8]) -> bool {
             | b"file"
             | b"stat"
             | b"lstat"
+            // mbstring / iconv: string (or encoding-list array) parameters only
+            // (Laravel: `(string) mb_convert_encoding($exception, 'UTF-8')`).
+            | b"mb_convert_encoding" | b"mb_check_encoding" | b"mb_detect_encoding" | b"mb_strlen"
+            | b"mb_substr" | b"mb_strcut" | b"mb_strtoupper" | b"mb_strtolower" | b"mb_convert_case"
+            | b"mb_ucfirst" | b"mb_lcfirst" | b"mb_strpos" | b"mb_strrpos" | b"mb_stripos" | b"mb_strripos"
+            | b"mb_strstr" | b"mb_stristr" | b"mb_strrchr" | b"mb_strrichr" | b"mb_substr_count"
+            | b"mb_str_split" | b"mb_strwidth" | b"mb_strimwidth" | b"mb_str_pad" | b"mb_trim"
+            | b"mb_ltrim" | b"mb_rtrim" | b"mb_scrub" | b"mb_ord"
+            | b"iconv" | b"iconv_strlen" | b"iconv_substr" | b"iconv_strpos" | b"iconv_strrpos"
     )
 }
 
@@ -251,13 +260,6 @@ pub(super) fn const_literal_to_zval(kind: crate::hir::ExprKind) -> Option<Zval> 
     })
 }
 
-pub(super) fn args_from_array_value(v: Zval) -> Vec<Zval> {
-    match v.deref_clone() {
-        Zval::Array(a) => a.iter().map(|(_, v)| v.deref_clone()).collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// Split a runtime argument array into positional (int-keyed, in order) and
 /// **named** (string-keyed) arguments, mirroring how PHP treats a spread of a
 /// string-keyed array (8.1) and how the compiler encodes `new C(named: …)` for
@@ -310,6 +312,20 @@ pub(super) fn pack_args(args: Vec<Zval>) -> Zval {
 /// every plain-variable argument so an undefined variable materialises and a
 /// run-time by-reference parameter can bind; this un-aliases it wherever the
 /// destination is by-value.
+/// `*slot = decay_arg(a)` with the plain-value case in line (no call, no
+/// drop glue for the scalar `Undef` a fresh callee slot holds). Same order:
+/// the argument decays first, then the old slot value drops.
+#[inline(always)]
+pub(super) fn bind_arg(slot: &mut Zval, a: Zval) {
+    let v = match a {
+        Zval::Ref(_) | Zval::ArgPlace(_) => decay_arg(a),
+        other => other,
+    };
+    if let Err(old) = super::hot::drop_scalar(std::mem::replace(slot, v)) {
+        drop(old);
+    }
+}
+
 pub(super) fn decay_arg(a: Zval) -> Zval {
     match a {
         Zval::Ref(cell) => cell.borrow().clone(),
@@ -457,7 +473,9 @@ pub(super) fn build_named_frame<'m>(
         None => n_params,
     };
     let has_variadic = callee.variadic_slot.is_some();
-    let passed = positional.len() + named.len();
+    // PHP's argument count: the positionals, extended to the highest declared
+    // slot a named argument binds (named extras collected into `...$rest` don't count).
+    let mut passed = positional.len();
     let mut frame = Frame::new(callee, module);
     let mut variadic = PhpArray::new();
     // Positional args fill the leading fixed slots; surplus goes to the variadic.
@@ -477,7 +495,10 @@ pub(super) fn build_named_frame<'m>(
                     String::from_utf8_lossy(&name)
                 )))
             }
-            Some(j) => frame.slots[j] = val,
+            Some(j) => {
+                frame.slots[j] = val;
+                passed = passed.max(j + 1);
+            }
             None if has_variadic => {
                 variadic.insert(Key::Str(PhpStr::new(name.to_vec())), val);
             }
@@ -544,9 +565,9 @@ impl<'m> Vm<'m> {
                 if let Some(pos) = bytes.windows(2).position(|w| w == b"::") {
                     let cls = Zval::Str(PhpStr::new(bytes[..pos].to_vec()));
                     let method = bytes[pos + 2..].to_vec();
-                    let cid = self.resolve_dynamic_class(&cls)?;
+                    let (cid, fwd) = self.callable_class(&cls)?;
                     let top = self.frames.len() - 1;
-                    self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
+                    self.dispatch_static_call(top, cid, &method, fwd, args, Vec::new(), None)
                 } else {
                     let name = bytes.to_vec();
                     self.invoke_named(&name, args)
@@ -556,13 +577,21 @@ impl<'m> Vm<'m> {
             Zval::Object(ref o) => {
                 // An object is callable iff its class defines `__invoke` (D-22.7).
                 let cid = o.borrow().class_id as usize;
-                if resolve_method_runtime(&self.classes, cid, b"__invoke").is_some() {
+                if let Some((defc, midx)) = resolve_method_runtime(&self.classes, cid, b"__invoke") {
                     let top = self.frames.len() - 1;
                     let mut args = args;
                     self.settle_instance_places(top, &callee, b"__invoke", &mut args)?; // S-194 C4
+                    // zend_std_get_closure ignores `__invoke`'s visibility: dispatch
+                    // a non-public one from its declaring class's scope (bug61025).
+                    let saved = self.frames[top].class;
+                    if self.classes[defc].methods[midx].visibility != Visibility::Public {
+                        self.frames[top].class = Some(defc);
+                    }
                     // `deref: false` preserves the pre-WP-53 behaviour: no
                     // `DerefTop` ever followed the CallValue family.
-                    self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false)
+                    let r = self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false, true);
+                    self.frames[top].class = saved;
+                    r
                 } else {
                     Err(PhpError::Error(format!(
                         "Object of type {} is not callable",
@@ -625,12 +654,14 @@ impl<'m> Vm<'m> {
                 self.settle_instance_places(top, &elems[0], &method, &mut args)?; // S-194 C4
                 // `deref: false`: no `DerefTop` ever followed a callable-array
                 // dispatch (pre-WP-53 behaviour preserved).
-                self.dispatch_instance_call(top, cid, elems[0].clone(), &method, args, None, false)
+                self.dispatch_instance_call(top, cid, elems[0].clone(), &method, args, None, false, true)
             }
             Zval::Str(_) => {
-                let cid = self.resolve_dynamic_class(&elems[0])?;
-                self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
+                let (cid, fwd) = self.callable_class(&elems[0])?;
+                self.dispatch_static_call(top, cid, &method, fwd, args, Vec::new(), None)
             }
+            // `[$closure, '__invoke']` (Laravel's Arr::map over a callable).
+            Zval::Closure(_) if method.eq_ignore_ascii_case(b"__invoke") => self.invoke_value(elems[0].clone(), args),
             _ => Err(not_callable()),
         };
 
@@ -657,6 +688,9 @@ impl<'m> Vm<'m> {
         if let crate::bytecode::Const::Str(b) = &self.frames[top].func.consts[name as usize] {
             let msg = format!("Undefined variable ${}", String::from_utf8_lossy(b.as_bytes()));
             self.diags.push(Diag::Warning(msg));
+            // Stamped: the flush may come at a later statement (fused/register ops don't flush).
+            let (at, line) = (self.diags.len() - 1, self.cur_line(top));
+            self.mark_pending_diag_lines(at, line);
         }
     }
     #[cold]
@@ -695,7 +729,7 @@ impl<'m> Vm<'m> {
     /// closure is anonymous (`named.is_none()`) and its body is `simple_call`
     /// with exactly one parameter; every other callable shape stays on
     /// [`Self::call_callable`].
-    pub(super) fn call_closure_one(&mut self, cl: &Closure, arg: Zval) -> Result<Zval, PhpError> {
+    pub(super) fn call_closure_one(&mut self, cl: &Rc<Closure>, arg: Zval) -> Result<Zval, PhpError> {
         let baseline = self.frames.len();
         self.push_closure_frame_one(cl, arg)?;
         if self.frames.len() == baseline {
@@ -808,6 +842,7 @@ impl<'m> Vm<'m> {
                 None => cl.lsb,
             },
         };
+        self.copy_closure_statics(cl.id, id);
         Zval::Closure(Rc::new(Closure {
             fn_idx: cl.fn_idx,
             captures: cl.captures.clone(),
@@ -821,6 +856,38 @@ impl<'m> Vm<'m> {
             lsb,
             walk: Default::default(),
         }))
+    }
+
+    /// `clone $closure`: the same function, binding, scope and LSB under a fresh
+    /// id, with its own copy of the static variables (Zend `zend_closure_clone`).
+    pub(super) fn clone_closure(&mut self, cl: &Closure) -> Zval {
+        let id = self.next_id();
+        self.copy_closure_statics(cl.id, id);
+        Zval::Closure(Rc::new(Closure {
+            fn_idx: cl.fn_idx,
+            captures: cl.captures.clone(),
+            named: cl.named.clone(),
+            bound_this: cl.bound_this.clone(),
+            id,
+            info: Rc::clone(&cl.info),
+            module_id: cl.module_id,
+            scope: cl.scope,
+            is_static: cl.is_static,
+            lsb: cl.lsb,
+            walk: Default::default(),
+        }))
+    }
+
+    /// A closure copy (clone, bind) starts from the current values of the
+    /// original's static variables, in cells of its own.
+    fn copy_closure_statics(&mut self, from: u32, to: u32) {
+        let copied: Vec<((u32, u32), Rc<RefCell<Zval>>)> = self
+            .closure_statics
+            .iter()
+            .filter(|((id, _), _)| *id == from)
+            .map(|(&(_, sid), cell)| ((to, sid), php_types::zcell(cell.borrow().deref_clone())))
+            .collect();
+        self.closure_statics.extend(copied);
     }
 
     /// Resolve the `$newScope` argument of `Closure::bind`/`bindTo`. Returns
@@ -861,15 +928,19 @@ impl<'m> Vm<'m> {
     /// `eval::closure_method`.
     pub(super) fn closure_instance_method(
         &mut self,
-        cl: &Closure,
+        cl: &Rc<Closure>,
         method: &[u8],
         args: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        // `$c->__invoke(...)` is the closure itself (Closure::__invoke).
+        if method.eq_ignore_ascii_case(b"__invoke") {
+            return self.call_callable(Zval::Closure(Rc::clone(cl)), args);
+        }
         if method.eq_ignore_ascii_case(b"bindTo") {
             let mut it = args.into_iter();
             let new_this = Self::closure_this_arg(it.next());
             let scope = self.resolve_scope_arg(it.next());
-            if self.reject_static_bind(cl, &new_this) {
+            if self.reject_static_bind(cl, &new_this) || self.reject_fake_rebind(cl, &new_this, scope) {
                 return Ok(Zval::Null);
             }
             Ok(self.rebind_closure(cl, new_this, scope))
@@ -882,6 +953,9 @@ impl<'m> Vm<'m> {
                 return Ok(Zval::Null);
             }
             let scope = Some(new_this.as_ref().and_then(object_class_id));
+            if self.reject_fake_rebind(cl, &new_this, scope) {
+                return Ok(Zval::Null);
+            }
             let rest: Vec<Zval> = it.collect();
             let bound = self.rebind_closure(cl, new_this, scope);
             self.call_callable(bound, rest)
@@ -900,6 +974,14 @@ impl<'m> Vm<'m> {
         method: &[u8],
         args: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        if method.eq_ignore_ascii_case(b"getCurrent") {
+            // PHP 8.5: the closure whose body is running (the innermost frame).
+            let cur = self.frames.last().and_then(|f| f.ext()).and_then(|e| e.closure.as_ref()).and_then(|w| w.upgrade());
+            return match cur {
+                Some(cl) if cl.named.is_none() => Ok(Zval::Closure(cl)),
+                _ => Err(PhpError::Error("Current function is not a closure".into())),
+            };
+        }
         if method.eq_ignore_ascii_case(b"bind") {
             let mut it = args.into_iter();
             let target = it.next().map(|v| v.deref_clone());
@@ -907,7 +989,7 @@ impl<'m> Vm<'m> {
             let scope = self.resolve_scope_arg(it.next());
             match target {
                 Some(Zval::Closure(cl)) => {
-                    if self.reject_static_bind(&cl, &new_this) {
+                    if self.reject_static_bind(&cl, &new_this) || self.reject_fake_rebind(&cl, &new_this, scope) {
                         return Ok(Zval::Null);
                     }
                     Ok(self.rebind_closure(&cl, new_this, scope))
@@ -916,17 +998,37 @@ impl<'m> Vm<'m> {
                     "Closure::bind(): Argument #1 ($closure) must be of type Closure".to_string(),
                 )),
             }
-        } else if method.eq_ignore_ascii_case(b"fromCallable") {
+        } else if method.eq_ignore_ascii_case(b"fromCallable") || method == b"__fcc" {
             // The scope creating the closure, governing the accessibility of a
             // private/protected method callable — checked once here; the resulting
             // closure is then invocable from anywhere (D-18.10 / PHP semantics).
             let caller_class = self.frames[self.frames.len() - 1].class;
-            let nc = || {
-                PhpError::Error(
-                    "Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string(),
-                )
+            // `__fcc` is the first-class-callable syntax (`$o->m(...)`, `C::m(...)`):
+            // the same checks, reported as the failed call's `Error`.
+            let fcc = method == b"__fcc";
+            let scope_name = caller_class.map(|c| String::from_utf8_lossy(&self.classes[c].name).into_owned());
+            let nc = |r: String| match fcc {
+                true => super::callback_err::fcc_error(r, scope_name.as_deref()),
+                false => PhpError::TypeError(format!("Failed to create closure from callable: {r}")),
             };
-            match args.into_iter().next().map(|v| v.deref_clone()) {
+            let arg = args.into_iter().next().map(|v| v.deref_clone());
+            if fcc {
+                // `$value(...)`: a value that is no callable shape fails like the call.
+                match &arg {
+                    Some(v @ Zval::Object(_)) if self.callback_reason(v).is_some() => {
+                        let n = String::from_utf8_lossy(&self.classes[object_class_id(v).unwrap_or(0)].name).into_owned();
+                        return Err(PhpError::Error(format!("Object of type {n} is not callable")));
+                    }
+                    Some(Zval::Array(a)) if a.len() != 2 => {
+                        return Err(PhpError::Error("Array callback must have exactly two elements".to_string()));
+                    }
+                    Some(Zval::Closure(_) | Zval::Str(_) | Zval::Array(_) | Zval::Object(_)) | None => {}
+                    Some(v) => return Err(PhpError::Error(format!("Value of type {} is not callable", v.type_name_for_error()))),
+                }
+            } else if let Some(v) = &arg {
+                self.callable_kw_deprecation(v)?;
+            }
+            match arg {
                 // An existing closure passes through unchanged.
                 Some(Zval::Closure(cl)) => Ok(Zval::Closure(cl)),
                 Some(Zval::Str(s)) => {
@@ -935,10 +1037,13 @@ impl<'m> Vm<'m> {
                     if let Some(pos) = b.windows(2).position(|w| w == b"::") {
                         let cls = Zval::Str(PhpStr::new(b[..pos].to_vec()));
                         let m = b[pos + 2..].to_vec();
-                        return self.make_method_closure(&cls, &m, caller_class).ok_or_else(nc);
+                        return self.make_method_closure(&cls, &m, caller_class).map_err(nc);
                     }
                     // A function-name string becomes a named (first-class-callable)
                     // closure, like `Op::MakeFcc`.
+                    if !self.is_name_callable(b) {
+                        return Err(nc(format!("function \"{}\" not found or invalid function name", String::from_utf8_lossy(b))));
+                    }
                     let id = self.next_id();
                     let params = self
                         .module
@@ -969,23 +1074,28 @@ impl<'m> Vm<'m> {
                 // (ControllerEvent's `$controller(...)` on an invokable
                 // controller lowers to `fromCallable($controller)`).
                 Some(v @ Zval::Object(_)) => {
-                    self.make_method_closure(&v, b"__invoke", caller_class).ok_or_else(nc)
+                    self.make_method_closure(&v, b"__invoke", caller_class).map_err(|_| nc("no array or string given".to_string()))
                 }
                 // `[$object, 'method']` (instance) or `['Class', 'method']` (static).
                 Some(Zval::Array(a)) => {
                     let elems: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
                     if elems.len() == 2 {
-                        if let Zval::Str(m) = &elems[1] {
-                            if let Some(c) =
-                                self.make_method_closure(&elems[0], m.as_bytes(), caller_class)
-                            {
-                                return Ok(c);
+                        if let (Zval::Closure(cl), Zval::Str(m)) = (&elems[0], &elems[1]) {
+                            if m.as_bytes().eq_ignore_ascii_case(b"__invoke") {
+                                return Ok(Zval::Closure(Rc::clone(cl)));
                             }
                         }
+                        if !matches!(elems[0], Zval::Object(_) | Zval::Str(_)) {
+                            return Err(nc("first array member is not a valid class name or object".to_string()));
+                        }
+                        let Zval::Str(m) = &elems[1] else {
+                            return Err(nc("second array member is not a valid method".to_string()));
+                        };
+                        return self.make_method_closure(&elems[0], m.as_bytes(), caller_class).map_err(nc);
                     }
-                    Err(nc())
+                    Err(nc("array callback must have exactly two members".to_string()))
                 }
-                _ => Err(nc()),
+                _ => Err(nc("no array or string given".to_string())),
             }
         } else {
             Err(PhpError::Error(format!(
@@ -1008,37 +1118,53 @@ impl<'m> Vm<'m> {
         target: &Zval,
         method: &[u8],
         caller_class: Option<usize>,
-    ) -> Option<Zval> {
-        let (cid, bound): (usize, Option<Zval>) = match target {
+    ) -> Result<Zval, String> {
+        let (cid, mut bound): (usize, Option<Zval>) = match target {
             Zval::Object(o) => (o.borrow().class_id as usize, Some(target.clone())),
-            Zval::Str(s) => {
-                let b = s.as_bytes();
-                let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
-                (self.class_index.get(&lc[..]).copied()?, None)
-            }
-            _ => return None,
+            Zval::Str(s) => match self.resolve_dynamic_class(target) {
+                Ok(c) => (c, None),
+                Err(_) => return Err(format!("class \"{}\" not found", String::from_utf8_lossy(s.as_bytes()))),
+            },
+            _ => return Err("first array member is not a valid class name or object".to_string()),
         };
-        let (scope, params) = match resolve_method_runtime(&self.classes, cid, method) {
+        let cname = String::from_utf8_lossy(&self.classes[cid].name).into_owned();
+        let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
+        let has_magic = resolve_method_runtime(&self.classes, cid, magic).is_some();
+        let found = resolve_method_runtime(&self.classes, cid, method);
+        let (scope, params) = match found {
             Some((defc, midx)) => {
-                if !visible_from(
-                    &self.classes,
-                    caller_class,
-                    self.classes[defc].methods[midx].visibility,
-                    defc,
-                ) {
-                    return None;
+                let md = &self.classes[defc].methods[midx];
+                let mname = String::from_utf8_lossy(&md.func.name).rsplit("::").next().unwrap_or("").to_string();
+                let is_static = md.is_static;
+                let visible = visible_from(&self.classes, caller_class, md.visibility, defc);
+                if bound.is_none() && !is_static && !(has_magic && !visible) {
+                    // Zend's legacy exception: a compatible calling `$this` binds.
+                    let this = self.frames.last().and_then(|f| f.this.clone());
+                    match this.as_ref().and_then(object_class_id) {
+                        Some(tc) if self.instance_of(tc, cid) => bound = this,
+                        _ => return Err(format!("non-static method {cname}::{mname}() cannot be called statically")),
+                    }
                 }
-                (defc, super::closure_params(&self.classes[defc].methods[midx].func))
+                let md = &self.classes[defc].methods[midx];
+                if !visible {
+                    if !has_magic {
+                        let vis = if matches!(md.visibility, Visibility::Private) { "private" } else { "protected" };
+                        return Err(format!("cannot access {vis} method {cname}::{mname}()"));
+                    }
+                    (cid, Vec::new())
+                } else {
+                    (defc, super::closure_params(&self.classes[defc].methods[midx].func))
+                }
             }
             // No such method, but the class has the magic receiver: PHP builds a
             // *trampoline* closure (0 params, no file/line) that dispatches
             // `__call`/`__callStatic` at call time (`enter_authorized_method`).
             // Scope/called-class are both the callable's class.
-            None => {
-                let magic: &[u8] = if bound.is_some() { b"__call" } else { b"__callStatic" };
-                resolve_method_runtime(&self.classes, cid, magic)?;
-                (cid, Vec::new())
+            None if has_magic => (cid, Vec::new()),
+            None if self.classes[cid].abstract_methods.iter().any(|a| a.eq_ignore_ascii_case(method)) => {
+                return Err(format!("cannot call abstract method {cname}::{}()", String::from_utf8_lossy(method)));
             }
+            None => return Err(format!("class {cname} does not have a method \"{}\"", String::from_utf8_lossy(method))),
         };
         let mut disp = self.classes[cid].name.to_vec();
         disp.extend_from_slice(b"::");
@@ -1049,7 +1175,7 @@ impl<'m> Vm<'m> {
             params,
         });
         let id = self.next_id();
-        Some(Zval::Closure(Rc::new(Closure {
+        Ok(Zval::Closure(Rc::new(Closure {
             fn_idx: 0,
             captures: Vec::new(),
             named: Some(ns),
@@ -1161,6 +1287,12 @@ impl<'m> Vm<'m> {
         // undefined-function message keeps the name as written, as PHP does.
         let written = name;
         let name = name.strip_prefix(b"\\").unwrap_or(name);
+        // Function names are case-insensitive; the builtin tables are lowercase.
+        let lc;
+        let name = if name.iter().any(u8::is_ascii_uppercase) { lc = name.to_ascii_lowercase(); &lc[..] } else { name };
+        if let Some(msg) = crate::compile::zpp_arity::arity_error(name, args.len()) {
+            return Err(PhpError::ArgumentCountError(msg)); // Zend ZPP, as at static sites
+        }
         // Only unconditionally-hoisted functions resolve by name eagerly;
         // conditional declarations become callable through `linked_functions`
         // once their `Op::DeclareFn` has run. (WP-29 B2: binary search on the
@@ -1193,6 +1325,14 @@ impl<'m> Vm<'m> {
             self.enter_callee(frame)?;
             return Ok(());
         }
+        let args = match self.dyn_out(name, args)? { // preg_match/similar_text…: out-params by reference
+            Ok(result) => { let top = self.frames.len() - 1; self.frames[top].stack.push(result); return Ok(()); }
+            Err(args) => args,
+        };
+        let mut args = match self.dyn_ref_first(name, args)? { // sort/next/usort…: first arg by reference
+            Ok(result) => { let top = self.frames.len() - 1; self.frames[top].stack.push(result); return Ok(()); }
+            Err(args) => args,
+        };
         // Everything below (registry builtins, host builtins) takes arguments
         // by value: R-fetch any deferred place argument, like a native callee.
         if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
@@ -1268,14 +1408,14 @@ impl<'m> Vm<'m> {
                     return Ok(());
                 }
                 if let Some(canon) = host_builtin_ref_first(name) {
-                    if canon == b"current" || canon == b"key" {
+                    if canon == b"current" || canon == b"pos" || canon == b"key" {
                         let mut a0 = args
                             .into_iter()
                             .next()
                             .unwrap_or(Zval::Null)
                             .deref_clone();
                         let op =
-                            if canon == b"current" { PtrOp::Current } else { PtrOp::Key };
+                            match canon { b"current" => PtrOp::Current, b"pos" => PtrOp::Pos, _ => PtrOp::Key };
                         let result = array_pointer_apply(&mut a0, op)?;
                         let top = self.frames.len() - 1;
                         self.frames[top].stack.push(result);
@@ -1296,6 +1436,41 @@ impl<'m> Vm<'m> {
                 }
                 Err(undefined_builtin(written))
             }
+        }
+    }
+
+    /// [`invoke_named`] with run-time **named** arguments (string keys of an
+    /// args array — `f(...$a)` or a call to a function from another unit with
+    /// `name: value` arguments). A user function binds through
+    /// [`build_named_frame`]; with no named arguments this is `invoke_named`.
+    /// Builtins reached this way take no named arguments (out of slice): the
+    /// first name is reported as unknown.
+    pub(super) fn invoke_named_with_names(
+        &mut self,
+        name: &[u8],
+        args: Vec<Zval>,
+        named: Vec<(Box<[u8]>, Zval)>,
+    ) -> Result<(), PhpError> {
+        if named.is_empty() {
+            return self.invoke_named(name, args);
+        }
+        let bare = name.strip_prefix(b"\\").unwrap_or(name);
+        let target = match self.module.find_fn_ci(bare) {
+            Some(idx) => Some((self.module, idx)),
+            None => self.linked_functions.get(LcKey::new(bare).as_slice()).copied(),
+        };
+        match target {
+            Some((fmod, idx)) => {
+                let callee = &fmod.functions[idx];
+                let display = String::from_utf8_lossy(&callee.name).into_owned();
+                let frame = build_named_frame(callee, fmod, &display, args, named)?;
+                self.enter_callee(frame)
+            }
+            None if self.is_name_callable(name) => match Self::builtin_named_positional(name, args, &named)? {
+                Some(a) => self.invoke_named(name, a),
+                None => Err(unknown_named_param(&named)),
+            },
+            None => self.invoke_named(name, args),
         }
     }
 
@@ -1373,6 +1548,7 @@ impl<'m> Vm<'m> {
         }
         if func.has_hints {
             let strict = caller_strict;
+            let d0 = self.diags.len();
             for i in 0..func.n_params as usize {
                 if Some(i as Slot) == func.variadic_slot {
                     continue;
@@ -1389,6 +1565,14 @@ impl<'m> Vm<'m> {
                     (Zval::Ref(cell), true) => cell.borrow().clone(),
                     (_, true) => continue,
                     (v, false) => v.clone(),
+                };
+                // A prelude function stands in for an internal one: a weak-mode
+                // null for a scalar parameter is coerced with PHP 8.1's deprecation.
+                let val = match (&val, &hint.kind) {
+                    (Zval::Null, crate::hir::HintKind::Scalar(st)) if !strict && !hint.nullable && func.file.as_ref() == b"prelude" => {
+                        self.prelude_null_arg(func, i, *st)
+                    }
+                    _ => val,
                 };
                 match self.coerce_or_check_hint(val, &hint, strict) {
                     // The frame stays pushed on the error path so the unwind's trace
@@ -1409,6 +1593,8 @@ impl<'m> Vm<'m> {
                     }
                 }
             }
+            // Zend's RECV ops carry the declaration line: so do their coercion warnings.
+            if self.diags.len() > d0 { self.mark_pending_diag_lines(d0, func.line); }
         }
         // The variadic pack (`T ...$rest`): each collected element is checked /
         // coerced against the element hint at its true call-argument position — the
@@ -1477,7 +1663,7 @@ impl<'m> Vm<'m> {
     pub(super) fn ret_hint_exact(&self, top: usize) -> bool {
         let f = &self.frames[top];
         // The structural admission of the fused return (run_loop, `Op::Ret`), shape apart.
-        if !(top > 0 && f.flags.bits() == 0 && f.ret_cell.is_none() && f.iters.is_empty() && f.ext.is_none() && f.dyn_vars.is_none()) {
+        if !(top > 0 && f.flags.bits() & !FrameFlags::NEW_CTOR == 0 && f.ret_cell.is_none() && f.iters.is_empty() && f.ext.is_none() && f.dyn_vars.is_none()) {
             return false;
         }
         let (Some(hint), Some(v)) = (f.func.ret_hint.as_ref(), f.stack.last()) else { return false };
@@ -1579,7 +1765,24 @@ impl<'m> Vm<'m> {
     /// The callee's name as PHP renders it in a type error: `Class::method` for a
     /// method (the running callee frame's class), or the bare function name
     /// otherwise. The callee frame is the current top frame at both error sites.
-    fn qualified_callee_name(&self, f: &Func) -> String {
+    /// The deprecation + coerced value of a null passed to scalar parameter
+    /// `i` of prelude function `f` (an internal function in PHP).
+    #[cold]
+    fn prelude_null_arg(&mut self, f: &Func, i: usize, st: crate::hir::ScalarType) -> Zval {
+        use crate::hir::ScalarType as S;
+        let (ty, v) = match st {
+            S::String => ("string", Zval::Str(PhpStr::new(Vec::new()))),
+            S::Int => ("int", Zval::Long(0)),
+            S::Float => ("float", Zval::Double(0.0)),
+            S::Bool => ("bool", Zval::Bool(false)),
+        };
+        let pname = f.param_names.get(i).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default();
+        let msg = format!("{}(): Passing null to parameter #{} (${}) of type {} is deprecated", self.qualified_callee_name(f), i + 1, pname, ty);
+        self.diags.push(Diag::Deprecated(msg));
+        v
+    }
+
+    pub(super) fn qualified_callee_name(&self, f: &Func) -> String {
         let fname = String::from_utf8_lossy(&f.name);
         match self.frames.last().and_then(|fr| fr.class) {
             Some(cid) => format!(
@@ -1597,6 +1800,9 @@ impl<'m> Vm<'m> {
     /// statement's site (PHP reports the *return* line, not the declaration), which
     /// `__toString` renders as the standard "… in <file>:<line>" suffix.
     pub(super) fn return_type_error(&self, f: &Func, hint: &TypeHint, given: &str) -> PhpError {
+        if let Some(e) = self.const_type_error(f, hint, given) {
+            return e;
+        }
         // S-194: `static` is reported as the called class (`?P2`, `P|int`), like Zend.
         let called = self.frames.last().and_then(|fr| fr.static_class).and_then(|c| self.classes.get(c)).map(|c| c.name.to_vec());
         let named = |k: &HintKind| match (k, &called) {
@@ -1623,7 +1829,7 @@ impl<'m> Vm<'m> {
     /// the parameter name (`Some` for a fixed parameter → "Argument #N ($name)…",
     /// `None` for a variadic-pack element → "Argument #N …", matching PHP which
     /// omits the name for a variadic element).
-    fn arg_type_error(
+    pub(super) fn arg_type_error(
         &self,
         f: &Func,
         arg_num: usize,
@@ -1649,7 +1855,16 @@ impl<'m> Vm<'m> {
         // whose argument TypeError has no ", called in …" suffix and reports the
         // call site (not a definition site) — a plain TypeError does exactly that.
         if f.file.as_ref() == b"prelude" {
+            // Raised in the internal frame, located at the user call site.
+            if call_line > 0 && self.module.file.as_ref() != b"prelude" {
+                return PhpError::TypeErrorAt { msg: head, file: self.module.file.to_vec().into_boxed_slice(), line: call_line };
+            }
             return PhpError::TypeError(head);
+        }
+        // Called back by a builtin (`array_map`, `Fiber->start`): Zend names no
+        // call site, the error is raised at the callee's definition.
+        if self.host_weak {
+            return PhpError::TypeErrorAt { msg: head, file: f.file.to_vec().into_boxed_slice(), line: f.line };
         }
         PhpError::TypeErrorAt {
             msg: format!("{head}, called in {file} on line {call_line}"),

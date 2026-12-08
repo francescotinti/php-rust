@@ -45,6 +45,7 @@ impl<'a> super::FnCompiler<'a> {
         // can tell an outside-the-body target from an inside-the-body one.
         let outer_scope_len = self.scope_path.len();
         let start = self.here();
+        let iters = self.loops.iter().filter(|l| l.has_iter).count() as u32;
         if has_finally {
             // Route control transfers in the body/catches through this finally.
             self.finally_scopes.push(FinallyScope { sites: Vec::new(), loop_depth: self.loops.len() });
@@ -54,7 +55,7 @@ impl<'a> super::FnCompiler<'a> {
         let after_body = self.emit(Op::Jump(Addr::MAX)); // normal completion → finally / after
         let catch_addr = self.here();
         if !catches.is_empty() {
-            self.exc_regions.push(ExcRegion { start, end: body_end, target: catch_addr, is_finally: false });
+            self.exc_regions.push(ExcRegion { start, end: body_end, target: catch_addr, is_finally: false, iters });
         }
         // Catch dispatch: one `CatchMatch` per clause (body forward-referenced),
         // then `Rethrow` if none matched.
@@ -102,6 +103,7 @@ impl<'a> super::FnCompiler<'a> {
                 end: finally_entry,
                 target: finally_entry,
                 is_finally: true,
+                iters,
             });
             // Record the protected range for `goto`-through-finally routing (EXC-2b).
             self.goto_finally_meta.push((start..finally_entry, finally_entry, outer_scope_len));
@@ -398,9 +400,8 @@ impl<'a> super::FnCompiler<'a> {
                 self.build_args_array(args)?;
                 self.emit(Op::CallValueArgs);
             } else {
-                for a in args {
-                    self.expr(a)?;
-                }
+                // SEND_VAR_EX, as for any dynamic call (`id(...)` with `&$x`).
+                self.push_dyn_args(args)?;
                 self.emit(Op::CallValue { argc: args.len() as u32 });
             }
             self.emit(Op::BindRefToChecked { base, steps: steps.into() });
@@ -450,8 +451,7 @@ impl<'a> super::FnCompiler<'a> {
     /// object-property write `$o->p = rhs` / `$this->p = rhs` (OOP-1). Mixed
     /// property+index chains (`$o->a[$k] = …`) remain out of slice.
     pub(super) fn assign_place(&mut self, place: &Place, rhs: &Expr) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_place(p, rhs));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -505,8 +505,7 @@ impl<'a> super::FnCompiler<'a> {
     /// object/array path to `FieldUnset`, a plain array element to `UnsetPath`, and
     /// an indexed static property is read-modify-written through a temp.
     pub(super) fn unset_place(&mut self, place: &Place) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.unset_place(p));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -690,14 +689,17 @@ impl<'a> super::FnCompiler<'a> {
         steps: &[PlaceStep],
         core: impl FnOnce(&mut Self, &Place) -> R<()>,
     ) -> R<()> {
-        let runtime = self.is_runtime_class(class);
-        let target = match name {
-            SpName::Lit(_) if !runtime => Some(self.resolve_target(class)?.0),
-            _ => None,
+        // isset/empty are quiet: an undeclared or inaccessible property reads
+        // null instead of throwing (`isset(static::$factory)`, HasFactory).
+        let line = self.cur_line;
+        let cls = Expr { line, kind: ExprKind::ClassConst { class: class.clone(), name: b"class".to_vec().into() } };
+        let nm = match name {
+            SpName::Lit(n) => Expr { line, kind: ExprKind::Str(n.clone()) },
+            SpName::Dyn(e) => e.clone(),
         };
-        let name_slot = self.sp_name_slot(name)?;
+        let call = ExprKind::Call { name: b"__static_prop_quiet".to_vec().into(), fallback: None, args: vec![cls, nm], named: Vec::new() };
         let t = self.alloc_temp();
-        self.sp_get(class, target, name, name_slot)?;
+        self.expr(&Expr { line, kind: call })?;
         self.emit(Op::StoreSlot(t));
         let local = Place {
             base: PlaceBase::Local(t),
@@ -705,9 +707,6 @@ impl<'a> super::FnCompiler<'a> {
         };
         core(self, &local)?;
         self.free_temp(); // t
-        if name_slot.is_some() {
-            self.free_temp(); // dynamic-name temp
-        }
         Ok(())
     }
 
@@ -765,8 +764,7 @@ impl<'a> super::FnCompiler<'a> {
     /// op leaves its result for the next, so the composition works for both magic
     /// and declared properties.
     pub(super) fn assign_coalesce_place(&mut self, place: &Place, rhs: &Expr) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_coalesce_place(p, rhs));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -939,8 +937,7 @@ impl<'a> super::FnCompiler<'a> {
 
     /// Compile a compound element write `$a[…][k] op= rhs`.
     pub(super) fn assign_op_place(&mut self, op: crate::hir::BinOp, place: &Place, rhs: &Expr) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_op_place(op, p, rhs));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -1005,8 +1002,7 @@ impl<'a> super::FnCompiler<'a> {
 
     /// Compile `++`/`--` on an array element `$a[…][k]`.
     pub(super) fn incdec_place(&mut self, place: &Place, inc: bool, pre: bool) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.incdec_place(p, inc, pre));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -1078,8 +1074,7 @@ impl<'a> super::FnCompiler<'a> {
     /// object/array path via `FieldIsset`, a plain array element via `IssetPath`,
     /// and an indexed static property via a read-only temp.
     pub(super) fn isset_one(&mut self, place: &Place) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.isset_one(p));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
@@ -1108,8 +1103,7 @@ impl<'a> super::FnCompiler<'a> {
     /// (`empty` is `!isset || !truthy(value)`), so an unset magic property never
     /// warns or calls `__get`; other places use the array `EmptyPath`.
     pub(super) fn empty(&mut self, place: &Place) -> R<()> {
-        if let PlaceBase::Value(e) = &place.base {
-            let e = (**e).clone();
+        if let Some(e) = value_root(place) {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.empty(p));
         }
         if let PlaceBase::ClassConst { class, name } = &place.base {
@@ -1181,5 +1175,21 @@ impl<'a> super::FnCompiler<'a> {
             }
         }
         Ok((nkeys, append))
+    }
+}
+
+/// The expression a place is rooted in when it must be materialised into a
+/// temp first: a call/`new` result (`PlaceBase::Value`), or `$this` under an
+/// index step — `$this['k'] = v` is an ArrayAccess write through the object
+/// handle (Laravel's `Application::detectEnvironment`), the same as on any
+/// local holding the object.
+fn value_root(place: &Place) -> Option<Expr> {
+    match &place.base {
+        PlaceBase::Value(e) => Some((**e).clone()),
+        PlaceBase::This => match place.steps.first() {
+            Some(PlaceStep::Index(k)) => Some(Expr { line: k.line, kind: ExprKind::This }),
+            _ => None,
+        },
+        _ => None,
     }
 }

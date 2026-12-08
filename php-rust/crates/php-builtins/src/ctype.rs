@@ -36,7 +36,7 @@ fn ctype(
 ) -> Result<Zval, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error(format!("{name}() expects exactly 1 argument, 0 given")))?;
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{name}() expects exactly 1 argument, 0 given")))?;
     let r = match v {
         Zval::Str(s) => {
             let b = s.as_bytes();

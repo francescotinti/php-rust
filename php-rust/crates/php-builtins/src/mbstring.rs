@@ -13,8 +13,15 @@ use php_types::{convert, PhpArray, PhpError, PhpStr, Zval, ZStr};
 fn arg_str(args: &[Zval], func: &str, ctx: &mut Ctx) -> Result<ZStr, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error(format!("{func}() expects at least 1 argument, 0 given")))?;
-    Ok(convert::to_zstr(v, ctx.diags))
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{func}() expects at least 1 argument, 0 given")))?;
+    if let Zval::Object(o) = v {
+        if !ctx.stringify.contains_key(&o.borrow().id) {
+            let ty = if func == "mb_convert_encoding" { "array|string" } else { "string" };
+            let cls = String::from_utf8_lossy(o.borrow().class_name.as_bytes()).into_owned();
+            return Err(PhpError::TypeError(format!("{func}(): Argument #1 ($string) must be of type {ty}, {cls} given")));
+        }
+    }
+    Ok(ctx.to_zstr(v))
 }
 
 /// True for the encoding names batch 1 treats as UTF-8 (ASCII is a subset).
@@ -32,7 +39,7 @@ fn is_8bit_arg(args: &[Zval], idx: usize, ctx: &mut Ctx) -> bool {
     match args.get(idx) {
         None | Some(Zval::Null) => false,
         Some(v) => {
-            let enc = convert::to_zstr(v, ctx.diags);
+            let enc = ctx.to_zstr(v);
             enc.as_bytes().eq_ignore_ascii_case(b"8bit")
                 || enc.as_bytes().eq_ignore_ascii_case(b"BINARY")
         }
@@ -54,7 +61,7 @@ fn require_utf8(
     match args.get(idx) {
         None | Some(Zval::Null) => Ok(()),
         Some(v) => {
-            let enc = convert::to_zstr(v, ctx.diags);
+            let enc = ctx.to_zstr(v);
             if is_utf8_alias(enc.as_bytes()) {
                 Ok(())
             } else {
@@ -109,12 +116,9 @@ fn scalar_len(bytes: &[u8], i: usize) -> usize {
 
 /// mb_strlen($string[, $encoding]): number of code points.
 pub fn mb_strlen(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    let s = convert::to_zstr(
-        args.first().ok_or_else(|| {
-            PhpError::Error("mb_strlen() expects at least 1 argument, 0 given".to_string())
-        })?,
-        ctx.diags,
-    );
+    let s = ctx.to_zstr(args.first().ok_or_else(|| {
+            PhpError::ArgumentCountError("mb_strlen() expects at least 1 argument, 0 given".to_string())
+        })?);
     if is_8bit_arg(args, 1, ctx) {
         return Ok(Zval::Long(s.as_bytes().len() as i64));
     }
@@ -170,15 +174,12 @@ fn strict_scalar_len(bytes: &[u8], i: usize) -> usize {
 /// Negative `$start`/`$length` count from the end; an omitted/null length runs
 /// to the end. Mirrors `substr` but on code-point units.
 pub fn mb_substr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    let s = convert::to_zstr(
-        args.first().ok_or_else(|| {
-            PhpError::Error("mb_substr() expects at least 2 arguments, 0 given".to_string())
-        })?,
-        ctx.diags,
-    );
+    let s = ctx.to_zstr(args.first().ok_or_else(|| {
+            PhpError::ArgumentCountError("mb_substr() expects at least 2 arguments, 0 given".to_string())
+        })?);
     let offset = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_substr() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_substr() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -264,7 +265,7 @@ pub fn mb_convert_case(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_convert_case", ctx)?;
     let mode = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_convert_case() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_convert_case() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -347,12 +348,9 @@ pub fn mb_lcfirst(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// mb_str_split($string[, $length[, $encoding]]): array of code-point chunks of
 /// `$length` (default 1). A non-positive length is a `ValueError`.
 pub fn mb_str_split(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    let s = convert::to_zstr(
-        args.first().ok_or_else(|| {
-            PhpError::Error("mb_str_split() expects at least 1 argument, 0 given".to_string())
-        })?,
-        ctx.diags,
-    );
+    let s = ctx.to_zstr(args.first().ok_or_else(|| {
+            PhpError::ArgumentCountError("mb_str_split() expects at least 1 argument, 0 given".to_string())
+        })?);
     let chunk = match args.get(1) {
         None | Some(Zval::Null) => 1,
         Some(v) => convert::to_long_cast(v, ctx.diags),
@@ -431,12 +429,9 @@ fn rfind(hay: &[char], needle: &[char], ci: bool) -> Option<usize> {
 /// Fetch the `$haystack` (#1) and `$needle` (#2) arguments, string-coerced.
 fn two_strs(args: &[Zval], func: &str, ctx: &mut Ctx) -> Result<(ZStr, ZStr), PhpError> {
     let hay = arg_str(args, func, ctx)?;
-    let needle = convert::to_zstr(
-        args.get(1).ok_or_else(|| {
-            PhpError::Error(format!("{func}() expects at least 2 arguments, 1 given"))
-        })?,
-        ctx.diags,
-    );
+    let needle = ctx.to_zstr(args.get(1).ok_or_else(|| {
+            PhpError::ArgumentCountError(format!("{func}() expects at least 2 arguments, 1 given"))
+        })?);
     Ok((hay, needle))
 }
 
@@ -594,7 +589,7 @@ pub fn mb_ord(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn mb_chr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let cp = convert::to_long_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("mb_chr() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_chr() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -625,13 +620,13 @@ pub fn mb_str_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_str_pad", ctx)?;
     let length = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_str_pad() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_str_pad() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
     let pad: Vec<u8> = match args.get(2) {
         None | Some(Zval::Null) => b" ".to_vec(),
-        Some(v) => convert::to_zstr(v, ctx.diags).as_bytes().to_vec(),
+        Some(v) => ctx.to_zstr(v).as_bytes().to_vec(),
     };
     let pad_type = match args.get(3) {
         None | Some(Zval::Null) => 1,
@@ -676,7 +671,7 @@ fn mb_trim_impl(
     let s = arg_str(args, func, ctx)?;
     let set: Vec<char> = match args.get(1) {
         None | Some(Zval::Null) => MB_TRIM_DEFAULT.to_vec(),
-        Some(v) => cps(convert::to_zstr(v, ctx.diags).as_bytes())
+        Some(v) => cps(ctx.to_zstr(v).as_bytes())
             .into_iter()
             .map(|x| x.0)
             .collect(),
@@ -722,7 +717,7 @@ pub fn mb_check_encoding(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
     let codec = match args.get(1) {
         None | Some(Zval::Null) => Codec::Utf8,
         Some(v) => {
-            let name = convert::to_zstr(v, ctx.diags);
+            let name = ctx.to_zstr(v);
             resolve_encoding_tracked(name.as_bytes(), "mb_check_encoding", ctx)
                 .ok_or_else(|| {
                     PhpError::ValueError(format!(
@@ -735,7 +730,7 @@ pub fn mb_check_encoding(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
     };
     let ok = match args.first() {
         None | Some(Zval::Null) => true,
-        Some(v) => validates(&codec, convert::to_zstr(v, ctx.diags).as_bytes()),
+        Some(v) => validates(&codec, ctx.to_zstr(v).as_bytes()),
     };
     Ok(Zval::Bool(ok))
 }
@@ -851,19 +846,19 @@ pub fn mb_strimwidth(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_strimwidth", ctx)?;
     let start = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_strimwidth() expects at least 3 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_strimwidth() expects at least 3 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
     let width = convert::to_long_cast(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("mb_strimwidth() expects at least 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("mb_strimwidth() expects at least 3 arguments, 2 given".to_string())
         })?,
         ctx.diags,
     );
     let marker_bytes: Vec<u8> = match args.get(3) {
         None | Some(Zval::Null) => Vec::new(),
-        Some(v) => convert::to_zstr(v, ctx.diags).as_bytes().to_vec(),
+        Some(v) => ctx.to_zstr(v).as_bytes().to_vec(),
     };
     require_utf8(args, 4, ctx, "mb_strimwidth", 5, "encoding")?;
 
@@ -919,7 +914,7 @@ pub fn mb_strcut(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_strcut", ctx)?;
     let start = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_strcut() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_strcut() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -958,7 +953,7 @@ pub fn mb_strcut(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 
 // --- step 42a: encoding (mb_convert_encoding / mb_detect_encoding) ---
 
-use encoding_rs::Encoding as RsEncoding;
+use encoding_rs::Encoding as RsEncoding; mod iconv_str; pub use iconv_str::__iconv_str;
 
 /// Character codec backing the encoding-aware functions.
 enum Codec {
@@ -1110,7 +1105,7 @@ pub fn mb_scrub(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             resolve_encoding(name.as_bytes()).expect("internal encoding sempre risolvibile")
         }
         Some(v) => {
-            let name = convert::to_zstr(&v, ctx.diags);
+            let name = ctx.to_zstr(&v);
             resolve_encoding_tracked(name.as_bytes(), "mb_scrub", ctx).ok_or_else(|| {
                 PhpError::ValueError(format!(
                     "mb_scrub(): Argument #2 ($encoding) must be a valid encoding, \"{}\" given",
@@ -1148,14 +1143,15 @@ pub fn mb_detect_order(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             let items: Vec<Vec<u8>> = match &v {
                 Zval::Array(a) => a
                     .iter()
-                    .map(|(_, e)| convert::to_zstr(&e.deref_clone(), ctx.diags).as_bytes().to_vec())
+                    .map(|(_, e)| ctx.to_zstr(&e.deref_clone()).as_bytes().to_vec())
                     .collect(),
-                other => convert::to_zstr(other, ctx.diags)
+                other => ctx.to_zstr(other)
                     .as_bytes()
                     .split(|&b| b == b',')
                     .map(|s| s.iter().copied().filter(|b| *b != b' ').collect())
                     .collect(),
             };
+            let items: Vec<Vec<u8>> = items.into_iter().flat_map(expand_auto).collect();
             let mut resolved: Vec<&'static str> = Vec::new();
             for raw in &items {
                 match resolve_encoding(raw) {
@@ -1184,7 +1180,7 @@ pub fn mb_internal_encoding(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpErr
             Ok(Zval::Str(PhpStr::from_str(cur)))
         }
         Some(v) => {
-            let name = convert::to_zstr(v, ctx.diags);
+            let name = ctx.to_zstr(v);
             match resolve_encoding(name.as_bytes()) {
                 Some(enc) => {
                     MB_INTERNAL_ENCODING.with(|c| c.set(enc.canonical));
@@ -1242,7 +1238,7 @@ fn enc_arg(
             Ok(resolve_encoding(cur.as_bytes()).expect("internal encoding is always valid"))
         }
         Some(v) => {
-            let name = convert::to_zstr(v, ctx.diags);
+            let name = ctx.to_zstr(v);
             resolve_encoding_tracked(name.as_bytes(), func, ctx).ok_or_else(|| {
                 PhpError::ValueError(format!(
                     "{func}(): Argument #{arg_num} ($encoding) must be a valid encoding, \"{}\" given",
@@ -1286,7 +1282,7 @@ fn build_convmap(args: &[Zval], func: &str) -> Result<Vec<u32>, PhpError> {
             )))
         }
         None => {
-            return Err(PhpError::Error(format!(
+            return Err(PhpError::ArgumentCountError(format!(
                 "{func}() expects at least 2 arguments, {} given",
                 args.len()
             )))
@@ -1792,9 +1788,9 @@ fn parse_enc_list(v: &Zval, ctx: &mut Ctx) -> Vec<Vec<u8>> {
     let names: Vec<Vec<u8>> = match v {
         Zval::Array(a) => a
             .iter()
-            .map(|(_, val)| convert::to_zstr(val, ctx.diags).as_bytes().to_vec())
+            .map(|(_, val)| ctx.to_zstr(val).as_bytes().to_vec())
             .collect(),
-        _ => convert::to_zstr(v, ctx.diags)
+        _ => ctx.to_zstr(v)
             .as_bytes()
             .split(|&b| b == b',')
             .map(|p| p.to_vec())
@@ -1802,23 +1798,30 @@ fn parse_enc_list(v: &Zval, ctx: &mut Ctx) -> Vec<Vec<u8>> {
     };
     // Drop empty/whitespace-only entries so `''` parses to zero encodings (PHP
     // then raises "must specify at least one encoding").
-    names
-        .into_iter()
-        .filter(|n| !n.trim_ascii().is_empty())
-        .collect()
+    names.into_iter().filter(|n| !n.trim_ascii().is_empty()).flat_map(expand_auto).collect()
+}
+
+/// `"auto"` in an encoding list is the language's auto-detect list; under
+/// PHP's default `mbstring.language=neutral` that is ASCII, UTF-8.
+fn expand_auto(n: Vec<u8>) -> Vec<Vec<u8>> {
+    if n.trim_ascii().eq_ignore_ascii_case(b"auto") {
+        vec![b"ASCII".to_vec(), b"UTF-8".to_vec()]
+    } else {
+        vec![n]
+    }
 }
 
 /// mb_convert_encoding($string, $to_encoding[, $from_encoding=null]): transcode
 /// `$string` from `$from_encoding` (UTF-8 by default, or detected from a
 /// list/comma string) to `$to_encoding`.
 pub fn mb_convert_encoding(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    if let Some(Zval::Array(arr)) = args.first().map(|a| a.deref_clone()) {
+        return crate::mb_array::convert_array(&arr, args, ctx, mb_convert_encoding);
+    }
     let s = arg_str(args, "mb_convert_encoding", ctx)?;
-    let to_raw = convert::to_zstr(
-        args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_convert_encoding() expects at least 2 arguments, 1 given".to_string())
-        })?,
-        ctx.diags,
-    );
+    let to_raw = ctx.to_zstr(args.get(1).ok_or_else(|| {
+            PhpError::ArgumentCountError("mb_convert_encoding() expects at least 2 arguments, 1 given".to_string())
+        })?);
     let to = resolve_encoding_tracked(to_raw.as_bytes(), "mb_convert_encoding", ctx).ok_or_else(|| {
         PhpError::ValueError(format!(
             "mb_convert_encoding(): Argument #2 ($to_encoding) must be a valid encoding, \"{}\" given",
@@ -1920,9 +1923,9 @@ pub fn iconv(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             args.len()
         )));
     }
-    let from = convert::to_zstr(&args[0], ctx.diags);
-    let to_raw = convert::to_zstr(&args[1], ctx.diags);
-    let s = convert::to_zstr(&args[2], ctx.diags);
+    let from = ctx.to_zstr(&args[0]);
+    let to_raw = ctx.to_zstr(&args[1]);
+    let s = ctx.to_zstr(&args[2]);
     let tb = to_raw.as_bytes();
     let (base, flags) = match tb.windows(2).position(|w| w == b"//") {
         Some(p) => (&tb[..p], tb[p..].to_ascii_uppercase()),

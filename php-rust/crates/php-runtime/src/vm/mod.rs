@@ -45,6 +45,9 @@ use crate::hir::{
 };
 
 mod arrays;
+mod native_frame;
+mod offset_err; mod key_diag; mod settype_vm; mod iter_ref; mod finally_chain; mod gen_iter; mod prop_init_check; mod typed_ref_elem; mod trait_misuse; mod fake_closure_bind;
+use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
 // module — the counters are compiled out of run_loop.
@@ -80,7 +83,8 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod lazy_access; mod proc_env; mod class_fp; mod field_plain; mod gc_probe; mod hint_memo; mod hot; mod ic_scoped; mod seed_index; mod aa_through; mod seed_fp;
+mod preg_args; mod openssl_out; mod highlight; mod unset_dyn; mod json_throw; mod iface_order; mod date_props; mod unser_enum; mod preg_cb; mod closure_named; mod nodiscard; mod clone_op; mod class_arg; mod export_hooks; mod gen_close; mod closure_dump; use closure_dump::closure_params; mod deprecated_fn; mod defined_consts; mod popen; mod ob_misc; mod included; mod forward_static; mod callback_err; mod sealed; mod deprecated_const; mod assert; mod static_types; mod iter_mode; mod ini_parse; mod dyn_ref; mod builtin_sigs; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -210,16 +214,16 @@ struct FiberState<'m> {
     /// error_reporting levels), parked at suspend: error suppression is
     /// per-execution-context in PHP, so the caller's `@$fiber->start()` must
     /// not silence diagnostics raised inside the fiber body (and vice versa).
-    suppress: (u32, Vec<usize>, Vec<i64>),
+    suppress: (u32, Vec<usize>, Vec<(i64, usize)>),
 }
 
-/// The currently-running fiber context (GEN-4), pushed while a fiber executes.
-/// `baseline` is the frame depth its segment starts at (so `Fiber::suspend`
-/// knows how much of the stack to park); `obj` backs `Fiber::getCurrent()`.
+/// The currently-running fiber context (GEN-4), pushed while a fiber executes. `baseline` is the frame depth its
+/// segment starts at (so `Fiber::suspend` knows how much of the stack to park); `obj` backs `Fiber::getCurrent()`.
 struct FiberContext {
     id: u32,
     baseline: usize,
     obj: Zval,
+    closing: bool, // being destroyed: `Fiber::suspend` is refused
 }
 
 /// Why [`run_source_with`] could not produce a [`VmOutcome`] (E2). `Lower` is a
@@ -716,12 +720,12 @@ pub fn vm_new<'m>(
                     .collect()
             })
             .unwrap_or_default(),
-        seed_traits: main_hir.map(|p| p.traits.clone()).unwrap_or_default(),
+        seed_traits: main_hir.map(|p| p.traits.iter().map(|(k, t)| (k.clone(), crate::hir::seed_trait(t))).collect()).unwrap_or_default(),
         seed_static: main_hir.map_or(0, |p| p.static_count),
         seed_globals: main_hir.map(|p| p.slots.clone()).unwrap_or_default(),
         linked_functions: HashMap::default(),
         bound_fns: Vec::new(), ic_epoch: crate::bytecode::ic_epoch(),
-        included_files: HashSet::default(),
+        included_files: Default::default(),
         #[cfg(feature = "relbase-probe")]
         relbase_remap: (0..module.classes.len().max(65536)).collect(),
         #[cfg(feature = "relbase-probe")]
@@ -796,7 +800,7 @@ pub fn vm_new<'m>(
         gc_idle: [true; 2],
         gc_light_demoted: HashSet::default(),
         shutdown_fns: Vec::new(),
-        generators: HashMap::default(),
+        generators: HashMap::default(), gen_watch: Vec::new(), gen_closing: Vec::new(),
         fibers: HashMap::default(),
         fiber_stack: Vec::new(),
         fiber_class_id: module.class_index.get(&b"fiber"[..]).copied(),
@@ -823,7 +827,7 @@ pub fn vm_new<'m>(
         filtered_streams: Vec::new(),
         json_active: Vec::new(),
         enum_cache: HashMap::default(),
-        constants: HashMap::default(),
+        constants: HashMap::default(), user_consts: Vec::new(),
         mb_regex: crate::mbregex::MbRegexState::default(),
         strtok: None,
         signal_handlers: HashMap::default(),
@@ -832,7 +836,7 @@ pub fn vm_new<'m>(
         retired_main: None,
         lazy_init: HashMap::default(),
         lazy_props: HashMap::default(),
-        var_dump_debug: std::collections::HashMap::new(),
+        var_dump_debug: std::collections::HashMap::new(), native_frame: None, host_calls: Vec::new(),
         stringify_args: std::collections::HashMap::new(),
         reflect_method_info_cache: HashMap::default(),
         lazy_options: HashMap::default(),
@@ -853,7 +857,7 @@ pub fn vm_new<'m>(
         tidy_docs: HashMap::default(),
         next_tidy: 1,
         stream_chunk_sizes: HashMap::default(),
-        seed_aliases: Vec::new(),
+        seed_aliases: Vec::new(), seed_index: Default::default(), seed_reg: Default::default(), seed_fp: Default::default(),
         prelude_fns: Vec::new(),
         umask: 0o22,
         dom_docs: HashMap::default(),
@@ -1031,7 +1035,7 @@ pub fn run_module_with_hir<'m>(
         None => vm.run(),
     };
     vm.final_flush = true;
-    let (fatal, return_value) = match run_result {
+    let (mut fatal, return_value) = match run_result {
         Ok(v) => (None, v),
         Err(PhpError::Exit(code)) => {
             exit_code = Some(code);
@@ -1041,7 +1045,7 @@ pub fn run_module_with_hir<'m>(
         // there (no fatal banner; PHP exits cleanly); otherwise it is the fatal.
         // A link-time fatal is Zend's compile-time kind: never a throwable, so
         // it bypasses the exception handler and renders a plain banner below.
-        Err(e) if !is_link_fatal && vm.handle_uncaught_exception(&e) => (None, Zval::Null),
+        Err(e) if !is_link_fatal => (vm.route_uncaught(e), Zval::Null),
         Err(e) => (Some(e), Zval::Null),
     };
     // Flush any diagnostics still staged, then render the uncaught fatal at the
@@ -2052,7 +2056,7 @@ pub fn run_module_with_hir<'m>(
     // S-73.2 (WP-73): Correct teardown ordering per php_request_shutdown:
     // shutdown-fns → ob_end_all → dtor-walk → break
     // (Output buffer handlers must run with a live VM, before destructors.)
-    vm.run_shutdown_functions();
+    if let Some(e) = vm.run_shutdown_functions() { fatal = fatal.or(Some(e)); }
     // Flush any output buffers BEFORE destructors — so handlers run with a live VM.
     // MOVED HERE from after destructors (was incorrectly after finalize_filtered_streams).
     vm.flush_all_output_buffers();
@@ -2111,6 +2115,10 @@ pub fn run_module_with_hir<'m>(
             error_log: std::mem::take(&mut vm.error_log),
         };
         std::mem::forget(vm);
+        // The parked include/eval modules are pure bytecode (no resources,
+        // no destructors): freeing them one by one was ~1.3% of a Laravel
+        // `artisan list`. Same post-semantic leak as the Vm above.
+        std::mem::forget(retain);
         return outcome;
     }
     VmOutcome {
@@ -2182,7 +2190,7 @@ fn census_walk_iter(it: &IterState, seen: &mut rustc_hash::FxHashSet<usize>) -> 
             .iter()
             .map(|(k, v)| mc::deep_size(k, seen, 0) + mc::deep_size(v, seen, 0))
             .sum(),
-        IterState::ByRef { keys, .. } => (keys.len() * 32) as u64,
+        IterState::ByRef { .. } => 32,
         IterState::ObjVals { obj, .. } | IterState::ObjRefs { obj, .. } => {
             mc::deep_size(obj, seen, 0)
         }
@@ -2674,6 +2682,7 @@ struct FrameExt {
     /// installs the alias in every bridged ancestor too (wp-settings.php /
     /// plugin.php require'd from inside WP_CLI's Runner::load_wordpress()).
     bridge_caller: Option<usize>,
+    closure: Option<std::rc::Weak<Closure>>, // Closure::getCurrent(); weak: no refcount effect
 }
 
 /// [`Frame`]'s packed boolean flags (WP-32 C1). Doc for each bit lives on
@@ -2688,7 +2697,7 @@ impl FrameFlags {
     const RET_DEREF: u8 = 1 << 3;
     const INIT_PROPS: u8 = 1 << 4;
     const CLONE_INIT: u8 = 1 << 5;
-    const IN_DESTRUCTOR: u8 = 1 << 6;
+    const IN_DESTRUCTOR: u8 = 1 << 6; const NEW_CTOR: u8 = 1 << 7; // the constructor call of a `new` (a throw marks the object destructed)
 
     #[inline]
     fn get(self, mask: u8) -> bool {
@@ -2720,6 +2729,7 @@ impl<'m> Frame<'m> {
     /// Build a frame reusing recycled backing buffers (WP-30 frame arena).
     /// Both buffers must be EMPTY (length 0); their capacity is reused, which
     /// is the whole point — `slots` is the one mandatory per-call allocation.
+    #[inline(always)]
     fn with_buffers(
         func: &'m Func,
         module: &'m Module,
@@ -2844,7 +2854,7 @@ impl FramePool {
 /// the array.
 enum IterState {
     ByVal { entries: Vec<(Zval, Zval)>, pos: usize },
-    ByRef { source: Slot, keys: Vec<Key>, pos: usize },
+    ByRef { source: Slot, it: iter_ref::RefIter }, // live hash position (Zend's iterator), iter_ref.rs
     /// `foreach` over a plain (non-Traversable) object: fully *live* hash-cursor
     /// semantics (PHP iterates the property table by position) — each step
     /// recomputes the visible entries and yields the first not yet visited, so a
@@ -2955,6 +2965,7 @@ struct UnserCtx {
     targets: std::collections::HashSet<i64>,
     objs: std::collections::HashMap<i64, Zval>,
     cells: std::collections::HashMap<i64, Rc<RefCell<Zval>>>,
+    failed: bool, // a record failing the whole call (bad `E:` enum case): unserialize() is false
 }
 
 /// A container buffered in [`Vm::gc_ctr_roots`] as a possible cycle root
@@ -3092,7 +3103,7 @@ pub struct Vm<'m> {
     /// every loaded unit's declared traits, keyed by bare lowercase name, so a
     /// later (e.g. autoloaded) unit's `use T` resolves a trait an earlier unit
     /// declared. Traits never enter the class table, hence a separate image.
-    seed_traits: Vec<(Vec<u8>, crate::hir::LoweredTrait)>,
+    seed_traits: Vec<(Vec<u8>, std::rc::Rc<crate::hir::LoweredTrait>)>,
     /// The static-cell id high-water mark carried into a seeded unit's lowering, so
     /// its `static $x` cells get ids past every already-loaded unit's (Phase 3).
     seed_static: usize,
@@ -3113,7 +3124,7 @@ pub struct Vm<'m> {
     /// Resolved (canonical) paths already loaded by `include_once`/`require_once`
     /// (step 57, Phase 2), so a repeat `_once` of the same file no-ops and returns
     /// `true` without re-running it.
-    included_files: HashSet<Vec<u8>>,
+    included_files: included::IncludedFiles,
     /// Hash chain of every unit-load event so far (main identity, then each
     /// include's path+mtime+size and each eval's source): part of the unit-cache
     /// fingerprint ([`Vm::unit_fp`]) — two VMs with equal chains loaded the same
@@ -3229,7 +3240,7 @@ pub struct Vm<'m> {
     /// restores conditionally, END_SILENCE style: only when the current level
     /// is still fatal-only and the saved one was not (an `error_reporting($x)`
     /// call inside the region survives it — bug27731/bug33771).
-    silence_saved: Vec<i64>,
+    silence_saved: Vec<(i64, usize)>, // (saved level, frame index of the `@`)
     /// The data superglobals (`$_SERVER`, …), indexed by
     /// [`crate::bytecode::SUPERGLOBAL_NAMES`]. Stored VM-wide (not per-frame) so a
     /// superglobal resolves by name from any unit/frame — an included file reads
@@ -3432,7 +3443,7 @@ pub struct Vm<'m> {
     /// onto the main `frames` stack while running (resumed), and parked back on
     /// `yield`. This side-table is what lets a generator be a frame *outside* the
     /// call stack without the tree-walker's `corosensei`/`unsafe`.
-    generators: HashMap<u32, Frame<'m>>,
+    generators: HashMap<u32, Frame<'m>>, gen_watch: Vec<(u32, std::rc::Weak<RefCell<GenState>>)>, gen_closing: Vec<u32>, // + vm/gen_close.rs
     /// Suspended fiber state (GEN-4), keyed by the fiber's object handle id. An
     /// entry exists once the fiber has been started; its `parked` segment holds
     /// the whole suspended call stack while the fiber is `Suspended`.
@@ -3528,7 +3539,7 @@ pub struct Vm<'m> {
     /// User-defined constants from `define()` (B3), mirror of
     /// `eval::Evaluator::constants`. Read by [`Op::ConstFetch`] and `constant()`;
     /// engine constants (`PHP_INT_MAX`, …) are folded at lowering and not stored here.
-    constants: HashMap<Vec<u8>, Zval>,
+    constants: HashMap<Vec<u8>, Zval>, user_consts: Vec<Vec<u8>>, // user_consts: define/const order, for get_defined_constants
     /// Persistent mbregex state (step 43), mirror of `eval::Evaluator::mb_regex`:
     /// the global `mb_regex_encoding`/`mb_regex_set_options` and the `mb_ereg_search`
     /// cursor. Survives across `mb_*` calls for the whole run.
@@ -3578,6 +3589,8 @@ pub struct Vm<'m> {
     /// otherwise — never observed across ops.
     // (std map: the type crosses into php-builtins' `Ctx`, and the path is cold.)
     var_dump_debug: std::collections::HashMap<u32, Zval>,
+    native_frame: Option<native_frame::NativeFrame>,
+    host_calls: Vec<native_frame::HostCall>,
     /// Scratch handoff from a string-coercing builtin's arg-walk to the builtin
     /// dispatch: each Stringable object argument's `__toString()` result, keyed
     /// by object id. Populated only while dispatching an unconditionally
@@ -3655,7 +3668,7 @@ pub struct Vm<'m> {
     /// `class_alias` entries as `(alias, original)` names, threaded into every
     /// later unit's lowering so `extends AliasName` resolves to the original
     /// class decl (index-only: no clone, mangling/identity preserved).
-    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>,
+    seed_aliases: Vec<(Vec<u8>, Vec<u8>)>, seed_index: seed_index::SeedIndexCache, seed_reg: std::cell::RefCell<seed_index::SeedReg>, seed_fp: std::cell::RefCell<seed_fp::SeedFp>,
     /// The main module's compiled prelude functions (leading indices of
     /// `main.functions`, one per prelude `FnDecl`), shared into every seeded
     /// unit compile (WP-20): an include/eval unit `Rc`-reuses these bodies
@@ -3781,7 +3794,7 @@ impl<'m> Vm<'m> {
         // S-73.2 (WP-73): Correct teardown ordering per php_request_shutdown:
         // shutdown-fns → ob_end_all → dtor-walk → break
         // (Output buffer handlers must run with a live VM, before destructors.)
-        self.run_shutdown_functions();
+        let _ = self.run_shutdown_functions();
         // Flush any output buffers BEFORE destructors — so handlers run with a live VM.
         self.flush_all_output_buffers();
         // End-of-script destructors (LIFO over the objects still tracked), run after
@@ -4220,7 +4233,10 @@ impl<'m> Vm<'m> {
             self.created.len() as i64,
         );
         if main && !self.gc_light_demoted.is_empty() {
-            for id in std::mem::take(&mut self.gc_light_demoted) {
+            // Drained in place (same iteration order as by value) so the set keeps
+            // its allocation: a take() made every later insert regrow it.
+            let mut demoted = std::mem::take(&mut self.gc_light_demoted);
+            for id in demoted.drain() {
                 let Some(o) = self.created.get(&id).cloned() else { continue };
                 // The take() emptied the set: the mirror flag must drop for
                 // every live member, buffered or not.
@@ -4232,6 +4248,9 @@ impl<'m> Vm<'m> {
                     self.gc_cycle_roots.remove(&id);
                     o.borrow().gc.set_cycle_root(false);
                 }
+            }
+            if self.gc_light_demoted.is_empty() {
+                self.gc_light_demoted = demoted; // empty, capacity kept
             }
         }
         log::trace!(
@@ -4484,6 +4503,8 @@ impl<'m> Vm<'m> {
                 self.gc_cascade(&o);
                 continue;
             }
+            if self.fiber_class_id == Some(cid) && self.fibers.contains_key(&id) { // a dying fiber unwinds first (coroutines.rs)
+                self.destructed.insert(id); o.borrow().gc.set_destructed(true); self.fiber_destroy(&Zval::Object(Rc::clone(&o)), id)?; self.gc_release_cascade(&o); continue; }
             if let Some((defc, midx)) = self.magic_method(cid, 0) {
                 log::debug!(target: "phpr::gc", "destruct: {}#{}", String::from_utf8_lossy(&self.classes[cid].name), id);
                 self.destructed.insert(id);
@@ -4553,8 +4574,9 @@ impl<'m> Vm<'m> {
         // with the object, not at id reuse: they would otherwise hold the
         // subtree's containers shared and defeat the exclusivity checks below.
         let oid = o.borrow().id;
-        self.var_dump_debug.remove(&oid);
-        self.stringify_args.remove(&oid);
+        // Almost always empty, and SipHash-keyed: skip the hash when so (as the id-recycle path does).
+        if !self.var_dump_debug.is_empty() { self.var_dump_debug.remove(&oid); }
+        if !self.stringify_args.is_empty() { self.stringify_args.remove(&oid); }
         let mut work: Vec<RelItem> = vec![RelItem::Obj(Rc::clone(o))];
         while let Some(item) = work.pop() {
             match item {
@@ -4916,16 +4938,16 @@ impl<'m> Vm<'m> {
         /// Walk the child values of one node by borrow, in the same order the
         /// old collected-Vec walk produced them (props, then proxy_instance;
         /// array entries; ref inner; captures, then bound_this).
-        fn each_child<F: FnMut(&Zval)>(h: &Handle, mut f: F) {
+        fn each_child<F: FnMut(&Zval)>(fx: (Option<ClassId>, &HashMap<u32, FiberState<'_>>), h: &Handle, mut f: F) {
             match h {
                 Handle::Obj(o) => {
                     let b = o.borrow();
                     for (_, v) in b.props.iter() {
                         f(v);
                     }
-                    if let Some(pi) = &b.proxy_instance {
-                        f(pi);
-                    }
+                    if let Some(pi) = &b.proxy_instance { f(pi); }
+                    // A suspended fiber holds its parked frames' values.
+                    if fx.0 == Some(b.class_id as usize) { coroutines::parked_children(fx.1, b.id, &mut f); }
                 }
                 // A scalar-only array has no outgoing edges — nothing to walk
                 // (it can still be counted dead if nothing external holds it).
@@ -5021,7 +5043,7 @@ impl<'m> Vm<'m> {
             {
                 let mut slots = 0u64;
                 let mut containers = 0u64;
-                each_child(&h, |v| {
+                each_child((self.fiber_class_id, &self.fibers), &h, |v| {
                     slots += 1;
                     if matches!(
                         v,
@@ -5032,7 +5054,7 @@ impl<'m> Vm<'m> {
                 });
                 gc_census::walk_node(matches!(h, Handle::Obj(_)), slots, containers);
             }
-            each_child(&h, |v| match v {
+            each_child((self.fiber_class_id, &self.fibers), &h, |v| match v {
                 Zval::Object(o) => {
                     let b = o.borrow();
                     match b.gc.walk.get(epoch) {
@@ -5125,7 +5147,7 @@ impl<'m> Vm<'m> {
         // Pass 2 — live propagation, re-reading edges by borrow.
         while let Some(i) = live.pop_front() {
             let h = recs[i as usize].handle.dup();
-            each_child(&h, |v| {
+            each_child((self.fiber_class_id, &self.fibers), &h, |v| {
                 let s = match v {
                     Zval::Object(o) => o.borrow().gc.walk.get(epoch),
                     Zval::Array(a) => a.walk_mark().get(epoch),
@@ -5179,7 +5201,7 @@ impl<'m> Vm<'m> {
                 (rec.handle.dup(), rec.node)
             };
             let mut wk: Vec<GcNode> = Vec::new();
-            each_child(&h, |v| {
+            each_child((self.fiber_class_id, &self.fibers), &h, |v| {
                 let (key, live_now) = match v {
                     Zval::Object(o) => {
                         let b = o.borrow();
@@ -5463,7 +5485,7 @@ impl<'m> Vm<'m> {
                 if lazy_wrapper || self.destructed.contains(&id) {
                     continue;
                 }
-                if self.magic_method(cid, 0).is_some() {
+                if self.magic_method(cid, 0).is_some() || (self.fiber_class_id == Some(cid) && self.fibers.contains_key(&id)) {
                     dtor_w.push(id);
                 }
             }
@@ -5474,7 +5496,7 @@ impl<'m> Vm<'m> {
                 log::debug!(target: "phpr::gc", "destruct (cycle): {}#{}", String::from_utf8_lossy(&self.classes[cid].name), id);
                 self.destructed.insert(id);
                 rc.borrow().gc.set_destructed(true);
-                self.call_method_sync(Zval::Object(rc), b"__destruct", Vec::new())?;
+                if self.fiber_class_id == Some(cid) { self.fiber_destroy(&Zval::Object(rc), id)?; } else { self.call_method_sync(Zval::Object(rc), b"__destruct", Vec::new())?; }
             }
             let mut dtor_dead_now: HashSet<u32> = HashSet::default();
             for &id in &dtor_w {
@@ -5667,14 +5689,21 @@ impl<'m> Vm<'m> {
     /// Compile a PHP regex, memoising the result per raw pattern (PCRE keeps a
     /// per-request pattern cache). Returns a shared handle; `None` (also cached)
     /// means the pattern is invalid.
-    fn preg_compile(&mut self, pat: &[u8]) -> Option<Rc<crate::preg::Engine>> {
+    fn preg_compile(&mut self, fname: &str, pat: &[u8]) -> Option<Rc<crate::preg::Engine>> {
         // preg_last_error: ogni operazione preg che compila resetta a
         // NO_ERROR; un pattern invalido (anche da cache) segna
         // PREG_INTERNAL_ERROR — il BAD_UTF8 lo segna subject_text (WP-16).
+        // A malformed header (delimiters / modifiers) warns like php_pcre.c, on every call.
+        let header = |vm: &mut Self| match crate::preg::header::error(pat) {
+            Some(m) => { vm.diags.push(Diag::Warning(format!("{fname}(): {m}"))); true }
+            None => false,
+        };
         let engine = if let Some(hit) = self.preg_cache.get(pat) {
-            hit.clone()
+            let hit = hit.clone();
+            if hit.is_none() { header(self); }
+            hit
         } else {
-            let engine = crate::preg::compile(pat).map(Rc::new);
+            let engine = if header(self) { None } else { crate::preg::compile(pat).map(Rc::new) };
             self.preg_cache.insert(pat.to_vec(), engine.clone());
             engine
         };
@@ -5689,32 +5718,33 @@ impl<'m> Vm<'m> {
         // usually declines it) — only the default render is swallowed, which
         // `raise_diagnostic` gates on `suppress_depth` itself. `Op::SuppressEnd`
         // flushes any leftovers before dropping them.
-        while self.diags_rendered < self.diags.len() {
-            // Map each built-in diagnostic to its E_* number, then route through the
-            // shared chokepoint. The message is cloned and `diags_rendered` advanced
-            // *before* dispatch: a user handler may itself echo (re-entering
-            // `flush_diags`), so this diag must already be consumed.
-            let (errno, message) = match &self.diags[self.diags_rendered] {
-                Diag::Warning(m) => (2, m.clone()),     // E_WARNING
-                Diag::Notice(m) => (8, m.clone()),      // E_NOTICE
-                Diag::Deprecated(m) => (8192, m.clone()), // E_DEPRECATED
-            };
-            // §3.13 (A-ST-103-4): a diag stamped at enqueue renders with ITS
-            // line (the reading op's), not the flush point's.
-            let idx = self.diags_rendered;
-            let at = self
-                .diag_line_marks
-                .iter()
-                .find(|(i, _)| *i == idx)
-                .map(|(_, l)| *l)
-                .unwrap_or(line);
-            self.diags_rendered += 1;
-            self.raise_diagnostic(errno, &message, at)?;
-        }
+        // The whole pending batch is taken BEFORE dispatch: a user handler
+        // re-enters `flush_diags` (function entry, its own echo), and that nested
+        // flush must not render this call's later diags while the handler is busy
+        // (they reach it in order instead). A handler that throws drops the rest
+        // of the batch, like Zend (the builtin's later warnings never surface).
+        let from = self.diags_rendered;
+        let batch: Vec<(i64, String, Line)> = (from..self.diags.len())
+            .map(|idx| {
+                let (errno, message) = match &self.diags[idx] {
+                    Diag::Warning(m) => (2, m.clone()),     // E_WARNING
+                    Diag::Notice(m) => (8, m.clone()),      // E_NOTICE
+                    Diag::Deprecated(m) => (8192, m.clone()), // E_DEPRECATED
+                };
+                // §3.13 (A-ST-103-4): a diag stamped at enqueue renders with ITS
+                // line (the reading op's), not the flush point's.
+                let at = self.diag_line_marks.iter().find(|(i, _)| *i == idx).map(|(_, l)| *l).unwrap_or(line);
+                (errno, message, at)
+            })
+            .collect();
+        self.diags_rendered = self.diags.len();
         // Marks for consumed diags are dead — drop them (the vec stays tiny:
         // only line-known sites stamp, and only until the next flush).
         let cut = self.diags_rendered;
         self.diag_line_marks.retain(|(i, _)| *i >= cut);
+        for (errno, message, at) in batch {
+            self.raise_diagnostic(errno, &message, at)?;
+        }
         Ok(())
     }
 
@@ -5778,7 +5808,7 @@ impl<'m> Vm<'m> {
     /// `error_reporting`. A handler that throws propagates out (the caller `?`s it,
     /// so it surfaces from the statement that raised the diagnostic).
     fn raise_diagnostic(&mut self, errno: i64, message: &str, line: Line) -> Result<(), PhpError> {
-        // 1. Offer the diagnostic to the active user handler.
+        let message = &*exceptions::cut_anon_names(message); // Zend's %s; 1. offer it to the active user handler.
         if let Some(true) = self.route_to_handler(errno, message, line)? {
             return Ok(()); // handled (truthy return) — suppressed entirely.
         }
@@ -6274,13 +6304,17 @@ impl<'m> Vm<'m> {
         // unit-load chain so later includes key their cache on it.
         self.unit_chain_fp = fp_mix(self.unit_chain_fp, b"eval", src);
         let mut eval_pure = true;
-        let program = match self.lower_unit(b"eval()'d code", src, &mut eval_pure)? {
+        // Zend names the unit after its call site: `__FILE__`, closure names and
+        // exception locations inside read "<file>(<line>) : eval()'d code".
+        let top = self.frames.len() - 1;
+        let unit_name = [self.frame_file(top), format!("({}) : eval()'d code", self.cur_line(top)).as_bytes()].concat();
+        let program = match self.lower_unit(&unit_name, src.to_vec(), &mut eval_pure)? {
             Ok(p) => p,
             Err(_) => return Ok(Zval::Bool(false)),
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
@@ -6421,8 +6455,14 @@ impl<'m> Vm<'m> {
         let mut new_locals: Vec<usize> = Vec::new();
         let mut k = 0usize; // retained (module.classes) cursor
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
-        for (i, cd) in program.classes.iter().enumerate() {
-            let registered = self.class_index.get(lc_name(&cd.name, &mut lb, &mut lh)).copied();
+        let sr = self.seed_reg_view();
+        // The seed prefix (always elided, never the unit's own) remaps by the kept registration.
+        let start = self.seed_prefix_remap(&sr, program, seed_len, &mut prog_remap);
+        for (i, cd) in program.classes.iter().enumerate().skip(start) {
+            let registered = match self.seed_reg_at(&sr, i, cd) {
+                Some(g) => g,
+                None => self.class_index.get(lc_name(&cd.name, &mut lb, &mut lh)).copied(),
+            };
             // Mirror of the compile-side predicate: the unit's own conditionals
             // and its genuinely-new names were materialized, everything else
             // (masked classes + whole seed prefix) was elided.
@@ -6431,47 +6471,7 @@ impl<'m> Vm<'m> {
             let g = if let Some(existing) = registered {
                 existing
             } else if !retained {
-                // Unregistered seed entry: a still-undeclared conditional of an
-                // earlier unit — identity against the aligned runtime prefix
-                // (S2, load-bearing: accumulate_seed keeps ids aligned; see
-                // unit_class_remap's identity arm for the semantics).
-                if i < self.classes.len() && self.classes[i].name == cd.name {
-                    // WP-64 S-1 (Stogov): positive counter — S2 coverage is
-                    // provable only where this arm actually ran (KS-S6: a
-                    // gate citing S2 with hit==0 proves nothing by vacuity).
-                    uc_stat(|s| s.elide_align_hit += 1);
-                    uc_log("alignhit", &cd.name);
-                    i
-                } else {
-                    // Alignment broken: FATAL in every build (WP-64 H2'',
-                    // K-M5 matured — three full gates with miss==0). The
-                    // legacy path MATERIALIZES and appends the class when the
-                    // name-check fails; an elided module cannot, so falling
-                    // back to identity would bind the op to a slot of a
-                    // DIFFERENT name — a silently wrong execution, which
-                    // correct-or-absent forbids (worse than a crash).
-                    // KH64-3: any occurrence is a blocking bug.
-                    uc_stat(|s| s.elide_align_miss += 1);
-                    log::error!(
-                        target: "phpr::include",
-                        "stub-elision: seed/runtime prefix misaligned at id {i} ({})",
-                        String::from_utf8_lossy(&cd.name)
-                    );
-                    // B-65.2 exception: flush the buffered probe log BEFORE
-                    // dying (crash robustness beats window hygiene here).
-                    uc_log_flush();
-                    // WP-65 H-65.1: the class name rides in the panic itself —
-                    // the log::error above is visible only with a logger.
-                    panic!(
-                        "stub-elision: seed/runtime prefix misaligned at id {i} ({}) — runtime len={} holds ({})",
-                        String::from_utf8_lossy(&cd.name),
-                        self.classes.len(),
-                        self.classes
-                            .get(i)
-                            .map(|c| String::from_utf8_lossy(&c.name).into_owned())
-                            .unwrap_or_else(|| "<oltre la tabella>".into()),
-                    );
-                }
+                self.elide_identity(i, &cd.name)
             } else {
                 let id = self.classes.len() + new_locals.len();
                 new_locals.push(k);
@@ -6789,21 +6789,24 @@ impl<'m> Vm<'m> {
     fn lower_unit(
         &mut self,
         name: &[u8],
-        src: &[u8],
+        src: Vec<u8>, // moved into the parsed unit's File (no copy of the source)
         pure: &mut bool,
     ) -> Result<Result<Program, crate::LowerError>, PhpError> {
         if self.main_hir.is_none() {
-            return Ok(crate::lower_source(name, src));
+            return Ok(crate::lower_source(name, &src));
         }
         // Names already autoload-attempted: a second surfacing means the
         // lowering cannot use what the autoload loaded (the name is known to
         // the VM but not resolvable by the seeded lowerer) — surface the
         // failure instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
+        let (arena, ufile) = (bumpalo::Bump::new(), crate::unit_file_owned(name, src));
+        let parsed = crate::parse_unit(&arena, &ufile); // once: an autoload retry only re-lowers
         loop {
-            match crate::lower_source_seeded(
+            let (index, traits) = (self.seed_class_index(), self.seed_trait_base());
+            match crate::lower_parsed_seeded(
                 name,
-                src,
+                &parsed,
                 &self.seed_classes,
                 self.seed_static,
                 &self.seed_traits,
@@ -6811,7 +6814,8 @@ impl<'m> Vm<'m> {
                 &self.seed_aliases,
                 // S-70.2: eagerly resolvable = runtime-declared (Zend's early
                 // binding consults the class table, never a compile registry).
-                &|k| self.class_index.get(k).copied(),
+                index,
+                traits,
                 &self.seed_conditional,
                 crate::DeferPolicy::All,
             ) {
@@ -6873,7 +6877,7 @@ impl<'m> Vm<'m> {
     /// location, and the fatal sits at the NEW declaration site (`file`,
     /// `line`). The stack trace is captured live (PHP 8.5
     /// `fatal_error_backtraces`).
-    fn class_redeclaration_fatal(&self, old: ClassId, file: Box<[u8]>, line: u32) -> PhpError {
+    fn class_redeclaration_fatal(&mut self, old: ClassId, file: Box<[u8]>, line: u32) -> PhpError {
         let cc = self.classes[old];
         let kind = match cc.instantiable {
             crate::bytecode::Instantiable::Interface => "interface",
@@ -6932,10 +6936,15 @@ impl<'m> Vm<'m> {
         // after a "resolved" autoload is known to the VM but unresolvable by
         // the seeded lowerer — error out instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
+        // Parsed once: each autoload retry only re-lowers (parsing is pure).
+        let arena = bumpalo::Bump::new();
+        let ufile = crate::unit_file(&file, &snippet);
+        let parsed = crate::parse_unit(&arena, &ufile);
         let program = loop {
-            match crate::lower_source_seeded(
+            let (index, traits) = (self.seed_class_index(), self.seed_trait_base());
+            match crate::lower_parsed_seeded(
                 &file,
-                &snippet,
+                &parsed,
                 &self.seed_classes,
                 self.seed_static,
                 &self.seed_traits,
@@ -6944,7 +6953,8 @@ impl<'m> Vm<'m> {
                 // S-70.2: the deferred bind resolves ONLY against the runtime
                 // class table (+ spl_autoload below, in Zend's order) — never
                 // the conditional registry of the lowering (phantom family).
-                &|k| self.class_index.get(k).copied(),
+                index,
+                traits,
                 &self.seed_conditional,
                 crate::DeferPolicy::No,
             ) {
@@ -6960,6 +6970,10 @@ impl<'m> Vm<'m> {
                         continue;
                     }
                     self.fatal_line = if eline > 0 { eline } else { line };
+                    if let (crate::MissingSym::Trait, Some(&c)) = (kind, self.class_index.get(&missing.to_ascii_lowercase())) {
+                        let n = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+                        return Err(PhpError::Error(format!("{} cannot use {} - it is not a trait", n(&dd.name), n(&self.classes[c].name))));
+                    }
                     return Err(PhpError::Error(format!(
                         "{} \"{}\" not found",
                         kind.word(),
@@ -6997,7 +7011,7 @@ impl<'m> Vm<'m> {
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
@@ -7079,7 +7093,7 @@ impl<'m> Vm<'m> {
             new_classes,
             static_count: program.static_count,
             new_slots: program.slots.get(g..).unwrap_or(&[]).to_vec(),
-            traits: program.traits.clone(),
+            traits: program.traits.iter().map(|(k, t)| (k.clone(), crate::hir::seed_trait(t))).collect(),
             conditional_names,
         }
     }
@@ -7114,7 +7128,7 @@ impl<'m> Vm<'m> {
         // loaded via autoload makes its trait available to the unit that needed it).
         for (k, t) in &delta.traits {
             if !self.seed_traits.iter().any(|(ek, _)| ek == k) {
-                self.seed_traits.push((k.clone(), t.clone()));
+                self.seed_traits.push((k.clone(), Rc::clone(t)));
             }
         }
         // H-65.2: seed-only growth, verified.
@@ -7133,10 +7147,16 @@ impl<'m> Vm<'m> {
     /// (its `Op::DeclareClass` may need the real thing); a seed conditional
     /// never registered (name absent from `class_index`) also compiles in full,
     /// preserving today's behaviour.
-    fn seed_stub_mask(&self, program: &Program) -> Vec<bool> {
+    /// Under elision (`elided` = the pre-delta seed length) the compile drops every entry below
+    /// it before reading the mask, so those are left `false` unexamined.
+    fn seed_stub_mask(&self, program: &Program, elided: usize) -> Vec<bool> {
         let (mut lb, mut lh) = ([0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass, no allocation per seed entry
+        let sr = self.seed_reg_view(); // seed entries: kept registration, no hash per entry (vm/seed_index.rs)
         program.classes.iter().enumerate()
-            .map(|(i, cd)| !program.conditional_classes.contains(&i) && self.class_index.contains_key(lc_name(&cd.name, &mut lb, &mut lh)))
+            .map(|(i, cd)| i >= elided && !program.conditional_classes.contains(&i) && match self.seed_reg_at(&sr, i, cd) {
+                Some(g) => g.is_some(),
+                None => self.class_index.contains_key(lc_name(&cd.name, &mut lb, &mut lh)),
+            })
             .collect()
     }
 
@@ -7168,7 +7188,7 @@ impl<'m> Vm<'m> {
                 self.registry,
                 stubs,
                 &self.prelude_fns,
-                &crate::compile::SeedLink { seed_len },
+                &crate::compile::SeedLink { seed_len, seed_names: self.seed_first_names(program, seed_len) },
             ),
             None => crate::compile::compile_program_seeded(
                 program,
@@ -7195,12 +7215,10 @@ impl<'m> Vm<'m> {
         // global SLOT INDICES by position (and trait bodies by key), and
         // runtime code can mint fresh global slots (`global $x`, `$GLOBALS`)
         // in request-dependent order — same count, different layout.
-        for (k, _) in &self.seed_traits {
-            k.hash(&mut h);
-        }
-        for g in &self.seed_globals {
-            g.hash(&mut h);
-        }
+        // Running digests of both append-only lists (vm/seed_fp.rs).
+        let d = self.seed_fp.borrow_mut().digests(&self.seed_traits, &self.seed_globals);
+        debug_assert_eq!(d, seed_fp::digests_full(&self.seed_traits, &self.seed_globals), "seed_fp drift");
+        (self.seed_traits.len(), d.0, self.seed_globals.len(), d.1).hash(&mut h);
         self.classes.len().hash(&mut h);
         self.statics.len().hash(&mut h);
         self.linked_functions.len().hash(&mut h);
@@ -7420,14 +7438,8 @@ impl<'m> Vm<'m> {
         // attributed apart so `lower_ns` decomposes (read + lexparse + lowerhir).
         #[cfg(feature = "mem-census")]
         READ_NS.with(|c| c.set(c.get() + lower_t0.elapsed().as_nanos() as u64));
-        // The Zend lexer skips a leading `#!` line in *included* files too
-        // (oracle-verified on 8.5: `include` of a shebang script outputs no
-        // shebang) — Composer's vendor/bin proxies include the real tool
-        // binary, shebang and all.
-        if content.starts_with(b"#!") {
-            let end = content.iter().position(|&b| b == b'\n').map_or(content.len(), |p| p + 1);
-            content.drain(..end);
-        }
+        // A leading `#!` line (skipped by Zend in included files too) is dropped by the
+        // lowerer, keeping the line numbering (lower/stmt.rs, InlineShebang).
         // Mark loaded before running, so a `_once` re-entry during the file's own
         // execution (mutual includes) sees it and short-circuits.
         self.included_files.insert(key.clone());
@@ -7446,7 +7458,7 @@ impl<'m> Vm<'m> {
         // autoload PhpError cannot leak a stack frame.
         #[cfg(feature = "mem-census")]
         census_nested_lc_push();
-        let lowered = self.lower_unit(&key, &content, &mut pure);
+        let lowered = self.lower_unit(&key, std::mem::take(&mut content), &mut pure);
         #[cfg(feature = "mem-census")]
         let nested_lc_ns = census_nested_lc_pop();
         let program = match lowered? {
@@ -7478,7 +7490,7 @@ impl<'m> Vm<'m> {
         // Classes the VM already links compile as inert stubs — drive_unit dedups
         // them by name anyway; fully recompiling the whole accumulated seed image
         // per included file is quadratic (PHPUnit's preload() = ~1200 requires).
-        let stubs = self.seed_stub_mask(&program);
+        let stubs = self.seed_stub_mask(&program, elide.unwrap_or(0));
         #[cfg(feature = "mem-census")]
         let netw = CensusNetWindow::open();
         #[cfg(feature = "mem-census")]
@@ -7680,6 +7692,17 @@ impl<'m> Vm<'m> {
         self.drive_to_return(baseline)
     }
 
+    /// [`Self::call_method_sync`] keeping a by-reference method's raw `Ref` (`&__get` write-through).
+    fn call_method_sync_raw(&mut self, recv: Zval, method: &[u8], args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let baseline = self.frames.len();
+        self.enter_object_method(recv, method, args, RetMode::Stack)?;
+        if self.frames.len() == baseline {
+            return Ok(self.frames[baseline - 1].stack.pop().expect("sync method result on caller stack"));
+        }
+        self.frames.last_mut().expect("callee frame").flags.set(FrameFlags::RET_DEREF, false);
+        self.drive_to_return(baseline)
+    }
+
     /// Operator overloading for `BcMath\Number` (the engine's `do_operation` /
     /// `compare_object` for that class). Returns `Some(result)` when a Number is
     /// involved and the operation applies, else `None` (the caller runs the
@@ -7749,6 +7772,8 @@ impl<'m> Vm<'m> {
 
     /// [`apply_binop`] with `BcMath\Number` / `GMP` operator overloading first.
     fn apply_binop_ovl(&mut self, op: BinOp, a: &Zval, b: &Zval) -> Result<Zval, PhpError> {
+        // `.=` reaches here unstringified (only `.` emits Stringify): an object operand's `__toString` runs, op1 first (concat_function).
+        if op == BinOp::Concat && (prop_init_check::objlike(a) || prop_init_check::objlike(b)) { let (a, b) = (self.concat_operand(a)?, self.concat_operand(b)?); return apply_binop(op, &a, &b, &mut self.diags); }
         if let Some(r) = self.try_number_binop(op, a, b)? {
             return Ok(r);
         }
@@ -7841,6 +7866,7 @@ impl<'m> Vm<'m> {
                         }
                     }
                 }
+                Zval::Closure(c) => if let Some(extra) = visited.insert(c.id).then(|| self.closure_debug_extra(c)).flatten() { stack.push(extra.clone()); map.insert(c.id, extra); },
                 _ => {}
             }
         }
@@ -8051,9 +8077,7 @@ impl<'m> Vm<'m> {
             if !convert::to_bool(&valid, &mut self.diags) {
                 break;
             }
-            let val = self.call_method_sync(obj.clone(), b"current", Vec::new())?;
-            let key = self.call_method_sync(obj.clone(), b"key", Vec::new())?;
-            let k = coerce_key_silent(&key).unwrap_or(Key::Int(0));
+            let (val, k) = self.iter_step(&obj)?; // iter_mode.rs: current(), then key()
             out.push((k, val));
             self.call_method_sync(obj.clone(), b"next", Vec::new())?;
         }
@@ -8127,6 +8151,35 @@ impl<'m> Vm<'m> {
                         return self.alloc_object(std_cid);
                     }
                 }
+                // A date object (not itself JsonSerializable) encodes its
+                // get_properties_for view: public props, then date fields.
+                if !self.jsonserializable_id.is_some_and(|j| self.instance_of(cid, j)) {
+                    if let Some(view) = self.date_view(&v)? {
+                        let Some(&std_cid) = self.class_index.get(&b"stdclass"[..]) else { return Ok(v) };
+                        let mut props = Props::new();
+                        for (k, val) in view.iter() {
+                            match k {
+                                Key::Int(i) => props.set(i.to_string().as_bytes(), val.deref_clone()),
+                                Key::Str(s) if s.as_bytes().first() != Some(&0) => props.set(s.as_bytes(), val.deref_clone()),
+                                Key::Str(_) => {}
+                            }
+                        }
+                        // An id-0 carrier (never printed, takes no handle): PHP
+                        // allocates no object here, so ids must not drift.
+                        let carrier = Object {
+                            class_id: std_cid as u32,
+                            class_name: PhpStr::new(b"stdClass".to_vec()),
+                            props,
+                            id: 0,
+                            info: Rc::new(php_types::ObjectInfo::default()),
+                            rare: None,
+                            lazy: None,
+                            proxy_instance: None,
+                            gc: php_types::GcMark::new(),
+                        };
+                        return self.json_normalize(Zval::Object(Rc::new(RefCell::new(carrier))), partial, visiting);
+                    }
+                }
                 if self.jsonserializable_id.is_some_and(|j| self.instance_of(cid, j)) {
                     // A jsonSerialize() that returns the SAME object (directly or
                     // deeper) is encoded by its plain public properties — NOT by
@@ -8163,7 +8216,7 @@ impl<'m> Vm<'m> {
                     // exposing them (monolog wraps __PHP_Incomplete_Class this
                     // way and expects only the public marker to survive).
                     let storage = deref_object(&v)
-                        .and_then(|o| o.borrow().props.get(b"\0ArrayObject\0__storage").cloned())
+                        .and_then(|o| o.borrow().props.get(b"\0ArrayObject\0storage").cloned())
                         .map(|s| s.deref_clone());
                     visiting.push(addr);
                     let mut entries: Vec<(Vec<u8>, Zval)> = Vec::new();
@@ -8766,7 +8819,7 @@ impl<'m> Vm<'m> {
         {
             return Some(pack(f));
         }
-        let &(fmod, idx) = self.linked_functions.get(LcKey::new(name).as_slice())?;
+        let Some(&(fmod, idx)) = self.linked_functions.get(LcKey::new(name).as_slice()) else { return self.builtin_byref_sig(name) };
         Some(pack(&fmod.functions[idx]))
     }
 
@@ -8884,34 +8937,6 @@ impl<'m> Vm<'m> {
 
 
 
-
-    /// "object or class-name string" -> [`ClassId`] for `class_parents` /
-    /// `class_implements`: an object yields its class; a string is resolved against
-    /// the class table, and an unresolved one warns ("Class X does not exist and
-    /// could not be loaded") and yields `None` (the caller returns `false`). A
-    /// non-object/non-string also yields `None`.
-    fn class_arg_or_warn(&mut self, v: Zval, fname: &str) -> Option<ClassId> {
-        match v.deref_clone() {
-            Zval::Object(o) => Some(o.borrow().class_id as usize),
-            Zval::Str(s) => {
-                let raw = s.as_bytes();
-                let name = raw.strip_prefix(b"\\").unwrap_or(raw);
-                // These builtins autoload (their `$autoload` param defaults to
-                // true) — a swallowed autoloader throw degrades to not-found.
-                match self.resolve_class_autoload(name).ok().flatten() {
-                    Some(c) => Some(c),
-                    None => {
-                        self.diags.push(Diag::Warning(format!(
-                            "{fname}(): Class {} does not exist and could not be loaded",
-                            String::from_utf8_lossy(name)
-                        )));
-                        None
-                    }
-                }
-            }
-            _ => None,
-        }
-    }
 
     /// The name of the special engine class an argument denotes, if any:
     /// `Generator` / `Closure` are modelled as bare zvals with no `ClassId`, so
@@ -9233,7 +9258,9 @@ impl<'m> Vm<'m> {
             d.insert(Key::Str(PhpStr::new(b"startLine".to_vec())), Zval::Bool(false));
             d.insert(Key::Str(PhpStr::new(b"endLine".to_vec())), Zval::Bool(false));
         } else {
-            let start = func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line);
+            let op_start = func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line);
+            // Starts on the `function`/`fn` keyword line, not the first statement.
+            let start = if func.line > 0 { func.line.min(op_start) } else { op_start };
             // The true closing-brace line when tracked (set from the FnDecl span);
             // otherwise the op-line span's max (imprecise for a body whose last op
             // is not on the closing-brace line).
@@ -9586,19 +9613,6 @@ impl<'m> Vm<'m> {
 
 
 
-    /// Add interface `i` and the interfaces it extends to `arr` (name => name),
-    /// transitively, skipping duplicates (helper for `class_implements`).
-    fn collect_iface(&self, i: ClassId, arr: &mut php_types::PhpArray, seen: &mut HashSet<ClassId>) {
-        if !seen.insert(i) {
-            return;
-        }
-        let name = self.classes[i].name.to_vec();
-        arr.insert(Key::Str(PhpStr::new(name.clone())), Zval::Str(PhpStr::new(name)));
-        let parents = self.classes[i].interfaces.clone();
-        for p in parents {
-            self.collect_iface(p, arr, seen);
-        }
-    }
 
     /// Resolve an "object or class-name string" argument to a [`ClassId`], matching
     /// PHP 8.5's `TypeError` for an unresolvable string or a non-object/non-string
@@ -9781,7 +9795,7 @@ impl<'m> Vm<'m> {
             // The scope's view of the declared name: its resolved slot, a plain
             // dynamic slot (a parent's private is invisible here), or denied.
             let slot = match resolve_prop_access(&self.classes, cid, name, cur) {
-                PropAccess::Slot { key: k, .. } => Some(k),
+                PropAccess::Slot { key: k, .. } => if o.borrow().info.is_internal(&k) { continue } else { Some(k) },
                 PropAccess::Dynamic => None,
                 PropAccess::Denied { .. } => continue,
             };
@@ -9871,8 +9885,16 @@ impl<'m> Vm<'m> {
         &mut self,
         name: &[u8],
         args: Vec<Zval>,
-        _out_index: usize,
+        out_index: usize,
     ) -> Result<(Zval, Zval, Option<Zval>), PhpError> {
+        let rec = self.host_call_enter(name, &args);
+        let r = self.dispatch_host_builtin_out_inner(name, args, out_index);
+        self.host_call_leave(rec, r)
+    }
+
+    fn dispatch_host_builtin_out_inner(&mut self, name: &[u8], args: Vec<Zval>, _: usize) -> Result<(Zval, Zval, Option<Zval>), PhpError> {
+        let mut args = args;
+        self.preg_coerce_stringables(name, &mut args)?;
         let (result, out) = match name {
             b"preg_match" => self.ho_preg_match(args)?,
             b"preg_match_all" => self.ho_preg_match_all(args)?,
@@ -9893,6 +9915,7 @@ impl<'m> Vm<'m> {
             b"getimagesize" => self.ho_getimagesize_out(args, false)?,
             b"getimagesizefromstring" => self.ho_getimagesize_out(args, true)?,
             b"getopt" => self.ho_getopt_out(args)?,
+            b"openssl_encrypt" => self.ho_openssl_encrypt_out(args)?,
             b"is_callable" => self.ho_is_callable_out(args)?,
             // Two out-params: (result, $output array, Some($result_code)).
             b"exec" => return self.ho_exec(args),
@@ -10233,6 +10256,9 @@ impl<'m> Vm<'m> {
                     }
                     if opaque_keys {
                         sb.info = Rc::new(php_types::ObjectInfo::opaque());
+                        // A fresh table: the class layout would put declared
+                        // names first, reordering the __serialize payload.
+                        sb.props = Props::new();
                     }
                 }
                 let out = Zval::Object(synth.clone());
@@ -10260,7 +10286,8 @@ impl<'m> Vm<'m> {
         // `Zval::Ref` cell the `R:` occurrences then alias.
         let mut ctx = UnserCtx::default();
         crate::unserialize::collect_alias_targets(&s, &mut ctx.targets);
-        self.vm_ser_to_zval_slot(s, &mut ctx)
+        let v = self.vm_ser_to_zval_slot(s, &mut ctx)?;
+        Ok(if ctx.failed { Zval::Bool(false) } else { v })
     }
 
     /// Number one wire slot, resolve `R:`, and cell-wrap alias targets.
@@ -10331,7 +10358,7 @@ impl<'m> Vm<'m> {
                 // The PDO classes are marked not-serializable in ext/pdo:
                 // unserializing one throws (doctrine/instantiator's fallback
                 // path converts this into its UnexpectedValueException).
-                if matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow") {
+                if matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow" | b"sensitiveparametervalue" | b"generator" | b"closure" | b"weakreference") {
                     let msg = format!(
                         "Unserialization of '{}' is not allowed",
                         String::from_utf8_lossy(&class)
@@ -10389,6 +10416,7 @@ impl<'m> Vm<'m> {
                 }
                 obj
             }
+            Ser::Enum(spec) => return self.unser_enum(&spec, slot, ctx),
             Ser::CObject(class, payload) => {
                 // Legacy `Serializable` record: instantiate without the
                 // constructor and hand the raw payload to `->unserialize()`.
@@ -10522,14 +10550,15 @@ impl<'m> Vm<'m> {
         }
     }
 
-    fn collect_backtrace(&self) -> Vec<BtFrame> {
+    fn collect_backtrace(&mut self) -> Vec<BtFrame> {
         self.collect_backtrace_opt(0, false)
     }
 
     /// BT1 (S-149): `limit` 0 = tutti i frame; `ignore_args` salta la
     /// raccolta (e il clone per-arg) degli argomenti — il chiamante omette
     /// la chiave `args` per intero (semantica 8.5.7).
-    fn collect_backtrace_opt(&self, limit: usize, ignore_args: bool) -> Vec<BtFrame> {
+    fn collect_backtrace_opt(&mut self, limit: usize, ignore_args: bool) -> Vec<BtFrame> {
+        let sens = if ignore_args { Vec::new() } else { self.sensitive_args() };
         let top = self.frames.len() - 1;
         let mut out = Vec::new();
         for i in (1..=top).rev() {
@@ -10541,6 +10570,8 @@ impl<'m> Vm<'m> {
             // `{closure}`; otherwise its own name.
             let function = if f.eval_origin().is_some() {
                 PhpStr::new(&b"eval"[..])
+            } else if let (Some(kw), true) = (f.unit_call(), f.func.name.is_empty()) {
+                PhpStr::new(kw.as_bytes()) // include/require: arg = the included file (below)
             } else if f.func.name.is_empty() {
                 PhpStr::new(&b"{closure}"[..])
             } else {
@@ -10564,17 +10595,25 @@ impl<'m> Vm<'m> {
                 Some(cid) => (Some(PhpStr::new(&self.classes[cid].name[..])), f.this.clone()),
                 None => (None, None),
             };
+            let host = self.host_call_at(i);
+            let line = self.cur_line(i - 1);
             out.push(BtFrame {
+                internal: host.is_some(),
                 function,
-                file,
-                line: self.cur_line(i - 1),
+                file: file.clone(),
+                line,
                 class,
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(),
                 object,
-                args: if ignore_args { Vec::new() } else { self.current_frame_args(i) },
+                args: if ignore_args { Vec::new() } else { Self::apply_sensitive(self.unit_frame_args(i), i, &sens) },
                 is_eval: f.eval_origin().is_some(),
             });
+            if let Some(h) = host.filter(|h| !h.1.is_empty()) {
+                if limit == 0 || out.len() < limit {
+                    out.push(Self::host_bt_frame(h, file, line, ignore_args));
+                }
+            }
         }
         out
     }
@@ -10790,7 +10829,8 @@ impl<'m> Vm<'m> {
                 }
                 if a > v {
                     if let Zval::Array(arr) = &frame.slots[v] {
-                        for (_, e) in arr.iter() {
+                        // Positional extras only: named ones (string keys) aren't counted.
+                        for (_, e) in arr.iter().take(a - v) {
                             out.push(e.deref_clone());
                         }
                     }
@@ -10909,9 +10949,8 @@ impl<'m> Vm<'m> {
     /// named slots, then the dynamic side-table. An undefined name raises the
     /// PHP 8 "Undefined variable" warning and reads NULL, like `LoadVar`.
     fn var_dyn_read(&mut self, top: usize, name: &[u8]) -> Zval {
-        if let Some(idx) = crate::bytecode::superglobal_index(name) {
-            return read_slot(&self.superglobals[idx as usize]);
-        }
+        if let Some(idx) = crate::bytecode::superglobal_index(name) { return read_slot(&self.superglobals[idx as usize]); }
+        if let (b"this", Some(t)) = (name, self.frames[top].this.as_ref()) { return t.clone(); } // `$$x` with $x = "this"
         let named = unit_slot_pos(&self.seed_globals, self.frames[top].func, name);
         if let Some(s) = named {
             if matches!(self.frames[top].slots[s], Zval::Undef) {
@@ -11007,6 +11046,12 @@ impl<'m> Vm<'m> {
         slot: Slot,
         rest: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        let rec = self.host_call_enter_ref(name, slot, &rest);
+        let r = self.dispatch_host_builtin_ref_inner(name, slot, rest);
+        self.host_call_leave(rec, r)
+    }
+
+    fn dispatch_host_builtin_ref_inner(&mut self, name: &[u8], slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         match name {
             b"usort" => self.ho_usort(slot, rest),
             b"uasort" => self.ho_uasort(slot, rest),
@@ -11017,7 +11062,7 @@ impl<'m> Vm<'m> {
             b"end" => self.ho_array_pointer(slot, PtrOp::End),
             b"next" => self.ho_array_pointer(slot, PtrOp::Next),
             b"prev" => self.ho_array_pointer(slot, PtrOp::Prev),
-            b"current" => self.ho_array_pointer(slot, PtrOp::Current),
+            b"current" => self.ho_array_pointer(slot, PtrOp::Current), b"pos" => self.ho_array_pointer(slot, PtrOp::Pos),
             b"key" => self.ho_array_pointer(slot, PtrOp::Key),
             _ => Err(undefined_builtin(name)),
         }
@@ -11097,7 +11142,7 @@ impl<'m> Vm<'m> {
     fn named_first_by_ref(&self, name: &[u8]) -> bool {
         self.user_function_with_mod(name)
             .and_then(|(f, _)| f.param_by_ref.first().copied())
-            .unwrap_or(false)
+            .unwrap_or_else(|| self.builtin_byref_sig(name).is_some())
     }
 
 
@@ -11224,6 +11269,7 @@ impl<'m> Vm<'m> {
                     return false;
                 }
                 let Zval::Str(m) = &elems[1] else { return false };
+                if matches!(elems[0], Zval::Closure(_)) { return m.as_bytes().eq_ignore_ascii_case(b"__invoke"); }
                 match self.class_id_from_value(&elems[0]) {
                     Some(cid) => {
                         let is_obj = matches!(elems[0], Zval::Object(_));
@@ -11248,7 +11294,7 @@ impl<'m> Vm<'m> {
     /// `object` / a class name are *checked* (no coercion). `null` satisfies a
     /// nullable hint. On a mismatch, returns the class-named type of the value for
     /// the TypeError message.
-    pub(super) fn coerce_or_check_hint(
+    pub(super) fn coerce_or_check_hint_raw(
         &mut self,
         value: Zval,
         hint: &TypeHint,
@@ -11320,6 +11366,8 @@ impl<'m> Vm<'m> {
                     Err(v.type_name_for_error())
                 }
             }
+            HintKind::Literal(b) => if matches!(v, Zval::Bool(x) if x == b) { Ok(value) } else { Err(v.type_name_for_error()) },
+            HintKind::Intersection(ns) => if ns.iter().all(|n| self.value_satisfies_class(v, n)) { Ok(value) } else { Err(v.type_name_for_error()) },
             HintKind::Union(members) => {
                 // zend_verify_arg_type on a union: an exact (check-only or
                 // same-scalar) member accepts as-is; only then weak mode tries
@@ -11344,6 +11392,8 @@ impl<'m> Vm<'m> {
                                 || self.value_satisfies_class(v, b"Traversable")
                         }
                         HintKind::Class(name) => self.value_satisfies_class(v, name),
+                        HintKind::Literal(b) => matches!(v, Zval::Bool(x) if x == b),
+                        HintKind::Intersection(ns) => ns.iter().all(|n| self.value_satisfies_class(v, n)),
                         HintKind::Union(_) => false, // unions do not nest
                     }
                 };
@@ -11357,6 +11407,7 @@ impl<'m> Vm<'m> {
                     // produce "10", not true: symfony's
                     // addCacheControlDirective(bool|string) relies on it).
                     use crate::hir::ScalarType as St;
+                    if let (Zval::Str(s), true) = (v, [St::Int, St::Float].iter().all(|t| members.contains(&HintKind::Scalar(*t)))) { if let Some(php_types::numstr::Num::Double(d)) = php_types::numstr::parse_numeric(s.as_bytes()) { return Ok(Zval::Double(d)); } } // int|float: a float-string stays float
                     for want in [St::Int, St::Float, St::String, St::Bool] {
                         if !members.iter().any(|k| matches!(k, HintKind::Scalar(s) if *s == want))
                         {
@@ -11518,6 +11569,7 @@ impl<'m> Vm<'m> {
         // A fully-qualified callable (`'\trim'`, `\trim(...)` reaching the
         // dynamic path) resolves like the bare name.
         let name = name.strip_prefix(b"\\").unwrap_or(name);
+        if name.iter().any(u8::is_ascii_uppercase) { return self.is_name_callable(&name.to_ascii_lowercase()); } // builtin tables are lowercase
         // Conditional declarations are callable only once registered in
         // `linked_functions` by their `Op::DeclareFn`. (WP-29 B2: ci-table
         // binary search instead of the whole-table scan.)
@@ -11541,7 +11593,7 @@ impl<'m> Vm<'m> {
     /// Install a frame for an anonymous closure: bind its captured variables into
     /// their slots, then the call arguments into the leading parameter slots, and
     /// the bound `$this`. Mirrors `eval::call_closure` (captures before params).
-    fn push_closure_frame(&mut self, cl: &Closure, mut args: Vec<Zval>) -> Result<(), PhpError> {
+    fn push_closure_frame(&mut self, cl: &Rc<Closure>, mut args: Vec<Zval>) -> Result<(), PhpError> {
         // A closure carries a module-local `fn_idx` plus the `module_id` of the
         // unit that defined it, so it stays callable after control leaves that
         // module (e.g. a closure made in an `include`/`eval` unit and invoked
@@ -11561,7 +11613,7 @@ impl<'m> Vm<'m> {
         }
         let mut frame = self.pooled_frame(callee, m);
         // `static $x` in the body persists per this closure *instance* (id).
-        frame.ext_mut().closure_id = Some(cl.id);
+        frame.ext_mut().closure_id = Some(cl.id); frame.ext_mut().closure = Some(Rc::downgrade(cl));
         for (slot, val) in &cl.captures {
             frame.slots[*slot as usize] = val.clone();
         }
@@ -11587,7 +11639,7 @@ impl<'m> Vm<'m> {
     /// `ArgPlace`. The scaffold mirrors [`Self::push_closure_frame`] line by
     /// line; the intake equals `bind_params`' simple-call arm at arity 1
     /// (`argc = 1; slots[0] = decay_arg(arg)`).
-    fn push_closure_frame_one(&mut self, cl: &Closure, arg: Zval) -> Result<(), PhpError> {
+    fn push_closure_frame_one(&mut self, cl: &Rc<Closure>, arg: Zval) -> Result<(), PhpError> {
         let m = self.modules.get(cl.module_id).copied().unwrap_or(self.module);
         let Some(callee) = m.closures.get(cl.fn_idx) else {
             return Err(PhpError::Error(
@@ -11596,7 +11648,7 @@ impl<'m> Vm<'m> {
         };
         debug_assert!(callee.simple_call && callee.n_params == 1);
         let mut frame = self.pooled_frame(callee, m);
-        frame.ext_mut().closure_id = Some(cl.id);
+        frame.ext_mut().closure_id = Some(cl.id); frame.ext_mut().closure = Some(Rc::downgrade(cl));
         for (slot, val) in &cl.captures {
             frame.slots[*slot as usize] = val.clone();
         }
@@ -11700,7 +11752,7 @@ impl<'m> Vm<'m> {
         method: &[u8],
         args: Vec<Zval>,
         ic: Option<&crate::bytecode::MethodIc>,
-        deref: bool,
+        deref: bool, trampoline_refs: bool, // a callable call (zend_call_function) keeps references for `__call`
     ) -> Result<(), PhpError> {
         // INLINE CACHE (WP-30): this site's last scope-independent resolution
         // for exactly this receiver class. Sound to skip resolve + private-
@@ -11778,7 +11830,7 @@ impl<'m> Vm<'m> {
                     // pushed by a dynamic call (SEND_VAR_EX).
                     let cf = &self.classes[cdefc].methods[cmidx].func;
                     let set_deref = deref && cf.by_ref && !cf.is_generator;
-                    self.push_magic_call(cdefc, cmidx, Some(this), cid, method, decay_args(args));
+                    self.push_magic_call(cdefc, cmidx, Some(this), cid, method, if trampoline_refs { args } else { decay_args(args) });
                     if set_deref {
                         self.frames
                             .last_mut()
@@ -11810,6 +11862,7 @@ impl<'m> Vm<'m> {
     /// anyway (non-object/native receiver, `__call` routing, unresolved or
     /// invisible method).
     fn instance_arg_ref_target(&self, top: usize, this: &Zval, method: &[u8]) -> Option<&'m Func> {
+        if let Zval::Closure(cl) = this { return if method.eq_ignore_ascii_case(b"__invoke") { self.closure_func_mod(cl).map(|(f, _)| f) } else { None }; }
         let Zval::Object(o) = this else { return None };
         let cid = o.borrow().class_id as usize;
         let resolved = resolve_method_runtime(&self.classes, cid, method);
@@ -12084,6 +12137,7 @@ impl<'m> Vm<'m> {
             Some(hit) => Some(hit),
             None => {
                 resolved = resolve_method_runtime(&self.classes, start, method);
+                if resolved.is_none() && method.eq_ignore_ascii_case(b"__construct") { return Err(PhpError::Error("Cannot call constructor".into())); } // ZEND_INIT_STATIC_METHOD_CALL, op2 UNUSED: no `__callStatic` fallback
                 let usable = resolved.filter(|&(defc, midx)| {
                     method_visible_from(&self.classes, self.frames[top].class, self.classes[defc].methods[midx].visibility, defc, method)
                 });
@@ -12104,19 +12158,12 @@ impl<'m> Vm<'m> {
         // `$this` is forwarded for a forwarding call, or for a named/dynamic call
         // to a class in the current object's hierarchy.
         let this = match &self.frames[top].this {
-            Some(t) => {
-                let keep = forwarding
-                    || matches!(object_class_id(t), Some(ocid) if class_is_a(&self.classes, ocid, start));
-                if keep {
-                    Some(t.clone())
-                } else {
-                    None
-                }
-            }
+            Some(t) => (forwarding || matches!(object_class_id(t), Some(ocid) if class_is_a(&self.classes, ocid, start))).then(|| t.clone()),
             None => None,
         };
         match usable {
             Some((defc, midx)) => {
+                if this.is_none() && !self.classes[defc].methods[midx].is_static { let m = &self.classes[defc].methods[midx]; return Err(PhpError::Error(format!("Non-static method {}::{}() cannot be called statically", String::from_utf8_lossy(&self.classes[defc].name), String::from_utf8_lossy(&m.name)))); }
                 let callee = &self.classes[defc].methods[midx].func;
                 let mut frame = if named.is_empty() {
                     let m = self.class_mod(defc);
@@ -13279,109 +13326,6 @@ impl<'m> Vm<'m> {
         Ok(Some(fwd))
     }
 
-    /// [`Self::lazy_prop_forward`] gated on *how* the access will be served:
-    /// when the property dispatches a hook or a magic accessor, the wrapper is
-    /// NOT initialized (PHP's `fetch_*_may_not_initialize` family — the hook /
-    /// magic body's own accesses trigger instead). `hook_write` selects the
-    /// hook side that intercepts this access kind (`None` checks both sides —
-    /// compound ops and unset). `magic` is the access kind's magic interceptor
-    /// (`__get`/`__set`/`__isset`/`__unset`).
-    fn lazy_prop_access(
-        &mut self,
-        target: Zval,
-        name: &[u8],
-        scope: Option<ClassId>,
-        hook_write: Option<bool>,
-        magic: (MagicKind, &'static [u8]),
-    ) -> Result<Zval, PhpError> {
-        let Some(o) = deref_object(&target) else { return Ok(target) };
-        let (uninit, init_proxy, oid, cid) = {
-            let b = o.borrow();
-            // Fast path: a plain (never-lazy, non-proxy) object needs no
-            // initialization, no forwarding and no guard transfer — the access
-            // lands on `target` itself. This is every ordinary property access.
-            if b.lazy.is_none() && b.proxy_instance.is_none() {
-                return Ok(target);
-            }
-            (
-                b.lazy.is_some() && b.proxy_instance.is_none(),
-                b.lazy.is_some() && b.proxy_instance.is_some(),
-                b.id,
-                b.class_id as usize,
-            )
-        };
-        if uninit {
-            let hooked = !self.hook_guarded(oid, name)
-                && match hook_write {
-                    Some(w) => self.prop_hook(cid, name, w).is_some(),
-                    None => {
-                        self.prop_hook(cid, name, false).is_some()
-                            || self.prop_hook(cid, name, true).is_some()
-                    }
-                };
-            if hooked || self.magic_applies(&o, name, scope, magic.0, magic.1).is_some() {
-                return Ok(target);
-            }
-        }
-        let fwd = self.lazy_prop_forward(target.clone(), name)?;
-        // An *initialized* proxy keeps its OWN magic accessors: the handler
-        // resolves on the wrapper's class (a subclass override wins,
-        // gh21478-proxy-get-override), while property PRESENCE is judged on
-        // the real instance the access forwards to. When magic applies, the
-        // dispatch happens on the wrapper — return it unforwarded.
-        if init_proxy {
-            if let Some(io) = deref_object(&fwd) {
-                let (present, accessible, inst_oid) = {
-                    let b = io.borrow();
-                    let inst_cid = b.class_id as usize;
-                    let (p, a) = match resolve_prop_access(&self.classes, inst_cid, name, scope) {
-                        PropAccess::Slot { key: k, .. } => (b.props.contains(k), true),
-                        PropAccess::Dynamic => (b.props.contains(name), true),
-                        PropAccess::Denied { .. } => (b.props.contains(name), false),
-                    };
-                    (p, a, b.id)
-                };
-                let guarded = self.magic_guard.contains(&(oid, magic.0, name.to_vec()))
-                    || self.magic_guard.contains(&(inst_oid, magic.0, name.to_vec()));
-                if !(present && accessible)
-                    && !guarded
-                    && resolve_method_runtime(&self.classes, cid, magic.1).is_some()
-                {
-                    return Ok(target);
-                }
-            }
-        }
-        // A magic guard held on the wrapper carries over to the object the
-        // access forwards to: `$this->$name = v` inside the wrapper's `__set`
-        // writes the (possibly freshly initialized) instance raw instead of
-        // re-dispatching (gh18038). The transferred key is released by the
-        // same frame that releases the wrapper's.
-        if let Some(fo) = deref_object(&fwd) {
-            if !Rc::ptr_eq(&o, &fo) && !self.magic_guard.is_empty() {
-                let old_key = (oid, magic.0, name.to_vec());
-                if self.magic_guard.contains(&old_key) {
-                    let new_key = (fo.borrow().id, magic.0, name.to_vec());
-                    if self.magic_guard.insert(new_key.clone()) {
-                        match self
-                            .frames
-                            .iter_mut()
-                            .rev()
-                            .find(|f| {
-                                f.ext().is_some_and(|e| e.guard_release.iter().any(|k| *k == old_key))
-                            }) {
-                            Some(f) => f.ext_mut().guard_release.push(new_key),
-                            None => {
-                                if let Some(f) = self.frames.last_mut() {
-                                    f.ext_mut().guard_release.push(new_key);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Ok(fwd)
-    }
 
     /// Trigger lazy initialization before an access to property `name` when `v`
     /// is an uninitialized lazy object. Cheap for the common case: a plain
@@ -13631,18 +13575,17 @@ impl<'m> Vm<'m> {
     /// constructor). After allocating an object whose class is-a `Throwable`,
     /// stamp the current source location onto it before `__construct` runs
     /// (EXC-3b). A no-op for non-Throwable classes.
-    fn stamp_throwable_location(&self, obj: &Zval) {
+    fn stamp_throwable_location(&mut self, obj: &Zval) {
         let Some(throwable_id) = self.throwable_id else { return };
         let Zval::Object(o) = obj else { return };
         let cid = o.borrow().class_id as ClassId;
         if !self.instance_of(cid, throwable_id) {
             return;
         }
-        let top = self.frames.len() - 1;
+        let mut top = self.frames.len() - 1; // prelude frames are internals: locate at the innermost user frame
+        while top > 0 && self.frames[top].func.file.as_ref() == b"prelude" { top -= 1; }
         let line = self.cur_line(top);
-        // The throwable's file is the defining file of the function where it was
-        // constructed (`new` site), not the entry module — so `getFile()` and the
-        // uncaught "in F:L" report the right file across includes.
+        // File: the defining file of the `new` site's function, not the entry module (includes, uncaught "in F:L").
         let file = self.frame_file(top).to_vec();
         let (trace, trace_string) = self.capture_trace();
         let mut b = o.borrow_mut();
@@ -13671,11 +13614,16 @@ impl<'m> Vm<'m> {
     /// with `#N {main}`. Each entry's `line` is the call-site line in the
     /// *caller* (frame `k` was entered from frame `k-1`), recovered from the
     /// per-op line table (EXC-3b); `args` is empty, as the tree-walker leaves it.
-    fn capture_trace(&self) -> (Zval, Vec<u8>) {
+    fn capture_trace(&mut self) -> (Zval, Vec<u8>) {
+        let sens = self.sensitive_args();
         let mut arr = PhpArray::new();
         let mut s: Vec<u8> = Vec::new();
         let n = self.frames.len();
         let mut i = 0usize;
+        if self.push_native_frame(&mut s, &mut arr) {
+            s.splice(0..0, b"#0 ".iter().copied());
+            i = 1;
+        }
         for k in (1..n).rev() {
             let frame = &self.frames[k];
             let line = self.cur_line(k - 1) as i64;
@@ -13706,11 +13654,17 @@ impl<'m> Vm<'m> {
             // tree-walker; absent for a free-function frame. The id is resolved in
             // the frame's own module (an eval'd/included frame may differ from the
             // currently executing `self.module`).
+            // Zend names the function's SCOPE (the declaring class: `A->g` for
+            // an inherited method called on a B), falling back to the
+            // receiver's class only for a scope-less bound closure.
             let class: Option<&[u8]> = frame
-                .static_class
+                .class
+                .or(frame.static_class)
                 .map(|cid| self.classes[cid].name.as_ref());
             let is_static = frame.this.is_none();
 
+            let host = self.host_call_at(k);
+            let callsite_prelude = callsite_prelude || host.is_some();
             s.extend_from_slice(format!("#{i} ").as_bytes());
             if callsite_prelude {
                 s.extend_from_slice(b"[internal function]: ");
@@ -13719,16 +13673,17 @@ impl<'m> Vm<'m> {
                 s.extend_from_slice(format!("({line}): ").as_bytes());
             }
             if let Some(c) = class {
-                s.extend_from_slice(c);
+                s.extend_from_slice(c.split(|&b| b == 0).next().unwrap_or(c)); // Zend's %s
                 s.extend_from_slice(if is_static { b"::" } else { b"->" });
             }
             // PHP renders each frame's call arguments inline (`f(42, 'x')`),
             // scalars literal and strings quoted/truncated (`format_bt_arg`).
-            let frame_args = self.current_frame_args(k);
+            let frame_args = Self::apply_sensitive(self.unit_frame_args(k), k, &sens);
             // An include/require unit frame renders as its construct keyword
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {
                 Some(kw) if frame.func.name.is_empty() => kw.as_bytes(),
+                None if frame.func.name.is_empty() && frame.eval_origin().is_some() => b"eval",
                 _ => &frame.func.name,
             };
             s.extend_from_slice(fname);
@@ -13759,6 +13714,10 @@ impl<'m> Vm<'m> {
             fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(argsarr)));
             let _ = arr.append(Zval::Array(Rc::new(fr)));
             i += 1;
+            // The builtin that called frame `k` back, at its own call site.
+            if let Some(h) = host.filter(|h| !h.1.is_empty()) {
+                Self::push_host_frame(&mut s, &mut arr, &mut i, file, line, h);
+            }
         }
         s.extend_from_slice(format!("#{i} {{main}}").as_bytes());
         (Zval::Array(Rc::new(arr)), s)
@@ -13933,8 +13892,7 @@ impl<'m> Vm<'m> {
             FieldBase::This => self.frames[top].this.as_ref(),
         };
         let Some(mut v) = base_val.map(|x| x.deref_clone()) else { return Ok(None) };
-        let mut i = 0usize;
-        let mut kpos = 0usize;
+        let (mut i, mut kpos, mut magic_seen) = (0usize, 0usize, false);
         while i < steps.len() {
             // Follow *initialized* proxy forwarding (no initialization).
             for _ in 0..64 {
@@ -13968,7 +13926,6 @@ impl<'m> Vm<'m> {
                     self.magic_applies(&o, name, cur, MagicKind::Get, b"__get").is_some();
                 if has_isset || has_get {
                     let rest = &steps[i + 1..];
-                    let rest_keys: Vec<Zval> = keys[kpos + step_keys..].to_vec();
                     let oid = o.borrow().id;
                     let name_z = Zval::Str(PhpStr::new(name.clone()));
                     let isset_res = if has_isset {
@@ -14019,15 +13976,10 @@ impl<'m> Vm<'m> {
                         // reads as missing.
                         empty_mode
                     } else {
-                        let gv = fetch_get(self, oid, &v, name, &name_z)?;
-                        let fs = FieldScope { classes: &self.classes, scope: cur };
-                        let leaf = field_get(&gv, rest, &mut rest_keys.into_iter(), fs);
-                        match (leaf, empty_mode) {
-                            (Some(x), false) => !matches!(x, Zval::Null | Zval::Undef),
-                            (Some(x), true) => !convert::is_true_silent(&x),
-                            (None, false) => false,
-                            (None, true) => true,
-                        }
+                        // `__get`'s value continues the walk: later steps run the protocol too (bug71359).
+                        (v, magic_seen) = (fetch_get(self, oid, &v, name, &name_z)?, true);
+                        (kpos, i) = (kpos + step_keys, i + 1);
+                        continue;
                     };
                     return Ok(Some(result));
                 }
@@ -14038,12 +13990,12 @@ impl<'m> Vm<'m> {
             let next = field_get(&v, std::slice::from_ref(step), &mut step_key_vec.into_iter(), fs);
             match next {
                 Some(nv) => v = nv,
-                None => return Ok(None),
+                None => return Ok(magic_seen.then_some(empty_mode)),
             }
             kpos += step_keys;
             i += 1;
         }
-        Ok(None)
+        Ok(magic_seen.then(|| if empty_mode { !convert::is_true_silent(&v) } else { !matches!(v, Zval::Null | Zval::Undef) }))
     }
 
     /// For the fused field ops (isset/empty/unset): when the path's LAST step
@@ -14128,6 +14080,7 @@ impl<'m> Vm<'m> {
         keys: &[Zval],
         mode: IsMode,
     ) -> Result<DimIsLeaf, PhpError> {
+        let (d0, mut dd) = (self.diags.len(), Diags::new()); key_diag::is_walk_null_deps(self.base_cell(base, top), keys, &mut dd); self.diags.extend(dd); self.stamp_diags_since(top, d0)?;
         let first = silent_walk(self.base_cell(base, top), keys, 0, mode);
         self.is_walk_resume(first, keys, mode)
     }
@@ -14146,7 +14099,7 @@ impl<'m> Vm<'m> {
     ) -> Result<DimIsLeaf, PhpError> {
         loop {
             match out {
-                SilentOut::Missing => return Ok(DimIsLeaf::Missing),
+                SilentOut::Missing => return Ok(DimIsLeaf::Missing), SilentOut::Illegal(k, last) => return Err(illegal_offset(&k, "access", if last { "in isset or empty" } else { "on array" }).expect("illegal key")),
                 SilentOut::Verdict(b) => return Ok(DimIsLeaf::Verdict(b)),
                 SilentOut::Object(obj, at) => {
                     if !self.object_implements(&obj, b"arrayaccess") {
@@ -14156,13 +14109,11 @@ impl<'m> Vm<'m> {
                         return Ok(DimIsLeaf::Aa(obj, keys[at].clone()));
                     }
                     let k = &keys[at];
-                    let ex =
-                        self.call_method_sync(obj.clone(), b"offsetExists", vec![k.clone()])?;
+                    let ex = self.call_method_sync(obj.clone(), b"offsetExists", vec![k.clone()])?;
                     if !convert::is_true_silent(&ex.deref_clone()) {
                         return Ok(DimIsLeaf::Missing);
                     }
-                    let next =
-                        self.call_method_sync(obj, b"offsetGet", vec![k.clone()])?.deref_clone();
+                    let next = self.call_method_sync(obj, b"offsetGet", vec![k.clone()])?.deref_clone();
                     out = silent_walk(&next, &keys[at + 1..], at + 1, mode);
                 }
             }
@@ -14723,6 +14674,43 @@ impl<'m> Vm<'m> {
             && !self.classes[b.class_id as usize].has_prop_hooks
     }
 
+    /// Root of a compound write (`$o->p[k] += v`, `$o->p[k]++`): a by-ref hook's
+    /// cell, else the `Ref` an `&__get` returns for an inaccessible/absent `p` —
+    /// fetched ONCE, like Zend's BP_VAR_RW fetch (the plain read skips magic).
+    fn rmw_root(&mut self, base: FieldBase, top: usize, steps: &[FieldStep]) -> Result<Option<Rc<RefCell<Zval>>>, PhpError> {
+        if let Some(r) = self.byref_hook_root(base, top, steps)? {
+            return Ok(Some(r));
+        }
+        let (Some(FieldStep::Prop(name)), true) = (steps.first(), steps.len() > 1) else { return Ok(None) };
+        let base_val = match base {
+            FieldBase::Local(s) => self.frames[top].slots.get(s as usize),
+            FieldBase::Global(s) => self.frames[0].slots.get(s as usize),
+            FieldBase::Superglobal(i) => self.superglobals.get(i as usize),
+            FieldBase::This => self.frames[top].this.as_ref(),
+        };
+        let Some(obj) = base_val.map(|v| v.deref_clone()).filter(|v| matches!(v, Zval::Object(_))) else { return Ok(None) };
+        let Some(o) = deref_object(&obj) else { return Ok(None) };
+        let cur = self.frames[top].class;
+        if self.magic_applies(&o, name, cur, MagicKind::Get, b"__get").is_none() {
+            return Ok(None);
+        }
+        let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
+        match resolve_method_runtime(&self.classes, cid, b"__get") {
+            Some((dc, mi)) if self.classes[dc].methods[mi].func.by_ref => {}
+            _ => return Ok(None),
+        }
+        let gkey = (oid, MagicKind::Get, name.to_vec());
+        let ins = self.magic_guard.insert(gkey.clone());
+        let r = self.call_method_sync_raw(obj, b"__get", vec![Zval::Str(PhpStr::new(name.to_vec()))]);
+        if ins {
+            self.magic_guard.remove(&gkey);
+        }
+        Ok(Some(match r? {
+            Zval::Ref(cell) => cell,
+            v => php_types::zcell(v),
+        }))
+    }
+
     fn byref_hook_root(
         &mut self,
         base: FieldBase,
@@ -14831,9 +14819,10 @@ fn typehint_descriptor(hint: &Option<TypeHint>) -> Zval {
         HintKind::Iterable => (b"iterable", true),
         HintKind::Object => (b"object", true),
         HintKind::Class(c) => (c, false),
+        HintKind::Literal(b) => (if *b { b"true" } else { b"false" }, true),
         // Composite hints reflect through `reflect_type_descriptor` (the
         // side-carried `ReflectType`), not this single-type descriptor.
-        HintKind::Union(_) => return Zval::Bool(false),
+        HintKind::Union(_) | HintKind::Intersection(_) => return Zval::Bool(false),
     };
     let mut a = php_types::PhpArray::new();
     a.insert(Key::Str(PhpStr::new(b"name".to_vec())), Zval::Str(PhpStr::new(name.to_vec())));
@@ -14875,7 +14864,7 @@ fn reflect_type_descriptor(rt: &Option<crate::hir::ReflectType>) -> Option<Zval>
             let has_null = members.iter().any(|m| m.name.eq_ignore_ascii_case(b"null"));
             let non_null: Vec<&ReflectNamed> = members.iter().filter(|m| !m.name.eq_ignore_ascii_case(b"null")).collect();
             // `T|null` (one non-null member + null) is a nullable single type.
-            if has_null && non_null.len() == 1 {
+            if has_null && non_null.len() == 1 && !non_null[0].name.starts_with(b"(") { // a DNF `(A&B)|null` stays a union
                 return Some(named(non_null[0], true));
             }
             // PHP canonicalises union member order: class types first (in source
@@ -14945,7 +14934,13 @@ macro_rules! host_builtins {
         vec: $( $( $lit:literal )|+ => $body:expr , )+
     ) => {
         pub(crate) fn host_builtin_canonical(name: &[u8]) -> Option<&'static [u8]> {
-            HOST_BUILTIN_NAMES.iter().copied().find(|h| name.eq_ignore_ascii_case(h))
+            // Lowercase-keyed index (first entry wins, like the linear `find` it replaces).
+            thread_local!(static IDX: HashMap<Box<[u8]>, &'static [u8]> = {
+                let mut m = HashMap::default();
+                for h in HOST_BUILTIN_NAMES { m.entry(h.to_ascii_lowercase().into_boxed_slice()).or_insert(*h); }
+                m
+            });
+            IDX.with(|m| m.get(&*name.to_ascii_lowercase()).copied())
         }
 
         /// Every host-builtin name, for `get_defined_functions()['internal']`.
@@ -14963,11 +14958,13 @@ macro_rules! host_builtins {
                 $name: &[u8],
                 $args: &mut [Zval],
             ) -> Option<Result<Zval, PhpError>> {
-                let $vm = self;
-                match $name {
+                let rec = self.host_call_enter($name, $args);
+                let $vm = &mut *self;
+                let r = match $name {
                     $( $( $slit )|+ => Some($sbody) , )+
                     _ => None,
-                }
+                };
+                self.host_call_leave(rec, r)
             }
 
             /// Dispatch an evaluator-only *host* builtin emitted as
@@ -14979,14 +14976,17 @@ macro_rules! host_builtins {
             /// restano corretti senza duplicare i corpi.
             fn dispatch_host_builtin(&mut self, $name: &[u8], $args: Vec<Zval>) -> Result<Zval, PhpError> {
                 let mut $args = $args;
+                self.preg_coerce_stringables($name, &mut $args)?;
                 if let Some(r) = self.dispatch_host_builtin_slice($name, &mut $args[..]) {
                     return r;
                 }
-                let $vm = self;
-                match $name {
+                let rec = self.host_call_enter($name, &$args);
+                let $vm = &mut *self;
+                let r = match $name {
                     $( $( $lit )|+ => $body , )+
                     _ => Err(undefined_builtin($name)),
-                }
+                };
+                self.host_call_leave(rec, r)
             }
         }
     };
@@ -15024,7 +15024,7 @@ host_builtins! {
     b"call_user_func_array" => vm.ho_call_user_func_array(args),
     b"iterator_to_array" => vm.ho_iterator_to_array(args),
     b"iterator_count" => vm.ho_iterator_count(args),
-    b"json_encode" => vm.ho_json_encode(args),
+    b"json_encode" => vm.json_guarded(args, 1, Vm::ho_json_encode),
     b"is_callable" => vm.ho_is_callable(args),
     b"is_iterable" => vm.ho_is_iterable(args),
     b"filter_var" => vm.ho_filter_var(args),
@@ -15032,6 +15032,12 @@ host_builtins! {
     b"defined" => vm.ho_defined(args),
     b"constant" => vm.ho_constant(args),
     b"token_get_all" => vm.ho_token_get_all(args),
+    b"__highlight" => vm.ho_highlight(args), b"__builtin_sig" => Ok(builtin_sigs::sig(&args)), b"__builtin_ext" => Ok(builtin_sigs::ext(&args)), b"__unserialize_prefix" => vm.ho_unserialize_prefix(args), b"__builtin_msig" => Ok(builtin_sigs::msig(&args)), b"__unset_var" => vm.ho_unset_var(args), b"__nodiscard" => vm.ho_nodiscard(args), b"__deprecated_fn" => vm.ho_deprecated_fn(args), b"__deprecated_trait" => vm.ho_deprecated_trait(args), b"__none_returned" => vm.ho_none_returned(args), b"__fiber_error" => { let m = args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default(); Err(vm.fiber_error(&m)) }, b"__void" => Ok(Zval::Null), b"popen" => vm.ho_popen(args), b"ob_list_handlers" => vm.ho_ob_list_handlers(), b"ob_implicit_flush" => vm.ho_ob_implicit_flush(args), b"pclose" => vm.ho_pclose(args), b"__deprecated_const" => { let m = args.first().map(|a| convert::to_zstr_cast(a, &mut vm.diags).as_bytes().to_vec()).unwrap_or_default(); let m = String::from_utf8_lossy(&m).into_owned(); vm.diags.push(if args.len() > 2 { Diag::Warning(m) } else { Diag::Deprecated(m) }); Ok(args.get(1).cloned().unwrap_or(Zval::Null)) }, b"get_defined_constants" => vm.ho_get_defined_constants(args), b"__arity_error" => Err(PhpError::ArgumentCountError(args.first().map(|a| String::from_utf8_lossy(convert::to_zstr_cast(a, &mut vm.diags).as_bytes()).into_owned()).unwrap_or_default())),
+    b"get_included_files" => vm.ho_included_files(), b"get_required_files" => vm.ho_included_files(),
+    b"__var_dyn_quiet" => vm.ho_var_dyn_quiet(args), b"__date_props" => vm.ho_date_props(args),
+    b"forward_static_call" => vm.ho_forward_static_call(args, false), b"forward_static_call_array" => vm.ho_forward_static_call(args, true),
+    b"__date_props_set" => vm.ho_date_props_set(args), b"__static_prop_quiet" => vm.ho_static_prop_quiet(args),
+    b"parse_ini_string" => vm.ho_parse_ini(args, false), b"parse_ini_file" => vm.ho_parse_ini(args, true),
     b"token_name" => vm.ho_token_name(args),
     b"array_map" => vm.ho_array_map(args),
     b"array_filter" => vm.ho_array_filter(args),
@@ -15199,6 +15205,7 @@ host_builtins! {
     b"__reflect_const_attr_new" => vm.ho_reflect_const_attr_new(args),
     b"__reflect_const_attr_args" => vm.ho_reflect_const_attr_args(args),
     b"get_object_vars" => vm.ho_get_object_vars(args),
+    b"clone" => vm.ho_clone(args),
     b"get_class_vars" => vm.ho_get_class_vars(args),
     b"register_shutdown_function" => vm.ho_register_shutdown_function(args),
     b"get_class_methods" => vm.ho_get_class_methods(args),
@@ -15338,7 +15345,7 @@ host_builtins! {
     b"stream_context_set_option" => vm.ho_stream_context_set_option(args),
     b"stream_context_set_options" => vm.ho_stream_context_set_options(args),
     b"stream_set_chunk_size" => vm.ho_stream_set_chunk_size(args),
-    b"stream_get_meta_data" => vm.ho_stream_get_meta_data(args),
+    b"stream_get_meta_data" => vm.ho_stream_get_meta_data(args), b"socket_get_status" => vm.ho_stream_get_meta_data(args),
     b"shell_exec" => vm.ho_shell_exec(args),
     b"filter_input" => vm.ho_filter_input(args),
     b"proc_close" => vm.ho_proc_close(args),
@@ -15352,7 +15359,7 @@ host_builtins! {
     b"pcntl_async_signals" => vm.ho_pcntl_async_signals(args),
     b"posix_kill" => vm.ho_posix_kill(args),
     b"__fsockopen" => vm.ho_fsockopen(args),
-    b"stream_set_timeout" => vm.ho_stream_set_timeout(args),
+    b"stream_set_timeout" => vm.ho_stream_set_timeout(args), b"socket_set_timeout" => { vm.diags.push(Diag::Deprecated("Function socket_set_timeout() is deprecated since 8.5, use stream_set_timeout() instead".into())); vm.ho_stream_set_timeout(args) },
     b"stream_is_local" => vm.ho_stream_is_local(args),
     b"stream_wrapper_register" | b"stream_register_wrapper" => vm.ho_stream_wrapper_register(args),
     b"stream_wrapper_unregister" => vm.ho_stream_wrapper_unregister(args),
@@ -15370,6 +15377,7 @@ host_builtins! {
     b"__dom_save_xml" => vm.ho_dom_save_xml(args),
     b"__dom_c14n" => vm.ho_dom_c14n(args),
     b"__dom_normalize" => vm.ho_dom_normalize(args),
+    b"__dom_strip_blanks" => vm.ho_dom_strip_blanks(args),
     b"__dom_save_html" => vm.ho_dom_save_html(args),
     b"__xml_tokenize" => vm.ho_xml_tokenize(args),
     b"__dom_info" => vm.ho_dom_info(args),
@@ -15404,7 +15412,7 @@ host_builtins! {
     b"random_bytes" => vm.ho_random_bytes(args),
     b"debug_print_backtrace" => vm.ho_debug_print_backtrace(),
     b"preg_replace_callback" => vm.ho_preg_replace_callback(args),
-    b"json_decode" => vm.ho_json_decode(args),
+    b"json_decode" => vm.json_guarded(args, 3, Vm::ho_json_decode),
     b"json_validate" => vm.ho_json_validate(args),
     b"compact" => vm.ho_compact(args),
     b"extract" => vm.ho_extract(args),
@@ -15425,7 +15433,7 @@ host_builtins! {
     b"ini_get" => vm.ho_ini_get(args),
     b"error_log" => vm.ho_error_log(args),
     b"get_cfg_var" => vm.ho_get_cfg_var(args),
-    b"ini_set" => vm.ho_ini_set(args),
+    b"ini_set" => vm.ho_ini_set(args), b"ini_alter" => vm.ho_ini_set(args),
     b"ini_restore" => vm.ho_ini_restore(args),
     b"ini_get_all" => vm.ho_ini_get_all(args),
     b"get_include_path" => vm.ho_get_include_path(),
@@ -15506,7 +15514,9 @@ enum RelItem {
 }
 
 /// One reconstructed call-stack entry (see [`Vm::collect_backtrace`]).
-struct BtFrame {
+pub(super) struct BtFrame {
+    /// Called back by a builtin: no file/line (`[internal function]`).
+    internal: bool,
     // L-BT2 (S-153): the string fields are ZStr built ONCE at collect time —
     // the array form moves them into `Zval::Str` with no further copy (the
     // old Vec fields paid a second block copy in `ho_debug_backtrace`).
@@ -15537,6 +15547,7 @@ fn allowed_targets_str(flags: i64) -> String {
     parts.join(", ")
 }
 
+thread_local! { pub(super) static BT_STR_MAX: std::cell::Cell<usize> = const { std::cell::Cell::new(15) }; } // zend.exception_string_param_max_len
 /// Format one argument the way `debug_print_backtrace` does: scalars literal,
 /// a string single-quoted and truncated to 15 bytes + `...`, arrays as `Array`,
 /// objects/closures/generators as `Object(Class)`, resources as `Resource id #N`.
@@ -15546,18 +15557,18 @@ fn format_bt_arg(v: &Zval) -> String {
         Zval::Bool(true) => "true".to_string(),
         Zval::Bool(false) => "false".to_string(),
         Zval::Long(n) => n.to_string(),
-        Zval::Double(d) => String::from_utf8_lossy(&php_types::dtoa::double_to_precision(*d, 14)).into_owned(),
+        Zval::Double(d) => String::from_utf8_lossy(&php_types::dtoa::double_to_echo(*d)).into_owned(),
         Zval::Str(s) => {
+            // smart_str_append_escaped_truncated: cut at 15 bytes, then escape.
             let b = s.as_bytes();
-            let shown = if b.len() > 15 {
-                format!("{}...", String::from_utf8_lossy(&b[..15]))
-            } else {
-                String::from_utf8_lossy(b).into_owned()
-            };
-            format!("'{shown}'")
+            let esc = |c: &u8| match *c { b'\n' => "\\n".into(), b'\r' => "\\r".into(), b'\t' => "\\t".into(), 0x0c => "\\f".into(), 0x0b => "\\v".into(), b'\\' => "\\\\".into(), 0x1b => "\\e".into(),
+                c if !(32..=126).contains(&c) => format!("\\x{c:02X}"), c => (c as char).to_string() };
+            let max = BT_STR_MAX.with(|c| c.get());
+            let shown: String = b[..b.len().min(max)].iter().map(esc).collect();
+            format!("'{shown}{}'", if b.len() > max { "..." } else { "" })
         }
         Zval::Array(_) => "Array".to_string(),
-        Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes())),
+        Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes().split(|&c| c == 0).next().unwrap_or(b""))),
         Zval::Closure(_) => "Object(Closure)".to_string(),
         Zval::Generator(_) => "Object(Generator)".to_string(),
         Zval::Resource(r) => format!("Resource id #{}", r.borrow().id),
@@ -15569,7 +15580,7 @@ fn format_bt_arg(v: &Zval) -> String {
 /// One array internal-pointer operation (see [`Vm::ho_array_pointer`]).
 #[derive(Clone, Copy)]
 enum PtrOp {
-    Current,
+    Current, Pos,
     Key,
     Reset,
     End,
@@ -15580,7 +15591,7 @@ enum PtrOp {
 impl PtrOp {
     fn name(self) -> &'static str {
         match self {
-            PtrOp::Current => "current",
+            PtrOp::Current => "current", PtrOp::Pos => "pos",
             PtrOp::Key => "key",
             PtrOp::Reset => "reset",
             PtrOp::End => "end",
@@ -15607,7 +15618,7 @@ fn array_pointer_apply(target: &mut Zval, op: PtrOp) -> Result<Zval, PhpError> {
     // ArrayHydrator turned `$first` into an alias, and the next iteration's
     // plain assignment wrote *through* it, building a self-referential cell).
     Ok(match op {
-        PtrOp::Current => rc.ptr_current().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
+        PtrOp::Current | PtrOp::Pos => rc.ptr_current().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
         PtrOp::Key => rc.ptr_key().map(|k| key_to_zval(&k)).unwrap_or(Zval::Null),
         PtrOp::Reset => Rc::make_mut(rc).ptr_reset().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
         PtrOp::End => Rc::make_mut(rc).ptr_end().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
@@ -15715,6 +15726,8 @@ pub(crate) const HOST_OUT: &[(&[u8], usize)] = &[
         // `&$rest_index` (#2, optional): index of the first non-option argv
         // entry. Calls without it take the plain host arm.
         (b"getopt", 2),
+        // `&$tag` (#5) receives the AEAD tag; calls without it keep the registry.
+        (b"openssl_encrypt", 5),
     ];
 
 /// The *second* by-reference out-param index of a host builtin, when it has two
@@ -15741,7 +15754,7 @@ pub(crate) fn host_builtin_scanf(name: &[u8]) -> Option<&'static [u8]> {
 pub(crate) const HOST_SCANF: &[&[u8]] = &[b"sscanf", b"fscanf"];
 
 pub(crate) fn host_builtin_ref_first(name: &[u8]) -> Option<&'static [u8]> {
-    HOST_REF.iter().copied().find(|h| name.eq_ignore_ascii_case(h))
+    HOST_REF.iter().copied().find(|h| name.eq_ignore_ascii_case(h)).or_else(|| name.eq_ignore_ascii_case(b"pos").then_some(b"pos".as_slice())) // pos(): alias of current()
 }
 
 pub(crate) const HOST_REF: &[&[u8]] = &[
@@ -16006,7 +16019,7 @@ struct SeedDelta {
     new_classes: Vec<Rc<crate::hir::ClassDecl>>,
     static_count: usize,
     new_slots: Vec<Box<[u8]>>,
-    traits: Vec<(Vec<u8>, crate::hir::LoweredTrait)>,
+    traits: Vec<(Vec<u8>, Rc<crate::hir::LoweredTrait>)>, // already `seed_trait`-ed (external, shared)
     /// WP-70 S-70.2: lowercase names of the unit's tail classes that are
     /// CONDITIONAL — folded into `Vm::seed_conditional` on apply.
     conditional_names: Vec<Vec<u8>>,
@@ -17496,13 +17509,6 @@ fn relocate_attrs(attrs: &mut [crate::bytecode::CompiledAttribute], remap: &[Cla
 /// The `[parameter]` pseudo-property descriptors for a function/closure body
 /// (CLO, D-18.9): each parameter name (without `$`) and whether it is optional
 /// (no default ⇒ required). Mirrors `eval::closure_params_for`.
-pub(super) fn closure_params(func: &Func) -> Vec<ClosureParam> {
-    func.param_names
-        .iter()
-        .zip(func.param_required.iter())
-        .map(|(name, &req)| ClosureParam { name: name.clone(), optional: !req })
-        .collect()
-}
 
 /// H-70.1 (WP-70): a leaf write whose target ref-cell was BORROWED
 /// mid-statement — the walk's own guard, i.e. a reference cycle closing at
@@ -17578,13 +17584,12 @@ fn path_walk(cell: &mut Zval, keys: &[Zval], i: usize, last: Last, diags: &mut D
                 });
                 return Ok(PathWalk::Done(provisional));
             }
-            ensure_array(cell)?;
+            key_diag::ensure_array_d(cell, diags)?;
             let Zval::Array(rc) = cell else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
-            let key = coerce_key_diag(k, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
-            // ONE lookup, no key clone (WP-32 B2) — semantics identical to
-            // the old contains_key + insert(Null) + get_mut composite.
+            let key = coerce_key_diag(k, diags).ok_or_else(|| offset_error(k))?;
+            if matches!(last, Last::OpSet { .. } | Last::IncDec { .. }) && !arr.contains_key(&key) { key_diag::undefined_key(&key, diags); } // FETCH_DIM_RW
+            // ONE lookup, no key clone (WP-32 B2): same as contains_key + insert(Null) + get_mut.
             let child = arr.slot_or_vivify(key);
             path_walk(child, keys, i + 1, last, diags, dropped, aa, refw)
         }
@@ -17637,13 +17642,12 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             }
         }
     }
-    ensure_array(parent)?;
+    key_diag::ensure_array_d(parent, diags)?;
     let Zval::Array(rc) = parent else { unreachable!("ensured array") };
     let arr = Rc::make_mut(rc);
     match last {
         Last::Set { key, value } => {
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
             // Write *through* an existing reference element (REF-4) so an alias
             // sees the update; otherwise overwrite / insert — ONE lookup on
             // the hit path (WP-32 B3). The displaced element is handed back
@@ -17674,8 +17678,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             Ok(value)
         }
         Last::OpSet { key, op, rhs } => {
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
             // A ref element whose cell is mid-write on this very statement
             // (cycle, H-70.1) has an unreadable old value — park the whole
             // compound for `path_op`'s drain, which supplies the expression
@@ -17690,7 +17693,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
                     }
                 },
                 Some(v) => v.clone(),
-                None => Zval::Null,
+                None => { key_diag::undefined_key(&k, diags); Zval::Null }
             };
             #[cfg(feature = "op-census")]
             if matches!(op, crate::hir::BinOp::Concat) {
@@ -17715,10 +17718,9 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             Ok(result)
         }
         Last::IncDec { key, inc, pre } => {
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
-            // Operate through a reference element (REF-4) so an alias updates
-            // too — ONE lookup, no key clone (WP-32 B2).
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
+            if !arr.contains_key(&k) { key_diag::undefined_key(&k, diags); } // RW fetch of a missing key warns
+            // Operate through a reference element (REF-4) so an alias updates too — ONE lookup, no key clone (WP-32 B2).
             let slot = arr.slot_or_vivify(k);
             let cell = if let Zval::Ref(rc) = slot {
                 Rc::clone(rc)
@@ -17831,17 +17833,6 @@ fn make_cell_bridge(cell: &mut Zval) -> Rc<RefCell<Zval>> {
     rc
 }
 
-/// The keys of the array a `foreach … as &$v` iterates, snapshotted once at loop
-/// entry (REF-3). A reference is followed; a non-array yields no keys (the loop
-/// runs zero times), matching the by-value path's tolerance of non-iterables.
-fn ref_array_keys(cell: &Zval) -> Vec<Key> {
-    match cell {
-        Zval::Array(a) => a.iter().map(|(k, _)| k.clone()).collect(),
-        // BORROW-OK: shared read at loop entry (Matsakis WP-71).
-        Zval::Ref(rc) => ref_array_keys(&rc.borrow()),
-        _ => Vec::new(),
-    }
-}
 
 // M-70.2 (WP-70): count of skip-routes taken because a cell on a walk path
 // was already borrowed — a reference CYCLE closing back onto a cell that is
@@ -18144,10 +18135,20 @@ fn field_prop_step(
 /// also runs the authoritative full scan and reports any collectable object the
 /// candidate buffer failed to surface (an un-hooked reference-drop site). Off in
 /// normal runs (the candidate buffer alone drives the sweep). Read once.
+#[inline(always)]
 fn gc_verify_enabled() -> bool {
-    use std::sync::OnceLock;
-    static V: OnceLock<bool> = OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("PHPR_GC_VERIFY").is_some())
+    use std::sync::atomic::{AtomicU8, Ordering};
+    // 0 = unread, 1 = off, 2 = on: one relaxed load per sweep (the OnceLock
+    // probe cost ~14 instructions on every statement sweep).
+    static V: AtomicU8 = AtomicU8::new(0);
+    match V.load(Ordering::Relaxed) {
+        0 => {
+            let on = std::env::var_os("PHPR_GC_VERIFY").is_some();
+            V.store(1 + on as u8, Ordering::Relaxed);
+            on
+        }
+        v => v == 2,
+    }
 }
 
 /// Write `v` into a local cell. A reference slot writes *through* its shared
@@ -18768,23 +18769,30 @@ fn apply_unop(op: UnOp, a: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
 
 fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
     match kind {
-        CastKind::Int => Zval::Long(convert::to_long_cast(a, d)),
-        CastKind::Float => Zval::Double(convert::to_double(a)),
+        CastKind::Int => convert::obj_num_cast_warn(a, true, d).unwrap_or_else(|| Zval::Long(convert::to_long_cast(a, d))),
+        CastKind::Float => convert::obj_num_cast_warn(a, false, d).unwrap_or_else(|| Zval::Double(convert::to_double(a))),
         CastKind::String => Zval::Str(convert::to_zstr_cast(a, d)),
         CastKind::Bool => Zval::Bool(convert::to_bool(a, d)),
         // `(array)`: an array passes through, null/unset → empty, an object's
         // stored properties copy over verbatim — *raw* storage keys, so a private
         // surfaces as its mangled `\0Class\0name`, exactly PHP — and a scalar
         // wraps into a single `[0 => v]` element (mirrors `eval::array_cast`).
-        CastKind::Array => match a.deref_clone() {
+        CastKind::Array => match a.deref_clone() { f @ Zval::Double(_) if matches!(f, Zval::Double(x) if x.is_nan()) => { d.push(Diag::Warning("unexpected NAN value was coerced to array".into())); let mut arr = PhpArray::new(); arr.insert(Key::Int(0), f); Zval::Array(Rc::new(arr)) }
             arr @ Zval::Array(_) => arr,
             Zval::Null | Zval::Undef => Zval::Array(Rc::new(PhpArray::new())),
             Zval::Object(o) => {
                 let ob = o.borrow();
+                // ArrayObject/ArrayIterator: spl_array's get_properties handler
+                // yields the backing storage (only they can own these slots).
+                for slot in [&b"\0ArrayObject\0storage"[..], b"\0ArrayIterator\0storage"] {
+                    if let Some(Zval::Array(s)) = ob.props.get(slot).map(|v| v.deref_clone()) {
+                        return Zval::Array(s);
+                    }
+                }
                 let mut arr = PhpArray::new();
                 for (key, val) in ob.props.iter() {
                     // An uninitialized typed property is absent from the cast.
-                    if matches!(val, Zval::Undef) {
+                    if matches!(val, Zval::Undef) || ob.info.is_internal(key) {
                         continue;
                     }
                     // Zend keys: public plain, private `\0Class\0name` (the raw
@@ -18823,7 +18831,7 @@ fn match_case_repr(v: &Zval) -> String {
         Zval::Bool(false) => "false".to_string(),
         Zval::Null | Zval::Undef | Zval::ArgPlace(_) => "NULL".to_string(),
         Zval::Double(d) => {
-            String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned()
+            String::from_utf8_lossy(&php_types::dtoa::double_to_echo(*d)).into_owned()
         }
         Zval::Str(s) => format!("'{}'", String::from_utf8_lossy(s.as_bytes())),
         Zval::Array(_) => "of type array".to_string(),
@@ -19486,7 +19494,7 @@ mod tests {
             b"15"
         );
         // Compound on a missing element starts from NULL.
-        assert_eq!(vm_stdout(b"<?php $a['c'] += 3; echo $a['c'];"), b"3");
+        assert_eq!(vm_stdout(b"<?php @$a['c'] += 3; echo $a['c'];"), b"3");
         // Nested compound.
         assert_eq!(
             vm_stdout(b"<?php $a[0][0] = 1; $a[0][0] += 9; echo $a[0][0];"),
@@ -19587,7 +19595,7 @@ mod tests {
 
     #[test]
     fn foreach_over_non_array_is_empty() {
-        assert_eq!(vm_stdout(b"<?php foreach (null as $v) echo $v; echo 'done';"), b"done");
+        assert_eq!(vm_stdout(b"<?php foreach (@[] as $v) echo $v; foreach ([] as $v) echo $v; echo 'done';"), b"done"); // null warns (foreach() argument must be of type array|object)
     }
 
     #[test]
@@ -20706,12 +20714,13 @@ mod tests {
 
     #[test]
     fn run_source_with_reports_vm_unsupported() {
-        // Named arguments on a (non-user) builtin call are still a compile-time gap,
-        // surfaced as `VmRunError::Unsupported`, not a fatal. (An *unknown* function
-        // name is no longer rejected — it defers to a run-time Error.)
+        // A by-reference call with named arguments is still a compile-time gap,
+        // surfaced as `VmRunError::Unsupported`, not a fatal. (A builtin named-arg
+        // shape that cannot be reordered now raises a run-time Error instead.)
         let reg = Registry::default();
-        let err = super::run_source_with(b"test.php", b"<?php array_map(callback: 'x', array: []);", &reg)
-            .expect_err("vm should reject named-arg builtin call");
+        let src = b"<?php function &f($a) { static $x; return $x; } $y = &f(a: 1);";
+        let err = super::run_source_with(b"test.php", src, &reg)
+            .expect_err("vm should reject by-ref named-arg call");
         assert!(matches!(err, super::VmRunError::Unsupported(_)));
     }
 
@@ -21087,7 +21096,7 @@ mod tests {
     #[test]
     fn compound_assign_on_property_element() {
         assert_eq!(
-            vm_stdout(b"<?php class C { public $counts = []; function bump($k) { $this->counts[$k] += 1; } } $o = new C(); $o->bump('a'); $o->bump('a'); $o->bump('b'); echo $o->counts['a'], $o->counts['b'];"),
+            vm_stdout(b"<?php class C { public $counts = []; function bump($k) { @$this->counts[$k] += 1; } } $o = new C(); $o->bump('a'); $o->bump('a'); $o->bump('b'); echo $o->counts['a'], $o->counts['b'];"),
             b"21"
         );
     }
@@ -22686,9 +22695,9 @@ mod tests {
                 try { f9(); } catch (Exception $e) { echo 'C'; } $n = new D('u2'); unset($n); echo '.';"
             ),
             // RE-PINNED 2026-10-22 (cura §3.35): i locali di __toString/__isset/
-            // __set muoiono al `leave` (== oracle); il locale del `finally`
-            // sotto srotolamento resta dopo `C` (oracle `[u1]C`: unwind, §3.35 (2)).
-            b"[s1]prestrpost[s2].[h1]Y[h2][h3].[t2][t1][t3].C[u1][u2]."
+            // __set muoiono al `leave` (== oracle); 2026-12-08: anche il locale
+            // del `finally` sotto srotolamento muore prima del catch (`[u1]C` == oracle).
+            b"[s1]prestrpost[s2].[h1]Y[h2][h3].[t2][t1][t3].[u1]C[u2]."
         );
     }
 
@@ -25581,7 +25590,8 @@ mod tests {
         // Error throwable and handed to the handler.
         let out = vm_outcome(b"<?php set_exception_handler(function($e){ echo 'H:'.get_class($e); }); $x->foo();");
         assert!(out.fatal.is_none(), "fatal: {:?}", out.fatal);
-        assert_eq!(out.stdout, b"H:Error");
+        // The undefined-variable warning precedes the handler (oracle-pinned).
+        assert!(out.stdout.ends_with(b"on line 1\nH:Error"), "{}", String::from_utf8_lossy(&out.stdout));
     }
 
     #[test]
@@ -26047,8 +26057,13 @@ mod tests {
         let out = run_module(&module, &Registry::default());
         match out.fatal {
             Some(PhpError::Error(m)) => assert_eq!(m, "Unhandled match case 5"),
+            Some(PhpError::Thrown(_)) => {}
             other => panic!("expected UnhandledMatchError, got {other:?}"),
         }
+        assert_eq!(
+            vm_stdout(b"<?php try { echo match ('x') { 1 => 'a' }; } catch (UnhandledMatchError $e) { echo get_class($e), ': ', $e->getMessage(); }"),
+            b"UnhandledMatchError: Unhandled match case 'x'"
+        );
         // A class with __toString auto-implements Stringable.
         assert_eq!(
             vm_stdout(b"<?php class A { function __toString():string { return 'x'; } } class B {} echo ((new A) instanceof Stringable)?'1':'0', ((new B) instanceof Stringable)?'1':'0';"),

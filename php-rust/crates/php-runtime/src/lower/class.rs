@@ -88,8 +88,8 @@ impl<'f> Lowerer<'f> {
             Some(t) => *t,
             None => {
                 return Err(LowerError::UndefinedClass {
-                    // `key` is already the FQN (S-72.6) — lowercase, which
-                    // the composer classmap/case-insensitive FS tolerates.
+                    // `key` is already the FQN (S-72.6), lowercased. Nested
+                    // `use` sites pre-check and report the declared case.
                     name: Box::from(key),
                     kind: MissingSym::Trait,
                     line: 0,
@@ -103,6 +103,7 @@ impl<'f> Lowerer<'f> {
                 line,
             });
         }
+        self.check_used_traits(t.members.iter(), Some(asts), line)?; // before the member loop (used_traits.rs)
         // No late binding inside trait bodies: a trait's members are copied
         // verbatim into consumers — possibly in *other* units, where a deferred
         // declaration's index into this unit's `deferred` table would dangle
@@ -147,11 +148,11 @@ impl<'f> Lowerer<'f> {
             }
         }
         self.cur_trait = saved_trait;
-        let trait_closures: Vec<FnDecl> = self.closures[clo_start..].to_vec();
         // Resolve any nested traits before flattening their members in.
         for u in &uses {
             for tn in u.trait_names.iter() {
-                let nk = self.resolve_class(tn).to_ascii_lowercase();
+                let fqn = self.resolve_class(tn);
+                let nk = fqn.to_ascii_lowercase(); // known to exist: pre-checked above
                 self.resolve_trait(&nk, asts, in_progress)?;
             }
         }
@@ -160,14 +161,17 @@ impl<'f> Lowerer<'f> {
         let mut t_props = Vec::new();
         let mut t_static = Vec::new();
         let mut t_consts = Vec::new();
+        self.check_trait_compose(&uses, t.name.value, (&props, &static_props, &consts), line)?;
         self.flatten_into(
             &uses,
             t.name.value,
             (&own_m, &own_p, &own_s, &own_c),
             (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
             &mut abstract_methods,
-            line,
+            line, true,
         )?;
+        // After flattening: nested traits' appended closures belong to this trait too.
+        let trait_closures: Vec<FnDecl> = self.closures[clo_start..].to_vec();
         // The trait's own members come first; members pulled in from nested
         // traits follow (PHP lists own properties before inherited-via-trait
         // ones). Precedence is already enforced inside flatten_into.
@@ -176,10 +180,10 @@ impl<'f> Lowerer<'f> {
         static_props.extend(t_static);
         consts.extend(t_consts);
         in_progress.remove(key);
-        self.defer = saved_defer;
+        self.defer = saved_defer; let deprecated = self.deprecated_attr_args(&t.attribute_lists, line)?;
         self.traits.insert(
             key.to_vec(),
-            LoweredTrait {
+            std::rc::Rc::new(LoweredTrait {
                 name: join_ns(&self.cur_namespace, t.name.value),
                 methods,
                 props,
@@ -188,8 +192,8 @@ impl<'f> Lowerer<'f> {
                 abstract_methods,
                 closures: trait_closures,
                 closure_base: clo_start as u32,
-                external: false,
-            },
+                external: false, deprecated,
+            }),
         );
         Ok(())
     }
@@ -217,7 +221,7 @@ impl<'f> Lowerer<'f> {
             &mut Vec<crate::hir::ClassConstDecl>,
         ),
         abstract_methods: &mut Vec<Box<[u8]>>,
-        line: Line,
+        line: Line, into_trait: bool,
     ) -> Result<(), LowerError> {
         let (own_m, own_p, own_s, own_c) = own;
         let (methods, props, static_props, consts) = out;
@@ -242,9 +246,9 @@ impl<'f> Lowerer<'f> {
                     match ad {
                         TraitUseAdaptation::Precedence(p) => {
                             let m_lc = p.method_reference.method_name.value.to_ascii_lowercase();
+                            if let Some(l) = p.trait_names.iter().find(|l| self.resolve_class(l).eq_ignore_ascii_case(&self.resolve_class(&p.method_reference.trait_name))) { return Err(LowerError::Fatal { message: format!("Inconsistent insteadof definition. The method {} is to be used from {}, but {} is also on the exclude list", String::from_utf8_lossy(p.method_reference.method_name.value), String::from_utf8_lossy(bare_last_segment(&p.method_reference.trait_name)), String::from_utf8_lossy(bare_last_segment(l))), line }); }
                             for loser in p.trait_names.iter() {
-                                excluded
-                                    .insert((self.resolve_class(loser).to_ascii_lowercase(), m_lc.clone()));
+                                if !excluded.insert((self.resolve_class(loser).to_ascii_lowercase(), m_lc.clone())) { return Err(LowerError::Fatal { message: format!("Failed to evaluate a trait precedence ({}). Method of trait {} was defined to be excluded multiple times", String::from_utf8_lossy(p.method_reference.method_name.value), String::from_utf8_lossy(bare_last_segment(loser))), line }); }
                             }
                         }
                         TraitUseAdaptation::Alias(a) => {
@@ -287,21 +291,14 @@ impl<'f> Lowerer<'f> {
                 // FQN) so lower_unit's autoload retry can load the trait's file.
                 let lt = match self.traits.get(&tkey) {
                     Some(lt) => lt.clone(),
-                    None => {
-                        return Err(LowerError::UndefinedClass {
-                            name: self.resolve_class(tn),
-                            kind: MissingSym::Trait,
-                            line,
-                        })
-                    }
+                    None => return Err(LowerError::UndefinedClass { name: self.resolve_class(tn), kind: MissingSym::Trait, line }),
                 };
-                // A trait seeded from another unit carries its own closures: append
-                // them to this unit's table and shift the method bodies' closure
-                // indices by the append offset (cross-unit trait-closure fix).
-                let mshift: i32 = if lt.external && !lt.closures.is_empty() {
+                // Append the trait's closures and shift its methods by the offset when it
+                // comes from another unit, or always into a trait consumer; shifts compose.
+                let mshift: i32 = if (lt.external || into_trait) && !lt.closures.is_empty() {
                     let delta = self.closures.len() as i32 - lt.closure_base as i32;
                     for mut c in lt.closures.iter().cloned() {
-                        c.closure_shift = delta;
+                        c.closure_shift += delta;
                         self.closures.push(c);
                     }
                     delta
@@ -314,6 +311,7 @@ impl<'f> Lowerer<'f> {
                     if excluded.contains(&(tkey.clone(), m_lc.clone())) || own_m.contains(&m_lc) {
                         continue;
                     }
+                    if from_trait.contains_key(&m_lc) && methods.iter().any(|x| x.decl.name.eq_ignore_ascii_case(&m.decl.name) && x.decl.file == m.decl.file && x.decl.line == m.decl.line) { continue; } // diamond: the same method via two traits
                     if let Some((a_trait, a_method)) = from_trait.get(&m_lc) {
                         return Err(LowerError::Fatal {
                             message: format!(
@@ -331,7 +329,7 @@ impl<'f> Lowerer<'f> {
                     }
                     from_trait.insert(m_lc, (torig.clone(), m.decl.name.clone()));
                     let mut m = m.clone();
-                    m.decl.closure_shift = mshift;
+                    m.decl.closure_shift += mshift; if !into_trait && super::trait_statics::has_statics(&m.decl.body) { super::trait_statics::renumber(&mut m.decl.body, &mut self.static_count); }
                     methods.push(m);
                 }
                 for p in &lt.props {
@@ -355,6 +353,7 @@ impl<'f> Lowerer<'f> {
 
         // --- apply `as` aliases (sourced straight from the trait table) ---
         for a in &aliases {
+            if a.trait_lc.is_none() { self.alias_ambiguity(uses, &a.method_lc, &a.method_orig, line)?; }
             let src = self.find_trait_method(uses, a.trait_lc.as_deref(), &a.method_lc);
             let mut src = match src {
                 Some(s) => s,
@@ -434,13 +433,14 @@ impl<'f> Lowerer<'f> {
                         src.visibility = v;
                     }
                     methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
+                    if !into_trait && super::trait_statics::has_statics(&src.decl.body) { super::trait_statics::renumber(&mut src.decl.body, &mut self.static_count); }
                     methods.push(src);
                 }
                 None => {
                     if let Some(v) = a.vis {
                         if let Some(m) = methods
                             .iter_mut()
-                            .find(|m| m.decl.name.to_ascii_lowercase() == a.method_lc)
+                            .find(|m| m.decl.name.eq_ignore_ascii_case(&a.method_lc))
                         {
                             m.visibility = v;
                         }
@@ -462,16 +462,16 @@ impl<'f> Lowerer<'f> {
         let pick = |lt: &LoweredTrait| {
             lt.methods
                 .iter()
-                .find(|m| m.decl.name.to_ascii_lowercase() == method_lc)
+                .find(|m| m.decl.name.eq_ignore_ascii_case(&method_lc))
                 .cloned()
         };
         if let Some(tl) = trait_lc {
-            return self.traits.get(tl).and_then(pick);
+            return self.traits.get(tl).and_then(|t| pick(t));
         }
         for u in uses {
             for tn in u.trait_names.iter() {
                 let tkey = self.resolve_class(tn).to_ascii_lowercase();
-                if let Some(found) = self.traits.get(&tkey).and_then(pick) {
+                if let Some(found) = self.traits.get(&tkey).and_then(|t| pick(t)) {
                     return Some(found);
                 }
             }
@@ -517,13 +517,10 @@ impl<'f> Lowerer<'f> {
     /// method bodies are absent, so only constants are materialised.
     pub(super) fn lower_interface(&mut self, iface: &Interface) -> Result<ClassDecl, LowerError> {
         let line = self.line_of(iface.span());
-        let interfaces = match &iface.extends {
-            Some(ext) => {
-                let names: Vec<Box<[u8]>> = ext.types.iter().map(|id| self.resolve_class(id)).collect();
-                self.resolve_interfaces(&names, line)?
-            }
-            None => Vec::new(),
-        };
+        let mut names: Vec<Box<[u8]>> = iface.extends.iter().flat_map(|ext| ext.types.iter()).map(|id| self.resolve_class(id)).collect();
+        // zend_compile's add_stringable_interface: a declared `__toString` appends `Stringable`.
+        if iface.members.iter().any(|m| matches!(m, ClassLikeMember::Method(m) if m.name.value.eq_ignore_ascii_case(b"__toString"))) && !names.iter().any(|n| n.eq_ignore_ascii_case(b"Stringable")) && self.class_index.contains_key(b"stringable".as_slice()) && !join_ns(&self.cur_namespace, iface.name.value).eq_ignore_ascii_case(b"Stringable") { names.push(b"Stringable".as_slice().into()); }
+        let interfaces = self.resolve_interfaces(&names, line)?;
         let mut consts = Vec::new();
         let mut abstract_methods = Vec::new();
         let mut abstract_sigs = Vec::new();
@@ -537,7 +534,7 @@ impl<'f> Lowerer<'f> {
                 // their full signatures back the Reflection surface.
                 ClassLikeMember::Method(m) => {
                     abstract_methods.push(m.name.value.into());
-                    abstract_sigs.push(self.lower_method(m, line, &mut props)?);
+                    let saved = self.dep_scope.replace(join_ns(&self.cur_namespace, iface.name.value).into()); let r = self.lower_method(m, line, &mut props); self.dep_scope = saved; abstract_sigs.push(r?);
                 }
                 // PHP 8.4 interface properties (`public $p { get; set; }`): a hook
                 // contract every implementer must satisfy. Lowered like an
@@ -595,7 +592,7 @@ impl<'f> Lowerer<'f> {
     fn ancestor_has_concrete_method(&self, mut parent: Option<crate::hir::ClassId>, name_lc: &[u8]) -> bool {
         while let Some(cid) = parent {
             let c = &self.classes[cid];
-            if c.methods.iter().any(|m| m.decl.name.to_ascii_lowercase() == name_lc) {
+            if c.methods.iter().any(|m| m.decl.name.eq_ignore_ascii_case(&name_lc)) {
                 return true;
             }
             parent = c.parent;
@@ -611,7 +608,7 @@ impl<'f> Lowerer<'f> {
         while let Some(cid) = parent {
             // A forward-declared ancestor may not be lowered yet — stop the walk.
             let c = self.classes.get(cid)?;
-            if let Some(m) = c.methods.iter().find(|m| m.decl.name.to_ascii_lowercase() == name_lc) {
+            if let Some(m) = c.methods.iter().find(|m| m.decl.name.eq_ignore_ascii_case(&name_lc)) {
                 return m.is_final.then_some(cid);
             }
             parent = c.parent;
@@ -743,7 +740,7 @@ impl<'f> Lowerer<'f> {
         line: Line,
     ) -> Result<ClassDecl, LowerError>
     where
-        I: Iterator<Item = &'a ClassLikeMember<'a>>,
+        I: Iterator<Item = &'a ClassLikeMember<'a>> + Clone,
     {
         // Resolve `extends ParentName` to the parent's class id (registered in
         // pass 1 of `hoist_classes`, so forward references work, D-19.10).
@@ -756,13 +753,14 @@ impl<'f> Lowerer<'f> {
                         self.note_seed_super(&pkey, i);
                         Some(i)
                     }
-                    None => {
-                        return Err(LowerError::UndefinedClass {
-                            name: pname,
-                            kind: MissingSym::Class,
-                            line,
-                        })
+                    // Generator/Closure are engine-handled finals outside the class table.
+                    None if self.traits.contains_key(&pkey) => return Err(LowerError::Fatal { message: format!("Class {} cannot extend trait {}", String::from_utf8_lossy(&name), String::from_utf8_lossy(&self.traits.get(&pkey).map(|t| t.name.clone()).unwrap_or_default())), line }),
+                    None if matches!(&pkey[..], b"generator" | b"closure") => {
+                        let p = if pkey[0] == b'g' { "Generator" } else { "Closure" };
+                        let message = format!("Class {} cannot extend final class {p}", String::from_utf8_lossy(&name));
+                        return Err(LowerError::Fatal { message, line });
                     }
+                    None => return Err(LowerError::UndefinedClass { name: pname, kind: MissingSym::Class, line }),
                 }
             }
             None => None,
@@ -797,6 +795,7 @@ impl<'f> Lowerer<'f> {
         let interfaces = match implements {
             Some(imp) => {
                 let names: Vec<Box<[u8]>> = imp.types.iter().map(|id| self.resolve_class(id)).collect();
+                if let Some(t) = names.iter().find_map(|n| self.traits.get(&n.to_ascii_lowercase()).filter(|_| !self.class_index.contains_key(&n.to_ascii_lowercase()[..]))) { return Err(LowerError::Fatal { message: format!("{} cannot implement {} - it is not an interface", String::from_utf8_lossy(&name), String::from_utf8_lossy(&t.name)), line }); }
                 self.resolve_interfaces(&names, line)?
             }
             None => Vec::new(),
@@ -814,6 +813,7 @@ impl<'f> Lowerer<'f> {
         // `__CLASS__`/`__METHOD__` in any method body resolve to this class name
         // (step 49). Restored after the member loop; an early error here aborts
         // the whole lowering, so the leak-on-error path is harmless.
+        self.check_used_traits(members.clone(), None, line)?; // before the member loop (used_traits.rs)
         let saved_cls = self.cur_class.replace(name.clone());
         for member in members {
             match member {
@@ -824,6 +824,7 @@ impl<'f> Lowerer<'f> {
                 // concrete subclass / consumer must supply the implementation;
                 // the signature itself backs the Reflection surface.
                 ClassLikeMember::Method(m) if matches!(m.body, MethodBody::Abstract(_)) => {
+                    if !is_abstract { let (c, f) = (String::from_utf8_lossy(&name), String::from_utf8_lossy(m.name.value)); return Err(LowerError::Fatal { message: if name.contains(&b'@') { format!("Anonymous class method {f}() must not be abstract") } else { format!("Class {c} declares abstract method {f}() and must therefore be declared abstract") }, line: self.line_of(m.span()) }); }
                     abstract_req.push(m.name.value.into());
                     abstract_sigs.push(self.lower_method(m, line, &mut props)?);
                 }
@@ -846,19 +847,19 @@ impl<'f> Lowerer<'f> {
         // follow, so the instance layout / dump order matches PHP's (own props
         // before trait props).
         if !uses.is_empty() {
-            let (own_m, own_p, own_s, own_c) =
-                member_name_sets(&methods, &props, &static_props, &consts);
+            let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts);
             let mut t_methods = Vec::new();
             let mut t_props = Vec::new();
             let mut t_static = Vec::new();
             let mut t_consts = Vec::new();
+            self.check_trait_compose(&uses, &name, (&props, &static_props, &consts), line)?;
             self.flatten_into(
                 &uses,
                 &name,
                 (&own_m, &own_p, &own_s, &own_c),
                 (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
                 &mut abstract_req,
-                line,
+                line, false,
             )?;
             methods.extend(t_methods);
             props.extend(t_props);
@@ -960,7 +961,7 @@ impl<'f> Lowerer<'f> {
             let mut missing: Vec<&[u8]> = Vec::new();
             for req in &abstract_req {
                 let req_lc = req.to_ascii_lowercase();
-                if methods.iter().any(|m| m.decl.name.to_ascii_lowercase() == req_lc)
+                if methods.iter().any(|m| m.decl.name.eq_ignore_ascii_case(&req_lc))
                     || self.ancestor_has_concrete_method(parent, &req_lc)
                 {
                     continue;
@@ -987,7 +988,7 @@ impl<'f> Lowerer<'f> {
             .iter()
             .filter(|req| {
                 let lc = req.to_ascii_lowercase();
-                !methods.iter().any(|m| m.decl.name.to_ascii_lowercase() == lc)
+                !methods.iter().any(|m| m.decl.name.eq_ignore_ascii_case(&lc))
                     && !self.ancestor_has_concrete_method(parent, &lc)
             })
             .cloned()
@@ -1046,7 +1047,10 @@ impl<'f> Lowerer<'f> {
         // The tail embeds the *unit* (like PHP's `file:line$handle`): a bare
         // per-unit counter collides across `include`d units in the link table
         // (two units' `class@anonymous\x00` resolved to whichever linked first).
-        let mut nm = b"class@anonymous\0".to_vec();
+        // Prefix: the parent, else the first interface, else `class` (zend_generate_anon_class_name).
+        let base = anon.extends.as_ref().and_then(|e| e.types.iter().next()).or_else(|| anon.implements.as_ref().and_then(|i| i.types.iter().next()));
+        let mut nm = base.map_or(b"class".to_vec(), |id| self.resolve_class(id).to_vec());
+        nm.extend_from_slice(b"@anonymous\0");
         nm.extend_from_slice(&self.prog_name);
         nm.extend_from_slice(format!(":{line}${n}").as_bytes());
         let name: Box<[u8]> = nm.into();
@@ -1116,12 +1120,11 @@ impl<'f> Lowerer<'f> {
             None => None,
         };
         // Marker interfaces (D-23.7: global `UnitEnum`/`BackedEnum`) + user `implements` (in-namespace).
-        let mut iface_names: Vec<Box<[u8]>> = vec![(b"UnitEnum" as &[u8]).into()];
+        // Zend's order: the declared interfaces, then UnitEnum, BackedEnum.
+        let mut iface_names: Vec<Box<[u8]>> = en.implements.iter().flat_map(|imp| imp.types.iter().map(|id| self.resolve_class(id))).collect();
+        iface_names.push((b"UnitEnum" as &[u8]).into());
         if enum_backing.is_some() {
             iface_names.push((b"BackedEnum" as &[u8]).into());
-        }
-        if let Some(imp) = &en.implements {
-            iface_names.extend(imp.types.iter().map(|id| self.resolve_class(id)));
         }
         let interfaces = self.resolve_interfaces(&iface_names, line)?;
 
@@ -1167,19 +1170,19 @@ impl<'f> Lowerer<'f> {
         if !uses.is_empty() {
             let props: Vec<crate::hir::PropDecl> = Vec::new();
             let static_props: Vec<crate::hir::StaticPropDecl> = Vec::new();
-            let (own_m, own_p, own_s, own_c) =
-                member_name_sets(&methods, &props, &static_props, &consts);
+            let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts);
             let mut t_methods = Vec::new();
             let mut t_props = Vec::new();
             let mut t_static = Vec::new();
             let mut t_consts = Vec::new();
+            self.check_trait_compose(&uses, &name, (&props, &static_props, &consts), line)?;
             self.flatten_into(
                 &uses,
                 &name,
                 (&own_m, &own_p, &own_s, &own_c),
                 (&mut t_methods, &mut t_props, &mut t_static, &mut t_consts),
                 &mut abstract_req,
-                line,
+                line, false,
             )?;
             methods.extend(t_methods);
             consts.extend(t_consts);
@@ -1243,7 +1246,7 @@ impl<'f> Lowerer<'f> {
                 name: item.name.value.into(),
                 value: self.lower_expr(item.value)?,
                 visibility,
-                is_final,
+                is_final, hint: konst.hint.as_ref().and_then(|h| lower_hint(self, h)),
                 attributes: attributes.clone(),
             });
         }
@@ -1324,12 +1327,12 @@ impl<'f> Lowerer<'f> {
                 PropertyItem::Abstract(a) => (&a.variable, None),
                 PropertyItem::Concrete(c) => (&c.variable, Some(self.lower_expr(c.value)?)),
             };
-            let name: Box<[u8]> = strip_dollar(var.name).into();
+            let name: Box<[u8]> = strip_dollar(var.name).into(); let mut default = default; if let Some(d) = default.as_mut().filter(|_| matches!(self.lower_prop_hint(plain.hint.as_ref(), &None), Some(crate::hir::TypeHint { kind: crate::hir::HintKind::Scalar(crate::hir::ScalarType::Float), .. }))) { if let ExprKind::Int(n) = d.kind { d.kind = ExprKind::Float(n as f64); } } // `float $f = 2` stores 2.0 (compile-time coercion)
             if is_static {
                 static_out.push(crate::hir::StaticPropDecl {
                     name,
                     visibility,
-                    default,
+                    hint: self.lower_prop_hint(plain.hint.as_ref(), &default), default, after: out.len() as u32,
                 });
             } else {
                 let hint = self.lower_prop_hint(plain.hint.as_ref(), &default);
@@ -1671,7 +1674,7 @@ impl<'f> Lowerer<'f> {
         self.cur_function = saved_fn;
         let is_generator = std::mem::replace(&mut self.fn_saw_yield, saved_saw_yield);
 
-        let (params, body, promoted) = inner?;
+        let (params, mut body, promoted) = inner?;
         // Surface the promoted properties to the class (declared at the
         // constructor's position among members → correct dump order).
         for p in promoted {
@@ -1697,16 +1700,14 @@ impl<'f> Lowerer<'f> {
             });
         }
         validate_goto(&body)?; // step 45: function-scoped goto/label check
-        let ret_hint = method
-            .return_type_hint
-            .as_ref()
-            .and_then(|r| lower_hint(self, &r.hint));
+        let mut ret_hint = method.return_type_hint.as_ref().and_then(|r| lower_hint(self, &r.hint));
         let ret_reflect_type = method
             .return_type_hint
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let _ = class_line;
         let attributes = self.lower_attributes(&method.attribute_lists, line)?;
+        self.bare_return_check(method.return_type_hint.as_ref(), is_generator, &body)?; self.nodiscard_prologue(&attributes, method.return_type_hint.as_ref(), name.eq_ignore_ascii_case(b"__construct"), &mut body, line)?; self.magic_visibility_warning(&name, visibility == Visibility::Public, line); if matches!(method.body, MethodBody::Concrete(_)) { self.none_returned_epilogue(method.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(method.span())); self.implicit_tostring_ret(&name, is_generator, &mut ret_hint, &mut body, self.line_of_end(method.span())); }
         let file = self.unit_file();
         Ok(MethodDecl {
             visibility,
@@ -1723,10 +1724,9 @@ impl<'f> Lowerer<'f> {
                 by_ref,
                 ret_hint,
                 ret_reflect_type,
-                defining_class: None,
-                closure_shift: 0,
+                defining_class: None, closure_shift: 0,
                 attributes,
-                line,
+                line: self.line_of(method.function.span()), // Zend: the `function` keyword line
                 end_line: self.line_of_end(method.span()),
             },
         })
@@ -1764,7 +1764,7 @@ impl<'f> Lowerer<'f> {
         self.cur_class = saved_cls;
         let is_generator = std::mem::replace(&mut self.fn_saw_yield, saved_saw_yield);
 
-        let (params, body) = inner?;
+        let (params, mut body) = inner?;
         validate_goto(&body)?; // step 45: function-scoped goto/label check
         let ret_hint = func
             .return_type_hint
@@ -1775,6 +1775,7 @@ impl<'f> Lowerer<'f> {
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let attributes = self.lower_attributes(&func.attribute_lists, line)?;
+        self.bare_return_check(func.return_type_hint.as_ref(), is_generator, &body)?; self.nodiscard_prologue(&attributes, func.return_type_hint.as_ref(), false, &mut body, line)?; self.none_returned_epilogue(func.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(func.span()));
         let file = self.unit_file();
         Ok(FnDecl {
             name,
@@ -1787,10 +1788,9 @@ impl<'f> Lowerer<'f> {
             by_ref,
             ret_hint,
             ret_reflect_type,
-            defining_class: None,
-                closure_shift: 0,
+            defining_class: None, closure_shift: 0,
             attributes,
-            line,
+            line: self.line_of(func.function.span()), // Zend: the `function` keyword line
             end_line: self.line_of_end(func.span()),
         })
     }
@@ -1807,6 +1807,11 @@ impl<'f> Lowerer<'f> {
             MagicConstant::Line(_) => ExprKind::Int(line as i64),
             MagicConstant::File(_) => s(&self.prog_name),
             MagicConstant::Directory(_) => s(&dirname(&self.prog_name)),
+            // In a trait method `__CLASS__` is the USING class (§3.36): the
+            // bodies are lowered once, so resolve it at run time like `self::class`.
+            MagicConstant::Class(_) if self.cur_class.is_none() && self.cur_trait.is_some() && self.cur_function.is_some() => {
+                ExprKind::ClassConst { class: ClassRef::SelfClass, name: Box::from(&b"class"[..]) }
+            }
             MagicConstant::Class(_) => s(cls),
             MagicConstant::Function(_) => s(func),
             // PHP: `Class::method` inside a method, the bare function name inside
@@ -1822,7 +1827,10 @@ impl<'f> Lowerer<'f> {
                     v.extend_from_slice(func);
                     ExprKind::Str(v.into_boxed_slice())
                 }
-                (Some(_), None) => s(func),
+                (Some(_), None) => match &self.cur_trait {
+                    Some(t) => ExprKind::Str([&t[..], b"::", func].concat().into()), // `T::m`
+                    None => s(func),
+                },
             },
             MagicConstant::Trait(_) => s(self.cur_trait.as_deref().unwrap_or(b"")),
             // `__NAMESPACE__` is the current namespace name without separators
@@ -1856,11 +1864,12 @@ impl<'f> Lowerer<'f> {
         // Reset the promoted-parameter accumulator for this parameter list; the
         // owning `__construct` drains it right after this call (property promotion).
         self.promoted.clear();
-        let mut params = Vec::new();
+        self.param_deprecations(plist);
+        let mut params = Vec::with_capacity(plist.parameters.len());
         for p in plist.parameters.iter() {
             let by_ref = p.ampersand.is_some();
             let variadic = p.ellipsis.is_some();
-            let slot = self.slot_for(strip_dollar(p.variable.name));
+            if p.variable.name.eq_ignore_ascii_case(b"$this") { return Err(super::list_order::this_fatal("Cannot use $this as parameter", _line)); } let slot = self.slot_for(strip_dollar(p.variable.name));
             // The `#[Attr]` list on the parameter is shared by the parameter itself
             // (ReflectionParameter) and, if promoted, the property it declares.
             let attributes = self.lower_attributes(&p.attribute_lists, _line)?;
@@ -1932,7 +1941,7 @@ impl<'f> Lowerer<'f> {
         let mut use_specs: Vec<(Box<[u8]>, Slot, bool)> = Vec::new();
         if let Some(use_clause) = &closure.use_clause {
             for u in use_clause.variables.iter() {
-                let name = strip_dollar(u.variable.name);
+                if u.variable.name.eq_ignore_ascii_case(b"$this") { return Err(super::list_order::this_fatal("Cannot use $this as lexical variable", line)); } let name = strip_dollar(u.variable.name);
                 let src = self.slot_for(name);
                 use_specs.push((name.into(), src, u.ampersand.is_some()));
             }
@@ -1971,7 +1980,7 @@ impl<'f> Lowerer<'f> {
         self.cur_function = saved_fn;
         let is_generator = std::mem::replace(&mut self.fn_saw_yield, saved_saw_yield);
 
-        let (params, captures, body) = inner?;
+        let (params, captures, mut body) = inner?;
         validate_goto(&body)?; // step 45: function-scoped goto/label check
         let ret_hint = closure
             .return_type_hint
@@ -1982,8 +1991,9 @@ impl<'f> Lowerer<'f> {
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let attributes = self.lower_attributes(&closure.attribute_lists, line)?;
-        let fn_idx =
-            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
+        self.bare_return_check(closure.return_type_hint.as_ref(), is_generator, &body)?; self.nodiscard_prologue(&attributes, closure.return_type_hint.as_ref(), false, &mut body, line)?; self.none_returned_epilogue(closure.return_type_hint.as_ref(), is_generator, &mut body, self.line_of_end(closure.span()));
+        let fn_idx = self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
+        self.closures[fn_idx].end_line = self.line_of_end(closure.span());
         Ok(ExprKind::Closure {
             fn_idx,
             captures,
@@ -2001,12 +2011,9 @@ impl<'f> Lowerer<'f> {
         let scope: Vec<u8> = match &self.cur_function {
             Some(f) if f.starts_with(b"{") => f.to_vec(),
             Some(f) => {
-                let mut v = match &self.cur_class {
-                    Some(c) => {
-                        let mut v = c.to_vec();
-                        v.extend_from_slice(b"::");
-                        v
-                    }
+                // In a trait method the prefix is the trait (`T::m()`), like __METHOD__.
+                let mut v = match self.cur_class.as_ref().or(self.cur_trait.as_ref()) {
+                    Some(c) => [&c[..], b"::"].concat(),
                     None => Vec::new(),
                 };
                 v.extend_from_slice(f);
@@ -2053,13 +2060,10 @@ impl<'f> Lowerer<'f> {
             ret_reflect_type,
             // A closure/arrow inherits the lexically enclosing class so its body
             // can use `self::`/`parent::`/`new self` (resolved at compile time).
-            defining_class: self.cur_class.clone(),
-                closure_shift: 0,
+            defining_class: self.cur_class.clone(), closure_shift: 0,
             attributes,
             line,
-            // A closure/arrow's end line is not tracked; fall back to the op-line
-            // span in the descriptor.
-            end_line: 0,
+            end_line: 0, // the callers set it from the closure/arrow span
         });
         idx
     }
@@ -2146,7 +2150,7 @@ impl<'f> Lowerer<'f> {
         self.cur_function = saved_fn;
         let is_generator = std::mem::replace(&mut self.fn_saw_yield, saved_saw_yield);
 
-        let (params, captures, body) = inner?;
+        let (params, captures, mut body) = inner?;
         let ret_hint = af
             .return_type_hint
             .as_ref()
@@ -2155,8 +2159,10 @@ impl<'f> Lowerer<'f> {
             .return_type_hint
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
-        let fn_idx =
-            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, Vec::new(), line);
+        let nd = self.lower_attributes(&af.attribute_lists, line)?; // only `#[\NoDiscard]` is honoured on an arrow fn
+        self.nodiscard_prologue(&nd, af.return_type_hint.as_ref(), false, &mut body, line)?;
+        let fn_idx = self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, Vec::new(), line);
+        self.closures[fn_idx].end_line = self.line_of_end(af.span());
         // An arrow function is never `static` here (see comment above), so it
         // binds `$this` like an ordinary closure (step 19-6).
         Ok(ExprKind::Closure {

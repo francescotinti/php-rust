@@ -5,6 +5,8 @@ use std::borrow::Cow;
 
 use super::*;
 mod cmp_fast;
+mod dim_fast;
+mod slot_load;
 
 // S-102 punto 4 (A-BA-103-1): hook compatti del census pila operandi —
 // `scn!(Sito: op)` conta una esecuzione dell'arm, `scn!(Sito: Prim = n)`
@@ -358,44 +360,14 @@ impl<'m> super::Vm<'m> {
         self.binary_value_ab(b, lhs, rhs)
     }
 
-    /// Owned slot read with the semantics of the `LoadVar` the lowering pass
-    /// folded away (WP-44 v3, re-armed S-97.1): queue the PHP 8 "Undefined
-    /// variable" warning on `Undef` — the pass folds a slot only after
-    /// proving the slot's name equals the LoadVar's name const, so the
-    /// message is byte-identical — and deref-clone a Ref. The name resolves
-    /// seed-aware (`unit_slot_name`): a linked `{main}` cedes its
-    /// `slot_names` table to the VM seed prefix (WP-65) AFTER the pass ran,
-    /// and the seed prefix is byte-identical to the ceded table by contract.
-    fn reg_load_slot(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
-        let i = slot as usize;
-        if matches!(self.frames[top].slots[i], Zval::Undef) {
-            let msg = format!(
-                "Undefined variable ${}",
-                String::from_utf8_lossy(
-                    super::unit_slot_name(&self.seed_globals, f, i).unwrap_or(b"")
-                )
-            );
-            self.diags.push(Diag::Warning(msg));
-        }
-        read_slot(&self.frames[top].slots[i])
-    }
 
-    /// Sink a fused result into a slot, replicating `Op::StoreSlot` in full:
-    /// typed-ref coercion guard, write-through via [`store_slot`], `gc_note`
-    /// on the overwritten value.
-    fn reg_store_slot(&mut self, top: usize, dst: u16, v: Zval) -> Result<(), PhpError> {
-        let i = dst as usize;
-        let mut v = v;
-        if !self.typed_refs.is_empty() {
-            if let Zval::Ref(cell) = &self.frames[top].slots[i] {
-                let cell = Rc::clone(cell);
-                let strict = self.frames[top].module.strict;
-                v = self.typed_ref_assign(&cell, v, strict)?;
-            }
+    /// After a discarding store at `at` (ip already `at + 1`): skip an idle
+    /// Sweep at `at + 1` when no frame was entered (__set, hooks) meanwhile.
+    #[inline(always)]
+    fn sweep_skip_same_frame(&mut self, top: usize, func: &Func, at: usize) {
+        if self.frames.len() == top + 1 && self.frames[top].ip == at + 1 && self.sweep_skip_next(top, func, at + 1) {
+            self.frames[top].ip = at + 2;
         }
-        let old = store_slot(&mut self.frames[top].slots[i], v);
-        self.gc_note(&old);
-        Ok(())
     }
 
     /// S-171 L-SL1: corpo ESATTO di `Op::BinarySCSCDst` (S-108 lotto-2 W10 +
@@ -457,6 +429,7 @@ impl<'m> super::Vm<'m> {
             Some(v) => v,
             None => self.binary_value_ab(op, a, bv)?,
         };
+        self.warn_undef_rmw(top, l as usize);
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         // S-112 H-A2b: stessa guardia inline del combine qui
         // sopra — hoisting puro della prima riga di
@@ -524,6 +497,7 @@ impl<'m> super::Vm<'m> {
         super::zvalcensus::note_recv_load(&self.frames[top].slots[l as usize]);
         scn!(BinarySTDst: Pop = 1);
         let rhs = self.frames[top].stack.pop().expect("BinarySTDst rhs");
+        self.warn_undef_rmw(top, l as usize);
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         #[cfg(feature = "zval-census")]
         {
@@ -634,7 +608,7 @@ impl<'m> super::Vm<'m> {
     /// solo byte letto, mai le tre clausole.
     #[inline(always)]
     fn sweep_idle(&self, top: usize, main: bool) -> bool {
-        self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) || self.gc_idle[main as usize]
+        self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) || (self.gc_idle[main as usize] && self.gen_watch.is_empty())
     }
 
     /// Vero se `func.ops[at]` è uno `Sweep` inerte (vedi [`Self::sweep_idle`]):
@@ -649,7 +623,9 @@ impl<'m> super::Vm<'m> {
         }
         #[cfg(not(any(feature = "op-census", feature = "gc-census")))]
         {
-            matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
+            // gc_idle[1] implies gc_idle[0]: a busy GC answers with one load (a destructor
+            // frame then just runs its inert Sweep).
+            self.gc_idle[0] && self.gen_watch.is_empty() && matches!(func.ops.get(at), Some(Op::Sweep { main }) if self.sweep_idle(top, *main))
         }
     }
 
@@ -659,13 +635,16 @@ impl<'m> super::Vm<'m> {
     #[cold]
     #[inline(never)]
     fn incdec_slot_discard_slow(&mut self, top: usize, i: usize, inc: bool) -> Result<(), PhpError> {
+        // Flushed at once: incdec raises its own diags synchronously after it.
+        if self.warn_undef_rmw(top, i) { self.flush_diags(self.cur_line(top))?; }
         if matches!(self.frames[top].slots[i], Zval::Undef) {
             self.frames[top].slots[i] = Zval::Null;
         }
         let old = self.frames[top].slots[i].deref_clone();
-        let (newv, diags) = self.compute_incdec(old, inc)?;
+        let (newv, diags) = self.compute_incdec(old.clone(), inc)?;
         // Raise before write-back (see IncDecGlobal).
         self.raise_diags(diags, self.cur_line(top))?;
+        let newv = match &self.frames[top].slots[i] { Zval::Ref(c) if !self.typed_refs.is_empty() => { let c = Rc::clone(c); let st = self.frames[top].module.strict; self.typed_ref_incdec(&c, &old, newv, inc, st)? } _ => newv };
         let _ = store_slot(&mut self.frames[top].slots[i], newv);
         Ok(())
     }
@@ -690,6 +669,7 @@ impl<'m> super::Vm<'m> {
                 }
             }
         }
+        self.warn_undef_rmw(top, s as usize);
         let lhs = read_slot(&self.frames[top].slots[s as usize]);
         let v = self.binary_value_ab(BinOp::Concat, lhs, rhs)?;
         let mut stored = v.clone();
@@ -888,7 +868,7 @@ impl<'m> super::Vm<'m> {
     /// (hook, `__set`, typed/readonly, gc_note sul valore rimpiazzato) è
     /// il codice storico del braccio, `continue` → `return Ok(())`.
     #[inline(always)]
-    fn prop_set_entry<const DISCARD: bool>(
+    pub(super) fn prop_set_entry<const DISCARD: bool>(
         &mut self,
         top: usize,
         obj: Zval,
@@ -997,14 +977,16 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if raw & crate::bytecode::PropIc::RO != 0 { self.ro_mark_slot(o, slot); } // S-194 P4
-                    let wr = match super::field_plain::write_slot(o, slot, value.clone()) { Ok(old) => old, Err(v) => self.write_stale_slot(&target, name, cur, v)? }; // S-194 P3
+                    // A discarded result (`PropSetPop`) moves the value into the slot instead of cloning it.
+                    let (to_write, kept) = if DISCARD { (value, None) } else { (value.clone(), Some(value)) };
+                    let wr = match super::field_plain::write_slot(o, slot, to_write) { Ok(old) => old, Err(v) => self.write_stale_slot(&target, name, cur, v)? }; // S-194 P3
                     if let Some(old) = wr {
                         #[cfg(feature = "zval-census")]
                         super::zvalcensus::note_gcnote_site_propset_old();
                         self.gc_note(&old);
                         dcn!(PropSet: &old); // il vecchio valore muore qui
                     }
-                    if !DISCARD {
+                    if let Some(value) = kept {
                         scn!(PropSet: Push = 1);
                         self.frames[top].stack.push(value);
                     }
@@ -1174,17 +1156,13 @@ impl<'m> super::Vm<'m> {
             let mut ro_mark = 0u8; // S-194 P4: the mark waits for the coercion (a TypeError leaves the property uninitialised, like Zend)
             if declared_slot {
                 if let Some(decl) = ro_decl {
-                    if o.borrow().readonly_clone_writable(&key) {
-                        ro_mark = 2; // permitted re-initialisation during `__clone` (8.3)
-                    } else {
-                        let inited = o.borrow().is_readonly_init(&key);
-                        let set_vis = prop_info(&self.classes, ocid, name)
-                            .and_then(|pi| pi.set_visibility);
-                        if let Some(err) = readonly_write_error(&self.classes, cur, decl, name, inited, set_vis) {
-                            return Err(err);
-                        }
-                        ro_mark = 1;
+                    let grant = o.borrow().readonly_clone_writable(&key); // re-initialisation during `__clone`/`clone()` with (8.3/8.5): scope still checked
+                    let inited = !grant && o.borrow().is_readonly_init(&key);
+                    let set_vis = prop_info(&self.classes, ocid, name).and_then(|pi| pi.set_visibility);
+                    if let Some(err) = readonly_write_error(&self.classes, cur, decl, name, inited, set_vis) {
+                        return Err(err);
                     }
+                    ro_mark = if grant { 2 } else { 1 };
                 }
             }
             // S-134 «IC non-plain» (s134-criterio-icnp p.1): cache del
@@ -1220,11 +1198,14 @@ impl<'m> super::Vm<'m> {
                 && !o.borrow().props.contains(&key)
                 && !self.allows_dynamic_props(ocid)
             {
+                self.deny_dynamic_prop(ocid, name)?;
                 let cls = String::from_utf8_lossy(&self.classes[ocid].name).into_owned();
                 let prop = String::from_utf8_lossy(name).into_owned();
                 self.diags.push(Diag::Deprecated(format!(
                     "Creation of dynamic property {cls}::${prop} is deprecated"
                 )));
+                let (at, line) = (self.diags.len() - 1, self.cur_line(top));
+                self.mark_pending_diag_lines(at, line);
             }
             // Typed-property write enforcement: coerce the value to the
             // property's declared type (or TypeError). The assignment
@@ -1417,6 +1398,9 @@ impl<'m> super::Vm<'m> {
                     *a = self.realize_full(a)?;
                 }
             }
+            if name == b"var_export" && !args.is_empty() {
+                if let Some(v) = self.export_hook_view(&args[0])? { args[0] = v; }
+            }
         }
         // `var_dump` calls each debuggable object's `__debugInfo()`
         // (PHP 8.4) *before* rendering — a lazy object initializes only
@@ -1580,7 +1564,7 @@ impl<'m> super::Vm<'m> {
                         .or_else(|| {
                             fallback
                                 .as_ref()
-                                .and_then(|g| crate::lower::resolve_constant(g))
+                                .and_then(|g| { if let Some(m) = crate::lower::deprecated_const_msg(g) { self.diags.push(Diag::Deprecated(m)); } crate::lower::resolve_constant(g) })
                                 .and_then(super::calls::const_literal_to_zval)
                         })
                         .ok_or_else(|| {
@@ -1589,6 +1573,10 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             ))
                         })?;
+                    if !self.module.const_attributes.is_empty() {
+                        let hit = if self.constants.contains_key(&name[..]) { &name[..] } else { fallback.as_deref().unwrap_or(&name[..]) };
+                        self.deprecated_global_const(&hit.to_vec())?;
+                    }
                     self.frames[top].stack.push(v);
                 }
                 Op::DefineConst { name } => {
@@ -1601,7 +1589,7 @@ impl<'m> super::Vm<'m> {
                             String::from_utf8_lossy(&name)
                         )));
                     } else {
-                        self.constants.insert(name.to_vec(), value);
+                        self.user_consts.push(name.to_vec()); self.constants.insert(name.to_vec(), value);
                     }
                 }
                 Op::Pop => {
@@ -1614,6 +1602,8 @@ impl<'m> super::Vm<'m> {
                         dcn!(Pop: &v);
                         if let Err(v) = super::hot::drop_scalar(v) { self.gc_note(&v); } // S-194 B2; il valore scartato muore a fine scope
                     }
+                    // Expression statement tail `Pop; Sweep`: the Sweep's own predicate, after the note.
+                    if self.sweep_skip_next(top, func, ip + 1) { self.frames[top].ip = ip + 2; }
                 }
                 Op::Dup => {
                     let v = super::hot::clone_hot(self.frames[top].stack.last().expect("Dup on empty stack")); // S-194 B2
@@ -1660,7 +1650,8 @@ impl<'m> super::Vm<'m> {
                     super::zvalcensus::note_slot_read(super::zvalcensus::zval_holds_rc(&self.frames[top].slots[*slot as usize]));
                     let v = match &self.frames[top].slots[*slot as usize] { // S-194 B1/B2: ONE look at the slot, the common species copied in line
                         Zval::Undef => { self.warn_undefined_var(top, *name); Zval::Null }
-                        Zval::Ref(r) => r.borrow().clone(),
+                        // A unit's bridge cell of a never-assigned name (slot_load.rs).
+                        Zval::Ref(r) => { let v = r.borrow().clone(); if matches!(v, Zval::Undef) { self.warn_undefined_var(top, *name); Zval::Null } else { v } }
                         other => super::hot::clone_hot(other),
                     };
                     self.frames[top].stack.push(v);
@@ -1676,12 +1667,16 @@ impl<'m> super::Vm<'m> {
                             let strict = self.frames[top].module.strict;
                             let v = self.frames[top].stack.pop().expect("StoreSlot value");
                             let v = self.typed_ref_assign(&cell, v, strict)?;
+                            // `$ref = 0` as an expression yields the COERCED value: fix the Dup'd copy too.
+                            if matches!(func.ops.get(ip.wrapping_sub(1)), Some(Op::Dup)) { if let Some(d) = self.frames[top].stack.last_mut() { *d = v.clone(); } }
                             self.frames[top].stack.push(v);
                         }
                     }
                     let v = self.frames[top].stack.pop().expect("StoreSlot on empty stack");
                     let old = store_slot(&mut self.frames[top].slots[*s as usize], v);
                     if let Err(old) = super::hot::drop_scalar(old) { self.gc_note(&old); } // S-194 B2
+                    // S-174 «sweep-in-op»: the Sweep's own predicate, read after the note.
+                    if self.sweep_skip_next(top, func, ip + 1) { self.frames[top].ip = ip + 2; }
                 }
                 Op::LoadVarDyn => {
                     // `$$x` read: resolve the runtime name in the current frame.
@@ -1888,8 +1883,15 @@ impl<'m> super::Vm<'m> {
                     // Coerce a just-filled scalar-hinted default (step 14). A valid
                     // constant default always coerces; keep the value otherwise.
                     let v = self.frames[top].slots[*slot as usize].clone();
-                    if let Ok(c) = coerce_to_hint(v, &hint, &mut self.diags, self.frames[top].module.strict) {
-                        self.frames[top].slots[*slot as usize] = c;
+                    match coerce_to_hint(v.clone(), &hint, &mut self.diags, self.frames[top].module.strict) {
+                        Ok(c) => self.frames[top].slots[*slot as usize] = c,
+                        // A constant-expression default of the wrong type is Zend's RECV_INIT argument TypeError.
+                        Err(_) => {
+                            let f: &'m Func = self.frames[top].func;
+                            let line = self.cur_line(top.saturating_sub(1));
+                            let i = *slot as usize;
+                            return Err(self.arg_type_error(f, i + 1, f.param_names.get(i).map(|n| &n[..]), hint, &v.type_name_for_error(), line));
+                        }
                     }
                 }
                 Op::CheckArity { required, exactly } => {
@@ -1907,15 +1909,18 @@ impl<'m> super::Vm<'m> {
                         };
                         // The message reports the *call site* line (the caller's
                         // current op), recovered from the EXC-3b line table.
-                        let line = if self.frames.len() >= 2 {
-                            self.cur_line(self.frames.len() - 2)
-                        } else {
-                            self.cur_line(top)
-                        };
+                        let caller = if self.frames.len() >= 2 { self.frames.len() - 2 } else { top };
+                        let line = self.cur_line(caller);
                         let qualifier = if *exactly { "exactly" } else { "at least" };
+                        // A prelude function stands in for an internal one: zend_wrong_parameters_count_error.
+                        if self.frames[top].func.file.as_ref() == b"prelude" {
+                            let s = if *required == 1 { "" } else { "s" };
+                            return Err(PhpError::ArgumentCountError(format!("{name}() expects {qualifier} {required} argument{s}, {argc} given")));
+                        }
+                        // …and the caller's FILE (an included unit's, not the main script's).
                         let msg = format!(
                             "Too few arguments to function {name}(), {argc} passed in {} on line {line} and {qualifier} {required} expected",
-                            String::from_utf8_lossy(&self.module.file)
+                            String::from_utf8_lossy(&self.frames[caller].module.file)
                         );
                         return Err(PhpError::ArgumentCountError(msg));
                     }
@@ -1938,6 +1943,7 @@ impl<'m> super::Vm<'m> {
                             continue;
                         }
                     }
+                    if self.warn_undef_rmw(top, i) { self.flush_diags(self.cur_line(top))?; }
                     if matches!(self.frames[top].slots[i], Zval::Undef) {
                         self.frames[top].slots[i] = Zval::Null;
                     }
@@ -1950,6 +1956,7 @@ impl<'m> super::Vm<'m> {
                     let (newv, diags) = self.compute_incdec(old.clone(), *inc)?;
                     // Raise before write-back (see IncDecGlobal).
                     self.raise_diags(diags, self.cur_line(top))?;
+                    let newv = match &self.frames[top].slots[i] { Zval::Ref(c) if !self.typed_refs.is_empty() => { let c = Rc::clone(c); let st = self.frames[top].module.strict; self.typed_ref_incdec(&c, &old, newv, *inc, st)? } _ => newv };
                     let _ = store_slot(&mut self.frames[top].slots[i], newv.clone());
                     let pushed = if *pre { newv } else { old };
                     scn!(IncDecSlot: Push = 1);
@@ -2072,6 +2079,7 @@ impl<'m> super::Vm<'m> {
                         self.binary_value_ab(*b, lhs, rhs)?
                     };
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinarySC { op: b, slot, cidx } => {
                     // Const materialised ONCE (ZStr = refcount bump) and
@@ -2106,6 +2114,7 @@ impl<'m> super::Vm<'m> {
                         self.binary_value_ab(*b, lhs, cv)?
                     };
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinaryDst { op: b, dst } => {
                     // Assign-and-discard tail: operands pop exactly like
@@ -2122,10 +2131,15 @@ impl<'m> super::Vm<'m> {
                     }
                     dcn!(BinaryDst: &lhs); // consumati da binary_value_ab
                     dcn!(BinaryDst: &rhs);
-                    let res = self.binary_value_ab(*b, lhs, rhs)?;
+                    // binary_fast in line (binary_value_ab's own first step, operands dropped the same way).
+                    let res = match binary_fast(*b, &lhs, &rhs) {
+                        Some(r) => r,
+                        None => self.binary_value_ab(*b, lhs, rhs)?,
+                    };
                     // il valore corrente del dst muore nello store
                     dcn!(BinaryDst: &self.frames[top].slots[*dst as usize]);
                     self.reg_store_slot(top, *dst, res)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinarySTDst { op: b, l, dst } => {
                     // S-106 leva H-A1 (ha1-criterio.out): fonde il tris
@@ -2299,7 +2313,6 @@ impl<'m> super::Vm<'m> {
                 Op::IncDecSlotJmp { slot, inc, addr } => {
                     // S-107 lotto: il trigramma IncDecSlot;Pop;Jump del
                     // back-edge di loop — incremento poi salto incondizionato.
-                    self.incdec_slot_discard(top, *slot, *inc)?;
                     // S-174 leva «Sweep-in-op» braccio C = «back-edge fuso» (criterio
                     // wp174-harness/s174-criterio.md p.2): se la meta del salto è il
                     // CmpJmpSC di testa del loop e il suo fast path è in dominio (const
@@ -2308,11 +2321,12 @@ impl<'m> super::Vm<'m> {
                     // all'op che lo segue): un dispatch in meno per iterazione. Ogni miss
                     // ⇒ `ip = addr`, il CmpJmpSC gira come oggi (corpo esatto compreso).
                     // Spento sotto op-census (il CmpJmpSC resta contato dal suo handler).
-                    let a = *addr as usize;
-                    self.frames[top].ip = a;
-                    // S-194 A3: the same for a `CmpJmpSS` head (limit in a variable).
+                    // S-194 A3: the same for a `CmpJmpSS` head (limit in a variable),
+                    // on one frame borrow (`incdec_backedge`, cmp_fast.rs).
                     #[cfg(not(feature = "op-census"))]
-                    self.backedge_cmp(top, func, a);
+                    self.incdec_backedge(top, func, *slot, *inc, *addr as usize)?;
+                    #[cfg(feature = "op-census")]
+                    { self.incdec_slot_discard(top, *slot, *inc)?; self.frames[top].ip = *addr as usize; }
                 }
                 Op::CmpJmpSS { op, l, r, addr, when } => {
                     if self.cmp_jmp_ss(top, func, *op, *l, *r)? == *when {
@@ -2385,6 +2399,8 @@ impl<'m> super::Vm<'m> {
                     // export_wp's `(int) $item->post_id`).
                     let r = if matches!(k, CastKind::Object) {
                         self.object_cast(a)?
+                    } else if let Some(view) = if matches!(k, CastKind::Array) { self.date_view(&a.deref_clone())? } else { None } {
+                        Zval::Array(view) // a date object's get_properties_for view
                     } else if matches!(k, CastKind::Int | CastKind::Float)
                         && deref_object(&a).is_some_and(|o| {
                             self.class_index.get(&b"simplexmlelement"[..]).is_some_and(|&t| {
@@ -2485,7 +2501,7 @@ impl<'m> super::Vm<'m> {
                     let value = self.frames[top].stack.pop().expect("ArrayPush value");
                     let mut arr = self.frames[top].stack.pop().expect("ArrayPush array");
                     if let Zval::Array(rc) = &mut arr {
-                        let _ = Rc::make_mut(rc).append(value);
+                        if Rc::make_mut(rc).append(value).is_err() { self.gc_note(&arr); return Err(PhpError::Error("Cannot add element to the array as the next element is already occupied".into())); }
                     }
                     self.frames[top].stack.push(arr);
                 }
@@ -2494,8 +2510,9 @@ impl<'m> super::Vm<'m> {
                     let key = self.frames[top].stack.pop().expect("ArrayInsert key");
                     let mut arr = self.frames[top].stack.pop().expect("ArrayInsert array");
                     if let Zval::Array(rc) = &mut arr {
-                        let k = coerce_key_diag(&key, &mut self.diags)
-                            .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                        let d0 = self.diags.len();
+                        let k = coerce_key_diag(&key, &mut self.diags).ok_or_else(|| offset_error(&key))?;
+                        self.stamp_diags_since(top, d0)?;
                         Rc::make_mut(rc).insert(k, value);
                     }
                     self.frames[top].stack.push(arr);
@@ -2507,7 +2524,8 @@ impl<'m> super::Vm<'m> {
                     // re-yielded verbatim, so honour them like an array's).
                     let pairs: Vec<(Key, Zval)> = match src.deref_clone() {
                         Zval::Array(s) => {
-                            s.iter().map(|(k, v)| (k.clone(), v.deref_clone())).collect()
+                            // ZEND_ADD_ARRAY_UNPACK keeps a shared reference (`[...[&$v]]` still aliases `$v`).
+                            s.iter().map(|(k, v)| (k.clone(), match v { Zval::Ref(c) if Rc::strong_count(c) > 1 => v.clone(), _ => v.deref_clone() })).collect()
                         }
                         Zval::Generator(rc) => {
                             let mut out = Vec::new();
@@ -2546,62 +2564,16 @@ impl<'m> super::Vm<'m> {
                     }
                     self.frames[top].stack.push(arr);
                 }
-                Op::FetchDim => {
-                    #[cfg(feature = "census-time")]
-                    let _ct = super::census_time::scope(super::census_time::Class::Arr);
-                    let key = self.frames[top].stack.pop().expect("FetchDim key");
-                    let base = self.frames[top].stack.pop().expect("FetchDim base");
-                    // WP-33 T1b guard: Array base + Long/Str key (census:
-                    // 98.8% of FetchDim in the WP suites) resolved with ONE
-                    // canonical-key lookup, skipping the ArrayAccess probe
-                    // and the diag-ful funnel. Key canonicalization matches
-                    // coerce_key ("5" → Int(5) via Key::from_zstr); float
-                    // keys (deprecation), Bool/Null/Ref keys and Ref/Str/
-                    // object bases all fail the guard → generic. A MISS
-                    // (key absent) also falls through so the "Undefined
-                    // array key" warning keeps its single source of truth.
-                    if let Zval::Array(a) = &base {
-                        let k = match &key {
-                            Zval::Long(i) => Some(Key::Int(*i)),
-                            Zval::Str(s) => Some(Key::from_zstr(s)),
-                            _ => None,
-                        };
-                        if let Some(v) = k.as_ref().and_then(|k| a.get(k)) {
-                            let v = v.deref_clone();
-                            // The pending-diag flush MUST stay on the hit
-                            // path (trap #1): a warning staged by the
-                            // preceding op surfaces AT this read, and a
-                            // throwing error handler unwinds from HERE.
-                            if self.diags_rendered < self.diags.len() {
-                                let line = self.cur_line(top);
-                                self.flush_diags(line)?;
-                                let top = self.frames.len() - 1;
-                                self.frames[top].stack.push(v);
-                                continue;
-                            }
-                            self.frames[top].stack.push(v);
-                            continue;
-                        }
-                    }
-                    // `$o[$k]` on an ArrayAccess object dispatches `offsetGet` (step 51).
-                    if let Some(recv) = self.as_arrayaccess(&base) {
-                        self.enter_object_method(recv, b"offsetGet", vec![key], RetMode::Stack)?;
-                        continue;
-                    }
-                    let v = read_dim_warn(&base, &key, &mut self.diags)?;
-                    // Deliver the undefined-key warning AT the faulting read:
-                    // Zend raises it synchronously, and a throwing user error
-                    // handler (PHPUnit's expectWarning) must unwind from THIS
-                    // statement — a deferred flush surfaced it at a later op,
-                    // outside the test's expectation scope (WP-18, Tests_Locale).
-                    if self.diags_rendered < self.diags.len() {
-                        let line = self.cur_line(top);
-                        self.flush_diags(line)?;
-                        let top = self.frames.len() - 1;
-                        self.frames[top].stack.push(v);
-                        continue;
-                    }
-                    self.frames[top].stack.push(v);
+                Op::FetchDim => self.fetch_dim_stack(top)?,
+                // `$a[$k]` / `$a['k']` fused (run/dim_fast.rs).
+                Op::FetchDimSS { base, key } => self.fetch_dim_slot(top, func, *base, Ok(*key))?,
+                Op::FetchDimSC { base, cidx } => self.fetch_dim_slot(top, func, *base, Err(*cidx))?,
+                Op::PropSetRecvPop { recv, val, cst, name, ic } => {
+                    // LoadSlot(recv) (silent), then LoadVar (warning parity) or the const, then PropSetPop.
+                    let obj = read_slot(&self.frames[top].slots[*recv as usize]);
+                    let value = if *cst { func.consts[*val as usize].to_zval() } else { self.reg_load_slot(top, func, *val) };
+                    self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::FetchDimList => {
                     #[cfg(feature = "census-time")]
@@ -2614,7 +2586,7 @@ impl<'m> super::Vm<'m> {
                         self.enter_object_method(recv, b"offsetGet", vec![key], RetMode::Stack)?;
                         continue;
                     }
-                    let v = read_dim_warn_list(&base, &key, &mut self.diags);
+                    let v = super::key_diag::read_dim_warn_list(&base, &key, &mut self.diags)?;
                     self.frames[top].stack.push(v);
                 }
                 Op::CoalesceFetchDim => {
@@ -2656,10 +2628,27 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.push(v);
                         continue;
                     }
+                    if matches!(base.deref_clone(), Zval::Array(_)) {
+                        if let Some(e) = illegal_offset(&key, "access", "on array") { return Err(e); }
+                        let d0 = self.diags.len();
+                        super::key_diag::is_walk_null_deps(&base, std::slice::from_ref(&key), &mut self.diags);
+                        self.stamp_diags_since(top, d0)?;
+                    }
                     self.frames[top].stack.push(read_dim_nullable(&base, &key));
                 }
                 Op::AssignPath { base, nkeys, append } => {
-                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top) { continue; } // S-194 P2
+                    if !self.typed_refs.is_empty() && !*append && self.typed_ref_dim_write(top, *base, *nkeys, typed_ref_elem::TrMode::Set)? { continue; }
+                    // Runtime peephole: a following `Pop` (statement `$a[k] = v;`) is folded
+                    // into the fast path when the value is not a GC container (that Pop's
+                    // gc_note would be a no-op): no value clone, one dispatch less.
+                    #[cfg(not(any(feature = "zval-census", feature = "op-census")))]
+                    let discard = matches!(func.ops.get(ip + 1), Some(Op::Pop));
+                    #[cfg(any(feature = "zval-census", feature = "op-census"))]
+                    let discard = false;
+                    if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top, discard) {
+                        if self.frames[top].ip == ip + 2 { self.sweep_skip_same_frame(top, func, ip + 1); } // Pop folded
+                        continue;
+                    } // S-194 P2
                     let value = self.frames[top].stack.pop().expect("AssignPath value");
                     let mut keys = self.pop_keys(top, *nkeys);
                     // `$o[$k] = v` / `$o[] = v` on an ArrayAccess object dispatches `offsetSet` (a single step only); the expression yields `v`.
@@ -2691,8 +2680,9 @@ impl<'m> super::Vm<'m> {
                         };
                         if is_plain_arr {
                             let key = keys.pop().expect("AssignPath key");
-                            let k = coerce_key_diag(&key, &mut self.diags)
-                                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                            let d0 = self.diags.len();
+                            let k = coerce_key_diag(&key, &mut self.diags).ok_or_else(|| offset_error(&key))?;
+                            self.stamp_diags_since(top, d0)?;
                             let lw = {
                                 let cell = match *base {
                                     DimBase::Local(s) => &mut self.frames[top].slots[s as usize],
@@ -2741,15 +2731,20 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::AssignOpPath { base, nkeys, op } => {
+                    if !self.typed_refs.is_empty() && self.typed_ref_dim_write(top, *base, *nkeys, typed_ref_elem::TrMode::Op(*op))? { continue; }
                     let rhs = self.frames[top].stack.pop().expect("AssignOpPath rhs");
+                    let rhs = if *op == BinOp::Concat { self.concat_operand(&rhs)? } else { rhs }; // the dim walker has no `__toString`
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("AssignOpPath key");
+                    if let DimBase::Local(s) = *base { if self.warn_undef_rmw(top, s as usize) { self.flush_diags(self.cur_line(top))?; } } // RW fetch of an undefined container
                     let result = self.path_op(*base, top, keys, Last::OpSet { key, op: *op, rhs })?;
                     self.frames[top].stack.push(result);
                 }
                 Op::IncDecPath { base, nkeys, inc, pre } => {
+                    if !self.typed_refs.is_empty() && self.typed_ref_dim_write(top, *base, *nkeys, typed_ref_elem::TrMode::IncDec { inc: *inc, pre: *pre })? { continue; }
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("IncDecPath key");
+                    if let DimBase::Local(s) = *base { if self.warn_undef_rmw(top, s as usize) { self.flush_diags(self.cur_line(top))?; } }
                     let result = self.path_op(*base, top, keys, Last::IncDec { key, inc: *inc, pre: *pre })?;
                     self.frames[top].stack.push(result);
                 }
@@ -2817,6 +2812,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::UnsetPath { base, nkeys } => {
                     let keys = self.pop_keys(top, *nkeys);
+                    self.unset_key_diags(*base, top, &keys)?;
                     // `unset($o[$k])` on an ArrayAccess object is `offsetUnset($k)`
                     // (a single step only).
                     if *nkeys == 1 {
@@ -2890,6 +2886,7 @@ impl<'m> super::Vm<'m> {
                         let val = if cap.by_ref {
                             Zval::Ref(make_cell(&mut self.frames[top].slots[cap.src as usize]))
                         } else {
+                            self.warn_undef_rmw(top, cap.src as usize); // ZEND_BIND_LEXICAL by value: "Undefined variable"
                             read_slot(&self.frames[top].slots[cap.src as usize])
                         };
                         bound.push((cap.dst, val));
@@ -2944,13 +2941,17 @@ impl<'m> super::Vm<'m> {
                     // CLO-2: a first-class callable wraps a function *name*. A user
                     // function contributes its `[parameter]` dump; an internal
                     // (registry) callable has none.
+                    let tail = name.rsplit(|&b| b == b'\\').next().unwrap_or(name);
+                    if !self.is_name_callable(name) && !self.is_name_callable(tail) {
+                        return Err(PhpError::Error(format!("Call to undefined function {}()", String::from_utf8_lossy(name))));
+                    }
                     let params = self
                         .module
                         .functions
                         .iter()
                         .find(|f| name_eq_ignore_case(&f.name, &name))
                         .map(|f| closure_params(f))
-                        .unwrap_or_default();
+                        .unwrap_or_else(|| super::builtin_sigs::closure_params(name));
                     let info = Rc::new(ClosureInfo {
                         kind: ClosureRender::Function(PhpStr::new(name.to_vec())),
                         params,
@@ -2987,21 +2988,37 @@ impl<'m> super::Vm<'m> {
                     // Spread `$f(...$a)`: the arguments are the values of a runtime
                     // array (the callee sits beneath it), expanded in order.
                     let argsval = self.frames[top].stack.pop().expect("CallValueArgs array");
-                    let args = args_from_array_value(argsval);
                     let callee = self.frames[top].stack.pop().expect("CallValueArgs callee");
-                    self.invoke_value(callee, args)?;
+                    // String keys bind as named arguments (PHP 8.1).
+                    let (args, named) = split_args_from_array_value(argsval);
+                    self.invoke_value_named(callee, args, named)?;
                 }
                 Op::CallNsFallbackArgs { name, fallback } => {
                     // Spread on the two-step namespaced lookup: arguments from a
                     // runtime array, resolution deferred like `CallNsFallback`.
                     let argsval =
                         self.frames[top].stack.pop().expect("CallNsFallbackArgs array");
-                    let args = args_from_array_value(argsval);
-                    self.invoke_named_fallback(&name, &fallback, args)?;
+                    let (args, named) = split_args_from_array_value(argsval);
+                    if named.is_empty() {
+                        self.invoke_named_fallback(&name, &fallback, args)?;
+                    } else if self.is_name_callable(&name) {
+                        self.invoke_named_with_names(&name, args, named)?;
+                    } else if self.is_name_callable(&fallback) {
+                        self.invoke_named_with_names(&fallback, args, named)?;
+                    } else {
+                        return Err(undefined_builtin(&name));
+                    }
                 }
                 Op::Throw => {
-                    let v = self.frames[top].stack.pop().expect("throw operand");
-                    return Err(PhpError::Thrown(v.deref_clone()));
+                    let v = self.frames[top].stack.pop().expect("throw operand").deref_clone();
+                    match (&v, self.throwable_id) {
+                        (Zval::Object(o), Some(t)) if !self.is_throwable_class(o.borrow().class_id as ClassId, t) => {
+                            return Err(PhpError::Error("Cannot throw objects that do not implement Throwable".into()));
+                        }
+                        (Zval::Object(_), _) => {}
+                        _ => return Err(PhpError::Error("Can only throw objects".into())),
+                    }
+                    return Err(PhpError::Thrown(v));
                 }
                 Op::Rethrow => {
                     let v = self.frames[top].stack.pop().expect("rethrow operand");
@@ -3047,14 +3064,21 @@ impl<'m> super::Vm<'m> {
                     {
                         return Err(PhpError::Thrown(v));
                     }
+                    // A transfer leaving an enclosing try first runs ITS finally
+                    // (the transfer stays parked; nested try/finally).
+                    let at = self.frames[top].ip - 1;
+                    let outer = |f: &Frame, leaves: &dyn Fn(usize, usize) -> bool| {
+                        f.func.exc_table.iter().find(|r| r.is_finally && at >= r.start as usize && at < r.end as usize && leaves(r.start as usize, r.end as usize)).map(|r| r.target as usize)
+                    };
                     match self.frames[top].ext_opt_mut().and_then(|e| e.pending_transfer.take()) {
-                        Some(Transfer::Return(val)) => {
-                            self.frames[top].stack.push(val);
-                            // fall through to the `Ret` emitted right after this op
-                        }
-                        Some(Transfer::Jump(addr)) => {
-                            self.frames[top].ip = addr as usize;
-                        }
+                        Some(Transfer::Return(val)) => match outer(&self.frames[top], &|_, _| true) {
+                            Some(t) => { self.frames[top].ext_mut().pending_transfer = Some(Transfer::Return(val)); self.frames[top].ip = t; }
+                            None => self.frames[top].stack.push(val), // fall through to the `Ret` emitted right after this op
+                        },
+                        Some(Transfer::Jump(addr)) => match outer(&self.frames[top], &|s, e| (addr as usize) < s || (addr as usize) >= e) {
+                            Some(t) => { self.frames[top].ext_mut().pending_transfer = Some(Transfer::Jump(addr)); self.frames[top].ip = t; }
+                            None => self.frames[top].ip = addr as usize,
+                        },
                         None => {
                             self.frames[top].ip = *after as usize;
                         }
@@ -3078,7 +3102,8 @@ impl<'m> super::Vm<'m> {
                     // REF-4: navigate to the place's leaf, promote it to a shared
                     // cell, and push a reference to it. Keys (for `Index` steps)
                     // were pushed in source order and sit on top of the stack.
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Get)?;
+                    self.ref_fetch_key_diags(*base, top, &steps, &keys)?;
                     let cell = self.make_ref_cell(top, *base, &steps, keys)?;
                     self.frames[top].stack.push(Zval::Ref(cell));
                 }
@@ -3153,6 +3178,7 @@ impl<'m> super::Vm<'m> {
                             "Cannot assign by reference to overloaded object".to_string(),
                         ));
                     }
+                    self.bind_ref_overloaded(*base, top, &steps)?;
                     let top_val = self.frames[top].stack.pop().expect("BindRefTo value");
                     let cell = match top_val {
                         Zval::Ref(rc) => rc,
@@ -3220,6 +3246,7 @@ impl<'m> super::Vm<'m> {
                             "Cannot assign by reference to overloaded object".to_string(),
                         ));
                     }
+                    self.bind_ref_overloaded(*base, top, &steps)?;
                     let top_val = self.frames[top].stack.pop().expect("BindRefToChecked value");
                     let cell = match top_val {
                         Zval::Ref(rc) => rc,
@@ -3273,7 +3300,13 @@ impl<'m> super::Vm<'m> {
                         Zval::Object(_) => {
                             IterState::ObjVals { obj: deref.clone(), scope, yielded: Vec::new() }
                         }
-                        _ => IterState::ByVal { entries: snapshot_entries(&iterable), pos: 0 },
+                        Zval::Array(_) | Zval::Closure(_) => IterState::ByVal { entries: snapshot_entries(&iterable), pos: 0 },
+                        other => {
+                            let msg = format!("foreach() argument must be of type array|object, {} given", other.value_name_for_error());
+                            self.diags.push(Diag::Warning(msg));
+                            let line = self.cur_line(top); self.flush_diags(line)?;
+                            IterState::ByVal { entries: Vec::new(), pos: 0 }
+                        }
                     };
                     self.frames[top].iters.push(it_state);
                 }
@@ -3281,31 +3314,14 @@ impl<'m> super::Vm<'m> {
                     // A generator step: prime on the first visit, otherwise resume
                     // to the next yield, then bind the current `(key, value)` or
                     // jump to `end` when the generator is done (GEN).
-                    let gen = match self.frames[top].iters.last_mut() {
-                        Some(IterState::Gen { rc, primed }) => {
-                            let rc = Rc::clone(rc);
-                            let was_primed = *primed;
-                            *primed = true;
-                            Some((rc, was_primed))
-                        }
-                        _ => None,
-                    };
-                    if let Some((rc, was_primed)) = gen {
-                        if was_primed {
-                            self.resume_generator(&rc, Zval::Null)?;
-                        } else {
-                            self.ensure_started(&rc)?;
-                        }
-                        let (k, v, done) = {
-                            let gs = rc.borrow();
-                            (gs.cur_key.clone(), gs.cur_val.clone(), matches!(gs.status, GenStatus::Done))
-                        };
-                        if done {
-                            self.frames[top].ip = *end as usize;
-                        } else {
-                            store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
-                            if let Some(ks) = key {
-                                store_slot(&mut self.frames[top].slots[*ks as usize], k);
+                    if let Some(step) = self.gen_iter_step(top)? {
+                        match step {
+                            None => self.frames[top].ip = *end as usize,
+                            Some((k, v, _)) => {
+                                store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
+                                if let Some(ks) = key {
+                                    store_slot(&mut self.frames[top].slots[*ks as usize], k);
+                                }
                             }
                         }
                         continue;
@@ -3432,6 +3448,12 @@ impl<'m> super::Vm<'m> {
                             }
                             ObjStage::AfterCurrent => {
                                 let v = self.take_obj_pending(top);
+                                // Zend calls key() only for a `foreach ($it as $k => $v)`.
+                                if key.is_none() {
+                                    self.set_obj_stage(top, ObjStage::NeedNext);
+                                    store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
+                                    continue; // ip is already past IterNext: run the body
+                                }
                                 if let Some(IterState::Object { cur_val, stage, .. }) = self.frames[top].iters.last_mut() {
                                     *cur_val = Some(v);
                                     *stage = ObjStage::NeedKey;
@@ -3512,14 +3534,39 @@ impl<'m> super::Vm<'m> {
                             continue;
                         }
                     }
-                    let keys = ref_array_keys(&self.frames[top].slots[*source as usize]);
-                    self.frames[top].iters.push(IterState::ByRef { source: *source, keys, pos: 0 });
+                    let src = if matches!(src, Zval::Object(_)) { self.byref_iter_source(src.clone())?.unwrap_or(src) } else { src };
+                    if let Zval::Generator(g) = &src {
+                        let id = g.borrow().id;
+                        if self.generators.get(&id).is_some_and(|f| !f.func.by_ref) { return Err(self.gen_exception("You can only iterate a generator by-reference if it declared that it yields by-reference")); }
+                        let rc = Rc::clone(g);
+                        self.frames[top].iters.push(IterState::Gen { rc, primed: false });
+                        continue;
+                    }
+                    if !matches!(src, Zval::Array(_)) {
+                        let msg = format!("foreach() argument must be of type array|object, {} given", src.value_name_for_error());
+                        self.diags.push(Diag::Warning(msg));
+                        let line = self.cur_line(top); self.flush_diags(line)?;
+                    }
+                    self.frames[top].iters.push(IterState::ByRef { source: *source, it: Default::default() });
                 }
                 Op::IterNextRef { value, key, end } => {
                     // A plain-object by-ref foreach: bind `$v` to the property's
                     // storage cell — or, for a hooked property, to the cell its
                     // `&get` hook returns (a by-value get hook is a fatal). The
                     // entry list is recomputed live, like `IterState::ObjVals`.
+                    if let Some(step) = self.gen_iter_step(top)? {
+                        match step {
+                            None => self.frames[top].ip = *end as usize,
+                            Some((k, v, cell)) => {
+                                // A by-value yield (or a non-place) binds a fresh cell.
+                                self.frames[top].slots[*value as usize] = cell.unwrap_or_else(|| Zval::Ref(php_types::zcell(v.deref_clone())));
+                                if let Some(ks) = key {
+                                    store_slot(&mut self.frames[top].slots[*ks as usize], k);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     if matches!(self.frames[top].iters.last(), Some(IterState::ObjRefs { .. })) {
                         let bound = loop {
                             let (obj, entry) = {
@@ -3595,23 +3642,17 @@ impl<'m> super::Vm<'m> {
                         continue;
                     }
                     let next = {
-                        let it = self.frames[top].iters.last_mut().expect("IterNextRef without iterator");
-                        let IterState::ByRef { source, keys, pos } = it else {
+                        let fr = &mut self.frames[top];
+                        let Some(IterState::ByRef { source, it }) = fr.iters.last_mut() else {
                             unreachable!("IterNextRef on a by-value iterator");
                         };
-                        if *pos >= keys.len() {
-                            None
-                        } else {
-                            let k = keys[*pos].clone();
-                            let src = *source;
-                            *pos += 1;
-                            Some((src, k))
-                        }
+                        it.step(&fr.slots[*source as usize]).map(|k| (*source, k))
                     };
                     match next {
                         None => self.frames[top].ip = *end as usize,
                         Some((src, k)) => {
                             let cell = elem_cell(&mut self.frames[top].slots[src as usize], &k);
+                            if let Some(IterState::ByRef { it, .. }) = self.frames[top].iters.last_mut() { it.cell = Rc::downgrade(&cell); }
                             if let Some(ks) = key {
                                 store_slot(&mut self.frames[top].slots[*ks as usize], key_to_zval(&k));
                             }
@@ -3664,7 +3705,7 @@ impl<'m> super::Vm<'m> {
                                 trace: String::from_utf8_lossy(&self.capture_trace().1).into_owned(),
                             });
                         }
-                        self.seed_traits.push((key.clone(), lt.clone()));
+                        self.seed_traits.push((key.clone(), Rc::new(crate::hir::LoweredTrait { external: true, ..lt.clone() })));
                     }
                 }
                 Op::DeclareClass { class } => {
@@ -3755,7 +3796,7 @@ impl<'m> super::Vm<'m> {
                         cf.argc = n as u32;
                         for i in (0..n).rev() {
                             let a = caller[top].stack.pop().expect("call argument");
-                            cf.slots[i] = decay_arg(a);
+                            bind_arg(&mut cf.slots[i], a);
                         }
                         if matches!(callee.ops.first(), Some(Op::CheckArity { .. })) {
                             cf.ip = 1;
@@ -3879,32 +3920,32 @@ impl<'m> super::Vm<'m> {
                     // resta il Vec. Corpo (rami freddi inclusi) in
                     // `value_builtin_call`, fuori dal dispatcher.
                     let result = match *argc {
-                        0 => self.value_builtin_fast(top, f, fl, name, &mut [])?,
+                        0 => { let mut a = []; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? },
                         1 => {
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0])?
+                            { let mut a = [a0]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         2 => {
                             let a1 = self.frames[top].stack.pop().expect("builtin args");
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0, a1])?
+                            { let mut a = [a0, a1]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         3 => {
                             let a2 = self.frames[top].stack.pop().expect("builtin args");
                             let a1 = self.frames[top].stack.pop().expect("builtin args");
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0, a1, a2])?
+                            { let mut a = [a0, a1, a2]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         4 => {
                             let a3 = self.frames[top].stack.pop().expect("builtin args");
                             let a2 = self.frames[top].stack.pop().expect("builtin args");
                             let a1 = self.frames[top].stack.pop().expect("builtin args");
                             let a0 = self.frames[top].stack.pop().expect("builtin args");
-                            self.value_builtin_fast(top, f, fl, name, &mut [a0, a1, a2, a3])?
+                            { let mut a = [a0, a1, a2, a3]; let r = self.value_builtin_fast(top, f, fl, name, &mut a); self.native_err(top, name, &a, r)? }
                         }
                         _ => {
                             let mut args = self.pop_keys(top, *argc);
-                            self.value_builtin_fast(top, f, fl, name, &mut args)?
+                            { let r = self.value_builtin_fast(top, f, fl, name, &mut args); self.native_err(top, name, &args, r)? }
                         }
                     };
                     self.frames[top].stack.push(result);
@@ -3998,16 +4039,15 @@ impl<'m> super::Vm<'m> {
                             *slot = self.frames[top].stack.pop().expect("host builtin args");
                         }
                         self.flush_diags(line)?;
-                        match self.dispatch_host_builtin_slice(&name, &mut buf[..n]) {
-                            Some(result) => result?,
+                        // An engine error records the builtin's trace frame (native_err).
+                        let r = match self.dispatch_host_builtin_slice(&name, &mut buf[..n]) {
+                            Some(result) => result,
                             None => {
-                                let mut args = Vec::with_capacity(n);
-                                for slot in &mut buf[..n] {
-                                    args.push(std::mem::replace(slot, Zval::Null));
-                                }
-                                self.dispatch_host_builtin(&name, args)?
+                                let args = buf[..n].to_vec();
+                                self.dispatch_host_builtin(&name, args)
                             }
-                        }
+                        };
+                        self.native_err(top, &name, &buf[..n], r)?
                     } else {
                         let args = self.pop_keys(top, *argc);
                         self.flush_diags(line)?;
@@ -4161,10 +4201,22 @@ impl<'m> super::Vm<'m> {
                     } else {
                         std::collections::HashMap::new()
                     };
+                    if name.eq_ignore_ascii_case(b"settype") {
+                        if self.settype_vm(top, *slot as usize, &rest)?.is_some() { self.frames[top].stack.push(Zval::Bool(true)); continue; }
+                    }
                     let mut produced = Vec::new();
                     let result = builtin_ref_call(f.0, &mut self.frames[top].slots[*slot as usize], &rest, &mut produced, &mut self.diags, &stringify);
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
-                    if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
+                    if self.diags_pending() {
+                        let keep = super::key_diag::settype_keep(&name, &self.frames[top].slots[*slot as usize], true);
+                        let line = self.cur_line(top); self.flush_diags(line)?;
+                        super::key_diag::settype_restore(&mut self.frames[top].slots[*slot as usize], keep);
+                    }
+                    let result = if result.is_err() { // trace frame `array_push(NULL, 1)` (native_frame.rs)
+                        let first = match self.frames[top].slots[*slot as usize].deref_clone() { Zval::Undef => Zval::Null, v => v };
+                        let args: Vec<Zval> = std::iter::once(first).chain(rest.iter().cloned()).collect();
+                        self.native_err(top, name, &args, result)
+                    } else { result };
                     let result = result?;
                     self.frames[top].stack.push(result);
                 }
@@ -4214,7 +4266,9 @@ impl<'m> super::Vm<'m> {
                     let mut produced = Vec::new();
                     let result = builtin_ref_call(f, &mut self.frames[top].slots[*slot as usize], &rest, &mut produced, &mut self.diags, &stringify);
                     self.write_output(&produced)?;
+                    let keep = super::key_diag::settype_keep(&name, &self.frames[top].slots[*slot as usize], self.diags_pending());
                     self.flush_diags(line)?;
+                    super::key_diag::settype_restore(&mut self.frames[top].slots[*slot as usize], keep);
                     let result = result?;
                     self.frames[top].stack.push(result);
                 }
@@ -4243,7 +4297,9 @@ impl<'m> super::Vm<'m> {
                         builtin_ref_call(f.0, &mut leaf, &rest, &mut produced, &mut self.diags, &stringify)
                     };
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
+                    let keep = super::key_diag::settype_keep(&name, &cell.borrow(), self.diags_pending());
                     if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
+                    if let Some(v) = keep { *cell.borrow_mut() = v; }
                     let result = result?;
                     self.frames[top].stack.push(result);
                 }
@@ -4270,7 +4326,7 @@ impl<'m> super::Vm<'m> {
                     let fused = {
                         let f = &self.frames[top];
                         f.func.ret_shape == 0
-                            && f.flags.bits() == 0
+                            && f.flags.bits() & !FrameFlags::NEW_CTOR == 0
                             && f.ret_cell.is_none()
                             && f.iters.is_empty()
                             && f.ext.is_none()
@@ -4329,6 +4385,7 @@ impl<'m> super::Vm<'m> {
                         GenKey::Auto
                     };
                     let gid = self.frames[top].gen_id().expect("Yield outside a generator frame");
+                    if !self.gen_closing.is_empty() { self.gen_yield_check(gid)?; }
                     debug_assert_eq!(top, baseline, "a generator yields at its own baseline");
                     let frame = self.frames.pop().expect("generator frame to park");
                     self.generators.insert(gid, frame);
@@ -4374,11 +4431,8 @@ impl<'m> super::Vm<'m> {
                                     }
                                 }
                             }
-                            other => {
-                                return Err(PhpError::Error(format!(
-                                    "Can use \"yield from\" only with arrays and Traversables, {} given",
-                                    other.type_name_for_error()
-                                )))
+                            _ => {
+                                return Err(PhpError::Error("Can use \"yield from\" only with arrays and Traversables".into()))
                             }
                         }
                     } else {
@@ -4433,7 +4487,7 @@ impl<'m> super::Vm<'m> {
                                 // opaque (PHP: only a DIRECT generator delegate
                                 // propagates getReturn()).
                                 YieldFromState::Gen { opaque: true, .. } => Zval::Null,
-                                YieldFromState::Gen { rc, .. } => rc.borrow().ret.clone(),
+                                YieldFromState::Gen { rc, .. } => match rc.borrow().ret.clone() { Zval::Undef => Zval::Null, v => v },
                             };
                             self.frames[top].stack.push(value);
                         }
@@ -4456,7 +4510,12 @@ impl<'m> super::Vm<'m> {
                 Op::AllocDynamic => {
                     // `new $cls` (PAR): resolve the class reference at run time.
                     let classval = self.frames[top].stack.pop().expect("AllocDynamic class");
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    if let Zval::Str(s) = classval.deref_clone() { // builtin value types, not classes in phpr
+                        let n = s.as_bytes().strip_prefix(b"\\").unwrap_or(s.as_bytes());
+                        if n.eq_ignore_ascii_case(b"closure") { return Err(PhpError::Error("Instantiation of class Closure is not allowed".into())); }
+                        if n.eq_ignore_ascii_case(b"generator") { return Err(PhpError::Error("The \"Generator\" class is reserved for internal use and cannot be manually instantiated".into())); }
+                    }
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => return Err(self.trait_misuse(&classval, "Cannot instantiate trait {}").unwrap_or(e)) };
                     self.check_new_ctor_access(self.frames[top].class, cid)?;
                     let obj = self.alloc_object(cid)?;
                     self.frames[top].stack.push(obj);
@@ -4465,7 +4524,7 @@ impl<'m> super::Vm<'m> {
                     // Stamp line/file/trace on a `new`-constructed Throwable, after
                     // its property-init thunk ran (which would otherwise clobber
                     // `trace`), leaving the object on the stack (EXC-3b/3c).
-                    let thr = matches!((self.frames[top].stack.last(), self.throwable_id), (Some(Zval::Object(o)), Some(t)) if self.instance_of(o.borrow().class_id as ClassId, t)); // S-194 N1: no handle clone for the common non-Throwable
+                    let thr = matches!((self.frames[top].stack.last(), self.throwable_id), (Some(Zval::Object(o)), Some(t)) if self.is_throwable_class(o.borrow().class_id as ClassId, t)); // S-194 N1: no handle clone for the common non-Throwable
                     if thr { let obj = self.frames[top].stack.last().cloned().expect("object"); self.stamp_throwable_location(&obj); }
                     
                 }
@@ -4496,155 +4555,8 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::Clone => {
-                    let src = self.frames[top].stack.pop().expect("Clone operand").deref_clone();
-                    let Zval::Object(o) = &src else {
-                        return Err(PhpError::TypeError(format!(
-                            "clone(): Argument #1 ($object) must be of type object, {} given",
-                            src.type_name_for_error()
-                        )));
-                    };
-                    // Opaque handle classes (GdImage) are uncloneable, like
-                    // their internal PHP counterparts.
-                    if crate::vm::is_opaque_handle_class(o.borrow().class_name.as_bytes()) {
-                        let msg = format!(
-                            "Trying to clone an uncloneable object of class {}",
-                            String::from_utf8_lossy(o.borrow().class_name.as_bytes())
-                        );
-                        if let Some(cid) = self.class_index.get(&b"error"[..]).copied() {
-                            let obj = self.synthesize_throwable(cid, &msg)?;
-                            return Err(PhpError::Thrown(obj));
-                        }
-                        return Err(PhpError::Error(msg));
-                    }
-                    // Cloning a lazy object initializes it first (PHP 8.4,
-                    // clone_initializes). An initialized proxy then clones as a
-                    // NEW initialized proxy wrapping a clone of its real
-                    // instance: the copy below runs on the instance and the
-                    // wrapper is rebuilt around it afterwards.
-                    if o.borrow().lazy.is_some() && o.borrow().proxy_instance.is_none() {
-                        self.realize_lazy(&src)?;
-                    }
-                    let proxy_wrapper: Option<(u32, php_types::ZStr, Rc<ObjectInfo>)> = {
-                        let b = o.borrow();
-                        if matches!(b.lazy, Some(LazyKind::Proxy)) && b.proxy_instance.is_some() {
-                            Some((b.class_id, b.class_name.clone(), Rc::clone(&b.info)))
-                        } else {
-                            None
-                        }
-                    };
-                    let src = if proxy_wrapper.is_some() {
-                        let inst = o.borrow().proxy_instance.clone().expect("initialized proxy");
-                        (*inst).clone()
-                    } else {
-                        src
-                    };
-                    let Zval::Object(o) = &src else { unreachable!("proxy instance is an object") };
-                    // Shallow copy: a fresh handle, properties cloned by value
-                    // (nested objects share their handle, arrays copy on write).
-                    let clone_rc = {
-                        let b = o.borrow();
-                        let mut props = b.props.clone();
-                        // Detach object-internal (unshared) property references so
-                        // the copy does not write back through them (bug27268/68262).
-                        props.separate_cloned_internal_refs();
-                        let obj = Object {
-                            class_id: b.class_id,
-                            class_name: b.class_name.clone(),
-                            props,
-                            id: self.next_obj_id(),
-                            info: Rc::clone(&b.info),
-                            // A clone keeps the source's readonly props
-                            // initialised; the clone-write grants come below
-                            // (if `__clone` runs) and typed-unset starts clean.
-                            rare: match b.readonly_init_slice() {
-                                [] => None,
-                                ro => Some(Box::new(php_types::ObjRare {
-                                    readonly_init: ro.to_vec(),
-                                    ..Default::default()
-                                })),
-                            },
-                            // A clone is a concrete copy; lazy state is not carried.
-                            lazy: None,
-                            proxy_instance: None,
-                            gc: php_types::GcMark::new(),
-                        };
-                        Rc::new(RefCell::new(obj))
-                    };
-                    self.created
-                        .insert(clone_rc.borrow().id, Rc::clone(&clone_rc));
-                    self.gc_track(&clone_rc);
-                    // A clone inherits typed references (typed_properties_081):
-                    // its property slots share the source's reference cells, so
-                    // the copy becomes an additional owner of each registered
-                    // typed source (the type outlives the original object).
-                    if !self.typed_refs.is_empty() {
-                        let src_ptr = Rc::as_ptr(o);
-                        let inherited: Vec<TypedRefSource> = self
-                            .typed_refs
-                            .iter()
-                            .filter(|t| {
-                                t.cell.strong_count() > 0 && std::ptr::eq(t.obj.as_ptr(), src_ptr)
-                            })
-                            .map(|t| TypedRefSource {
-                                cell: t.cell.clone(),
-                                obj: Rc::downgrade(&clone_rc),
-                                class_name: t.class_name.clone(),
-                                prop: t.prop.clone(),
-                                hint: t.hint.clone(),
-                            })
-                            .collect();
-                        self.typed_refs.extend(inherited);
-                    }
-                    let cid = clone_rc.borrow().class_id as usize;
-                    let clone_val = Zval::Object(clone_rc.clone());
-                    // A proxy clones to a fresh initialized-proxy wrapper around
-                    // the instance copy; `__clone` below still runs on the copy.
-                    let pushed = if let Some((wcid, wname, winfo)) = proxy_wrapper {
-                        let wrapper = Object {
-                            class_id: wcid,
-                            class_name: wname,
-                            props: Props::new(),
-                            id: self.next_obj_id(),
-                            info: winfo,
-                            rare: None,
-                            lazy: Some(LazyKind::Proxy),
-                            proxy_instance: Some(Box::new(clone_val.clone())),
-                            gc: php_types::GcMark::new(),
-                        };
-                        let wrc = Rc::new(RefCell::new(wrapper));
-                        self.created.insert(wrc.borrow().id, Rc::clone(&wrc));
-                        self.gc_track(&wrc);
-                        Zval::Object(wrc)
-                    } else {
-                        clone_val.clone()
-                    };
-                    self.frames[top].stack.push(pushed);
-                    // Run `__clone` on the copy if defined (return discarded), so it
-                    // can deep-copy what it needs (PHP OOP).
-                    if let Some((defc, midx)) = resolve_method_runtime(&self.classes, cid, b"__clone") {
-                        // PHP 8.3 amendment: while `__clone` runs, each readonly
-                        // property of the copy may be re-initialised once. Grant the
-                        // permission now; the `__clone` frame revokes it on return so
-                        // a manual `$o->__clone()` (no grant) still fatals on a write.
-                        let writable: Vec<Box<[u8]>> = clone_rc
-                            .borrow()
-                            .props
-                            .iter()
-                            .map(|(n, _)| n.to_vec().into_boxed_slice())
-                            .filter(|n| prop_readonly_decl(&self.classes, cid, n).is_some())
-                            .collect();
-                        clone_rc.borrow_mut().set_readonly_clone_writable(writable);
-                        let callee = &self.classes[defc].methods[midx].func;
-                        let m = self.class_mod(defc);
-                        let mut frame = self.pooled_frame(callee, m);
-                        frame.this = Some(clone_val);
-                        frame.class = Some(defc);
-                        frame.static_class = Some(cid);
-                        frame.ret_cell = Some(php_types::zcell(Zval::Null));
-                        frame.flags.set(FrameFlags::CLONE_INIT, true);
-                        self.frames.push(frame);
-                        continue;
-                    }
+                    let src = self.frames[top].stack.pop().expect("Clone operand");
+                    self.clone_op(top, src, false)?;
                 }
                 Op::PropGet { name, ic } => {
                     #[cfg(feature = "census-time")]
@@ -5094,6 +5006,7 @@ impl<'m> super::Vm<'m> {
                     let nameval = self.frames[top].stack.pop().expect("PropGetDynamic name");
                     let name = convert::to_zstr(&nameval, &mut self.diags).as_bytes().to_vec();
                     let obj = self.frames[top].stack.pop().expect("PropGetDynamic object");
+                    if let Zval::Object(o) = obj.deref_clone() { self.bad_obj_prop_name(&o, &name, MagicKind::Get)?; }
                     let cur = self.frames[top].class;
                     let target = self.lazy_prop_access(obj.deref_clone(), &name, cur, Some(false), (MagicKind::Get, b"__get"))?;
                     let mut key: Cow<[u8]> = Cow::Borrowed(&name[..]);
@@ -5140,6 +5053,11 @@ impl<'m> super::Vm<'m> {
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Get, b"__get")
                         {
+                            // BP_VAR_IS: `__isset` gates `__get` (static names: PropIssetFetchGate).
+                            if !self.magic_isset_gate(o, &name, cur)? {
+                                self.frames[top].stack.push(Zval::Null);
+                                continue;
+                            }
                             self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false);
                             continue;
                         }
@@ -5167,6 +5085,7 @@ impl<'m> super::Vm<'m> {
                     let value = self.frames[top].stack.pop().expect("PropSetPop value");
                     let obj = self.frames[top].stack.pop().expect("PropSetPop object");
                     self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::BinaryTCPropSetPop { op: b, cidx, name, ic } => {
                     // S-108 lotto-2 W9b: BinaryTC ESATTO (funnel const-rhs,
@@ -5188,6 +5107,7 @@ impl<'m> super::Vm<'m> {
                     };
                     let obj = self.frames[top].stack.pop().expect("BinaryTCPropSetPop object");
                     self.prop_set_entry::<true>(top, obj, value, name, ic)?;
+                    self.sweep_skip_same_frame(top, func, ip);
                 }
                 Op::PropOpSet { name, op } => {
                     let rhs = self.frames[top].stack.pop().expect("PropOpSet rhs");
@@ -5304,6 +5224,13 @@ impl<'m> super::Vm<'m> {
                     }
                     // `++`/`--` initializes a lazy object like a compound assign.
                     let obj = self.lazy_prop_access(obj_d, &name, cur, None, (MagicKind::Get, b"__get"))?;
+                    if let Some(old) = self.magic_incdec_read(&obj, &name, cur)? {
+                        let mut newv = old.clone();
+                        if *inc { ops::increment(&mut newv, &mut self.diags)?; } else { ops::decrement(&mut newv, &mut self.diags)?; }
+                        self.frames[top].stack.push(if *pre { newv.clone() } else { old });
+                        self.prop_set_entry::<true>(top, obj, newv, &name, &crate::bytecode::PropIc::default())?;
+                        continue;
+                    }
                     // ONE resolution (see PropOpSet above).
                     let mut slot_idx: Option<u32> = None;
                     let key: Cow<[u8]> = match object_class_id(&obj) {
@@ -5367,7 +5294,24 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if let Some(ocid) = object_class_id(&obj) {
-                        newv = self.coerce_typed_prop_write(ocid, &name, newv)?;
+                        let overflow = matches!(old.deref_clone(), Zval::Long(_)) && matches!(newv, Zval::Double(_));
+                        let r = match self.coerce_typed_prop_write(ocid, &name, newv) {
+                            // -2^63 survives the float round trip: re-ask with a non-int float for the message.
+                            Ok(Zval::Long(_)) if overflow => self.coerce_typed_prop_write(ocid, &name, Zval::Double(f64::NAN)),
+                            r => r,
+                        };
+                        newv = match r {
+                            // An int that overflowed to float on an int-only type.
+                            Err(PhpError::TypeError(m)) if matches!(old.deref_clone(), Zval::Long(_)) && m.starts_with("Cannot assign float to property ") => {
+                                let (verb, bound) = if *inc { ("increment", "maximal") } else { ("decrement", "minimal") };
+                                return Err(PhpError::TypeError(format!("Cannot {verb} property {} past its {bound} value", &m["Cannot assign float to property ".len()..])));
+                            }
+                            r => r?,
+                        };
+                    }
+                    if !self.typed_refs.is_empty() {
+                        let cell = deref_object(&obj).and_then(|o| match if let Some(i) = slot_idx { o.borrow().props.get_slot(i).cloned() } else { o.borrow().props.get(&key).cloned() } { Some(Zval::Ref(c)) => Some(c), _ => None });
+                        if let Some(c) = cell { let st = self.frames[top].module.strict; newv = self.typed_ref_incdec(&c, &old.deref_clone(), newv, *inc, st)?; }
                     }
                     if let Some(dropped) = write_property_at(&obj, &key, slot_idx, newv.clone())? {
                         self.gc_note(&dropped);
@@ -5823,6 +5767,7 @@ impl<'m> super::Vm<'m> {
                     frame.this = Some(this);
                     frame.class = Some(class);
                     frame.static_class = Some(lsb);
+                    frame.flags.set(FrameFlags::NEW_CTOR, true);
                     self.enter_callee(frame)?;
                 }
                 Op::InstanceOf { class } => {
@@ -5900,14 +5845,18 @@ impl<'m> super::Vm<'m> {
                     // dispatch (GEN-4), handled before normal method resolution.
                     if self.fiber_class_id == Some(start) {
                         if method.eq_ignore_ascii_case(b"suspend") {
-                            let (id, baseline) = match self.fiber_stack.last() {
-                                Some(c) => (c.id, c.baseline),
-                                None => {
-                                    return Err(PhpError::Error(
-                                        "Cannot suspend outside of a fiber".to_string(),
-                                    ))
+                            let (id, fb_base) = match self.fiber_stack.last() {
+                                Some(c) if !c.closing => (c.id, c.baseline),
+                                cur => {
+                                    let msg = if cur.is_some() { "Cannot suspend in a force-closed fiber" } else { "Cannot suspend outside of a fiber" };
+                                    self.record_native_frame(top, b"Fiber::suspend", &args);
+                                    return Err(self.fiber_error(msg));
                                 }
                             };
+                            // The fiber's frames can only be parked from the loop that
+                            // drives it: a nested driver (destructor, generator, builtin
+                            // callback) keeps Rust state phpr cannot suspend.
+                            if baseline != fb_base { self.record_native_frame(top, b"Fiber::suspend", &args); return Err(self.fiber_error("Cannot switch fibers in current execution context")); }
                             // Decay a reference pushed by a dynamic call (SEND_VAR_EX);
                             // a deferred place argument reads by value (native callee).
                             if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
@@ -5915,7 +5864,7 @@ impl<'m> super::Vm<'m> {
                             }
                             let value = args.into_iter().next().map(decay_arg).unwrap_or(Zval::Null);
                             // Park the whole fiber segment; it is restored by resume.
-                            let parked = self.frames.split_off(baseline);
+                            let parked = self.frames.split_off(fb_base);
                             self.fibers.get_mut(&id).expect("running fiber state").parked = parked;
                             return Ok(RunExit::Suspended { value });
                         }
@@ -5967,7 +5916,7 @@ impl<'m> super::Vm<'m> {
                     // The implicit hook is an internal function with fixed arity.
                     let expected = if *set { 1usize } else { 0 };
                     if args.len() != expected {
-                        return Err(PhpError::Error(format!(
+                        return Err(PhpError::ArgumentCountError(format!(
                             "{}::${}::{}() expects exactly {} argument{}, {} given",
                             String::from_utf8_lossy(&self.classes[start].name),
                             String::from_utf8_lossy(&prop),
@@ -6124,6 +6073,7 @@ impl<'m> super::Vm<'m> {
                             self.cur_line(top)
                         )));
                     }
+                    self.deprecated_class_const(*class, *idx as usize)?;
                     let thunk = &self.classes[*class].consts[*idx as usize].func;
                     let mut frame = Frame::new(thunk, self.class_mod(*class));
                     frame.class = Some(*class);
@@ -6152,6 +6102,7 @@ impl<'m> super::Vm<'m> {
                             String::from_utf8_lossy(&name)
                         )));
                     };
+                    self.deprecated_class_const(decl, idx)?;
                     let thunk = &self.classes[decl].consts[idx].func;
                     let mut frame = Frame::new(thunk, self.class_mod(decl));
                     frame.class = Some(decl);
@@ -6187,7 +6138,7 @@ impl<'m> super::Vm<'m> {
                             }
                         }
                     } else {
-                        let cid = self.resolve_dynamic_class(&classval)?;
+                        let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => return Err(self.trait_misuse(&classval, &format!("Cannot access trait constant {{}}::{} directly", String::from_utf8_lossy(&name))).unwrap_or(e)) };
                         let Some((decl, idx)) = find_const_runtime(&self.classes, cid, &name) else {
                             // An enum case is not a `consts` thunk: materialize its
                             // interned singleton (the runtime mirror of Op::EnumCase).
@@ -6206,6 +6157,7 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             )));
                         };
+                        self.deprecated_class_const(decl, idx)?;
                         let thunk = &self.classes[decl].consts[idx].func;
                         let mut frame = Frame::new(thunk, self.class_mod(decl));
                         frame.class = Some(decl);
@@ -6341,6 +6293,7 @@ impl<'m> super::Vm<'m> {
                         None => continue,
                     };
                     let value = self.frames[top].stack.pop().expect("StaticPropSet value");
+                    let value = self.static_typed(*target, &name, top, value, None)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6365,6 +6318,7 @@ impl<'m> super::Vm<'m> {
                         crate::vm::census::census_concat_site(2, &old, &rhs);
                     }
                     let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                    let result = self.static_typed(*target, &name, top, result, None)?;
                     *cell.borrow_mut() = result.clone();
                     self.frames[top].stack.push(result);
                 }
@@ -6380,6 +6334,7 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
+                    let newv = self.static_typed(*target, &name, top, newv, Some((&old, *inc)))?;
                     *cell.borrow_mut() = newv.clone();
                     self.frames[top].stack.push(if *pre { newv } else { old });
                 }
@@ -6415,6 +6370,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.pop(); // name
                     self.frames[top].stack.pop(); // class
                     let value = self.frames[top].stack.pop().expect("StaticPropSetDynName value");
+                    let value = self.static_typed(ClassTarget::Class(cid), &name, top, value, None)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6440,6 +6396,7 @@ impl<'m> super::Vm<'m> {
                     };
                     self.frames[top].stack.pop(); // class
                     let value = self.frames[top].stack.pop().expect("StaticPropSetDynamic value");
+                    let value = self.static_typed(ClassTarget::Class(cid), &name, top, value, None)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6458,6 +6415,7 @@ impl<'m> super::Vm<'m> {
                         crate::vm::census::census_concat_site(3, &old, &rhs);
                     }
                     let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                    let result = self.static_typed(ClassTarget::Class(cid), &name, top, result, None)?;
                     *cell.borrow_mut() = result.clone();
                     self.frames[top].stack.push(result);
                 }
@@ -6478,12 +6436,13 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
+                    let newv = self.static_typed(ClassTarget::Class(cid), &name, top, newv, Some((&old, *inc)))?;
                     *cell.borrow_mut() = newv.clone();
                     self.frames[top].stack.push(if *pre { newv } else { old });
                 }
                 Op::FieldAssign { base, steps, ic } => {
                     let value = self.frames[top].stack.pop().expect("FieldAssign value");
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Set)?;
                     // S-136 FD1 (criterio s136-criterio-dimwrite.md): fast
                     // path dim-write su prop al hit IC; MISS restituisce
                     // keys+value al cammino pieno INVARIATO.
@@ -6523,7 +6482,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::FieldAssignOp { base, steps, op, ic } => {
                     let rhs = self.frames[top].stack.pop().expect("FieldAssignOp rhs");
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Get)?;
                     // S-138 FD1-ext RMW (criterio s138-criterio-rmw.md): fast
                     // path a IC-hit; MISS restituisce keys al pieno INVARIATO.
                     let keys = match self.field_rmw_fast(
@@ -6538,7 +6497,19 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
-                    if let Some(root) = self.byref_hook_root(*base, top, &steps)? {
+                    if let ([FieldStep::PropDyn], [k]) = (&steps[..], &keys[..]) {
+                        // `$o->$n op= v` on a `__get`-served property (like FieldIncDec).
+                        let obj = self.field_base_value(*base, top);
+                        let name: Rc<[u8]> = Rc::from(convert::to_zstr_cast(k, &mut self.diags).as_bytes());
+                        if let Some(old) = self.magic_incdec_read(&obj, &name, self.frames[top].class)? {
+                            let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                            self.frames[top].stack.push(result.clone());
+                            self.prop_set_entry::<true>(top, obj, result, &name, &crate::bytecode::PropIc::default())?;
+                            continue;
+                        }
+                    }
+                    self.rmw_field_key_diags(*base, top, &steps, &keys)?;
+                    if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
                             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                             field_get(&Zval::Ref(Rc::clone(&root)), &steps[1..], &mut keys.clone().into_iter(), fs)
@@ -6585,7 +6556,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::FieldIncDec { base, steps, inc, pre, ic } => {
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Get)?;
                     // S-138 FD1-ext RMW: fast path a IC-hit (come FieldAssignOp).
                     let keys = match self.field_rmw_fast(
                         *base, top, &steps, keys, RmwArg::IncDec { inc: *inc, pre: *pre }, ic,
@@ -6599,7 +6570,19 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
-                    if let Some(root) = self.byref_hook_root(*base, top, &steps)? {
+                    if let ([FieldStep::PropDyn], [k]) = (&steps[..], &keys[..]) {
+                        let obj = self.field_base_value(*base, top);
+                        let name: Rc<[u8]> = Rc::from(convert::to_zstr_cast(k, &mut self.diags).as_bytes());
+                        if let Some(old) = self.magic_incdec_read(&obj, &name, self.frames[top].class)? {
+                            let mut newv = old.clone();
+                            if *inc { ops::increment(&mut newv, &mut self.diags)?; } else { ops::decrement(&mut newv, &mut self.diags)?; }
+                            self.frames[top].stack.push(if *pre { newv.clone() } else { old });
+                            self.prop_set_entry::<true>(top, obj, newv, &name, &crate::bytecode::PropIc::default())?;
+                            continue;
+                        }
+                    }
+                    self.rmw_field_key_diags(*base, top, &steps, &keys)?;
+                    if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
                             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                             field_get(&Zval::Ref(Rc::clone(&root)), &steps[1..], &mut keys.clone().into_iter(), fs)
@@ -6761,7 +6744,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(Zval::Bool(empty));
                 }
                 Op::FieldUnset { base, steps } => {
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); self.bad_dyn_prop_name(*base, top, &steps, &keys, MagicKind::Unset)?;
                     // `unset($o->magic)` reached through the path walker (a
                     // dynamic name): `__unset` dispatches like Op::PropUnset —
                     // on the initialized-proxy instance, or the uninitialized
@@ -6934,7 +6917,7 @@ impl<'m> super::Vm<'m> {
                     // down to the fatal-only bits (never silence fatals). The
                     // masked value is what error_reporting() reads inside the
                     // region — PHPUnit's handler declines diagnostics on it.
-                    self.silence_saved.push(self.error_level);
+                    self.silence_saved.push((self.error_level, top));
                     if self.error_level & !4437 != 0 {
                         self.error_level &= 4437;
                     }
@@ -6953,7 +6936,7 @@ impl<'m> super::Vm<'m> {
                     // still fatal-only and the saved one was not — an
                     // error_reporting($x) inside the region survives it
                     // (bug27731).
-                    if let Some(saved) = self.silence_saved.pop() {
+                    if let Some((saved, _)) = self.silence_saved.pop() {
                         if self.error_level & !4437 == 0 && saved & !4437 != 0 {
                             self.error_level = saved;
                         }
@@ -6966,15 +6949,18 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::MatchError(slot) => {
                     let subj = read_slot(&self.frames[top].slots[*slot as usize]);
-                    return Err(PhpError::Error(format!(
-                        "Unhandled match case {}",
-                        match_case_repr(&subj)
-                    )));
+                    let msg = format!("Unhandled match case {}", match_case_repr(&subj));
+                    // A real UnhandledMatchError, so `catch (UnhandledMatchError)` sees it.
+                    if let Some(cid) = self.class_index.get(&b"unhandledmatcherror"[..]).copied() {
+                        return Err(PhpError::Thrown(self.synthesize_throwable(cid, &msg)?));
+                    }
+                    return Err(PhpError::Error(msg));
                 }
                 Op::Sweep { main } => {
                     scn!(Sweep: op);
                     // A destructor body's statement sweeps no-op — see
                     // Frame::in_destructor (handle-id release order).
+                    if !self.gen_watch.is_empty() { self.gen_reap(false)?; } // dead generators run their finally (vm/gen_close.rs)
                     if !self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) {
                         // WP-39 empty-buffer fast path: nothing was noted since
                         // the last sweep (cursor at the end ⇒ no pending
@@ -7095,7 +7081,7 @@ impl<'m> super::Vm<'m> {
             cf.argc = n as u32;
             for i in (0..n).rev() {
                 let a = caller[top].stack.pop().expect("MethodCall argument");
-                cf.slots[i] = decay_arg(a);
+                bind_arg(&mut cf.slots[i], a);
             }
             cf.this = Some(caller[top].stack.pop().expect("MethodCall receiver"));
             cf.class = Some(defc);
@@ -7141,7 +7127,7 @@ impl<'m> super::Vm<'m> {
         }
         for i in 0..n {
             let a = std::mem::replace(&mut frame.slots[i], Zval::Undef);
-            frame.slots[i] = decay_arg(a);
+            bind_arg(&mut frame.slots[i], a);
         }
         frame.this = Some(recv);
         frame.class = Some(defc);
@@ -7184,7 +7170,7 @@ impl<'m> super::Vm<'m> {
             if shape & Func::RS_HINT != 0 && self.frames[top].ret_cell.is_none() {
                 let hint = func.ret_hint.as_ref().expect("RS_HINT implies ret_hint");
                 // The function's own unit governs its return check.
-                let strict = self.frames[top].module.strict;
+                let strict = self.frames[top].module.strict || func.file.is_empty(); // a typed class constant checks strictly
                 match self.coerce_or_check_hint(ret, hint, strict) {
                     Ok(c) => ret = c,
                     Err(given) => return Err(self.return_type_error(func, hint, &given)),
@@ -7211,6 +7197,7 @@ impl<'m> super::Vm<'m> {
             .frames[top]
             .ext_opt_mut()
             .map(|e| std::mem::take(&mut e.guard_release));
+        let magic_chk = guard.as_deref().filter(|g| !g.is_empty()).map(|g| self.magic_get_typed_ret(g, top, ret.clone())); // raised after the pop (no __get trace frame)
         // A `clone`-driven `__clone` is finishing: revoke any remaining
         // readonly re-init permission on the copy (PHP 8.3), so writes
         // after the clone — or via a manual `__clone()` — fatal again.
@@ -7231,6 +7218,8 @@ impl<'m> super::Vm<'m> {
             {
                 let cc = self.classes[cid];
                 if cc.props_template.0.get().is_none() {
+                    let o = Rc::clone(o);
+                    self.check_prop_init_types(cid, &o)?;
                     let _ = cc.props_template.0.set(o.borrow().props.clone());
                 }
             }
@@ -7290,6 +7279,7 @@ impl<'m> super::Vm<'m> {
                 self.magic_guard.remove(&key);
             }
         }
+        if let Some(r) = magic_chk { ret = r?; }
         if let Some(cell) = ret_cell {
             // Init thunk / discarded magic return: store into the cell;
             // the caller already has (or re-reads) its own value.
@@ -7436,16 +7426,23 @@ impl<'m> super::Vm<'m> {
                 if !inst_guard && self.magic_applies(&o, &n, cur, MagicKind::Get, b"__get").is_some() {
                     let gkey = (oid, MagicKind::Get, n.to_vec());
                     let ins = self.magic_guard.insert(gkey.clone());
-                    let r = self.call_method_sync(
-                        Zval::Object(Rc::clone(&o)),
-                        b"__get",
-                        vec![Zval::Str(PhpStr::new(n.to_vec()))],
-                    );
+                    let r = self.call_method_sync_raw(Zval::Object(Rc::clone(&o)), b"__get", vec![Zval::Str(PhpStr::new(n.to_vec()))]);
                     if ins {
                         self.magic_guard.remove(&gkey);
                     }
-                    let v = r?;
-                    break 'makeref_magic Some(php_types::zcell_prop(v.deref_clone()));
+                    // `&__get`'s reference is the bound cell; any other non-object
+                    // result is a temporary (zend_std_read_property, BP_VAR_W).
+                    match r? {
+                        Zval::Ref(c) => break 'makeref_magic Some(c),
+                        v @ Zval::Object(_) => break 'makeref_magic Some(php_types::zcell_prop(v)),
+                        v => {
+                            let cname = String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned();
+                            self.diags.push(Diag::Notice(format!("Indirect modification of overloaded property {cname}::${} has no effect", String::from_utf8_lossy(&n))));
+                            let line = self.cur_line(top);
+                            self.flush_diags(line)?;
+                            break 'makeref_magic Some(php_types::zcell_prop(v));
+                        }
+                    }
                 }
                 // `__get` guard-suppressed on a forwarding PROXY WRAPPER
                 // with an absent slot: Zend's ptr-fetch falls back to a
@@ -7513,11 +7510,14 @@ impl<'m> super::Vm<'m> {
                         && !o.borrow().props.contains(n.as_ref())
                         && !self.allows_dynamic_props(ocid)
                     {
+                        self.deny_dynamic_prop(ocid, n)?;
                         let cls = String::from_utf8_lossy(&self.classes[ocid].name).into_owned();
                         let prop = String::from_utf8_lossy(n).into_owned();
                         self.diags.push(Diag::Deprecated(format!(
                             "Creation of dynamic property {cls}::${prop} is deprecated"
                         )));
+                        let (at, line) = (self.diags.len() - 1, self.cur_line(top));
+                        self.mark_pending_diag_lines(at, line);
                     }
                 }
             }
@@ -7576,6 +7576,7 @@ impl<'m> super::Vm<'m> {
                         self.register_prop_typed_ref(base, top, &name, &cell);
                     }
                 }
+                [.., FieldStep::Prop(_)] => self.register_chain_typed_ref(base, top, &steps, &cell),
                 _ => {}
             }
             Ok(cell)

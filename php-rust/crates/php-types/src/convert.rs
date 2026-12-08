@@ -2,7 +2,7 @@
 
 
 use crate::diag::{Diag, Diags};
-use crate::dtoa::double_to_precision;
+use crate::dtoa::double_to_echo;
 use crate::numstr::{parse_numeric_ex, Num};
 use crate::{PhpStr, ZStr, Zval};
 
@@ -103,7 +103,7 @@ pub fn is_long_compatible(d: f64, l: i64) -> bool {
 fn warn_not_representable(d: f64, diags: &mut Diags) {
     diags.push(Diag::Warning(format!(
         "The float {} is not representable as an int, cast occurred",
-        String::from_utf8_lossy(&double_to_precision(d, 14))
+        String::from_utf8_lossy(&double_to_echo(d))
     )));
 }
 
@@ -121,6 +121,19 @@ pub fn dval_to_lval_noisy(d: f64, diags: &mut Diags) -> i64 {
     }
 }
 
+/// An explicit numeric conversion of an object (`(int)`, `(float)`, intval,
+/// floatval, settype): Zend warns "Object of class C could not be converted
+/// to int|float" and yields 1. `None` for a non-object.
+pub fn obj_num_cast_warn(v: &Zval, int: bool, diags: &mut Diags) -> Option<Zval> {
+    let v = v.deref_clone();
+    if !matches!(v, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+        return None;
+    }
+    let ty = if int { "int" } else { "float" };
+    diags.push(Diag::Warning(format!("Object of class {} could not be converted to {ty}", v.type_name_for_error())));
+    Some(if int { Zval::Long(1) } else { Zval::Double(1.0) })
+}
+
 /// zend_dval_to_lval_safe: noisy conversion + the lossy deprecation when the
 /// value fit but did not round-trip (oracle: NAN | 0 emits BOTH diagnostics).
 pub fn dval_to_lval_safe(d: f64, diags: &mut Diags) -> i64 {
@@ -128,7 +141,7 @@ pub fn dval_to_lval_safe(d: f64, diags: &mut Diags) -> i64 {
     if !is_long_compatible(d, l) && fits_long(d) {
         diags.push(Diag::Deprecated(format!(
             "Implicit conversion from float {} to int loses precision",
-            String::from_utf8_lossy(&double_to_precision(d, 14))
+            String::from_utf8_lossy(&crate::dtoa::double_to_shortest(d))
         )));
     }
     l
@@ -146,7 +159,7 @@ pub fn to_long_cast(v: &Zval, diags: &mut Diags) -> i64 {
             if !d.is_finite() || *d >= -(i64::MIN as f64) || *d < i64::MIN as f64 {
                 diags.push(Diag::Warning(format!(
                     "The float {} is not representable as an int, cast occurred",
-                    String::from_utf8_lossy(&double_to_precision(*d, 14))
+                    String::from_utf8_lossy(&double_to_echo(*d))
                 )));
             }
             dval_to_lval(*d)
@@ -201,7 +214,13 @@ pub fn to_zstr(v: &Zval, diags: &mut Diags) -> ZStr {
         Zval::Long(l) => PhpStr::from_i64(*l),
         // NAN converts silently here (oracle: null . NAN); the explicit
         // (string) cast warns — see to_zstr_cast.
-        Zval::Double(d) => PhpStr::new(double_to_precision(*d, 14)),
+        Zval::Double(d) => {
+            if d.is_nan() {
+                // PHP 8.5: every NAN-to-string conversion warns.
+                diags.push(Diag::Warning("unexpected NAN value was coerced to string".to_string()));
+            }
+            PhpStr::new(double_to_echo(*d))
+        }
         Zval::Str(s) => s.clone(),
         Zval::Array(_) => {
             diags.push(Diag::Warning("Array to string conversion".to_string()));
@@ -249,13 +268,6 @@ pub fn to_zstr(v: &Zval, diags: &mut Diags) -> ZStr {
 /// Explicit (string) cast: like to_zstr but NAN warns
 /// (oracle: "Warning: unexpected NAN value was coerced to string").
 pub fn to_zstr_cast(v: &Zval, diags: &mut Diags) -> ZStr {
-    if let Zval::Double(d) = v {
-        if d.is_nan() {
-            diags.push(Diag::Warning(
-                "unexpected NAN value was coerced to string".to_string(),
-            ));
-        }
-    }
     to_zstr(v, diags)
 }
 

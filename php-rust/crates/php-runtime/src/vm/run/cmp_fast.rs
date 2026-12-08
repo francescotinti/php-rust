@@ -102,6 +102,45 @@ impl<'m> Vm<'m> {
     /// dispatch less per iteration. The `CmpJmpSC` arm is the S-174 body
     /// verbatim; the `CmpJmpSS` arm is the same for a limit held in a slot.
     /// Any miss leaves `ip` at the compare, which then runs as usual.
+    /// `Op::IncDecSlotJmp` whole: a `Long` counter that does not overflow is
+    /// bumped in place and the back-edge compare decided on ONE frame borrow
+    /// (same steps as `incdec_slot_discard` + `ip = addr` + `backedge_cmp`);
+    /// any other counter takes exactly those three steps.
+    #[cfg(not(feature = "op-census"))]
+    #[inline(always)]
+    pub(super) fn incdec_backedge(
+        &mut self,
+        top: usize,
+        func: &crate::bytecode::Func,
+        slot: u16,
+        inc: bool,
+        a: usize,
+    ) -> Result<(), PhpError> {
+        let fr = &mut self.frames[top];
+        if let Some(Zval::Long(l)) = fr.slots.get_mut(slot as usize) {
+            if let Some(n) = l.checked_add(if inc { 1 } else { -1 }) {
+                *l = n;
+                fr.ip = a;
+                if let Some(Op::CmpJmpSS { op, l, r, addr, when }) = func.ops.get(a) {
+                    if let (Some(Zval::Long(x)), Some(Zval::Long(y))) =
+                        (fr.slots.get(*l as usize), fr.slots.get(*r as usize))
+                    {
+                        if let Some(j) = long_cmp_i64(*op, *x, *y) {
+                            fr.ip = if j == *when { *addr as usize } else { a + 1 };
+                        }
+                    }
+                    return Ok(());
+                }
+                self.backedge_cmp(top, func, a);
+                return Ok(());
+            }
+        }
+        self.incdec_slot_discard(top, slot, inc)?;
+        self.frames[top].ip = a;
+        self.backedge_cmp(top, func, a);
+        Ok(())
+    }
+
     #[cfg(not(feature = "op-census"))]
     #[inline(always)]
     pub(super) fn backedge_cmp(&mut self, top: usize, func: &crate::bytecode::Func, a: usize) {

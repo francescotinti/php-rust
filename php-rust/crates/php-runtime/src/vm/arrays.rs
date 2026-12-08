@@ -51,6 +51,7 @@ pub(super) fn silent_get_path(cell: &Zval, keys: &[Zval]) -> Option<Zval> {
 /// levels is safe.
 pub(super) enum SilentOut {
     Missing,
+    Illegal(Zval, bool), // an array step keyed by an illegal type (bool: the last key): php's TypeError
     Verdict(bool),
     Object(Zval, usize),
 }
@@ -75,9 +76,10 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
         },
         Some((k, rest)) => match cell {
             Zval::Object(_) => SilentOut::Object(cell.clone(), depth),
-            Zval::Array(a) => match coerce_key_silent(k).and_then(|key| a.get(&key)) {
-                Some(child) => silent_walk(child, rest, depth + 1, mode),
-                None => SilentOut::Missing,
+            Zval::Array(a) => match coerce_key_silent(k).map(|key| a.get(&key)) {
+                Some(Some(child)) => silent_walk(child, rest, depth + 1, mode),
+                None if illegal_offset(k, "access", "").is_some() => SilentOut::Illegal(k.clone(), rest.is_empty()),
+                _ => SilentOut::Missing,
             },
             // A string offset can sit at ANY step (`isset($s[0][0])` chains
             // through one-byte strings — the per-key walk it replaces saw a
@@ -104,7 +106,7 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
 /// `None` if out of range — the existence test behind `isset($s[i])`.
 pub(super) fn string_offset(s: &PhpStr, key: &Zval) -> Option<u8> {
     let kd = key.deref_clone();
-    if matches!(kd, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+    if matches!(kd, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) | Zval::Resource(_)) {
         return None;
     }
     // A STRING key is a valid offset only when it parses as an integer ('01'
@@ -174,7 +176,7 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
             } else if let Some(child) = arr.get_mut(&key) {
                 return unset_into_walk(child, keys, i + 1, aa);
             }
-        }
+        } else if illegal_offset(k, "unset", "").is_some() { *aa = Some(UnsetAa::Illegal(k.clone(), i + 1 == keys.len())); }
     } else if matches!(cell, Zval::Object(_)) {
         // M-72.1: a dim step on an object defers to the VM drain (the
         // leaf/one-key AA forms are dispatched at the op level; what
@@ -402,11 +404,10 @@ fn field_write_walk(
                 }
                 return Ok(WriteWalk::Done);
             }
-            ensure_array(target)?;
+            super::key_diag::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
-            let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+            let k = coerce_key_diag(&key, diags).ok_or_else(|| offset_error(&key))?;
             if rest.is_empty() {
                 // Overwrite a plain element, but write *through* an existing
                 // reference element (the continued walk derefs at its top —
@@ -452,7 +453,7 @@ fn field_write_walk(
                     "Cannot use object of type {cname} as array"
                 )));
             }
-            ensure_array(target)?;
+            super::key_diag::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let occupied =
@@ -733,6 +734,7 @@ enum UnsetWalk {
 /// indirect-modification notice and nothing is removed). Mirrors [`AaOp`]:
 /// the walker parks, the VM drains — user code never runs under a walk guard.
 pub(super) enum UnsetAa {
+    Illegal(Zval, bool), // an array step keyed by an illegal type (bool: the last key): php's TypeError
     Unset { obj: Zval, key: Zval },
     Descend { obj: Zval, key: Zval, rest: Vec<FieldStep>, keys: Vec<Zval> },
 }
@@ -926,16 +928,16 @@ pub(super) fn coerce_key_diag(v: &Zval, diags: &mut Diags) -> Option<Key> {
     }
     if let Zval::Double(d) = v {
         let l = convert::dval_to_lval(*d);
-        if !convert::is_long_compatible(*d, l) {
-            let rendered = convert::to_zstr(&Zval::Double(*d), diags);
-            diags.push(Diag::Deprecated(format!(
-                "Implicit conversion from float {} to int loses precision",
-                String::from_utf8_lossy(rendered.as_bytes())
-            )));
+        let rendered = || String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned();
+        if !convert::fits_long(*d) || d.is_nan() { // 8.5: out of range (and NAN) warns
+            diags.push(Diag::Warning(format!("The float {} is not representable as an int, cast occurred", rendered())));
+        }
+        if convert::fits_long(*d) && !convert::is_long_compatible(*d, l) {
+            diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", rendered())));
         }
         return Some(Key::Int(l));
     }
-    coerce_key_silent(v)
+    super::key_diag::key_extra_diag(v, diags).unwrap_or_else(|| coerce_key_silent(v))
 }
 
 pub(super) fn coerce_key_silent(v: &Zval) -> Option<Key> {
@@ -945,6 +947,7 @@ pub(super) fn coerce_key_silent(v: &Zval) -> Option<Key> {
         Zval::Double(d) => Some(Key::Int(convert::dval_to_lval(*d))),
         Zval::Str(s) => Some(Key::from_zstr(s)),
         Zval::Null | Zval::Undef => Some(Key::from_bytes(b"")),
+        Zval::Resource(r) => Some(Key::Int(r.borrow().id as i64)),
         // H-72.5: try-routed for the same reason as coerce_key_diag — the
         // walkers call this inside a prop-step guard.
         Zval::Ref(c) => match c.try_borrow() {
@@ -1018,7 +1021,7 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
                     Ok(Zval::Null)
                 }
             },
-            None => Ok(Zval::Null),
+            None => illegal_offset(key, "access", "on array").map_or(Ok(Zval::Null), Err),
         },
         Zval::Ref(rc) => read_dim_warn(&rc.borrow(), key, diags),
         // `$false[0]` & co.: PHP 7.4+ warns naming the value (false/null/…)
@@ -1093,17 +1096,6 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
     }
 }
 
-/// [`read_dim_warn`] for a `list()` element read ([`crate::bytecode::Op::FetchDimList`]):
-/// the undefined-key Warning stays, but a scalar base is SILENT — Zend's list
-/// path raises no offset-on-scalar warning (`list($a) = null` is quiet).
-pub(super) fn read_dim_warn_list(base: &Zval, key: &Zval, diags: &mut Diags) -> Zval {
-    match base {
-        Zval::Array(_) => read_dim_warn(base, key, diags).unwrap_or(Zval::Null),
-        Zval::Ref(rc) => read_dim_warn_list(&rc.borrow(), key, diags),
-        _ => read_dim(base, key),
-    }
-}
-
 /// String byte-offset read `$s[i]` (silent): integer index, negatives count from
 /// the end, out-of-range yields `""`.
 pub(super) fn read_string_offset(s: &PhpStr, key: &Zval) -> Zval {
@@ -1121,7 +1113,7 @@ pub(super) fn read_dim_nullable(base: &Zval, key: &Zval) -> Zval {
     match base {
         // Only an integer-valued key is a valid string offset for `isset`; a
         // non-numeric string key (`$s["str"]`) is unset → NULL.
-        Zval::Str(s) => match coerce_key_silent(key) {
+        Zval::Str(s) => match coerce_key_silent(key).filter(|_| !matches!(key.deref_clone(), Zval::Null)).or(Some(Key::Int(0))) {
             Some(Key::Int(_)) => match string_offset(s, key) {
                 Some(byte) => Zval::Str(PhpStr::new(vec![byte])),
                 None => Zval::Null,
@@ -1200,6 +1192,9 @@ pub(super) fn string_offset_write(
         return Ok(target.clone());
     }
     let idx = idx as usize;
+    if idx >= 128 << 20 { // past the default memory_limit: Zend's OOM bail-out, never an abort
+        return Err(PhpError::FatalAt { msg: format!("Allowed memory size of 134217728 bytes exhausted (tried to allocate {} bytes)", idx + 1), file: Box::default(), line: 0, trace: String::new() });
+    }
     if idx >= bytes.len() {
         bytes.resize(idx + 1, b' ');
     }
@@ -1245,11 +1240,13 @@ impl<'m> Vm<'m> {
         let mut dropped = None;
         let mut aa = None;
         let mut refw = None;
+        let d0 = self.diags.len();
         let result = path_apply(cell, &keys, last, &mut self.diags, &mut dropped, &mut aa, &mut refw);
         if let Some(d) = &dropped {
             self.gc_note(d);
         }
-        let mut result = result?;
+        self.stamp_diags_since(top, d0)?;
+        let mut result = result.map_err(|e| match e { PhpError::FatalAt { msg, line: 0, .. } => PhpError::FatalAt { msg, file: Box::from(self.frame_file(top)), line: self.cur_line(top), trace: String::new() }, e => e })?;
         // H-70.1 drain: a leaf write whose target ref-cell was mid-write on
         // this very statement (a reference cycle) parks here; every walk
         // guard is gone now, so the store proceeds — Zend's semantics for a
@@ -1368,16 +1365,10 @@ impl<'m> Vm<'m> {
                     result = if pre { new } else { old };
                 }
                 super::PathAa::Descend { obj, key, rest, last } => {
-                    let cname = deref_object(&obj)
-                        .and_then(|o| {
-                            o.try_borrow().ok().map(|b| {
-                                String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                            })
-                        })
-                        .unwrap_or_default();
-                    let mut val =
-                        self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let cname = super::aa_through::aa_class_name(&obj);
+                    let mut val = self.call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?.deref_clone();
+                    let through = !matches!(val, Zval::Object(_)) && super::aa_through::writes_through(&cname);
+                    if !matches!(val, Zval::Object(_)) && !through {
                         // Writing through a by-value offsetGet result mutates a
                         // temporary — PHP's notice, and no write happens.
                         self.diags.push(Diag::Notice(format!(
@@ -1452,6 +1443,7 @@ impl<'m> Vm<'m> {
                             };
                         }
                     }
+                    if through { self.call_method_sync(obj, b"offsetSet", vec![key, val])?; }
                     pending = aa2;
                 }
             }
@@ -1963,15 +1955,13 @@ impl<'m> Vm<'m> {
                 };
                 let cur = self.frames[top].class;
                 if self.magic_applies(&o, &name, cur, MagicKind::Get, b"__get").is_some() {
-                    // Guarded `__get`, then continue the write on its result:
-                    // an object is a handle (the write lands); anything else is
-                    // Zend's indirect-modification notice, then the write faults
-                    // or silently mutates the discarded temporary.
+                    // Guarded `__get`, then continue the write on its result: an object is a handle (the
+                    // write lands); else Zend's indirect-modification notice, then fault or temp write.
                     // BORROW-OK: shared read pre-call (no guard, `__get` not entered).
                     let oid = o.borrow().id;
                     let gkey = (oid, MagicKind::Get, name.clone());
                     let ins = self.magic_guard.insert(gkey.clone());
-                    let r = self.call_method_sync(
+                    let r = self.call_method_sync_raw(
                         obj.clone(),
                         b"__get",
                         vec![Zval::Str(PhpStr::new(name.clone()))],
@@ -1979,7 +1969,21 @@ impl<'m> Vm<'m> {
                     if ins {
                         self.magic_guard.remove(&gkey);
                     }
-                    let mut val = r?.deref_clone();
+                    let r = r?;
+                    // `&__get`: the write lands in the returned reference (no notice).
+                    if let Zval::Ref(cell) = &r {
+                        if !matches!(*cell.borrow(), Zval::Object(_)) {
+                            let (mut v, mut dropped, mut aa2) = (std::mem::replace(&mut *cell.borrow_mut(), Zval::Null), Vec::new(), None);
+                            let fs2 = FieldScope { classes: &self.classes, scope: self.frames[top].class };
+                            let res = field_write(&mut v, &rest, &mut keys.into_iter(), fs2, value, &mut self.diags, &mut dropped, &mut aa2, rebind, rw);
+                            *cell.borrow_mut() = v;
+                            res?;
+                            dropped.iter().for_each(|d| self.gc_note(d));
+                            pending = aa2;
+                            continue;
+                        }
+                    }
+                    let mut val = r.deref_clone();
                     if !matches!(val, Zval::Object(_)) {
                         self.diags.push(Diag::Notice(format!(
                             "Indirect modification of overloaded property {cname}::${prop} has no effect"
@@ -1996,6 +2000,8 @@ impl<'m> Vm<'m> {
                                 val.type_name_for_error()
                             )));
                         }
+                        // The write goes to the discarded temporary: a scalar still faults.
+                        field_write(&mut val, &rest, &mut keys.into_iter(), FieldScope { classes: &self.classes, scope: self.frames[top].class }, value, &mut self.diags, &mut Vec::new(), &mut None, rebind, rw)?;
                         break;
                     }
                     let mut dropped = Vec::new();
@@ -2020,7 +2026,7 @@ impl<'m> Vm<'m> {
                     )));
                 }
                 if !declared && !self.allows_dynamic_props(cid) {
-                    self.diags.push(Diag::Deprecated(format!(
+                    self.deny_dynamic_prop(cid, prop.as_bytes())?; self.diags.push(Diag::Deprecated(format!(
                         "Creation of dynamic property {cname}::${prop} is deprecated"
                     )));
                     let line = self.cur_line(top);
@@ -2078,15 +2084,10 @@ impl<'m> Vm<'m> {
                     self.call_method_sync(obj, b"offsetSet", vec![key.unwrap_or(Zval::Null), value])?;
                 }
                 AaOp::Descend(AaDescend { obj, key, rest, keys, value }) => {
-                    let cname = deref_object(&obj)
-                        .and_then(|o| {
-                            o.try_borrow().ok().map(|b| {
-                                String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                            })
-                        })
-                        .unwrap_or_default();
-                    let mut val = self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let cname = super::aa_through::aa_class_name(&obj);
+                    let mut val = self.call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?.deref_clone();
+                    let through = !matches!(val, Zval::Object(_)) && super::aa_through::writes_through(&cname);
+                    if !matches!(val, Zval::Object(_)) && !through {
                         // Writing through a by-value offsetGet result mutates a
                         // temporary — PHP's notice, and no write happens.
                         self.diags.push(Diag::Notice(format!(
@@ -2101,6 +2102,7 @@ impl<'m> Vm<'m> {
                     for d in &dropped {
                         self.gc_note(d);
                     }
+                    if through { self.call_method_sync(obj, b"offsetSet", vec![key, val])?; }
                     pending = aa2;
                 }
             }
@@ -2116,35 +2118,25 @@ impl<'m> Vm<'m> {
         let mut pending = aa;
         while let Some(op) = pending.take() {
             let recv = match &op {
+                UnsetAa::Illegal(k, last) => return Err(illegal_offset(k, if *last { "unset" } else { "access" }, "on array").expect("illegal key")),
                 UnsetAa::Unset { obj, .. } | UnsetAa::Descend { obj, .. } => obj,
             };
             if !self.object_implements(recv, b"arrayaccess") {
-                let name = deref_object(recv)
-                    .and_then(|o| {
-                        o.try_borrow().ok().map(|b| {
-                            String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                        })
-                    })
-                    .unwrap_or_default();
+                let name = deref_object(recv).and_then(|o| o.try_borrow().ok().map(|b| String::from_utf8_lossy(b.class_name.as_bytes()).into_owned())).unwrap_or_default();
                 return Err(PhpError::Error(format!(
                     "Cannot use object of type {name} as array"
                 )));
             }
             match op {
+                UnsetAa::Illegal(..) => unreachable!("returned above"),
                 UnsetAa::Unset { obj, key } => {
                     self.call_method_sync(obj, b"offsetUnset", vec![key])?;
                 }
                 UnsetAa::Descend { obj, key, rest, keys } => {
-                    let cname = deref_object(&obj)
-                        .and_then(|o| {
-                            o.try_borrow().ok().map(|b| {
-                                String::from_utf8_lossy(b.class_name.as_bytes()).into_owned()
-                            })
-                        })
-                        .unwrap_or_default();
-                    let mut val =
-                        self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let cname = super::aa_through::aa_class_name(&obj);
+                    let mut val = self.call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?.deref_clone();
+                    let through = !matches!(val, Zval::Object(_)) && super::aa_through::writes_through(&cname);
+                    if !matches!(val, Zval::Object(_)) && !through {
                         // Unsetting through a by-value offsetGet result would
                         // mutate a temporary — Zend's notice, nothing removed.
                         self.diags.push(Diag::Notice(format!(
@@ -2158,6 +2150,7 @@ impl<'m> Vm<'m> {
                         FieldScope { classes: &self.classes, scope: self.frames[top].class };
                     let mut aa2 = None;
                     field_unset(&mut val, &rest, &mut keys.into_iter(), fs, &mut aa2)?;
+                    if through { self.call_method_sync(obj, b"offsetSet", vec![key, val])?; }
                     pending = aa2;
                 }
             }

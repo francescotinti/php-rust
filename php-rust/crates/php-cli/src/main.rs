@@ -20,7 +20,50 @@ mod server;
 /// churn); mimalloc's sharded free lists stand in for Zend's bin/chunk ZMM.
 #[cfg(not(feature = "mem-census"))]
 #[global_allocator]
-static GLOBAL_ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL_ALLOC: FastMi = FastMi;
+
+/// `mimalloc::MiMalloc` sends EVERY request through `mi_malloc_aligned`
+/// (~56 instructions a call under callgrind vs the plain small-block path).
+/// mimalloc blocks are multiples of 8 bytes from aligned pages, so an
+/// alignment ≤ 8 is always met by `mi_malloc`/`mi_realloc`; anything else
+/// keeps the aligned entry points. `mi_free` is the same for both.
+#[cfg(not(feature = "mem-census"))]
+struct FastMi;
+
+#[cfg(not(feature = "mem-census"))]
+const PLAIN_ALIGN: usize = 8;
+
+#[cfg(not(feature = "mem-census"))]
+unsafe impl std::alloc::GlobalAlloc for FastMi {
+    #[inline]
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        if layout.align() <= PLAIN_ALIGN {
+            unsafe { libmimalloc_sys::mi_malloc(layout.size()) as *mut u8 }
+        } else {
+            unsafe { std::alloc::GlobalAlloc::alloc(&mimalloc::MiMalloc, layout) }
+        }
+    }
+    #[inline]
+    unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        if layout.align() <= PLAIN_ALIGN {
+            unsafe { libmimalloc_sys::mi_zalloc(layout.size()) as *mut u8 }
+        } else {
+            unsafe { std::alloc::GlobalAlloc::alloc_zeroed(&mimalloc::MiMalloc, layout) }
+        }
+    }
+    #[inline]
+    unsafe fn dealloc(&self, ptr: *mut u8, _layout: std::alloc::Layout) {
+        unsafe { libmimalloc_sys::mi_free(ptr as *mut std::ffi::c_void) }
+    }
+    #[inline]
+    unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
+        if layout.align() <= PLAIN_ALIGN {
+            unsafe { libmimalloc_sys::mi_realloc(ptr as *mut std::ffi::c_void, new_size) as *mut u8 }
+        } else {
+            unsafe { std::alloc::GlobalAlloc::realloc(&mimalloc::MiMalloc, ptr, layout, new_size) }
+        }
+    }
+}
 
 /// WP-60 P3: census builds meter every allocation through the global
 /// allocator (the clone-delta deep-size meter, design60 P3b). Counters live
@@ -156,10 +199,6 @@ fn main() -> ExitCode {
             eprintln!("usage: phpr [-d key=value]... <script.php>");
             return ExitCode::from(1);
         }
-        if source.starts_with(b"#!") {
-            let end = source.iter().position(|&b| b == b'\n').map_or(source.len(), |p| p + 1);
-            source.drain(..end);
-        }
         let argv_owned: Vec<Vec<u8>> = vec![b"-".to_vec()];
         return run(b"Standard input code", &source, argv_owned, ini_overrides);
     };
@@ -167,23 +206,18 @@ fn main() -> ExitCode {
     let mut argv_owned: Vec<Vec<u8>> = vec![path.as_os_str().as_bytes().to_vec()];
     argv_owned.extend(raw.map(|a| a.as_os_str().as_bytes().to_vec()));
 
-    let mut source = match std::fs::read(&path) {
+    let source = match std::fs::read(&path) {
         Ok(s) => s,
         Err(_) => {
             eprintln!("Could not open input file: {}", path.to_string_lossy());
             return ExitCode::from(1);
         }
     };
-    // PHP's CLI SAPI skips a `#!` shebang line of the *entry* script only
-    // (cli_seek_file_begin) — it is neither output nor a statement, so
-    // `namespace` right after it stays "the very first statement"
-    // (Composer's vendor/bin proxies rely on this). Known skew: PHP starts
-    // the lexer at line 2, so diagnostics in shebang scripts report one line
-    // lower here.
-    if source.starts_with(b"#!") {
-        let end = source.iter().position(|&b| b == b'\n').map_or(source.len(), |p| p + 1);
-        source.drain(..end);
-    }
+    // PHP's CLI SAPI skips a `#!` shebang line of the *entry* script only: it is
+    // neither output nor a statement (`namespace` after it stays "the very first
+    // statement", Composer's vendor/bin proxies). The line is kept in the source
+    // so diagnostics count from line 2 like PHP; the lowerer drops the
+    // `InlineShebang` statement (lower/stmt.rs).
 
     // PHP resolves the script's `__FILE__` (and getFile()/trace paths) to its
     // realpath — an absolute, symlink-resolved path — so canonicalize the invoked

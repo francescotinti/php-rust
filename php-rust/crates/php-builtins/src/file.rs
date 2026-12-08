@@ -14,7 +14,7 @@ use php_types::{convert, Diag, Key, PhpArray, PhpError, PhpStr, ResKind, Resourc
 /// Resolve the `$stream` first argument to its live resource cell, or raise the
 /// PHP TypeError: a non-resource is "must be of type resource, T given", a
 /// closed resource is "must be an open stream resource" (oracle-verified).
-fn stream_arg<'a>(
+pub(crate) fn stream_arg<'a>(
     argv: &'a [Zval],
     fname: &str,
 ) -> Result<&'a Rc<RefCell<Resource>>, PhpError> {
@@ -1743,10 +1743,18 @@ pub fn fgetcsv(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let line = {
         let mut res = r.borrow_mut();
         let stream = res.as_stream_mut().expect("open stream checked in stream_arg");
-        match stream.read_line(None) {
+        let mut l = match stream.read_line(None) {
             Ok(Some(l)) => l,
             _ => return Ok(Zval::Bool(false)), // EOF or read error
+        };
+        // An enclosed field may span physical lines: keep reading into the record.
+        while crate::csv::ends_in_open_enclosure(&l, sep, enc, esc) {
+            match stream.read_line(None) {
+                Ok(Some(more)) => l.extend_from_slice(&more),
+                _ => break,
+            }
         }
+        l
     };
     let mut end = line.len();
     while end > 0 && matches!(line[end - 1], b'\n' | b'\r') {

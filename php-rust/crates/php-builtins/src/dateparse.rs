@@ -35,7 +35,7 @@ enum Zone {
     /// A named abbreviation such as `UTC`/`GMT`/`CET` (`zone_type` 2/3). A
     /// `zone_type` 2 abbreviation carries its UTC `offset`; a `zone_type` 3
     /// abbreviation (`UTC`) carries a `tz_id` instead.
-    Abbr { abbr: String, tz_id: Option<String>, zone_type: i64, offset: i64 },
+    Abbr { abbr: String, tz_id: Option<String>, zone_type: i64, offset: i64, dst: bool },
     /// A geographic timezone id such as `Europe/Rome` (`zone_type` 3).
     Id { id: String },
 }
@@ -297,13 +297,13 @@ fn parse(input: &str) -> Parsed {
 
 /// Set the hour/minute/second anchor (used by day-only/keyword forms that imply
 /// midnight); leaves an already-set time untouched.
+/// timelib's `TIMELIB_UNHAVE_TIME` + set: the keyword (noon, midnight, today,
+/// tomorrow, yesterday) overrides any time parsed before it ("14:00 yesterday" is 00:00).
 fn set_time_anchor(p: &mut Parsed, h: i64, m: i64, s: i64) {
-    if p.hour.is_none() {
-        p.hour = Some(h);
-        p.minute = Some(m);
-        p.second = Some(s);
-        p.fraction = Some(0.0);
-    }
+    p.hour = Some(h);
+    p.minute = Some(m);
+    p.second = Some(s);
+    p.fraction = Some(0.0);
 }
 
 /// Split on whitespace, keeping a trailing/leading comma as its own break.
@@ -335,10 +335,18 @@ fn parse_zone(tok: &str) -> Option<Zone> {
     match tok.to_ascii_uppercase().as_str() {
         // `UTC` is a geographic id (zone_type 3); `GMT`/`Z` are abbreviations
         // with a zero offset (zone_type 2).
-        "UTC" => return Some(Zone::Abbr { abbr: "UTC".into(), tz_id: Some("UTC".into()), zone_type: 3, offset: 0 }),
-        "GMT" => return Some(Zone::Abbr { abbr: "GMT".into(), tz_id: None, zone_type: 2, offset: 0 }),
-        "Z" => return Some(Zone::Abbr { abbr: "Z".into(), tz_id: None, zone_type: 2, offset: 0 }),
+        "UTC" => return Some(Zone::Abbr { abbr: "UTC".into(), tz_id: Some("UTC".into()), zone_type: 3, offset: 0, dst: false }),
+        "GMT" => return Some(Zone::Abbr { abbr: "GMT".into(), tz_id: None, zone_type: 2, offset: 0, dst: false }),
+        "Z" => return Some(Zone::Abbr { abbr: "Z".into(), tz_id: None, zone_type: 2, offset: 0, dst: false }),
         _ => {}
+    }
+    // timelib's abbreviation table (offset without the DST hour, like `zone`).
+    let inner = tok.trim_start_matches('(').trim_end_matches(')');
+    if inner.len() < 6 && inner.bytes().all(|b| b.is_ascii_alphabetic()) {
+        if let Some((dst, off)) = crate::date_pbf::abbr_lookup(inner.as_bytes()) {
+            let abbr = inner.to_ascii_uppercase();
+            return Some(Zone::Abbr { abbr, tz_id: None, zone_type: 2, offset: off - dst * 3600, dst: dst != 0 });
+        }
     }
     // Numeric offset.
     if let Some(z) = parse_offset(tok) {
@@ -389,7 +397,7 @@ fn try_time(tokens: &[String], i: usize, p: &mut Parsed) -> Option<usize> {
     let mut attached_zone: Option<Zone> = None;
     if low.contains(':') {
         if let Some(stripped) = low.strip_suffix('z') {
-            attached_zone = Some(Zone::Abbr { abbr: "Z".into(), tz_id: None, zone_type: 2, offset: 0 });
+            attached_zone = Some(Zone::Abbr { abbr: "Z".into(), tz_id: None, zone_type: 2, offset: 0, dst: false });
             low = stripped.to_string();
         } else if let Some(pos) = low[1..].find(['+', '-']).map(|x| x + 1) {
             if let Some(secs) = parse_offset(&low[pos..]) {
@@ -635,12 +643,12 @@ fn build_array(p: &Parsed) -> Zval {
                 put(&mut a, b"zone", Zval::Long(*seconds));
                 put(&mut a, b"is_dst", Zval::Bool(false));
             }
-            Zone::Abbr { abbr, tz_id, zone_type, offset } => {
+            Zone::Abbr { abbr, tz_id, zone_type, offset, dst } => {
                 put(&mut a, b"zone_type", Zval::Long(*zone_type));
                 if *zone_type == 2 {
                     // Abbreviation: offset + dst flag, then the abbreviation.
                     put(&mut a, b"zone", Zval::Long(*offset));
-                    put(&mut a, b"is_dst", Zval::Bool(false));
+                    put(&mut a, b"is_dst", Zval::Bool(*dst));
                     put(&mut a, b"tz_abbr", str_zv(abbr));
                 } else {
                     put(&mut a, b"tz_abbr", str_zv(abbr));
@@ -694,7 +702,7 @@ fn messages_array(msgs: &[(usize, String)]) -> Zval {
 pub fn date_parse(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, php_types::PhpError> {
     let s = convert::to_zstr(
         args.first().ok_or_else(|| {
-            php_types::PhpError::Error("date_parse() expects exactly 1 argument, 0 given".to_string())
+            php_types::PhpError::ArgumentCountError("date_parse() expects exactly 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );

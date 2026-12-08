@@ -64,7 +64,7 @@ pub(super) fn compile_body(
 ) -> R<Func> {
     let n_params = params.len() as u32;
     let mut c = FnCompiler::new(ctx, n_locals, cur_class, is_main, slot_names);
-    c.returns_ref = by_ref;
+    c.returns_ref = by_ref && !is_generator; c.yields_ref = by_ref && is_generator; // a generator's `&` is about its yields
     c.closure_scope = closure_scope;
     c.closure_shift = closure_shift;
     // Default-parameter prologue (PAR): fill any omitted optional parameter with

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use crate::convert::{dval_to_lval_safe, fits_long, is_long_compatible, is_true_silent, to_zstr};
 use crate::ZStr;
 use crate::diag::{Diag, Diags, PhpError};
-use crate::dtoa::double_to_precision;
+use crate::dtoa::double_to_echo;
 use crate::numstr::{parse_numeric, parse_numeric_ex, Num};
 use crate::{Key, PhpArray, PhpStr, Zval};
 
@@ -395,7 +395,7 @@ fn compare_double_to_string(dval: f64, s: &PhpStr) -> i32 {
     match parse_numeric(s.as_bytes()) {
         Some(Num::Long(r)) => threeway(dval, r as f64),
         Some(Num::Double(r)) => threeway(dval, r),
-        None => normalize(byte_cmp(&double_to_precision(dval, 14), s.as_bytes())),
+        None => normalize(byte_cmp(&double_to_echo(dval), s.as_bytes())),
     }
 }
 
@@ -1053,6 +1053,24 @@ fn loose_eq_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
                 }
             }
             true
+        }
+        // zend_closure_compare: the same instance, or two first-class-callable
+        // ("fake") closures of the same function, `$this`, scope and called class.
+        (Zval::Closure(l), Zval::Closure(r)) => {
+            Rc::ptr_eq(l, r)
+                || match (&l.named, &r.named) {
+                    (Some(x), Some(y)) => {
+                        x.as_bytes().eq_ignore_ascii_case(y.as_bytes())
+                            && l.scope == r.scope
+                            && l.lsb == r.lsb
+                            && match (&l.bound_this, &r.bound_this) {
+                                (None, None) => true,
+                                (Some(Zval::Object(p)), Some(Zval::Object(q))) => Rc::ptr_eq(p, q),
+                                _ => false,
+                            }
+                    }
+                    _ => false,
+                }
         }
         (Zval::Ref(c), _) => loose_eq_r(&c.borrow(), b)?,
         (_, Zval::Ref(c)) => loose_eq_r(a, &c.borrow())?,

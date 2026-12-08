@@ -246,11 +246,16 @@ class DOMDocument extends DOMNode {
         $this->__n = 0;
     }
     public function loadXML($source, $options = 0) {
-        return __dom_load($this->__d, (string)$source, 0);
+        return $this->__noblanks(__dom_load($this->__d, (string)$source, 0), $options);
     }
     public function load($filename, $options = 0) {
         $this->documentURI = __dom_canonic_path((string)$filename);
-        return __dom_load($this->__d, (string)$filename, 1);
+        return $this->__noblanks(__dom_load($this->__d, (string)$filename, 1), $options);
+    }
+    // preserveWhiteSpace = false / LIBXML_NOBLANKS (256): drop parser blanks.
+    private function __noblanks($ok, $options) {
+        if ($ok && (!$this->preserveWhiteSpace || ($options & 256))) { __dom_strip_blanks($this->__d); }
+        return $ok;
     }
     public function loadHTML($source, $options = 0) {
         return __dom_load($this->__d, (string)$source, 2);
@@ -266,13 +271,13 @@ class DOMDocument extends DOMNode {
         return file_put_contents($filename, __dom_save_html($this->__d, -1));
     }
     public function saveXML($node = null, $options = 0) {
-        return __dom_save_xml($this->__d, $node === null ? -1 : $node->__n);
+        return __dom_save_xml($this->__d, $node === null ? -1 : $node->__n, $this->formatOutput ? 1 : 0);
     }
     public function normalizeDocument() {
         __dom_normalize($this->__d, $this->__n < 0 ? 0 : $this->__n);
     }
     public function save($filename) {
-        return file_put_contents($filename, __dom_save_xml($this->__d, -1));
+        return file_put_contents($filename, __dom_save_xml($this->__d, -1, $this->formatOutput ? 1 : 0));
     }
     public function schemaValidate($filename, $flags = 0) {
         // XSD validation is out of slice: a well-formed document is accepted.
@@ -1110,7 +1115,7 @@ function xml_get_error_code($parser) { return $parser->__err; }
 function xml_get_current_line_number($parser) { return $parser->__line; }
 function xml_get_current_column_number($parser) { return $parser->__col; }
 function xml_get_current_byte_index($parser) { return $parser->__byte; }
-function xml_error_string($code) {
+function xml_error_string($error_code) {
     // ext/xml/compat.c error_mapping, verbatim (indexed by libxml errNo).
     static $strings = array(
         'No error', 'No memory', 'Invalid document start', 'Empty document',
@@ -1159,7 +1164,7 @@ function xml_error_string($code) {
         'XML_WAR_LANG_VALUE', 'XML_WAR_NS_URI', 'XML_WAR_NS_URI_RELATIVE',
         'Missing encoding in text declaration',
     );
-    $code = (int)$code;
+    $code = (int)$error_code;
     return isset($strings[$code]) ? $strings[$code] : 'Unknown';
 }
 

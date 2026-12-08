@@ -46,8 +46,8 @@ pub(crate) fn value_builtin_flags(name: &[u8]) -> u8 {
     if matches!(name, b"var_export" | b"print_r") {
         f |= BF_EXPORT;
     }
-    if name == b"var_dump" {
-        f |= BF_VAR_DUMP;
+    if matches!(name, b"var_dump" | b"print_r") {
+        f |= BF_VAR_DUMP; // print_r honours __debugInfo too
     }
     if matches!(name, b"count" | b"sizeof") {
         f |= BF_COUNT;

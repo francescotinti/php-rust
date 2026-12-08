@@ -12,6 +12,7 @@ final class HashContext {
     public $__algo = '';
     public $__buf = '';
     public $__key = null;
+    public function __debugInfo() { return ['algo' => $this->__algo]; }
 }
 function hash_init($algo, $flags = 0, $key = '') {
     try { hash($algo, ''); } catch (ValueError $e) {
@@ -53,17 +54,72 @@ function hash_file($algo, $filename, $binary = false) {
     if ($d === false) { return false; }
     return hash($algo, $d, $binary);
 }
-function fsockopen($hostname, $port = -1, &$error_code = null, &$error_string = null, $timeout = null) {
+// RFC 8018 PBKDF2 over hash_hmac (php-src ext/hash/hash.c PHP_FUNCTION(hash_pbkdf2)).
+function hash_pbkdf2(string $algo, #[\SensitiveParameter] string $password, string $salt, int $iterations, int $length = 0, bool $binary = false, array $options = []): string {
+    if (!in_array(strtolower($algo), hash_hmac_algos(), true)) {
+        throw new ValueError('hash_pbkdf2(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm');
+    }
+    if ($iterations <= 0) { throw new ValueError('hash_pbkdf2(): Argument #4 ($iterations) must be greater than 0'); }
+    if ($length < 0) { throw new ValueError('hash_pbkdf2(): Argument #5 ($length) must be greater than or equal to 0'); }
+    $size = strlen(hash($algo, '', true));
+    if ($length === 0) { $length = $binary ? $size : $size * 2; }
+    $need = $binary ? $length : (int) ceil($length / 2);
+    $out = '';
+    for ($i = 1; strlen($out) < $need; $i++) {
+        $u = $t = hash_hmac($algo, $salt . pack('N', $i), $password, true);
+        for ($j = 1; $j < $iterations; $j++) { $u = hash_hmac($algo, $u, $password, true); $t ^= $u; }
+        $out .= $t;
+    }
+    return substr($binary ? $out : bin2hex($out), 0, $length);
+}
+// RFC 5869 HKDF (php-src PHP_FUNCTION(hash_hkdf)); an empty salt is HMAC's zero key.
+function hash_hkdf(string $algo, #[\SensitiveParameter] string $key, int $length = 0, string $info = '', string $salt = ''): string {
+    if (!in_array(strtolower($algo), hash_hmac_algos(), true)) {
+        throw new ValueError('hash_hkdf(): Argument #1 ($algo) must be a valid cryptographic hashing algorithm');
+    }
+    if ($key === '') { throw new ValueError('hash_hkdf(): Argument #2 ($key) must not be empty'); }
+    if ($length < 0) { throw new ValueError('hash_hkdf(): Argument #3 ($length) must be greater than or equal to 0'); }
+    $size = strlen(hash($algo, '', true));
+    if ($length > $size * 255) { throw new ValueError('hash_hkdf(): Argument #3 ($length) must be less than or equal to ' . ($size * 255)); }
+    if ($length === 0) { $length = $size; }
+    $prk = hash_hmac($algo, $key, $salt, true);
+    $out = $t = '';
+    for ($i = 1; strlen($out) < $length; $i++) { $t = hash_hmac($algo, $t . $info . chr($i), $prk, true); $out .= $t; }
+    return substr($out, 0, $length);
+}
+// spl_iterator_apply: counts each position, calls with $args (string keys are named), stops on a falsy result.
+function iterator_apply(Traversable $iterator, callable $callback, ?array $args = null): int {
+    $it = $iterator;
+    while ($it instanceof IteratorAggregate) { $it = $it->getIterator(); }
+    $args ??= [];
+    $n = 0;
+    for ($it->rewind(); $it->valid(); $it->next()) { $n++; if (!$callback(...$args)) { break; } }
+    return $n;
+}
+// php-src ext/standard/microtime.c: minuteswest/dsttime come from the default timezone.
+function gettimeofday(bool $as_float = false): array|float {
+    if ($as_float) { return microtime(true); }
+    [$u, $s] = explode(' ', microtime());
+    return ['sec' => (int) $s, 'usec' => (int) substr($u, 2, 6), 'minuteswest' => -intdiv((int) date('Z'), 60), 'dsttime' => (int) date('I')];
+}
+// The property table without ArrayObject/ArrayIterator's array-cast override:
+// for those, the members are the `__serialize()` [flags, storage, members, …]
+// slot (no closures here: a prelude closure resolves in the caller's module).
+function get_mangled_object_vars(object $object): array {
+    if ($object instanceof ArrayObject || $object instanceof ArrayIterator) { return $object->__serialize()[2]; }
+    return (array) $object;
+}
+function fsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) {
     $r = __fsockopen((string)$hostname, (int)$port, $timeout === null ? -1.0 : (float)$timeout);
     $error_code = $r[1];
-    $error_string = $r[2];
+    $error_message = $r[2];
     return $r[0];
 }
 // phpr has no persistent-connection pool: pfsockopen connects fresh.
-function pfsockopen($hostname, $port = -1, &$error_code = null, &$error_string = null, $timeout = null) {
+function pfsockopen($hostname, $port = -1, &$error_code = null, &$error_message = null, $timeout = null) {
     $r = __fsockopen((string)$hostname, (int)$port, $timeout === null ? -1.0 : (float)$timeout);
     $error_code = $r[1];
-    $error_string = $r[2];
+    $error_message = $r[2];
     return $r[0];
 }
 // ext/zlib incremental contexts: opaque PHP 8 objects wrapping an id into the
@@ -118,10 +174,7 @@ function dir($directory, $context = null) {
     if ($handle === false) {
         return false;
     }
-    $d = new Directory();
-    $d->path = $directory;
-    $d->handle = $handle;
-    return $d;
+    return Directory::__open($directory, $handle);
 }
 function stream_select(&$read, &$write, &$except, $seconds, $microseconds = null) {
     $r = __stream_select($read ?? [], $write ?? [], $except ?? [], $seconds, $microseconds);
@@ -265,7 +318,7 @@ function curl_version() {
     ];
 }
 #[Attribute(Attribute::TARGET_CLASS)]
-class Attribute {
+final class Attribute {
     const TARGET_CLASS = 1;
     const TARGET_FUNCTION = 2;
     const TARGET_METHOD = 4;
@@ -277,6 +330,33 @@ class Attribute {
     const IS_REPEATABLE = 128;
     public int $flags;
     public function __construct(int $flags = self::TARGET_ALL) { $this->flags = $flags; }
+}
+#[Attribute(Attribute::TARGET_METHOD)]
+final class ReturnTypeWillChange { public function __construct() {} }
+#[Attribute(Attribute::TARGET_CLASS)]
+final class AllowDynamicProperties { public function __construct() {} }
+#[Attribute(Attribute::TARGET_PARAMETER)]
+final class SensitiveParameter { public function __construct() {} }
+final class SensitiveParameterValue {
+    // Engine-internal (compile/class.rs): casts/exports see no properties,
+    // like Zend's get_properties_for.
+    private readonly mixed $value;
+    public function __construct(mixed $value) { $this->value = $value; }
+    public function getValue(): mixed { return $this->value; }
+    public function __debugInfo(): array { return []; }
+}
+#[Attribute(Attribute::TARGET_METHOD|Attribute::TARGET_PROPERTY)]
+final class Override { public function __construct() {} }
+#[Attribute(Attribute::TARGET_FUNCTION|Attribute::TARGET_METHOD|Attribute::TARGET_CLASS_CONSTANT|Attribute::TARGET_CONSTANT|Attribute::TARGET_CLASS)]
+final class Deprecated {
+    public readonly ?string $message;
+    public readonly ?string $since;
+    public function __construct(?string $message = null, ?string $since = null) { $this->message = $message; $this->since = $since; }
+}
+#[Attribute(Attribute::TARGET_FUNCTION|Attribute::TARGET_METHOD)]
+final class NoDiscard {
+    public readonly ?string $message;
+    public function __construct(?string $message = null) { $this->message = $message; }
 }
 interface UnitEnum {}
 interface BackedEnum extends UnitEnum {}
@@ -290,6 +370,39 @@ enum RoundingMode {
     case AwayFromZero;
     case NegativeInfinity;
     case PositiveInfinity;
+}
+// ext/standard syntax highlighting: zend_highlight markup in vm/highlight.rs.
+function highlight_string(string $string, bool $return = false): string|true {
+    $h = \__highlight($string);
+    if ($return) { return $h; }
+    echo $h;
+    return true;
+}
+// The file's source, or [the stream warning's reason] when it can't be read.
+function __highlight_source(string $filename): string|array {
+    $src = @\file_get_contents($filename);
+    if ($src !== false) { return $src; }
+    $msg = \error_get_last()['message'] ?? '';
+    $p = \strpos($msg, '): ');
+    return [$p === false ? $msg : \substr($msg, $p + 3)];
+}
+function highlight_file(string $filename, bool $return = false): string|bool {
+    $src = \__highlight_source($filename);
+    if (\is_array($src)) {
+        \__warning_from_caller('highlight_file(' . $filename . '): ' . $src[0]);
+        \__warning_from_caller("highlight_file(): Failed opening '" . $filename . "' for highlighting");
+        return false;
+    }
+    return \highlight_string($src, $return);
+}
+function show_source(string $filename, bool $return = false): string|bool {
+    $src = \__highlight_source($filename);
+    if (\is_array($src)) {
+        \__warning_from_caller('show_source(' . $filename . '): ' . $src[0]);
+        \__warning_from_caller("show_source(): Failed opening '" . $filename . "' for highlighting");
+        return false;
+    }
+    return \highlight_string($src, $return);
 }
 // ext/tokenizer: the PHP 8.0 object-oriented token (delegates to token_get_all).
 class PhpToken implements Stringable {
@@ -348,7 +461,7 @@ class PhpToken implements Stringable {
 interface Stringable {
     public function __toString(): string;
 }
-interface Throwable {}
+interface Throwable extends Stringable {}
 interface Traversable {}
 interface Iterator extends Traversable {
     public function current(): mixed;
@@ -384,7 +497,7 @@ class Exception implements Throwable {
     private $previous = null;
     private $trace = [];
     private $traceString = "#0 {main}";
-    public function __construct($message = "", $code = 0, $previous = null) {
+    public function __construct(string $message = "", int $code = 0, ?Throwable $previous = null) {
         // Zend (zend_exceptions.c ctor): each slot is written ONLY when the
         // argument was supplied (message) or is non-zero/non-null (code,
         // previous) — a subclass redeclaring a property default keeps it
@@ -419,7 +532,7 @@ class Error implements Throwable {
     private $previous = null;
     private $trace = [];
     private $traceString = "#0 {main}";
-    public function __construct($message = "", $code = 0, $previous = null) {
+    public function __construct(string $message = "", int $code = 0, ?Throwable $previous = null) {
         // Zend (zend_exceptions.c ctor): each slot is written ONLY when the
         // argument was supplied (message) or is non-zero/non-null (code,
         // previous) — a subclass redeclaring a property default keeps it
@@ -448,12 +561,13 @@ class Error implements Throwable {
 }
 class ErrorException extends Exception {
     protected $severity = E_ERROR;
-    public function __construct($message = "", $code = 0, $severity = E_ERROR, $filename = null, $line = null, $previous = null) {
+    public function __construct(string $message = "", int $code = 0, int $severity = E_ERROR, ?string $filename = null, ?int $line = null, ?Throwable $previous = null) {
         parent::__construct($message, $code, $previous);
         $this->severity = $severity;
         // Absent filename/line keep the engine-stamped creation site.
-        if ($filename !== null) { $this->file = $filename; }
-        if ($line !== null) { $this->line = $line; }
+        // A given filename resets the line too (0 when absent), like Zend.
+        if ($filename !== null) { $this->file = $filename; $this->line = (int)$line; }
+        elseif ($line !== null) { $this->line = $line; }
     }
     final public function getSeverity() { return $this->severity; }
 }
@@ -481,9 +595,15 @@ class UnhandledMatchError extends Error {}
 class AssertionError extends Error {}
 class CompileError extends Error {}
 class ParseError extends CompileError {}
-class Fiber {
-    private $callable;
-    public function __construct($callable) { $this->callable = $callable; }
+final class FiberError extends Error {
+    public function __construct() { throw new Error('The "FiberError" class is reserved for internal use and cannot be manually instantiated'); }
+}
+final class Fiber {
+    private $__callable;
+    public function __construct($callback) {
+        if ($this->__callable !== null) { __fiber_error('Cannot call constructor twice'); }
+        $this->__callable = $callback;
+    }
 }
 final class WeakReference {
     // `__h` is an internal weak handle (see __weak_create/__weak_get): it does
@@ -667,15 +787,31 @@ function enum_exists($enum, $autoload = true) {
 }
 
 // `preg_replace_callback_array(['/rx/' => cb, ...], $subject)`: sequential
-// preg_replace_callback over the pattern map (the replacement-count out-param
-// stays unreported, matching phpr's preg_replace_callback).
+// preg_replace_callback over the pattern map, summing the replacement counts.
 function preg_replace_callback_array($pattern, $subject, $limit = -1, &$count = null, $flags = 0) {
     $count = 0;
     foreach ($pattern as $rx => $cb) {
-        $subject = preg_replace_callback($rx, $cb, $subject, $limit);
+        $subject = preg_replace_callback($rx, $cb, $subject, $limit, $c, $flags);
         if ($subject === null) { return null; }
+        $count += $c;
     }
     return $subject;
+}
+// `preg_filter`: preg_replace that keeps only the subjects where something
+// matched (an unmatched string subject is null). A malformed pattern's
+// warning names preg_replace(), not preg_filter() (declared residue).
+function preg_filter($pattern, $replacement, $subject, $limit = -1, &$count = null) {
+    $count = 0;
+    if (!is_array($subject)) {
+        $r = preg_replace($pattern, $replacement, $subject, $limit, $count);
+        return $count > 0 ? $r : null;
+    }
+    $out = [];
+    foreach ($subject as $k => $s) {
+        $r = preg_replace($pattern, $replacement, $s, $limit, $c);
+        if ($c > 0) { $out[$k] = $r; $count += $c; }
+    }
+    return $out;
 }
 function is_countable($value) { return is_array($value) || $value instanceof Countable; }
 
@@ -696,4 +832,77 @@ class Normalizer {
     public static function isNormalized($string, $form = self::FORM_C) {
         return normalizer_is_normalized($string, $form);
     }
+}
+
+// Zend php_statpage: the main script's owner/inode/mtime (process ids under -r).
+function getmyuid(): int { return __script_info(get_included_files()[0] ?? '')[0]; }
+function getmygid(): int { return __script_info(get_included_files()[0] ?? '')[1]; }
+function getmyinode(): int|false { return __script_info(get_included_files()[0] ?? '')[2]; }
+function getlastmod(): int|false { return __script_info(get_included_files()[0] ?? '')[3]; }
+function get_current_user(): string { return __script_info(get_included_files()[0] ?? '')[4]; }
+// The default autoloader: lower-cased class name ('\\' -> '/') + each
+// extension, resolved on the include path and included once.
+function spl_autoload_extensions(?string $file_extensions = null): string {
+    static $exts = '.inc,.php';
+    if ($file_extensions !== null) { $exts = $file_extensions; }
+    return $exts;
+}
+function spl_autoload(string $class, ?string $file_extensions = null): void {
+    $base = strtolower(strtr($class, '\\', '/'));
+    foreach (explode(',', $file_extensions ?? spl_autoload_extensions()) as $ext) {
+        $path = stream_resolve_include_path($base . $ext);
+        if ($path !== false) {
+            include_once $path;
+            if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false) || enum_exists($class, false)) { return; }
+        }
+    }
+}
+
+// ext/iconv string functions: __iconv_str does the work on an explicit charset
+// and returns [status, value] (1 unknown charset, 2 illegal character, 3 offset).
+function __iconv_call(string $fn, ?string $cs, int $op, string $s, $a = null, $b = null) {
+    $cs ??= iconv_get_encoding('internal_encoding');
+    [$st, $v] = __iconv_str($op, $s, $cs, $a, $b);
+    if ($st === 1) {
+        \__warning_from_caller($fn . '(): Wrong encoding, conversion from "' . $cs . '" to "UCS-4LE" is not allowed');
+    } elseif ($st === 2) {
+        \__notice_from_caller($fn . '(): Detected an illegal character in input string');
+    } elseif ($st === 3) {
+        throw new ValueError($fn . '(): Argument #3 ($offset) must be contained in argument #1 ($haystack)');
+    }
+    return $v;
+}
+function iconv_strlen(string $string, ?string $encoding = null): int|false {
+    return __iconv_call('iconv_strlen', $encoding, 0, $string);
+}
+function iconv_substr(string $string, int $offset, ?int $length = null, ?string $encoding = null): string|false {
+    return __iconv_call('iconv_substr', $encoding, 1, $string, $offset, $length);
+}
+function iconv_strpos(string $haystack, string $needle, int $offset = 0, ?string $encoding = null): int|false {
+    return __iconv_call('iconv_strpos', $encoding, 2, $haystack, $needle, $offset);
+}
+function iconv_strrpos(string $haystack, string $needle, ?string $encoding = null): int|false {
+    return __iconv_call('iconv_strrpos', $encoding, 3, $haystack, $needle);
+}
+function iconv_get_encoding(string $type = 'all'): array|string|false {
+    $t = strtolower($type);
+    if ($t === 'all') {
+        return ['input_encoding' => __iconv_enc('input_encoding'), 'output_encoding' => __iconv_enc('output_encoding'), 'internal_encoding' => __iconv_enc('internal_encoding')];
+    }
+    return in_array($t, ['input_encoding', 'output_encoding', 'internal_encoding'], true) ? __iconv_enc($t) : false;
+}
+function __iconv_enc(string $k): string {
+    $v = ini_get('iconv.' . $k);
+    if ($v === '' || $v === false) { $v = ini_get('default_charset'); }
+    return $v === '' || $v === false ? 'UTF-8' : $v;
+}
+function iconv_set_encoding(string $type, string $encoding): bool {
+    $t = strtolower($type);
+    if (!in_array($t, ['input_encoding', 'output_encoding', 'internal_encoding'], true)) { return false; }
+    if (strlen($encoding) > 64) {
+        \__warning_from_caller('iconv_set_encoding(): Encoding parameter exceeds the maximum allowed length of 64 characters');
+        return false;
+    }
+    if ($encoding !== '') { \__deprecated_from_caller('iconv_set_encoding(): Use of iconv.' . $t . ' is deprecated'); }
+    return ini_set('iconv.' . $t, $encoding) !== false;
 }

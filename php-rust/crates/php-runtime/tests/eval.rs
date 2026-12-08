@@ -281,7 +281,7 @@ fn match_strict_and_multi_condition() {
 fn match_unhandled_is_fatal() {
     let o = run_source(b"t.php", b"<?php echo match (5) { 1 => 'a' };").expect("lowers");
     match o.fatal {
-        Some(PhpError::Error(m)) => assert_eq!(m, "Unhandled match case 5"),
+        Some(PhpError::Thrown(Zval::Object(o))) => assert_eq!(o.borrow().class_name.as_bytes(), b"UnhandledMatchError"),
         other => panic!("expected UnhandledMatchError, got {other:?}"),
     }
 }
@@ -4707,10 +4707,8 @@ fn fetchdim_guard_float_key_deprecation_survives() {
         out(r#"<?php $a = [9 => 'nine']; echo $a[9.5];"#),
         "\nDeprecated: Implicit conversion from float 9.5 to int loses precision in t.php on line 1\nnine"
     );
-    // Coalesce keeps phpr's DOCUMENTED silent funnel (read_dim_nullable;
-    // residual divergence from 8.5's coalesce deprecation — pre-existing,
-    // pinned so the guard can't change it either way).
-    assert_eq!(out(r#"<?php $a = [9 => 'nine']; echo $a[9.5] ?? 'D';"#), "nine");
+    // Coalesce raises the same deprecation (8.5, oracle-identical).
+    assert_eq!(out(r#"<?php $a = [9 => 'nine']; echo $a[9.5] ?? 'D';"#), "\nDeprecated: Implicit conversion from float 9.5 to int loses precision in t.php on line 1\nnine");
     // An exact float key resolves (silently) to the int slot.
     assert_eq!(out(r#"<?php $a = [9 => 'nine']; echo $a[9.0];"#), "nine");
 }

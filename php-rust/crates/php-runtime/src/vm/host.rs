@@ -230,7 +230,7 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_iterator_to_array(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let src = args.first().cloned().unwrap_or(Zval::Null);
         let preserve = args.get(1).is_none_or(|v| convert::to_bool(v, &mut self.diags));
-        let pairs = self.iter_pairs(src)?;
+        let pairs = self.iter_pairs_skip(src, if preserve { 0 } else { iter_mode::SKIP_KEY })?;
         let mut out = PhpArray::new();
         for (k, v) in pairs {
             if preserve {
@@ -244,7 +244,7 @@ impl<'m> super::Vm<'m> {
     /// `iterator_count(iterable $it): int` (step 56b).
     pub(super) fn ho_iterator_count(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let src = args.first().cloned().unwrap_or(Zval::Null);
-        Ok(Zval::Long(self.iter_pairs(src)?.len() as i64))
+        Ok(Zval::Long(self.iter_pairs_skip(src, iter_mode::SKIP_ALL)?.len() as i64))
     }
     /// `json_encode($value, $flags = 0)` (step 56c): first normalise the value so
     /// every `JsonSerializable` object is replaced by its `jsonSerialize()` result
@@ -458,26 +458,6 @@ impl<'m> super::Vm<'m> {
         };
         Ok(Zval::Str(PhpStr::new(msg.to_vec())))
     }
-    /// `assert($assertion, $description = null)`: when `$assertion` is falsy,
-    /// throw (the engine default `assert.exception=1`). A `Throwable` description
-    /// is rethrown as-is; any other description (including the source text the
-    /// lowerer injects for `assert($expr)`) becomes the `AssertionError` message.
-    /// A truthy assertion returns `true`.
-    pub(super) fn ho_assert(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let assertion = args.first().cloned().unwrap_or(Zval::Null);
-        if convert::to_bool(&assertion, &mut self.diags) {
-            return Ok(Zval::Bool(true));
-        }
-        match args.get(1) {
-            // A Throwable description is thrown unchanged.
-            Some(obj @ Zval::Object(_)) => Err(PhpError::Thrown(obj.clone())),
-            Some(desc) => {
-                let msg = convert::to_zstr_cast(desc, &mut self.diags).as_bytes().to_vec();
-                self.throw_assertion_error(&msg)
-            }
-            None => self.throw_assertion_error(b"assert()"),
-        }
-    }
     /// `ob_start($callback = null, $chunk_size = 0, $flags = ...)`: push a new
     /// output buffer. Subsequent output is captured into it until a matching
     /// `ob_get_clean`/`ob_end_*`. The optional callback is invoked with the
@@ -582,7 +562,7 @@ impl<'m> super::Vm<'m> {
     /// counts as a *user* handler (type 1/flags 113). No callback → the
     /// default handler; "ob_gzhandler" reports as internal, like PHP's
     /// zlib-aliased handler.
-    fn ob_handler_status_name(&self, cb: Option<&Zval>) -> (Vec<u8>, bool) {
+    pub(super) fn ob_handler_status_name(&self, cb: Option<&Zval>) -> (Vec<u8>, bool) {
         let Some(cb) = cb else { return (b"default output handler".to_vec(), false) };
         match cb.deref_clone() {
             Zval::Str(s) => {
@@ -819,13 +799,12 @@ impl<'m> super::Vm<'m> {
             }
             return Ok(Zval::Null);
         }
-        let (err_code, err_msg) = match crate::json::parse_depth(&json, depth.min(u32::MAX as i64) as u32) {
+        let (err_code, err_msg) = match crate::json::parse_opts(&json, depth.min(u32::MAX as i64) as u32, flags & 2 != 0) {
             Ok(j) => {
                 self.json_last_error = 0; // JSON_ERROR_NONE
                 return self.vm_json_to_zval(&j, assoc);
             }
-            Err(crate::json::JsonError::Depth) => (1, "Maximum stack depth exceeded"),
-            Err(crate::json::JsonError::Syntax) => (4, "Syntax error"),
+            Err(e) => e.code_msg(),
         };
         self.json_last_error = err_code;
         if flags & 4_194_304 != 0 {
@@ -897,12 +876,8 @@ impl<'m> super::Vm<'m> {
                 self.json_last_error = 0; // JSON_ERROR_NONE
                 Ok(Zval::Bool(true))
             }
-            Err(crate::json::JsonError::Depth) => {
-                self.json_last_error = 1; // JSON_ERROR_DEPTH
-                Ok(Zval::Bool(false))
-            }
-            Err(crate::json::JsonError::Syntax) => {
-                self.json_last_error = 4; // JSON_ERROR_SYNTAX
+            Err(e) => {
+                self.json_last_error = e.code_msg().0;
                 Ok(Zval::Bool(false))
             }
         }
@@ -1106,6 +1081,7 @@ impl<'m> super::Vm<'m> {
                 _ => None,
             };
             if let Some(name) = target {
+                if name == b"this" && extr_type == EXTR_OVERWRITE { return Err(PhpError::Error("Cannot re-assign $this".to_string())); } // php_extract_overwrite
                 if Self::is_valid_php_label(&name) && name != b"this" && name != b"GLOBALS" {
                     self.var_dyn_write(top, &name, value)?;
                     count += 1;
@@ -1484,6 +1460,12 @@ impl<'m> super::Vm<'m> {
                 args.len()
             )));
         }
+        for i in args.len() - n_callbacks..args.len() { // ZPP "+f(f)": comparators are checked before the arrays
+            let cb = args[i].deref_clone();
+            if let Some(r) = (!matches!(cb, Zval::Closure(_))).then(|| self.callback_reason(&cb)).flatten() {
+                return Err(PhpError::TypeError(format!("{name}(): Argument #{} must be a valid callback, {r}", i + 1)));
+            }
+        }
         // Peel off the comparators from the end: the last is the key comparator
         // when the key uses USER, otherwise the value comparator; a second one
         // (the `_uassoc` forms) is always the value comparator.
@@ -1835,7 +1817,7 @@ impl<'m> super::Vm<'m> {
     /// (The legacy case-insensitive third argument was removed in PHP 8.)
     pub(super) fn ho_define(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(name_arg) = args.first() else {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "define() expects at least 2 arguments, 0 given".to_string(),
             ));
         };
@@ -1848,7 +1830,7 @@ impl<'m> super::Vm<'m> {
             )));
             return Ok(Zval::Bool(false));
         }
-        self.constants.insert(cname, value);
+        self.user_consts.push(cname.clone()); self.constants.insert(cname, value);
         Ok(Zval::Bool(true))
     }
     /// `defined($name)` (B3): whether `name` is a known user or engine constant.
@@ -1864,15 +1846,16 @@ impl<'m> super::Vm<'m> {
     /// constant, else the catchable "Undefined constant" `Error`.
     pub(super) fn ho_constant(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(name_arg) = args.first() else {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "constant() expects exactly 1 argument, 0 given".to_string(),
             ));
         };
         let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec();
-        if let Some(v) = self.constants.get(&cname) {
-            return Ok(v.clone());
+        if let Some(v) = self.constants.get(&cname).cloned() {
+            self.deprecated_global_const(&cname)?; return Ok(v);
         }
         if let Some(z) = crate::lower::resolve_constant(&cname).and_then(const_literal_to_zval) {
+            if let Some(m) = crate::lower::deprecated_const_msg(&cname) { self.diags.push(Diag::Deprecated(m)); }
             return Ok(z);
         }
         // `constant("Class::CONST")`: resolve the class constant through the
@@ -1880,12 +1863,18 @@ impl<'m> super::Vm<'m> {
         // class's context (the thunk ref is `'m`, so it survives `&mut self`).
         self.class_const_class_autoload(&cname);
         if let Some((decl, idx)) = self.class_const_ref(&cname) {
-            let thunk: &'m Func = &self.classes[decl].consts[idx].func;
+            let thunk: &'m Func = &self.classes[decl].consts[idx].func; self.deprecated_class_const(decl, idx)?;
             return self.run_value_thunk(thunk, Some(decl));
         }
         // `constant("Enum::Case")` materialises the case singleton.
         if let Some((cid, ci)) = self.enum_case_ref(&cname) {
             return Ok(Zval::Object(self.enum_case(cid, ci as u32)));
+        }
+        if let Some(p) = cname.windows(2).position(|w| w == b"::") {
+            if let Some(t) = self.declared_trait(&cname[..p]) {
+                let n = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+                return Err(PhpError::Error(format!("Cannot access trait constant {}::{} directly", n(&t), n(&cname[p + 2..]))));
+            }
         }
         Err(PhpError::Error(format!(
             "Undefined constant \"{}\"",
@@ -1905,7 +1894,8 @@ impl<'m> super::Vm<'m> {
         let callee = callee.deref_clone();
         // `call_user_func` always passes by value, so every by-ref parameter warns.
         self.warn_trampoline_byref(&callee, argv.len(), &[])?;
-        self.call_callable_site(callee, argv)
+        self.callable_kw_deprecation(&callee)?;
+        self.call_callable_site(callee.clone(), argv).map_err(|e| self.callback_err(e, &callee, "call_user_func"))
     }
     /// `call_user_func_array($callable, $args)`: the second argument is an array
     /// whose *values* become the positional arguments (string-keyed named
@@ -1939,8 +1929,10 @@ impl<'m> super::Vm<'m> {
                 )))
             }
         };
+        if let Some(r) = self.cufa_named(&callee, &args[1])? { return Ok(r); }
         self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
-        self.call_callable_site(callee, argv)
+        self.callable_kw_deprecation(&callee)?;
+        self.call_callable_site(callee.clone(), argv).map_err(|e| self.callback_err(e, &callee, "call_user_func_array"))
     }
     /// `array_map($callback, ...$arrays)` (Session C): a single array preserves
     /// keys; several arrays re-index 0..max and pass one element from each per row
@@ -1948,12 +1940,10 @@ impl<'m> super::Vm<'m> {
     /// identity). Mirrors `eval::ho_array_map`, calling via `call_callable`.
     pub(super) fn ho_array_map(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         if args.len() < 2 {
-            return Err(PhpError::ArgumentCountError(format!(
-                "array_map() expects at least 2 arguments, {} given",
-                args.len()
-            )));
+            return Err(PhpError::ArgumentCountError(format!("array_map() expects at least 2 arguments, {} given", args.len())));
         }
         let cb = args[0].deref_clone();
+        self.check_cb(Some(&cb), "array_map", 1, true)?;
         let null_cb = matches!(cb, Zval::Null);
         let mut arrays = Vec::with_capacity(args.len() - 1);
         for (i, a) in args[1..].iter().enumerate() {
@@ -2046,10 +2036,9 @@ impl<'m> super::Vm<'m> {
     /// (`ARRAY_FILTER_USE_BOTH` = 1). Mirrors `eval::ho_array_filter`.
     pub(super) fn ho_array_filter(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(first) = args.first() else {
-            return Err(PhpError::ArgumentCountError(
-                "array_filter() expects at least 1 argument, 0 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("array_filter() expects at least 1 argument, 0 given".to_string()));
         };
+        if matches!(args.first().map(Zval::deref_clone), Some(Zval::Array(_))) { self.check_cb(args.get(1), "array_filter", 2, true)?; }
         let arr = match first.deref_clone() {
             Zval::Array(a) => a,
             other => {
@@ -2175,11 +2164,9 @@ impl<'m> super::Vm<'m> {
     /// carry. (The evaluator has no `array_reduce`, so this is pure VM gain.)
     pub(super) fn ho_array_reduce(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         if args.len() < 2 {
-            return Err(PhpError::ArgumentCountError(format!(
-                "array_reduce() expects at least 2 arguments, {} given",
-                args.len()
-            )));
+            return Err(PhpError::ArgumentCountError(format!("array_reduce() expects at least 2 arguments, {} given", args.len())));
         }
+        if matches!(args.first().map(Zval::deref_clone), Some(Zval::Array(_))) { self.check_cb(args.get(1), "array_reduce", 2, false)?; }
         let arr = match args[0].deref_clone() {
             Zval::Array(a) => a,
             other => {
@@ -2537,7 +2524,7 @@ impl<'m> super::Vm<'m> {
         if self.first_arg_is_trait_name(&args) {
             return Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_parents")) else {
+        let Some(cid) = self.class_arg_or_warn(args.into_iter().next(), "class_parents")? else {
             return Ok(Zval::Bool(false));
         };
         let mut arr = php_types::PhpArray::new();
@@ -2556,8 +2543,8 @@ impl<'m> super::Vm<'m> {
     fn first_arg_is_trait_name(&self, args: &[Zval]) -> bool {
         let Some(Zval::Str(s)) = args.first().map(|a| a.deref_clone()) else { return false };
         let raw = s.as_bytes();
-        let want = raw.strip_prefix(b"\\").unwrap_or(raw).to_ascii_lowercase();
-        self.seed_traits.iter().any(|(_, t)| t.name.to_ascii_lowercase() == want)
+        let want = raw.strip_prefix(b"\\").unwrap_or(raw);
+        self.seed_traits.iter().any(|(_, t)| t.name.eq_ignore_ascii_case(want))
     }
     /// `class_implements($object_or_class)` — every interface the class implements,
     /// transitively (its own and its ancestors', plus interfaces those interfaces
@@ -2582,18 +2569,15 @@ impl<'m> super::Vm<'m> {
             }
             return Ok(Zval::Array(Rc::new(arr)));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_implements")) else {
+        let Some(cid) = self.class_arg_or_warn(args.into_iter().next(), "class_implements")? else {
             return Ok(Zval::Bool(false));
         };
         let mut arr = php_types::PhpArray::new();
         let mut seen: HashSet<ClassId> = HashSet::default();
-        let mut klass = Some(cid);
-        while let Some(c) = klass {
-            let ifaces = self.classes[c].interfaces.clone();
-            for i in ifaces {
-                self.collect_iface(i, &mut arr, &mut seen);
-            }
-            klass = self.classes[c].parent;
+        for i in self.zend_iface_order(cid) {
+            seen.insert(i);
+            let name = self.classes[i].name.to_vec();
+            arr.insert(Key::Str(PhpStr::new(name.clone())), Zval::Str(PhpStr::new(name)));
         }
         // A class with a resolvable `__toString` auto-implements `Stringable`
         // (step 24-1), even without an explicit `implements` — mirroring
@@ -2640,7 +2624,7 @@ impl<'m> super::Vm<'m> {
         if args.first().and_then(Self::engine_special_class_name).is_some() {
             return Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_uses"))
+        let Some(cid) = self.class_arg_or_warn(args.into_iter().next(), "class_uses")?
         else {
             return Ok(Zval::Bool(false));
         };
@@ -3017,10 +3001,9 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_register_shutdown_function(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let mut it = args.into_iter();
         let Some(cb) = it.next() else {
-            return Err(PhpError::ArgumentCountError(
-                "register_shutdown_function() expects at least 1 argument, 0 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("register_shutdown_function() expects at least 1 argument, 0 given".to_string()));
         };
+        self.check_cb(Some(&cb), "register_shutdown_function", 1, false)?;
         let bound: Vec<Zval> = it.map(|a| a.deref_clone()).collect();
         self.shutdown_fns.push((cb.deref_clone(), bound));
         Ok(Zval::Null)
@@ -3243,12 +3226,18 @@ impl<'m> super::Vm<'m> {
                 "method_exists() expects exactly 2 arguments".to_string(),
             ));
         };
+        if matches!(a0.deref_clone(), Zval::Closure(_)) || matches!(a0.deref_clone(), Zval::Str(s) if s.as_bytes().strip_prefix(b"\\").unwrap_or(s.as_bytes()).eq_ignore_ascii_case(b"Closure")) {
+            let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
+            let m = m.as_bytes();
+            return Ok(Zval::Bool([&b"__invoke"[..], b"bind", b"bindTo", b"call", b"fromCallable", b"getCurrent"].iter().any(|n| m.eq_ignore_ascii_case(n))));
+        }
         let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else {
             return Ok(Zval::Bool(false));
         };
         let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
         // Abstract/interface-declared methods exist in Zend's function table
         // even without a body — the reflect walk covers them.
+        if let Some((_, decl, _)) = self.find_method_reflect(cid, m.as_bytes()) { if super::host_reflect::prelude_helper_method(&self.classes[decl].file, m.as_bytes()) { return Ok(Zval::Bool(false)); } }
         Ok(Zval::Bool(
             resolve_method_runtime(&self.classes, cid, m.as_bytes()).is_some()
                 || self.find_method_reflect(cid, m.as_bytes()).is_some(),
@@ -3315,11 +3304,13 @@ impl<'m> super::Vm<'m> {
                 "preg_replace_callback() expects at least 3 arguments".to_string(),
             ));
         }
+        // Array pattern / subject forms (vm/preg_cb.rs).
+        if let Some(r) = self.preg_cb_arrays(&args)? { return Ok(r); }
         let pat = convert::to_zstr_cast(&args[0].deref_clone(), &mut self.diags).as_bytes().to_vec();
         let callback = args[1].deref_clone();
         let subject =
             convert::to_zstr_cast(&args[2].deref_clone(), &mut self.diags).as_bytes().to_vec();
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_replace_callback", &pat) else {
             return Ok((Zval::Null, Zval::Long(0)));
         };
         // Byte-true subject handling: an invalid-UTF-8 subject fails a /u
@@ -3332,6 +3323,7 @@ impl<'m> super::Vm<'m> {
         };
         let latin1 = txt.is_latin1();
         let subj = txt.as_str().to_owned();
+        let flags = args.get(5).map_or(0, |v| convert::to_long_cast(&v.deref_clone(), &mut self.diags)); // OFFSET_CAPTURE / UNMATCHED_AS_NULL
         // Collect (range, match-array) up front so the regex borrow of `subj` ends
         // before we re-enter the VM via the callback.
         let hits: Vec<(usize, usize, Zval)> = re
@@ -3345,7 +3337,7 @@ impl<'m> super::Vm<'m> {
                     let m0 = caps.get(0).expect("match has group 0");
                     (m0.start, m0.end)
                 };
-                (s0, e0, crate::preg::captures_array(&re, caps, 0))
+                (s0, e0, crate::preg::captures_array(&re, caps, flags))
             })
             .collect();
         // `$limit`: maximum replacements; negative = unlimited (default -1),
@@ -3537,7 +3529,7 @@ impl<'m> super::Vm<'m> {
         let mut pairs = Vec::with_capacity(pats.len());
         let mut any_unicode = false;
         for (i, p) in pats.iter().enumerate() {
-            let Some(re) = self.preg_compile(p) else {
+            let Some(re) = self.preg_compile("preg_replace", p) else {
                 return Ok((Zval::Null, Zval::Long(0)));
             };
             any_unicode |= crate::preg::pattern_is_unicode(p);
@@ -3651,7 +3643,7 @@ impl<'m> super::Vm<'m> {
             None => 0,
         };
         let invert = flags & 1 != 0; // PREG_GREP_INVERT
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_grep", &pat) else {
             return Ok(Zval::Bool(false));
         };
         let entries: Vec<(Key, Zval)> =
@@ -3780,7 +3772,7 @@ impl<'m> super::Vm<'m> {
             Some(a) => convert::to_long_cast(&a.deref_clone(), &mut self.diags),
             None => 0,
         };
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_split", &pat) else {
             return Ok(Zval::Bool(false));
         };
         let no_empty = flags & 1 != 0;
@@ -4078,7 +4070,7 @@ impl<'m> super::Vm<'m> {
         let pat = pat_z.as_bytes();
         let subject_z = convert::to_zstr_cast(&args[1].deref_clone(), &mut self.diags);
         let subject = subject_z.as_bytes();
-        let Some(re) = self.preg_compile(pat) else {
+        let Some(re) = self.preg_compile("preg_match", pat) else {
             return Ok((Zval::Bool(false), Zval::Null));
         };
         let flags = match args.get(3) {
@@ -4134,7 +4126,7 @@ impl<'m> super::Vm<'m> {
         let pat = convert::to_zstr_cast(&args[0].deref_clone(), &mut self.diags).as_bytes().to_vec();
         let subject =
             convert::to_zstr_cast(&args[1].deref_clone(), &mut self.diags).as_bytes().to_vec();
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile("preg_match_all", &pat) else {
             return Ok((Zval::Bool(false), Zval::Null));
         };
         let flags = match args.get(3) {
@@ -4252,7 +4244,13 @@ impl<'m> super::Vm<'m> {
                 return Ok(Zval::Bool(true));
             }
             self.last_error = Some((level, msg.clone(), line));
-            return Err(PhpError::Error(message));
+            // A bailout, not a throwable: no `catch`, no `finally`.
+            let top = self.frames.len() - 1;
+            let file = self.frame_file(top).to_vec().into_boxed_slice();
+            self.record_native_frame(top, b"trigger_error", &args);
+            let trace = String::from_utf8_lossy(&self.capture_trace().1).into_owned();
+            self.native_frame = None;
+            return Err(PhpError::FatalAt { msg: message, file, line, trace });
         }
         // Flush any pending built-in diagnostics, then route this user diagnostic
         // through the shared chokepoint so a `set_error_handler` callback sees it.
@@ -4293,7 +4291,7 @@ impl<'m> super::Vm<'m> {
     /// `set_exception_handler($callable)` (Session 1b): install a top-level handler
     /// for uncaught throwables; returns the previously-active handler (or null).
     pub(super) fn ho_set_exception_handler(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let prev = self.exception_handlers.last().cloned();
+        let prev = self.exception_handlers.last().cloned().filter(|h| !matches!(h, Zval::Undef));
         let handler = args.into_iter().next().unwrap_or(Zval::Null);
         self.exception_handlers.push(handler);
         Ok(prev.unwrap_or(Zval::Null))
@@ -4333,7 +4331,7 @@ impl<'m> super::Vm<'m> {
     /// `get_exception_handler(): ?callable` (8.5): the current top-level exception
     /// handler, or `null`.
     pub(super) fn ho_get_exception_handler(&mut self) -> Result<Zval, PhpError> {
-        Ok(self.exception_handlers.last().cloned().unwrap_or(Zval::Null))
+        Ok(self.exception_handlers.last().cloned().filter(|h| !matches!(h, Zval::Undef)).unwrap_or(Zval::Null))
     }
     /// `serialize($value)`: the pure formatter (php-builtins) does the encoding;
     /// this host wrapper first runs the object hooks (`__serialize`/`__sleep`)
@@ -4357,13 +4355,16 @@ impl<'m> super::Vm<'m> {
                     }
                     seen.push(addr);
                     let b = orc.borrow();
-                    if crate::vm::is_opaque_handle_class(b.class_name.as_bytes()) {
-                        return Some(String::from_utf8_lossy(b.class_name.as_bytes()).into_owned());
+                    let cn = b.class_name.as_bytes();
+                    // Anonymous classes are ZEND_ACC_NOT_SERIALIZABLE too (named up to the NUL).
+                    if crate::vm::is_opaque_handle_class(cn) || cn.eq_ignore_ascii_case(b"SensitiveParameterValue") || cn.windows(11).any(|w| w == b"@anonymous\0") {
+                        return Some(String::from_utf8_lossy(cn.split(|&c| c == 0).next().unwrap_or(cn)).into_owned());
                     }
                     let vals: Vec<Zval> = b.props.iter().map(|(_, val)| val.clone()).collect();
                     drop(b);
                     vals.iter().find_map(|val| find_opaque_in_graph(val, seen))
                 }
+                Zval::Closure(_) | Zval::Generator(_) | Zval::WeakHandle(_) => Some(match v { Zval::Closure(_) => "Closure", Zval::Generator(_) => "Generator", _ => "WeakReference" }.into()),
                 _ => None,
             }
         }
@@ -4376,7 +4377,7 @@ impl<'m> super::Vm<'m> {
         // Opaque handle classes (GdImage) refuse serialization anywhere in the
         // value graph, like their internal PHP counterparts.
         if let Some(cls) = find_opaque_in_graph(&v, &mut Vec::new()) {
-            let msg = format!("Serialization of '{}' is not allowed", cls);
+            let msg = format!("Serialization of '{}' is not allowed", cls); self.record_native_frame(self.frames.len() - 1, b"serialize", &args);
             if let Some(cid) = self.class_index.get(&b"exception"[..]).copied() {
                 let obj = self.synthesize_throwable(cid, &msg)?;
                 return Err(PhpError::Thrown(obj));
@@ -4452,8 +4453,10 @@ impl<'m> super::Vm<'m> {
             let mut outer = PhpArray::new();
             for bt in frames {
                 let mut e = PhpArray::new();
-                e.insert(k.k_file.clone(), Zval::Str(bt.file));
-                e.insert(k.k_line.clone(), Zval::Long(bt.line as i64));
+                if !bt.internal {
+                    e.insert(k.k_file.clone(), Zval::Str(bt.file));
+                    e.insert(k.k_line.clone(), Zval::Long(bt.line as i64));
+                }
                 e.insert(k.k_function.clone(), Zval::Str(bt.function));
                 if let Some(cls) = bt.class {
                     e.insert(k.k_class.clone(), Zval::Str(cls));
@@ -4499,7 +4502,11 @@ impl<'m> super::Vm<'m> {
                 .map(format_bt_arg)
                 .collect::<Vec<_>>()
                 .join(", ");
-            s.push_str(&format!("#{n} {file}({}): {callee}({argstr})\n", bt.line));
+            if bt.internal {
+                s.push_str(&format!("#{n} [internal function]: {callee}({argstr})\n"));
+            } else {
+                s.push_str(&format!("#{n} {file}({}): {callee}({argstr})\n", bt.line));
+            }
         }
         // Flush pending diagnostics first so the trace lands in output order, then
         // append to both streams (this is ordinary output, like an echo).
@@ -4786,7 +4793,7 @@ impl<'m> super::Vm<'m> {
         // wrapper keys appear depends on HOW it was opened: fopen("compress.
         // zlib://…") keeps the wrapper spec as its uri → wrapper_type ZLIB + uri;
         // gzopen(path) has a plain uri → PHP omits wrapper_type and uri entirely.
-        let is_gz = s.eof_on_exhaust || matches!(s.backend, StreamBackend::GzFile { .. });
+        let is_gz = s.eof_on_exhaust || matches!(s.backend, StreamBackend::GzFile { .. }); let piped = matches!(s.backend, StreamBackend::ChildStdin(_) | StreamBackend::ChildStdout(_) | StreamBackend::ChildStderr(_)); // pipes: no wrapper/uri
         let (stream_type, seekable) = if is_gz {
             ("ZLIB", true)
         } else {
@@ -4816,7 +4823,7 @@ impl<'m> super::Vm<'m> {
         arr.insert(Key::from_bytes(b"timed_out"), Zval::Bool(false));
         arr.insert(Key::from_bytes(b"blocked"), Zval::Bool(true));
         arr.insert(Key::from_bytes(b"eof"), Zval::Bool(s.eof));
-        if !is_gz || via_zlib_wrapper {
+        if (!is_gz || via_zlib_wrapper) && !piped {
             arr.insert(
                 Key::from_bytes(b"wrapper_type"),
                 Zval::Str(PhpStr::new(wrapper.as_bytes().to_vec())),
@@ -4826,10 +4833,13 @@ impl<'m> super::Vm<'m> {
             Key::from_bytes(b"stream_type"),
             Zval::Str(PhpStr::new(stream_type.as_bytes().to_vec())),
         );
-        arr.insert(Key::from_bytes(b"mode"), Zval::Str(PhpStr::new(s.mode.clone())));
+        let mode = if s.uri.starts_with(b"php://memory") || s.uri.starts_with(b"php://temp") { // temp-stream modes (strpbrk "wa+")
+            if s.mode.contains(&b'a') { b"a+b".to_vec() } else if s.mode.iter().any(|c| matches!(c, b'w' | b'+')) { b"w+b".to_vec() } else { b"rb".to_vec() }
+        } else { s.mode.clone() };
+        arr.insert(Key::from_bytes(b"mode"), Zval::Str(PhpStr::new(mode)));
         arr.insert(Key::from_bytes(b"unread_bytes"), Zval::Long(0));
         arr.insert(Key::from_bytes(b"seekable"), Zval::Bool(seekable));
-        if !is_gz || via_zlib_wrapper {
+        if (!is_gz || via_zlib_wrapper) && !piped {
             arr.insert(Key::from_bytes(b"uri"), Zval::Str(PhpStr::new(s.uri.clone())));
         }
         Ok(Zval::Array(Rc::new(arr)))
@@ -4917,7 +4927,7 @@ impl<'m> super::Vm<'m> {
         use std::os::unix::ffi::OsStrExt;
         use std::process::{Command, Stdio};
         let Some(cmd_arg) = args.first() else {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "shell_exec() expects exactly 1 argument, 0 given".to_string(),
             ));
         };
@@ -5427,7 +5437,7 @@ impl<'m> super::Vm<'m> {
     /// raises (`Argument #1 ($command) must not be empty`).
     fn shell_command_arg(&mut self, args: &[Zval], func: &str) -> Result<Vec<u8>, PhpError> {
         let Some(v) = args.first() else {
-            return Err(PhpError::Error(format!(
+            return Err(PhpError::ArgumentCountError(format!(
                 "{func}() expects at least 1 argument, 0 given"
             )));
         };
@@ -5582,7 +5592,7 @@ impl<'m> super::Vm<'m> {
                     return Ok((Zval::Bool(false), empty_pipes));
                 };
                 use std::os::unix::ffi::OsStrExt;
-                command = std::process::Command::new(std::ffi::OsStr::from_bytes(first));
+                command = super::proc_env::program_command(first, super::proc_env::env_given(&args));
                 for a in &argv[1..] {
                     command.arg(std::ffi::OsStr::from_bytes(a));
                 }
@@ -5661,20 +5671,7 @@ impl<'m> super::Vm<'m> {
             command.current_dir(std::ffi::OsStr::from_bytes(cwd.as_bytes()));
         }
         if let Some(Zval::Array(env)) = args.get(4).map(|v| v.deref_clone()) {
-            // PHP: a non-null $env_vars REPLACES the environment.
-            command.env_clear();
-            for (k, v) in env.iter() {
-                let key = match k {
-                    Key::Str(s) => s.as_bytes().to_vec(),
-                    Key::Int(i) => i.to_string().into_bytes(),
-                };
-                let val = convert::to_zstr_cast(&v.deref_clone(), &mut self.diags);
-                use std::os::unix::ffi::OsStrExt;
-                command.env(
-                    std::ffi::OsStr::from_bytes(&key),
-                    std::ffi::OsStr::from_bytes(val.as_bytes()),
-                );
-            }
+            super::proc_env::apply_env(&mut command, &env, &mut self.diags);
         }
         let mut child = match command.spawn() {
             Ok(c) => c,
@@ -7041,10 +7038,17 @@ impl<'m> super::Vm<'m> {
     /// variants, so the call goes through [`Self::run_value_builtin`] for the
     /// faithful rendered-stream interleaving.
     pub(super) fn ho_format(&mut self, name: &[u8], args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let mut argv = Vec::with_capacity(args.len());
-        for a in args {
-            argv.push(self.format_resolve_objects(a)?);
-        }
+        // A scalar argument resolves to itself (format_resolve_objects is
+        // deref_clone + identity): all-scalar calls skip the rebuild.
+        let argv = if args.iter().all(|a| !matches!(a, Zval::Object(_) | Zval::Array(_) | Zval::Ref(_))) {
+            args
+        } else {
+            let mut argv = Vec::with_capacity(args.len());
+            for a in args {
+                argv.push(self.format_resolve_objects(a)?);
+            }
+            argv
+        };
         let f = match self.registry.get(name) {
             Some(Builtin::Value(f)) => *f,
             _ => return Err(undefined_builtin(name)),
@@ -7092,7 +7096,7 @@ impl<'m> super::Vm<'m> {
                 }
             }
             [] => {
-                return Err(PhpError::Error(
+                return Err(PhpError::ArgumentCountError(
                     "implode() expects at least 1 argument, 0 given".to_string(),
                 ))
             }
@@ -7130,11 +7134,10 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_array_walk(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let mut it = rest.into_iter();
         let Some(callback) = it.next() else {
-            return Err(PhpError::ArgumentCountError(
-                "array_walk() expects at least 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("array_walk() expects at least 2 arguments, 1 given".to_string()));
         };
         let callback = callback.deref_clone();
+        if self.slot_arrayish(slot, true) { self.check_cb(Some(&callback), "array_walk", 2, false)?; }
         let extra = it.next().map(|e| e.deref_clone());
         let by_ref = self.callable_first_by_ref(&callback);
         let top = self.frames.len() - 1;
@@ -7225,11 +7228,10 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_array_walk_recursive(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let mut it = rest.into_iter();
         let Some(callback) = it.next() else {
-            return Err(PhpError::ArgumentCountError(
-                "array_walk_recursive() expects at least 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("array_walk_recursive() expects at least 2 arguments, 1 given".to_string()));
         };
         let callback = callback.deref_clone();
+        if self.slot_arrayish(slot, true) { self.check_cb(Some(&callback), "array_walk_recursive", 2, false)?; }
         let extra = it.next().map(|e| e.deref_clone());
         let by_ref = self.callable_first_by_ref(&callback);
         let top = self.frames.len() - 1;
@@ -7254,11 +7256,10 @@ impl<'m> super::Vm<'m> {
     /// writes the sorted result back, so no slot borrow is held across a callback.
     pub(super) fn ho_usort(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(cmp) = rest.into_iter().next() else {
-            return Err(PhpError::ArgumentCountError(
-                "usort() expects exactly 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("usort() expects exactly 2 arguments, 1 given".to_string()));
         };
         let cmp = cmp.deref_clone();
+        if self.slot_arrayish(slot, false) { self.check_cb(Some(&cmp), "usort", 2, false)?; } // zpp order: $array first
         let top = self.frames.len() - 1;
         let values: Vec<Zval> = match self.frames[top].slots[slot as usize].deref_clone() {
             Zval::Array(a) => a.iter().map(|(_, v)| v.deref_clone()).collect(),
@@ -7286,11 +7287,10 @@ impl<'m> super::Vm<'m> {
     /// `true`. Mirrors `usort`'s slot handling and stable merge sort.
     pub(super) fn ho_uasort(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(cmp) = rest.into_iter().next() else {
-            return Err(PhpError::ArgumentCountError(
-                "uasort() expects exactly 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("uasort() expects exactly 2 arguments, 1 given".to_string()));
         };
         let cmp = cmp.deref_clone();
+        if self.slot_arrayish(slot, false) { self.check_cb(Some(&cmp), "uasort", 2, false)?; } // zpp order: $array first
         let top = self.frames.len() - 1;
         // Each item carries (compare-value, key, value); `uasort` compares the value.
         let pairs: Vec<(Zval, Key, Zval)> =
@@ -7326,11 +7326,10 @@ impl<'m> super::Vm<'m> {
     /// string keys as string). Returns `true`.
     pub(super) fn ho_uksort(&mut self, slot: Slot, rest: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(cmp) = rest.into_iter().next() else {
-            return Err(PhpError::ArgumentCountError(
-                "uksort() expects exactly 2 arguments, 1 given".to_string(),
-            ));
+            return Err(PhpError::ArgumentCountError("uksort() expects exactly 2 arguments, 1 given".to_string()));
         };
         let cmp = cmp.deref_clone();
+        if self.slot_arrayish(slot, false) { self.check_cb(Some(&cmp), "uksort", 2, false)?; } // zpp order: $array first
         let top = self.frames.len() - 1;
         // Compare the key (materialised as a Zval), keep key and value together.
         let pairs: Vec<(Zval, Key, Zval)> =
@@ -7398,7 +7397,8 @@ impl<'m> super::Vm<'m> {
                 let _ = self.resolve_class_autoload(&name)?;
             }
         }
-        let ok = if syntax_only { Self::callable_syntax_only(&v) } else { self.is_value_callable(&v) };
+        // Syntax-only still asks an object's get_closure handler (`__invoke`).
+        let ok = if syntax_only { Self::callable_syntax_only(&v) || (matches!(v, Zval::Object(_)) && self.is_value_callable(&v)) } else { self.is_value_callable(&v) };
         Ok(Zval::Bool(ok))
     }
 
@@ -7409,7 +7409,7 @@ impl<'m> super::Vm<'m> {
             Zval::Array(a) => {
                 a.len() == 2
                     && a.get(&Key::Int(0))
-                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_)))
+                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_) | Zval::Closure(_)))
                     && a.get(&Key::Int(1)).is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_)))
             }
             Zval::Ref(r) => Self::callable_syntax_only(&r.borrow()),
@@ -7447,6 +7447,8 @@ impl<'m> super::Vm<'m> {
                 n.extend_from_slice(b"::__invoke");
                 n
             }
+            Zval::Generator(_) => b"Generator::__invoke".to_vec(),
+            Zval::WeakHandle(_) => b"WeakReference::__invoke".to_vec(),
             Zval::Array(a) => {
                 if a.len() == 2 {
                     if let (Some(c), Some(Zval::Str(m))) = (
@@ -7456,6 +7458,8 @@ impl<'m> super::Vm<'m> {
                         let cls = match &c {
                             Zval::Str(cs) => Some(cs.as_bytes().to_vec()),
                             Zval::Object(o) => Some(o.borrow().class_name.as_bytes().to_vec()),
+                            Zval::Closure(_) => Some(b"Closure".to_vec()),
+                            Zval::Generator(_) => Some(b"Generator".to_vec()),
                             _ => None,
                         };
                         if let Some(mut n) = cls {
@@ -7622,13 +7626,12 @@ impl<'m> super::Vm<'m> {
         Ok(Zval::Bool(result))
     }
     /// `spl_autoload_register(?callable $callback = null, bool $throw = true,
-    /// bool $prepend = false)` (step 57, Phase 3): register `$callback` as an
-    /// autoloader (prepended when `$prepend`). With no callback PHP registers its
-    /// default file-based loader, which we don't model — a no-op that still
-    /// succeeds. Always returns `true`.
+    /// bool $prepend = false)` (step 57, Phase 3): register `$callback` as an autoloader
+    /// (prepended when `$prepend`); none = the default `spl_autoload` (prelude). Returns `true`.
     pub(super) fn ho_spl_autoload_register(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        match args.first() {
-            None | Some(Zval::Null) => Ok(Zval::Bool(true)),
+        let default = Zval::Str(PhpStr::from_str("spl_autoload"));
+        match args.first().filter(|v| !matches!(v, Zval::Null)).or(Some(&default)) {
+            None => Ok(Zval::Bool(true)),
             Some(cb) => {
                 // S-72.1: an already-registered callable is a no-op that still
                 // returns true (Zend's hash-key dedup: `spl_autoload_functions`

@@ -49,9 +49,36 @@ pub(super) struct MagicMemo {
     class: usize,
     state: [u8; 6], // 0 = not asked yet, 1 = absent, 2 = `hit`
     hit: [(u32, u32); 6],
+    thr: u8, // `instance_of(cid, Throwable)`: 0 = not asked yet, 1 = no, 2 = yes
 }
 
 impl<'m> Vm<'m> {
+    /// `instance_of(cid, Throwable)` through the same per-class memo (asked by
+    /// `StampThrowable` after every `new`): a Vec index instead of a hash probe.
+    pub(super) fn is_throwable_class(&self, cid: ClassId, throwable: ClassId) -> bool {
+        let Some(class) = self.classes.get(cid) else { return self.instance_of(cid, throwable) };
+        let ptr = *class as *const CompiledClass as usize;
+        {
+            let memo = self.magic_memo.borrow();
+            if let Some(e) = memo.get(cid) {
+                if e.class == ptr && e.thr != 0 {
+                    return e.thr == 2;
+                }
+            }
+        }
+        let r = self.instance_of(cid, throwable);
+        let mut memo = self.magic_memo.borrow_mut();
+        if memo.len() <= cid {
+            memo.resize(cid + 1, MagicMemo::default());
+        }
+        let e = &mut memo[cid];
+        if e.class != ptr {
+            *e = MagicMemo { class: ptr, ..MagicMemo::default() };
+        }
+        e.thr = 1 + r as u8;
+        r
+    }
+
     /// `resolve_method_runtime(classes, cid, "__destruct" | "__construct")`
     /// through the per-VM memo: the GC asks the first for every dying object
     /// (almost always a miss, which walks the whole parent chain) and `new`

@@ -14,14 +14,28 @@ mod bcmath;
 mod crypto;
 mod csv;
 mod ctype;
+mod sysinfo;
+mod stream_misc;
+mod html5_tables;
 mod curl;
 mod date;
+mod date_pbf;
+mod date_tzmap;
+mod date_sun;
+mod date_tzinfo; mod date_weekdays;
+mod hebrev;
 mod dateparse;
 mod encoding;
 mod env;
 mod html;
+mod html_utf8;
+mod strip_allow;
+mod substr_arr;
 mod idn;
 mod file;
+mod file_sync;
+mod fnmatch;
+mod quantity;
 mod realpath_cache;
 mod format;
 mod http_timeout; // §3.39 (S-189): http:// wrapper timeout (context `timeout` / default 60 s)
@@ -32,9 +46,12 @@ mod grapheme;
 mod image;
 mod json;
 mod math;
+mod math_round;
+mod mb_array;
 mod mbstring;
 mod net;
 mod openssl;
+mod openssl_cipher;
 mod pack;
 mod search;
 mod serialize;
@@ -157,7 +174,15 @@ pub fn registry() -> Registry {
     add(b"__interval_from_date_string", date::__interval_from_date_string);
     add(b"__date_diff", date::__date_diff);
     add(b"__interval_format", date::__interval_format);
-    add(b"__date_from_format", date::__date_from_format);
+    add(b"__date_from_format", date_pbf::__date_from_format);
+    add(b"date_parse_from_format", date_pbf::date_parse_from_format);
+    add(b"date_sun_info", date_sun::date_sun_info);
+    add(b"hebrev", hebrev::hebrev);
+    add(b"timezone_version_get", date_tzinfo::timezone_version_get);
+    add(b"__tz_location", date_tzinfo::__tz_location);
+    add(b"__sun_rise_set", date_sun::__sun_rise_set);
+    add(b"timezone_name_from_abbr", date_pbf::timezone_name_from_abbr);
+    add(b"timezone_abbreviations_list", date_pbf::timezone_abbreviations_list);
     add(b"__date_get_last_errors", date::__date_get_last_errors);
     add(b"__tz_offset", date::__tz_offset);
     add(b"__tz_wall_ts", date::__tz_wall_ts);
@@ -210,7 +235,7 @@ pub fn registry() -> Registry {
     add(b"fread", file::fread);
     add(b"fwrite", file::fwrite);
     add(b"stream_isatty", file::stream_isatty);
-    add(b"stream_set_blocking", file::stream_set_blocking);
+    add(b"stream_set_blocking", file::stream_set_blocking); add(b"socket_set_blocking", file::stream_set_blocking);
     add(b"set_socket_blocking", file::stream_set_blocking); // legacy alias
     add(b"fputs", file::fwrite);
     add(b"fclose", file::fclose);
@@ -225,6 +250,10 @@ pub fn registry() -> Registry {
     add(b"ftell", file::ftell);
     add(b"rewind", file::rewind);
     add(b"fflush", file::fflush);
+    add(b"fsync", file_sync::fsync);
+    add(b"fnmatch", fnmatch::fnmatch);
+    add(b"ini_parse_quantity", quantity::ini_parse_quantity);
+    add(b"fdatasync", file_sync::fdatasync);
     add(b"flock", file::flock);
     add(b"file_get_contents", file::file_get_contents);
     add(b"php_strip_whitespace", file::php_strip_whitespace);
@@ -459,6 +488,14 @@ pub fn registry() -> Registry {
     add(b"trim", string::trim);
     add(b"ltrim", string::ltrim);
     add(b"rtrim", string::rtrim);
+    add(b"chop", string::rtrim); add(b"get_html_translation_table", html::get_html_translation_table);
+    add(b"stream_supports_lock", stream_misc::stream_supports_lock); add(b"stream_set_write_buffer", stream_misc::stream_set_write_buffer);
+    add(b"set_file_buffer", stream_misc::set_file_buffer); add(b"stream_set_read_buffer", stream_misc::stream_set_read_buffer);
+    add(b"time_nanosleep", stream_misc::time_nanosleep); add(b"time_sleep_until", stream_misc::time_sleep_until);
+    add(b"strcoll", sysinfo::strcoll); add(b"lcg_value", sysinfo::lcg_value); add(b"get_resource_id", sysinfo::get_resource_id);
+    add(b"getprotobyname", sysinfo::getprotobyname); add(b"getprotobynumber", sysinfo::getprotobynumber);
+    add(b"getservbyname", sysinfo::getservbyname); add(b"getservbyport", sysinfo::getservbyport);
+    add(b"stream_get_transports", sysinfo::stream_get_transports); add(b"__script_info", sysinfo::script_info);
     add(b"strrev", string::strrev);
     add(b"str_rot13", string::str_rot13);
     add(b"str_contains", string::str_contains);
@@ -504,6 +541,7 @@ pub fn registry() -> Registry {
     add(b"mb_strcut", mbstring::mb_strcut);
     add(b"mb_convert_encoding", mbstring::mb_convert_encoding);
     add(b"iconv", mbstring::iconv);
+    add(b"__iconv_str", mbstring::__iconv_str);
     add(b"mb_detect_encoding", mbstring::mb_detect_encoding);
     add(b"mb_detect_order", mbstring::mb_detect_order);
     add(b"mb_internal_encoding", mbstring::mb_internal_encoding);
@@ -522,6 +560,11 @@ pub fn registry() -> Registry {
     add(b"number_format", string::number_format);
     add(b"version_compare", string::version_compare);
     add(b"openssl_x509_parse", openssl::openssl_x509_parse);
+    add(b"openssl_cipher_iv_length", openssl_cipher::openssl_cipher_iv_length);
+    add(b"openssl_cipher_key_length", openssl_cipher::openssl_cipher_key_length);
+    add(b"openssl_encrypt", openssl_cipher::openssl_encrypt);
+    add(b"__openssl_encrypt_tag", openssl_cipher::openssl_encrypt_tag);
+    add(b"openssl_decrypt", openssl_cipher::openssl_decrypt);
     add(b"parse_url", url::parse_url);
     add(b"urlencode", url::urlencode);
     add(b"urldecode", url::urldecode);
@@ -552,7 +595,7 @@ pub fn registry() -> Registry {
     add(b"log10", math::log10);
     add(b"log1p", math::ln_1p);
     add(b"hypot", math::hypot);
-    add(b"fmod", math::fmod);
+    add(b"fmod", math::fmod); add(b"fpow", math::fpow);
     add(b"deg2rad", math::deg2rad);
     add(b"rad2deg", math::rad2deg);
     add(b"pi", math::pi);
@@ -560,7 +603,7 @@ pub fn registry() -> Registry {
     add(b"is_finite", math::is_finite);
     add(b"is_infinite", math::is_infinite);
     add(b"mt_rand", math::mt_rand);
-    add(b"rand", math::mt_rand);
+    add(b"rand", math::rand);
     add(b"mt_srand", math::mt_srand);
     add(b"srand", math::mt_srand);
     add(b"mt_getrandmax", math::mt_getrandmax);
@@ -586,7 +629,7 @@ pub fn registry() -> Registry {
     add(b"sqrt", math::sqrt);
     add(b"floor", math::floor);
     add(b"ceil", math::ceil);
-    add(b"round", math::round);
+    add(b"round", math_round::round);
     add(b"var_dump", var_dump);
     add(b"var_export", var_export);
     add(b"serialize", serialize::serialize);
@@ -668,7 +711,7 @@ pub fn registry() -> Registry {
 /// First positional argument, or an `ArgumentCountError`-style fatal.
 fn arg1<'a>(args: &'a [Zval], fname: &str) -> Result<&'a Zval, PhpError> {
     args.first()
-        .ok_or_else(|| PhpError::Error(format!("{fname}() expects exactly 1 argument, 0 given")))
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{fname}() expects exactly 1 argument, 0 given")))
 }
 
 // --- output ---

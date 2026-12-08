@@ -116,3 +116,7 @@ echo "end\n";
 "#;
     assert_eq!(out(src), "A: k\ndtor shared\nend\n");
 }
+
+// A-AH29: force-link mimalloc — php_types::memcensus mi_* externs resolve
+// only against it in mem-census test builds (dev-dep only).
+use mimalloc as _;

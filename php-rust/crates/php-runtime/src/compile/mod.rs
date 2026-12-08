@@ -35,6 +35,9 @@ use crate::hir::{
     Visibility,
 };
 
+mod names;
+mod named_defaults;
+mod ref_spread; mod byref_temp; pub(crate) mod zpp_arity; mod builtin_params; pub(crate) use builtin_params::is_variadic as builtin_is_variadic;
 mod class;
 mod func;
 pub(crate) mod reg_lower;
@@ -75,7 +78,9 @@ struct ProgramCtx<'a> {
     conditional_fns: &'a rustc_hash::FxHashSet<usize>,
     registry: &'a Registry,
     classes: &'a [std::rc::Rc<ClassDecl>],
-    class_index: &'a rustc_hash::FxHashMap<Vec<u8>, ClassId>,
+    class_index: &'a names::ClassNames<'a>,
+    fn_ci: &'a [(u64, u32)], // names::fn_ci_of
+
     /// Whether the register-lowering pass runs on every `compile_body` of this
     /// compile (S-100: il MODO è un input ESPLICITO del funnel, stampato una
     /// volta dall'entry di produzione via `reg_lower::enabled()`; i test di
@@ -117,8 +122,11 @@ pub fn compile_program_seeded(
 /// classes are part of the seed by the time it compiles — they must NOT be
 /// elided). Borrowed shared from the VM for the duration of the compile only
 /// (H3': no mutation, no interior mutability, closed before leak/drive).
-pub struct SeedLink {
+pub struct SeedLink<'a> {
     pub seed_len: usize,
+    /// The VM's first-index map of the seed's lowercased class names over `program.classes[..n]`
+    /// (compile/names.rs); `None` = hash every entry.
+    pub seed_names: Option<(&'a rustc_hash::FxHashMap<Vec<u8>, ClassId>, usize)>,
 }
 
 /// Like [`compile_program_seeded`], but under the WP-63 stub-elision contract
@@ -250,16 +258,8 @@ fn compile_program_impl_mode(
     // declaration of a name wins (PHP forbids redeclaration).
     #[cfg(feature = "mem-census")]
     let map_t0 = std::time::Instant::now();
-    let mut class_index: rustc_hash::FxHashMap<Vec<u8>, ClassId> = rustc_hash::FxHashMap::default();
-    for (i, cd) in program.classes.iter().enumerate() {
-        // A conditional declaration is not resolvable by name until its
-        // `Op::DeclareClass` runs, so it stays out of the eager index (its
-        // `new X` / static reference resolves dynamically at run time).
-        if program.conditional_classes.contains(&i) {
-            continue;
-        }
-        class_index.entry(cd.name.to_ascii_lowercase()).or_insert(i);
-    }
+    let class_index = names::ClassNames::build(program, link.and_then(|l| l.seed_names));
+    let fn_ci = names::fn_ci_of(&program.functions, prelude);
     #[cfg(feature = "mem-census")]
     {
         // WP-64 E1-64 (B2/H5''): the transient eager map is the FIRST of the
@@ -281,6 +281,7 @@ fn compile_program_impl_mode(
         registry,
         classes: &program.classes,
         class_index: &class_index,
+        fn_ci: &fn_ci,
         reg_lower,
     };
 
@@ -447,13 +448,7 @@ fn compile_program_impl_mode(
     }
 
     // WP-29 B2: case-insensitive function index (see `Module::fn_ci`).
-    let mut fn_ci: Vec<(u64, u32)> = functions
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (crate::bytecode::ci_hash(&f.name), i as u32))
-        .collect();
-    fn_ci.sort_unstable();
-    let fn_ci = fn_ci.into_boxed_slice();
+    debug_assert!(functions.len() == program.functions.len() && functions.iter().zip(&program.functions).all(|(f, d)| f.name[..] == d.name[..]));
 
     let mut m = Module {
         main,
@@ -474,7 +469,7 @@ fn compile_program_impl_mode(
         closures,
         classes,
         file: program.file.clone(),
-        class_index: if link.is_some() { Default::default() } else { class_index },
+        class_index: if link.is_some() { Default::default() } else { class_index.own },
         static_count: program.static_count,
         strict: program.strict,
         const_attributes,
@@ -599,6 +594,9 @@ struct FnCompiler<'a> {
     /// onto every op `emit` appends. Updated at the top of `stmt`/`expr`.
     cur_line: Line,
     consts: Vec<Const>,
+    /// First index of each `Int` / `Str` constant (same answer as the linear
+    /// `==` scan; a big array literal made that scan quadratic).
+    konst_ix: rustc_hash::FxHashMap<i64, ConstIdx>, konst_sx: rustc_hash::FxHashMap<Box<[u8]>, ConstIdx>,
     loops: Vec<LoopCtx>,
     ctx: &'a ProgramCtx<'a>,
     /// The class whose method (or constant thunk) is being compiled, for
@@ -618,10 +616,9 @@ struct FnCompiler<'a> {
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
     is_main: bool,
-    /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
-    /// bare `return;`) then raises the "Only variable references should be returned
-    /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
+    /// `function &f()` body: a plain `return <expr>;` raises the "Only variable references should be returned by reference" notice (non-lvalue). `yields_ref`: same for a `function &gen()`'s `yield <non-lvalue>`.
     returns_ref: bool,
+    yields_ref: bool,
     /// Names of the HIR-allocated local slots (without the leading `$`), used to
     /// label the "Undefined variable" warning at a source-level `$x` read. Empty
     /// for bodies with no named locals (const / prop-init thunks).
@@ -714,17 +711,18 @@ impl<'a> FnCompiler<'a> {
         FnCompiler {
             in_list_assign: false,
             nullsafe_chain: None,
-            ops: Vec::new(),
-            lines: Vec::new(),
+            ops: Vec::with_capacity(64), // scratch: reg_lower rebuilds them right-sized (default on)
+            lines: Vec::with_capacity(64),
             cur_line: 0,
             consts: Vec::new(),
+            konst_ix: Default::default(), konst_sx: Default::default(),
             loops: Vec::new(),
             ctx,
             cur_class,
             closure_scope: false,
             closure_shift: 0,
             is_main,
-            returns_ref: false,
+            returns_ref: false, yields_ref: false,
             slot_names,
             n_locals,
             n_temps_cur: 0,
@@ -875,13 +873,33 @@ impl<'a> FnCompiler<'a> {
             ExprKind::Bool(b) => Some(self.konst(Const::Bool(*b))),
             ExprKind::Int(i) => Some(self.konst(Const::Int(*i))),
             ExprKind::Float(f) => Some(self.konst(Const::Float(*f))),
-            ExprKind::Str(s) => Some(self.konst(Const::Str(php_types::PhpStr::new(s.clone())))),
+            ExprKind::Str(s) => Some(self.konst_bytes(&s)),
             _ => None,
         }
     }
 
+    /// [`Self::konst`] of a string literal; copies the bytes only on a pool miss.
+    fn konst_bytes(&mut self, b: &[u8]) -> ConstIdx {
+        match self.konst_sx.get(b) { Some(&i) => i, None => self.konst(Const::Str(php_types::PhpStr::new(b.to_vec()))) }
+    }
+
     /// Intern a literal into the constant pool, returning its index.
     fn konst(&mut self, c: Const) -> ConstIdx {
+        // Int/Str equal only their own variant (Const's `==`): each map's first index is the scan's.
+        let next = self.consts.len() as ConstIdx;
+        match &c {
+            Const::Int(i) => {
+                let i = *self.konst_ix.entry(*i).or_insert(next);
+                if i == next { self.consts.push(c); }
+                return i;
+            }
+            Const::Str(s) => {
+                let i = *self.konst_sx.entry(s.as_bytes().into()).or_insert(next); // callers probe via konst_bytes first
+                if i == next { self.consts.push(c); }
+                return i;
+            }
+            _ => {}
+        }
         if let Some(i) = self.consts.iter().position(|e| *e == c) {
             return i as ConstIdx;
         }
@@ -1094,7 +1112,7 @@ impl<'a> FnCompiler<'a> {
                 // Raw text outside `<?php … ?>` (and the newline after a closing
                 // tag): emitted verbatim, like `eval`'s `emit(bytes)`. Reuses the
                 // string-constant + `Echo` path (a `Str` stringifies to itself).
-                let k = self.konst(Const::Str(php_types::PhpStr::new(bytes.clone())));
+                let k = self.konst_bytes(&bytes);
                 self.emit(Op::PushConst(k));
                 self.emit(Op::Echo);
             }
@@ -1162,12 +1180,8 @@ impl<'a> FnCompiler<'a> {
             }
             StmtKind::Foreach { iter, key, value, by_ref, body } => {
                 if *by_ref {
-                    // REF-3: by-ref iteration needs an lvalue source to write back
-                    // to. Over a plain variable we rebind each element live. Over a
-                    // non-lvalue source (a temporary array, a function return) PHP
-                    // degrades to by-value iteration, where writes to `$value` land
-                    // nowhere observable — so that case falls through to the
-                    // by-value loop below.
+                    // REF-3: a variable/place source is rebound live; a call result is iterated by ref from a temp
+                    // (a `function &gen()` binds its yielded cells); other non-lvalues fall to the by-value loop.
                     if let ExprKind::Var(slot) = iter.kind {
                         self.emit(Op::IterInitRef(slot));
                         let cont = self.here();
@@ -1234,12 +1248,16 @@ impl<'a> FnCompiler<'a> {
                             return Ok(());
                         }
                     }
-                    if let Some(place) = expr_field_place(iter) {
-                        let (base, steps) = self.field_path(&place)?;
-                        self.emit(Op::MakeRef { base, steps: steps.into() });
-                        let tmp = self.alloc_temp();
-                        self.emit(Op::BindRefTo { base: FieldBase::Local(tmp), steps: [].into() });
-                        self.emit(Op::Pop);
+                    let place = expr_field_place(iter);
+                    if place.is_some() || byref_temp::is_call(iter) {
+                        let tmp = if let Some(place) = place {
+                            let (base, steps) = self.field_path(&place)?;
+                            self.emit(Op::MakeRef { base, steps: steps.into() });
+                            let tmp = self.alloc_temp();
+                            self.emit(Op::BindRefTo { base: FieldBase::Local(tmp), steps: [].into() });
+                            self.emit(Op::Pop);
+                            tmp
+                        } else { self.expr(iter)?; let tmp = self.alloc_temp(); self.emit(Op::StoreSlot(tmp)); tmp };
                         self.emit(Op::IterInitRef(tmp));
                         let cont = self.here();
                         let fetch = self.emit(Op::IterNextRef { value: *value, key: *key, end: Addr::MAX });
@@ -1357,7 +1375,7 @@ impl<'a> FnCompiler<'a> {
                                 // At true global scope BindGlobalDyn is the
                                 // oracle-verified near-no-op (creates the
                                 // $GLOBALS entry, installs a self-alias).
-                                let k = self.konst(Const::Str(php_types::PhpStr::new(b.name.clone())));
+                                let k = self.konst_bytes(&b.name);
                                 self.emit(Op::PushConst(k));
                                 self.emit(Op::BindGlobalDyn);
                             }
@@ -1577,17 +1595,17 @@ impl<'a> FnCompiler<'a> {
                 self.expr(index)?;
                 self.emit(Op::CoalesceFetchDim);
             }
-            ExprKind::PropGetDyn { object, name, nullsafe } if !nullsafe => {
-                self.expr(object)?;
+            ExprKind::PropGetDyn { object, name, .. } => {
+                self.coalesce_load(object)?; // BP_VAR_IS all the way down
                 self.expr(name)?;
                 self.emit(Op::PropGetDynamicSilent);
             }
-            ExprKind::PropGet { object, name, nullsafe } if !nullsafe => {
+            ExprKind::PropGet { object, name, .. } => {
                 // `$o->p[k] ?? d`: an unset `$o->p` must yield null silently (no
                 // "Undefined property" warning, and `__get` runs only when
                 // `__isset` says the property exists) — same gate the top-level
                 // `$o->p ?? d` uses.
-                self.expr(object)?; // [obj]
+                self.coalesce_load(object)?; // [obj]
                 self.emit(Op::Dup); // [obj, obj]
                 // Fetch gate (BP_VAR_IS): `__get` without `__isset` serves the
                 // base (`WP_Block->attributes['k'] ?? d`).
@@ -1688,8 +1706,8 @@ fn local_slot(place: &Place) -> crate::hir::Slot {
 /// arguments (php.net signatures), for the compile-time named→positional
 /// rewrite in [`FnCompiler::call`]. By-reference and variadic builtins stay
 /// out — their argument handling is positional-only.
-fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
-    Some(match name.to_ascii_lowercase().as_slice() {
+pub(crate) fn builtin_param_names(name: &[u8]) -> Option<Vec<&'static [u8]>> {
+    let lc = name.to_ascii_lowercase(); let hand: &'static [&'static [u8]] = match lc.as_slice() {
         b"debug_backtrace" => &[b"options", b"limit"],
         b"strlen" => &[b"string"],
         b"assert" => &[b"assertion", b"description"],
@@ -1750,8 +1768,9 @@ fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
         b"class_exists" | b"interface_exists" | b"enum_exists" | b"trait_exists" => {
             &[b"class", b"autoload"]
         }
-        _ => return None,
-    })
+        b"str_getcsv" => &[b"string", b"separator", b"enclosure", b"escape"],
+        lc => return builtin_params::names(lc),
+    }; Some(hand.to_vec())
 }
 
 /// Combine positional and named arguments against a builtin's declared
@@ -1759,6 +1778,7 @@ fn builtin_param_names(name: &[u8]) -> Option<&'static [&'static [u8]]> {
 /// is unknown, collides with a positional, repeats, or would leave a hole (the
 /// builtin's default is not expressible at compile time).
 fn reorder_named_args(
+    bname: &[u8],
     args: &[Expr],
     named: &[(Box<[u8]>, Expr)],
     pnames: &[&[u8]],
@@ -1777,6 +1797,7 @@ fn reorder_named_args(
         }
         slots[p] = Some(ex.clone());
     }
+    named_defaults::fill_holes(bname, &mut slots, args.first().or(named.first().map(|(_, e)| e)).map_or(0, |e| e.line));
     let filled = slots.iter().take_while(|s| s.is_some()).count();
     if slots[filled..].iter().any(|s| s.is_some()) {
         return None; // a hole would need the builtin's default value
@@ -1975,3 +1996,4 @@ fn expr_name(k: &ExprKind) -> String {
     };
     format!("expression {n}")
 }
+

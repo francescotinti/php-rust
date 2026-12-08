@@ -86,7 +86,7 @@ pub struct Program {
     /// they are carried here so a later unit (an autoloaded file) can resolve a
     /// `use T` against a trait declared in an earlier unit (the trait analogue of
     /// `seed_classes`). Holds only this unit's *new* traits, not seeded ones.
-    pub traits: Vec<(Vec<u8>, LoweredTrait)>,
+    pub traits: Vec<(Vec<u8>, std::rc::Rc<LoweredTrait>)>,
     /// `#[Attr]` attributes on top-level `const` declarations, keyed by the
     /// constant's fully-qualified name — retained for
     /// `ReflectionConstant::getAttributes()`. Empty for the common case.
@@ -145,6 +145,9 @@ pub struct LoweredTrait {
     /// True when this trait was seeded from another unit (so its closures are NOT
     /// in the current unit's table and must be re-appended on flatten).
     pub external: bool,
+    /// The `#[\Deprecated]` attribute's argument array, if the trait has one:
+    /// each class using it directly raises the deprecation (lower/deprecated_traits.rs).
+    pub deprecated: Option<Expr>,
 }
 
 /// Index into [`Program::classes`] (step 19, D-19.3).
@@ -318,6 +321,10 @@ pub struct StaticPropDecl {
     pub name: Box<[u8]>,
     pub visibility: Visibility,
     pub default: Option<Expr>,
+    /// Instance properties the class declared before this one (reflection order).
+    pub after: u32,
+    /// The declared type, enforced on writes (vm/static_types.rs).
+    pub hint: Option<TypeHint>,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).
@@ -331,6 +338,8 @@ pub struct ClassConstDecl {
     pub visibility: Visibility,
     /// `final const` (PHP 8.1) — `ReflectionClassConstant::isFinal`.
     pub is_final: bool,
+    /// Declared type (PHP 8.3), checked when the value is computed.
+    pub hint: Option<TypeHint>,
     /// Attributes declared on the constant (`#[Foo] const X = …`, PHP 8.3) —
     /// `ReflectionClassConstant::getAttributes`. Empty for the common case.
     pub attributes: Vec<HirAttribute>,
@@ -569,6 +578,11 @@ pub enum HintKind {
     /// value — an exact/check match first, then (weak mode) scalar coercion in
     /// declared order. `null` membership is folded into `TypeHint.nullable`.
     Union(Vec<HintKind>),
+    /// Literal `false` / `true` (PHP 8.0 / 8.2): accepts exactly that bool,
+    /// never coerced.
+    Literal(bool),
+    /// `A&B` (PHP 8.1): accepts an instance of every listed class/interface.
+    Intersection(Vec<Box<[u8]>>),
 }
 
 /// One member of a union / intersection [`ReflectType`]: a named type with its
@@ -609,7 +623,7 @@ impl TypeHint {
         if let HintKind::Union(members) = &self.kind {
             let rank = |k: &HintKind| -> u8 {
                 match k {
-                    HintKind::Class(_) => 0,
+                    HintKind::Class(_) | HintKind::Intersection(_) => 0,
                     HintKind::Callable => 1,
                     HintKind::Object => 2,
                     HintKind::Array => 3,
@@ -617,7 +631,7 @@ impl TypeHint {
                     HintKind::Scalar(ScalarType::String) => 5,
                     HintKind::Scalar(ScalarType::Int) => 6,
                     HintKind::Scalar(ScalarType::Float) => 7,
-                    HintKind::Scalar(ScalarType::Bool) => 8,
+                    HintKind::Scalar(ScalarType::Bool) | HintKind::Literal(_) => 8,
                     HintKind::Union(_) => 9,
                 }
             };
@@ -625,7 +639,10 @@ impl TypeHint {
             ordered.sort_by_key(|k| rank(k)); // stable: declared order within a rank
             let mut parts: Vec<String> = ordered
                 .into_iter()
-                .map(|k| TypeHint { kind: k.clone(), nullable: false }.display_name())
+                .map(|k| match k {
+                    HintKind::Intersection(_) => format!("({})", TypeHint { kind: k.clone(), nullable: false }.display_name()),
+                    _ => TypeHint { kind: k.clone(), nullable: false }.display_name(),
+                })
                 .collect();
             if self.nullable {
                 parts.push("null".to_string());
@@ -642,9 +659,14 @@ impl TypeHint {
             HintKind::Iterable => "Traversable|array".into(),
             HintKind::Object => "object".into(),
             HintKind::Class(name) => String::from_utf8_lossy(name).into_owned().into(),
+            HintKind::Literal(b) => if *b { "true" } else { "false" }.into(),
+            // Inside a DNF union a member intersection is parenthesised.
+            HintKind::Intersection(ns) => ns.iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect::<Vec<_>>().join("&").into(),
             HintKind::Union(_) => unreachable!("handled above"),
         };
-        if self.nullable && matches!(self.kind, HintKind::Iterable) {
+        if self.nullable && matches!(self.kind, HintKind::Intersection(_)) {
+            format!("({base})|null")
+        } else if self.nullable && matches!(self.kind, HintKind::Iterable) {
             format!("{base}|null")
         } else if self.nullable {
             format!("?{base}")
@@ -918,7 +940,7 @@ pub enum ExprKind {
     /// Both sides are [`Place`]s: a bare variable (empty `steps`, step 11a) or an
     /// array element (`$x = &$a[0]`, `$a[0] = &$x`, step 11d-2). After this, a
     /// write through either side is visible through the other (D-R3/D-R4/D-R12).
-    AssignRef { target: Place, source: Place },
+    AssignRef { target: Box<Place>, source: Box<Place> },
     /// `$target = &f(...)` — bind `target` as a reference alias of the cell a
     /// by-reference function returns (step 13, D-13.5). `call` is an
     /// [`ExprKind::Call`]; it is invoked *raw* (its `Zval::Ref` result is not
@@ -1369,4 +1391,14 @@ pub enum CastKind {
     Bool,
     Array,
     Object,
+}
+
+/// A trait as it enters the VM's cross-unit seed image: shared (every later
+/// unit's lowering seeds from it with an `Rc` bump, not a deep copy) and
+/// marked `external` (its closures are not in the consuming unit's table).
+/// `Program::traits` entries are already marked `external` (lower/mod.rs),
+/// so seeding is an `Rc` bump, not a deep copy of every method body.
+pub fn seed_trait(t: &std::rc::Rc<LoweredTrait>) -> std::rc::Rc<LoweredTrait> {
+    debug_assert!(t.external, "Program::traits entries are pre-marked external");
+    std::rc::Rc::clone(t)
 }

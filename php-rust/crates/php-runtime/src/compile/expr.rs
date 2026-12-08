@@ -22,7 +22,7 @@ impl<'a> super::FnCompiler<'a> {
                 self.emit(Op::PushConst(k));
             }
             ExprKind::Str(s) => {
-                let k = self.konst(Const::Str(php_types::PhpStr::new(s.clone())));
+                let k = self.konst_bytes(&s);
                 self.emit(Op::PushConst(k));
             }
             ExprKind::Const { name, fallback } => {
@@ -40,7 +40,7 @@ impl<'a> super::FnCompiler<'a> {
                 // (shouldn't happen for a source var) degrades to a silent load.
                 match self.slot_names.get(*slot as usize) {
                     Some(name) => {
-                        let k = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+                        let k = self.konst_bytes(&name);
                         self.emit(Op::LoadVar { slot: *slot, name: k });
                     }
                     None => {
@@ -98,7 +98,7 @@ impl<'a> super::FnCompiler<'a> {
                     // the slot and append in place when its string is unique.
                     self.emit(Op::ConcatAssignSlot(*slot));
                 } else {
-                    self.emit(Op::LoadSlot(*slot));
+                    match self.slot_names.get(*slot as usize) { Some(n) => { let k = self.konst_bytes(&n); self.emit(Op::LoadVar { slot: *slot, name: k }); } None => { self.emit(Op::LoadSlot(*slot)); } } // RW fetch warns; reg_lower still fuses it (binary_st_dst_slow warns)
                     self.emit(Op::Swap); // [target, rhs]
                     self.emit_binary(*op);
                     self.emit(Op::Dup);
@@ -364,8 +364,8 @@ impl<'a> super::FnCompiler<'a> {
                 // `$o->p ?? d`: a property is read isset-aware — `__isset` decides
                 // and `__get` runs only when set, so an unset magic property never
                 // warns or calls `__get`. Other operands (Var/Index) read silently.
-                if let ExprKind::PropGet { object, name, nullsafe } = &a.kind {
-                    if !nullsafe {
+                if let ExprKind::PropGet { object, name, .. } = &a.kind { // `?->` too: null fails the gate
+                    {
                         self.coalesce_load(object)?; // [obj] — silent: `$x->a->b ?? d`
                         self.emit(Op::Dup); // [obj, obj]
                         // Fetch gate, not plain isset: `__get` without `__isset`
@@ -682,8 +682,7 @@ impl<'a> super::FnCompiler<'a> {
                         match layout {
                             Some((defc, midx)) => {
                                 let method_fd = &self.ctx.classes[defc].methods[midx].decl;
-                                let n = method_fd.params.len() as u32;
-                                self.emit_named_layout(method_fd, args, named)?;
+                                let n = self.emit_named_layout(method_fd, args, named)?;
                                 self.emit(Op::StaticCall {
                                     target,
                                     method: method.clone().into(),
@@ -858,19 +857,17 @@ impl<'a> super::FnCompiler<'a> {
                 }
             }
             ExprKind::Yield { key, value } => {
-                // `yield`, `yield $v`, `yield $k => $v` (GEN). Push the value (NULL
-                // for a bare `yield`) and, if present, the key beneath it, then
-                // suspend. `Op::Yield` leaves the `send()` value on the stack, so
-                // the `yield` expression yields it (and `StmtKind::Expr` pops it).
+                // `yield [$k =>] $v` (GEN): push key, value (NULL if bare), suspend; `Op::Yield` leaves the `send()` value on the stack.
+                let lit = |e: &Expr| !(expr_field_place(e).is_some() || super::byref_temp::is_call(e) || matches!(e.kind, ExprKind::Var(_) | ExprKind::GlobalVar(_) | ExprKind::VarDyn(_) | ExprKind::Superglobal(_) | ExprKind::GlobalsArray | ExprKind::StaticProp { .. } | ExprKind::StaticPropDyn { .. } | ExprKind::PropGet { .. } | ExprKind::PropGetDyn { .. } | ExprKind::Index { .. }));
+                if self.yields_ref && value.as_deref().is_some_and(lit) { let k = self.konst(Const::Str(php_types::PhpStr::new(&b"Only variable references should be yielded by reference"[..]))); self.emit(Op::EmitNotice(k)); }
                 if let Some(k) = key {
                     self.expr(k)?;
                 }
                 match value {
+                    Some(v) if self.yields_ref && matches!(v.kind, ExprKind::Var(_)) => { let ExprKind::Var(s) = v.kind else { unreachable!() }; self.emit(Op::PushRef(s)); }
+                    Some(v) if self.yields_ref && expr_field_place(v).is_some() => { let (base, steps) = self.field_path(&expr_field_place(v).unwrap())?; self.emit(Op::MakeRef { base, steps: steps.into() }); }
                     Some(v) => self.expr(v)?,
-                    None => {
-                        let null = self.konst(Const::Null);
-                        self.emit(Op::PushConst(null));
-                    }
+                    None => { let null = self.konst(Const::Null); self.emit(Op::PushConst(null)); }
                 }
                 self.emit(Op::Yield { has_key: key.is_some() });
             }
@@ -957,20 +954,13 @@ impl<'a> super::FnCompiler<'a> {
         // its `DeclareFn` runs). An unqualified call inside a namespace binds to the
         // namespaced `name` if hoisted here, otherwise to the global `fallback`
         // (PHP's two-step lookup), so the namespaced form always shadows the global.
-        let hoisted = |nm: &[u8]| {
-            self.ctx
-                .funcs
-                .iter()
-                .enumerate()
-                .find(|(i, f)| {
-                    !self.ctx.conditional_fns.contains(i) && ascii_eq_ignore_case(&f.name, nm)
-                })
-                .map(|(i, _)| i)
-        };
+        let hoisted = |nm: &[u8]| super::names::find_hoisted_fn(self.ctx.fn_ci, self.ctx.funcs, self.ctx.conditional_fns, nm);
         let user_idx = hoisted(name).or_else(|| fallback.and_then(hoisted));
         // Builtins are always global, so resolve them — and the run-time dynamic
         // dispatch below — against the global-fallback name when present.
         let bname: &[u8] = fallback.unwrap_or(name);
+        // Zend ZPP arg count for builtins, prelude-implemented ones included (compile/zpp_arity.rs).
+        if fallback.is_none() && named.is_empty() && user_idx.is_none_or(|i| &*self.ctx.funcs[i].file == b"prelude") && self.arity_guard(bname, args)? { return Ok(()); } // named: checked after reordering (recursive call)
         if let Some(idx) = user_idx {
             // Named arguments are resolved to parameter slots at compile time
             // (the callee is known), PAR.
@@ -987,9 +977,7 @@ impl<'a> super::FnCompiler<'a> {
                     // Traversable" warning, which the CallSpread op does not.
                     // Dynamic dispatch (`$this->m(...)`, unknown callees) keeps
                     // the reference-passing runtime-args path.
-                    return Err(CompileError::Unsupported(
-                        "spread call to a by-reference function".into(),
-                    ));
+                    return self.call_by_name_spread(callee.name.to_vec(), args); // reference elements bind by reference
                 }
                 return self.emit_call_spread(idx, args, named);
             }
@@ -1021,12 +1009,47 @@ impl<'a> super::FnCompiler<'a> {
             // the declared parameter names — `debug_backtrace(..., limit: 3)`).
             // Only a *contiguous* combined list is expressible (a hole would
             // need the builtin's default value); anything else keeps the error.
+            if bname.eq_ignore_ascii_case(b"call_user_func") && !args.is_empty() && !matches!(args[0].kind, ExprKind::Spread(_)) { self.expr(&args[0])?; self.build_args_array_named(&args[1..], named)?; self.emit(Op::CallValueArgs); return Ok(()); } // named args go to the callback
             if let Some(pnames) = builtin_param_names(bname) {
-                if let Some(combined) = reorder_named_args(args, named, pnames) {
+                if let Some(combined) = reorder_named_args(bname, args, named, &pnames) {
                     return self.call(name, fallback, &combined, &[]);
                 }
             }
-            return Err(CompileError::Unsupported("builtin call with named arguments".into()));
+            // Not a builtin at all: a user function declared in another unit
+            // (Laravel's `rescue(..., report: false)` from Composer `files`).
+            // Defer resolution and named binding to run time through the args
+            // array (string keys = names), like the unknown-function spread path.
+            let known_builtin = self.ctx.registry.get(bname).is_some()
+                || crate::vm::host_builtin_out_param(bname).is_some()
+                || crate::vm::host_builtin_canonical(bname).is_some()
+                || crate::vm::host_builtin_scanf(bname).is_some()
+                || crate::vm::host_builtin_ref_first(bname).is_some();
+            if !known_builtin {
+                if let Some(fb) = fallback {
+                    self.build_args_array_named(args, named)?;
+                    self.emit(Op::CallNsFallbackArgs { name: name.into(), fallback: fb.into() });
+                } else {
+                    let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+                    self.emit(Op::PushConst(k));
+                    self.build_args_array_named(args, named)?;
+                    self.emit(Op::CallValueArgs);
+                }
+                return Ok(());
+            }
+            // A named-argument shape the compile-time reordering cannot
+            // express (a hole needing the builtin's default): fail at RUN time
+            // when the call executes, not the whole function at compile time
+            // — Laravel's Console Kernel has `stream_socket_client(..., timeout: 2)`
+            // on a cloud-only path. The pushed null keeps the stack balanced.
+            let msg = super::builtin_params::named_arg_error(bname, args.len(), named).unwrap_or_else(|| format!(
+                "VM: {}() with these named arguments is not supported yet",
+                String::from_utf8_lossy(bname)
+            ));
+            let k = self.konst(Const::Str(php_types::PhpStr::new(msg.into_bytes())));
+            self.emit(Op::Fatal(k));
+            let null = self.konst(Const::Null);
+            self.emit(Op::PushConst(null));
+            return Ok(());
         }
         // Host builtins with a by-reference *output* parameter (`preg_match`'s
         // `&$matches` at index 2): checked BEFORE the plain host table because a
@@ -1046,7 +1069,9 @@ impl<'a> super::FnCompiler<'a> {
                 || n.eq_ignore_ascii_case(b"getimagesize")
                 || n.eq_ignore_ascii_case(b"getimagesizefromstring")
                 || n.eq_ignore_ascii_case(b"getopt")
+                || n.eq_ignore_ascii_case(b"openssl_encrypt")
         };
+        if let Some(r) = self.spread_byref_builtin(bname, args) { return r; }
         if let Some((canon, out_idx)) = crate::vm::host_builtin_out_param(bname)
             .filter(|&(_, out_idx)| args.len() > out_idx || !count_only_out(bname))
         {
@@ -1246,21 +1271,12 @@ impl<'a> super::FnCompiler<'a> {
                     }
                     let Some(place) = expr_field_place(first) else {
                         // `current(f(...))` / `key(<temp>)`: PHP 8 takes these
-                        // BY VALUE (they only read the pointer, which for a
-                        // temporary sits at the first element) — evaluate into
-                        // a temp slot and call. The pointer-WRITING family
-                        // (reset/end/next/prev) keeps the honest error.
-                        if canon.as_ref() == b"current" || canon.as_ref() == b"key" {
-                            let tmp = self.alloc_temp();
-                            self.expr(first)?;
-                            // BindRefTo REPLACES the temp's binding — a plain
-                            // StoreSlot would write *through* a stale ref left
-                            // in the reused temp by an earlier alias call.
-                            self.emit(Op::BindRefTo {
-                                base: FieldBase::Local(tmp),
-                                steps: [].into(),
-                            });
-                            self.emit(Op::Pop);
+                        // BY VALUE (they only read the pointer) — no notice. A
+                        // call result elsewhere (`end(explode(…))`) works on the
+                        // temp after PHP's notice; other non-places: byref_temp.
+                        let quiet = matches!(canon.as_ref(), b"current" | b"pos" | b"key");
+                        if quiet || Self::byref_temp_applies(&canon, first) {
+                            let tmp = self.byref_temp(&canon, first, quiet)?;
                             self.push_value_args(rest)?;
                             self.emit(Op::CallHostBuiltinRef {
                                 name: canon.into(),
@@ -1376,13 +1392,12 @@ impl<'a> super::FnCompiler<'a> {
     /// required argument, or a spread.
     pub(super) fn call_user_named(&mut self, idx: usize, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
         let fd = &self.ctx.funcs[idx];
-        let n = fd.params.len() as u32;
         let returns_ref = fd.by_ref;
         let has_spread = args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_)));
         // Fast path: lay the arguments into slots at compile time when expressible.
         if !has_spread && self.can_emit_named_layout(fd, args, named) {
-            self.emit_named_layout(fd, args, named)?;
-            self.emit(Op::Call { func: idx as u32, argc: n });
+            let argc = self.emit_named_layout(fd, args, named)?;
+            self.emit(Op::Call { func: idx as u32, argc });
             if returns_ref {
                 self.emit(Op::DerefTop);
             }
@@ -1530,7 +1545,7 @@ impl<'a> super::FnCompiler<'a> {
         fd: &FnDecl,
         args: &[Expr],
         named: &[(Box<[u8]>, Expr)],
-    ) -> R<()> {
+    ) -> R<u32> {
         if fd.params.iter().any(|p| p.variadic || p.by_ref) {
             return Err(CompileError::Unsupported(
                 "named arguments with a variadic or by-reference parameter".into(),
@@ -1578,8 +1593,10 @@ impl<'a> super::FnCompiler<'a> {
                 ));
             }
         }
-        // Emit in slot order; a gap pushes `Undef` for the default prologue.
-        for s in slots {
+        // Emit in slot order up to the last bound one (PHP's argument count, as
+        // `func_num_args()` sees it); a gap pushes `Undef` for the default prologue.
+        let argc = slots.iter().rposition(Option::is_some).map_or(0, |i| i + 1);
+        for s in slots.into_iter().take(argc) {
             match s {
                 Some(e) => self.expr(e)?,
                 None => {
@@ -1587,7 +1604,7 @@ impl<'a> super::FnCompiler<'a> {
                 }
             }
         }
-        Ok(())
+        Ok(argc as u32)
     }
 
     /// Push each positional argument for a user call, honouring by-reference
@@ -1643,6 +1660,12 @@ impl<'a> super::FnCompiler<'a> {
                         if let Some(place) = expr_field_place(a) {
                             let (base, steps) = self.field_path(&place)?;
                             self.emit(Op::MakeRef { base, steps: steps.into() });
+                            continue;
+                        }
+                        // A call result: SEND_VAR_NO_REF's notice, then by value.
+                        if super::byref_temp::is_call(a) {
+                            self.expr(a)?;
+                            self.emit_byref_notice();
                             continue;
                         }
                         let msg = if in_pack {
@@ -1971,6 +1994,9 @@ impl<'a> super::FnCompiler<'a> {
             // avoid the extra cell.
             _ => {
                 if let Some(place) = expr_field_place(first) {
+                    if rest.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) {
+                        return self.ref_builtin_spread_rmw(name, first, &place, rest);
+                    }
                     let (base, steps) = self.field_path(&place)?;
                     self.emit(Op::MakeRef { base, steps: steps.into() });
                     self.push_value_args(rest)?;
@@ -2028,6 +2054,14 @@ impl<'a> super::FnCompiler<'a> {
                     self.free_temp();
                     return Ok(());
                 }
+                if Self::byref_temp_applies(name, first) {
+                    let slot = self.byref_temp(name, first, false)?;
+                    self.push_value_args(rest)?;
+                    let (f, sc) = crate::vm::builtin_fast::ref_parts(&self.ctx.registry, name);
+                    self.emit(Op::CallBuiltinRef { name: name.into(), slot, argc: rest.len() as u32, f, sc });
+                    self.free_temp();
+                    return Ok(());
+                }
                 Err(CompileError::Unsupported(
                     "by-reference builtin whose first argument is not a plain variable".into(),
                 ))
@@ -2061,7 +2095,7 @@ impl<'a> super::FnCompiler<'a> {
     pub(super) fn build_args_array_named(&mut self, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
         self.build_args_array(args)?;
         for (name, e) in named {
-            let k = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+            let k = self.konst_bytes(&name);
             self.emit(Op::PushConst(k));
             self.expr(e)?;
             self.emit(Op::ArrayInsert);
@@ -2082,7 +2116,7 @@ impl<'a> super::FnCompiler<'a> {
                 // truly undefined (it may be declared conditionally or later). Push
                 // the name and allocate dynamically, exactly like `new $cls`.
                 None => {
-                    let k = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+                    let k = self.konst_bytes(&name);
                     self.emit(Op::PushConst(k));
                     self.emit_dynamic_new(args, named)
                 }
@@ -2207,9 +2241,7 @@ impl<'a> super::FnCompiler<'a> {
             } else {
                 // Resolve named arguments against the constructor's parameters (PAR).
                 let ctor_fd = &self.ctx.classes[defc].methods[midx].decl;
-                let n = ctor_fd.params.len() as u32;
-                self.emit_named_layout(ctor_fd, args, named)?;
-                n
+                self.emit_named_layout(ctor_fd, args, named)?
             };
             self.emit(Op::InvokeMethod { class: defc, method_idx: midx as u32, argc });
             self.emit(Op::Pop); // discard the constructor's return value
@@ -2236,7 +2268,7 @@ impl<'a> super::FnCompiler<'a> {
                         None => {
                             // Unknown at compile time: push the name and resolve it
                             // against the live class table at run time.
-                            let n = self.konst(Const::Str(php_types::PhpStr::new(name.clone())));
+                            let n = self.konst_bytes(&name);
                             self.emit(Op::PushConst(n));
                             self.emit(Op::InstanceOfDynamic)
                         }
@@ -2285,7 +2317,7 @@ impl<'a> super::FnCompiler<'a> {
         if name.eq_ignore_ascii_case(b"class") {
             match class {
                 ClassRef::Named(n) => {
-                    let k = self.konst(Const::Str(php_types::PhpStr::new(n.clone())));
+                    let k = self.konst_bytes(&n);
                     self.emit(Op::PushConst(k));
                 }
                 ClassRef::Dynamic(cexpr) => {
@@ -2380,7 +2412,7 @@ impl<'a> super::FnCompiler<'a> {
         match class {
             ClassRef::Dynamic(e) => self.expr(e),
             ClassRef::Named(n) => {
-                let k = self.konst(Const::Str(php_types::PhpStr::new(n.clone())));
+                let k = self.konst_bytes(&n);
                 self.emit(Op::PushConst(k));
                 Ok(())
             }
@@ -2428,13 +2460,12 @@ impl<'a> super::FnCompiler<'a> {
                     .ok_or_else(|| CompileError::Unsupported("`self` outside class context".into()))?;
                 Ok((ClassTarget::Class(cid), true))
             }
-            ClassRef::Parent => {
-                let cid = self
-                    .cur_class
-                    .and_then(|c| self.ctx.classes[c].parent)
-                    .ok_or_else(|| CompileError::Unsupported("`parent` without a parent class".into()))?;
-                Ok((ClassTarget::Class(cid), true))
-            }
+            ClassRef::Parent => match self.cur_class.and_then(|c| self.ctx.classes[c].parent) {
+                Some(cid) => Ok((ClassTarget::Class(cid), true)),
+                // A parentless class (often a trait's code): Zend's error is raised only if the `parent::` is reached.
+                None if self.cur_class.is_some() => Ok((ClassTarget::ParentScope, true)),
+                None => Err(CompileError::Unsupported("`parent` without a parent class".into())),
+            },
             ClassRef::Static => Ok((ClassTarget::Static, true)),
             ClassRef::Dynamic(_) => Err(CompileError::Unsupported("dynamic class reference".into())),
         }

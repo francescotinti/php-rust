@@ -1,5 +1,6 @@
 //! S-194 B2: in-line copies and ends of life for the dispatcher's most executed arms.
 //! Criterion: wp194-harness/s194-criterio-B.md.
+#[cfg(not(any(feature = "zval-census", feature = "mem-census")))]
 use std::rc::Rc;
 
 use super::Zval;

@@ -37,6 +37,8 @@ impl<'f> Lowerer<'f> {
             Statement::OpeningTag(_) => return Ok(None),
 
             Statement::Inline(inline) => {
+                // Zend skips a leading `#!` line (entry script and includes); kept in the source so lines count from 2.
+                if inline.kind == mago_syntax::ast::InlineKind::Shebang { return Ok(None); }
                 let mut bytes: &[u8] = inline.value;
                 // `?>` consumes one trailing newline (Zend lexer rule). The
                 // flag covers a standalone `Statement::ClosingTag`; when `?>`
@@ -77,7 +79,14 @@ impl<'f> Lowerer<'f> {
                 StmtKind::ConstDecl(items)
             }
 
-            Statement::Expression(es) => StmtKind::Expr(self.lower_expr(es.expression)?),
+            // `(void) expr;` (8.5) is valid only in statement position (and a
+            // for's init/step lists): it evaluates and discards.
+            Statement::Expression(es) => match strip_void(es.expression) {
+                // A bare `$var;` compiles to nothing in Zend (zend_do_free on a
+                // CV emits no fetch), so it never warns about an undefined variable.
+                Expression::Variable(Variable::Direct(_)) => StmtKind::Block(Vec::new()),
+                _ => StmtKind::Expr(self.lower_discarded(es.expression)?),
+            },
             Statement::Block(block) => StmtKind::Block(self.lower_stmts(block.statements.as_slice())?),
 
             Statement::If(node) => {
@@ -110,9 +119,9 @@ impl<'f> Lowerer<'f> {
             },
 
             Statement::For(node) => StmtKind::For {
-                init: self.lower_expr_list(node.initializations.iter())?,
+                init: node.initializations.iter().map(|e| self.lower_discarded(e)).collect::<Result<Vec<_>, _>>()?,
                 cond: self.lower_expr_list(node.conditions.iter())?,
-                step: self.lower_expr_list(node.increments.iter())?,
+                step: node.increments.iter().map(|e| self.lower_discarded(e)).collect::<Result<Vec<_>, _>>()?,
                 body: self.lower_stmts(node.body.statements())?,
             },
 
@@ -124,6 +133,8 @@ impl<'f> Lowerer<'f> {
                 };
                 // `as [$a,$b]` / `as list(...)` / a writable place: bind the
                 // element to a temp and assign at the top of the body (step 51).
+                super::list_mix::check(value_target, line)?;
+                if super::list_order::is_this(value_target) || key_target.is_some_and(super::list_order::is_this) { return Err(super::list_order::this_fatal("Cannot re-assign $this", line)); }
                 let (value, by_ref, value_prelude) =
                     match self.foreach_destructure(value_target, line)? {
                         Some((temp, stmt, r)) => (temp, r, Some(stmt)),
@@ -172,17 +183,45 @@ impl<'f> Lowerer<'f> {
             }
 
             Statement::Unset(node) => {
+                // `unset($$x)` / `unset(${expr})`: the NAME is a runtime value —
+                // a hidden host call clears it in the current frame (Blade's
+                // component prologue). Left-to-right order is kept by splitting
+                // the static places around each dynamic one.
+                let mut out: Vec<Stmt> = Vec::new();
                 let mut places = Vec::new();
                 for v in node.values.iter() {
+                    if super::list_order::is_this(v) { return Err(super::list_order::this_fatal("Cannot unset $this", line)); }
+                    if let Expression::Variable(var @ (Variable::Nested(_) | Variable::Indirect(_))) = v {
+                        if !places.is_empty() {
+                            out.push(Stmt { line, kind: StmtKind::Unset(std::mem::take(&mut places)) });
+                        }
+                        let name = self.lower_variable_name(var, line)?;
+                        let call = ExprKind::Call {
+                            name: b"__unset_var".to_vec().into(),
+                            fallback: None,
+                            args: vec![name],
+                            named: Vec::new(),
+                        };
+                        out.push(Stmt { line, kind: StmtKind::Expr(crate::hir::Expr { line, kind: call }) });
+                        continue;
+                    }
                     places.push(self.lower_place(v, line)?);
                 }
-                StmtKind::Unset(places)
+                if out.is_empty() {
+                    StmtKind::Unset(places)
+                } else {
+                    if !places.is_empty() {
+                        out.push(Stmt { line, kind: StmtKind::Unset(places) });
+                    }
+                    StmtKind::Block(out)
+                }
             }
 
             Statement::Global(node) => {
                 let mut items = Vec::new();
                 for v in node.variables.iter() {
                     let name = match v {
+                        Variable::Direct(d) if d.name.eq_ignore_ascii_case(b"$this") => return Err(super::list_order::this_fatal("Cannot use $this as global variable", line)),
                         Variable::Direct(d) => strip_dollar(d.name),
                         // `global $$x` / `global ${expr}`: the NAME is a
                         // runtime value — carry its expression and bind at
@@ -238,6 +277,7 @@ impl<'f> Lowerer<'f> {
                             (&c.variable, Some(self.lower_expr(c.value)?))
                         }
                     };
+                    if var.name.eq_ignore_ascii_case(b"$this") { return Err(super::list_order::this_fatal("Cannot use $this as static variable", line)); }
                     let name = strip_dollar(var.name);
                     let slot = self.slot_for(name);
                     let id = self.static_count;
@@ -302,16 +342,22 @@ impl<'f> Lowerer<'f> {
                     // lowered fresh, so its conditional `Op::DeclareClass`
                     // either registers it (seed copy never declared) or
                     // raises Zend's redeclaration fatal when reached.
-                    return Ok(None);
+                    return Ok(self.trait_deprecations(class.span(), class.name.value, class.members.iter()));
                 }
                 let ctx = self.save_body_ctx();
                 match self.lower_class(class) {
-                    Ok(decl) => StmtKind::DeclareClass(self.push_conditional_class(decl)),
+                    Ok(decl) => {
+                        let d = StmtKind::DeclareClass(self.push_conditional_class(decl));
+                        match self.trait_deprecations(class.span(), class.name.value, class.members.iter()) {
+                            Some(dep) => StmtKind::Block(vec![Stmt { line: dep.line, kind: d }, dep]),
+                            None => d,
+                        }
+                    }
                     // An unresolvable (post-autoload) supertype: bind at this
                     // statement's execution instead, exactly as Zend skips early
                     // binding then (a hoisted declaration lands here too — its
                     // reserved name was dropped by `lower_class_bodies`).
-                    Err(LowerError::UndefinedClass { name, .. }) if self.deferrable(&name) => {
+                    Err(e) if (super::trait_compose::defers(&e) && self.deferrable(b"")) || matches!(&e, LowerError::UndefinedClass { name, .. } if self.deferrable(name)) => {
                         self.restore_body_ctx(ctx);
                         let fqn = join_ns(&self.cur_namespace, class.name.value);
                         StmtKind::DeclareDeferred(self.push_deferred(
@@ -381,7 +427,8 @@ impl<'f> Lowerer<'f> {
                 // S-72.6: chiave FQN come in lower_traits.
                 let key = join_ns(&self.cur_namespace, t.name.value).to_ascii_lowercase();
                 if self.traits.contains_key(&key) {
-                    return Ok(None); // top-level, already hoisted
+                    // top-level, already hoisted
+                    return Ok(self.trait_deprecations(t.span(), t.name.value, t.members.iter()));
                 }
                 let mut asts: rustc_hash::FxHashMap<Vec<u8>, &Trait> = Default::default();
                 asts.insert(key.clone(), t);
@@ -389,7 +436,7 @@ impl<'f> Lowerer<'f> {
                 self.resolve_trait(&key, &asts, &mut in_progress)?;
                 // Detach from the compile-time table (only the executed branch
                 // may register it; a sibling same-name branch re-lowers).
-                let lowered = self.traits.remove(&key).expect("resolve_trait registered it");
+                let lowered = std::rc::Rc::unwrap_or_clone(self.traits.remove(&key).expect("resolve_trait registered it"));
                 let idx = self.conditional_traits.len();
                 self.conditional_traits.push((key, lowered));
                 StmtKind::DeclareTrait(idx)
@@ -404,10 +451,8 @@ impl<'f> Lowerer<'f> {
                 for c in node.catch_clauses.iter() {
                     let mut types = Vec::new();
                     collect_catch_types(self, &c.hint, line, &mut types)?;
-                    let var = c
-                        .variable
-                        .as_ref()
-                        .map(|d| self.slot_for(strip_dollar(d.name)));
+                    if let Some(d) = c.variable.as_ref().filter(|d| d.name.eq_ignore_ascii_case(b"$this")) { return Err(super::list_order::this_fatal("Cannot re-assign $this", self.line_of(d.span))); }
+                    let var = c.variable.as_ref().map(|d| self.slot_for(strip_dollar(d.name)));
                     let cbody = self.lower_stmts(c.block.statements.as_slice())?;
                     catches.push(crate::hir::CatchClause {
                         types,
@@ -416,7 +461,18 @@ impl<'f> Lowerer<'f> {
                     });
                 }
                 let finally = match &node.finally_clause {
-                    Some(f) => self.lower_stmts(f.block.statements.as_slice())?,
+                    Some(f) => {
+                        self.fin_scopes.push((Vec::new(), Vec::new()));
+                        let body = self.lower_stmts(f.block.statements.as_slice());
+                        let (labels, gotos) = self.fin_scopes.pop().expect("finally scope");
+                        let body = body?;
+                        // zend_resolve_goto_label: a goto may not leave a finally body.
+                        if let Some((_, l)) = gotos.iter().find(|(g, _)| !labels.contains(g)) {
+                            return Err(LowerError::Fatal { message: "jump out of a finally block is disallowed".into(), line: *l });
+                        }
+                        if let Some(outer) = self.fin_scopes.last_mut() { outer.0.extend(labels); outer.1.extend(gotos); }
+                        body
+                    }
                     None => Vec::new(),
                 };
                 StmtKind::Try {
@@ -431,9 +487,11 @@ impl<'f> Lowerer<'f> {
             // jump into a loop/switch) is checked in a later compile-time pass
             // over the lowered body; here we just record the marker / jump.
             Statement::Goto(node) => {
+                if let Some(f) = self.fin_scopes.last_mut() { f.1.push((node.label.value.into(), line)); }
                 StmtKind::Goto(node.label.value.to_vec().into_boxed_slice())
             }
             Statement::Label(node) => {
+                if let Some(f) = self.fin_scopes.last_mut() { f.0.push(node.name.value.into()); }
                 StmtKind::Label(node.name.value.to_vec().into_boxed_slice())
             }
 
@@ -692,9 +750,7 @@ impl<'f> Lowerer<'f> {
             };
             let decl = match lowered {
                 Ok(d) => d,
-                Err(LowerError::UndefinedClass { name: missing, .. })
-                    if self.deferrable(&missing) =>
-                {
+                Err(e) if (super::trait_compose::defers(&e) && self.deferrable(b"")) || matches!(&e, LowerError::UndefinedClass { name: missing, .. } if self.deferrable(missing)) => {
                     self.restore_body_ctx(ctx);
                     let key = join_ns(&self.cur_namespace, name).to_ascii_lowercase();
                     self.class_index.remove(&key);
@@ -710,4 +766,27 @@ impl<'f> Lowerer<'f> {
         Ok(())
     }
 
+}
+
+/// The operand of a statement-level `(void)` cast, else the expression itself.
+fn strip_void<'x, 'a>(e: &'x Expression<'a>) -> &'x Expression<'a> {
+    match e {
+        Expression::UnaryPrefix(u) if matches!(u.operator, mago_syntax::ast::UnaryPrefixOperator::VoidCast(..)) => u.operand,
+        e => e,
+    }
+}
+
+impl<'f> Lowerer<'f> {
+    /// An expression whose value is discarded. `(void) e` passes `e` to the
+    /// hidden no-op `__void()`, so its result is "used" and a `#[\NoDiscard]`
+    /// callee stays silent (vm/nodiscard.rs looks for a bare `Pop`).
+    fn lower_discarded(&mut self, e: &Expression<'_>) -> Result<crate::hir::Expr, LowerError> {
+        let inner = strip_void(e);
+        if std::ptr::eq(inner, e) {
+            return self.lower_expr(e);
+        }
+        let arg = self.lower_expr(inner)?;
+        let line = arg.line;
+        Ok(crate::hir::Expr { line, kind: ExprKind::Call { name: b"__void".to_vec().into(), fallback: None, args: vec![arg], named: Vec::new() } })
+    }
 }

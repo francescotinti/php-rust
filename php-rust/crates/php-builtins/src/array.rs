@@ -96,7 +96,7 @@ pub fn array_rand(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// container as well as its elements.
 pub fn count(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let value = args.first().ok_or_else(|| {
-        PhpError::Error("count() expects at least 1 argument, 0 given".to_string())
+        PhpError::ArgumentCountError("count() expects at least 1 argument, 0 given".to_string())
     })?;
     let arr = match value {
         Zval::Array(a) => a,
@@ -145,7 +145,7 @@ fn arr_arg<'a>(args: &'a [Zval], fname: &str) -> Result<&'a PhpArray, PhpError> 
             "{fname}(): Argument #1 ($array) must be of type array, {} given",
             other.type_name_for_error()
         ))),
-        None => Err(PhpError::Error(format!(
+        None => Err(PhpError::ArgumentCountError(format!(
             "{fname}() expects at least 1 argument, 0 given"
         ))),
     }
@@ -183,7 +183,7 @@ pub fn array_values(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// `$haystack`. Loose comparison by default, identical when `$strict` truthy.
 pub fn in_array(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let needle = args.first().ok_or_else(|| {
-        PhpError::Error("in_array() expects at least 2 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("in_array() expects at least 2 arguments, 0 given".to_string())
     })?;
     let haystack = match args.get(1) {
         Some(Zval::Array(a)) => a,
@@ -194,7 +194,7 @@ pub fn in_array(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "in_array() expects at least 2 arguments, 1 given".to_string(),
             ))
         }
@@ -252,22 +252,22 @@ pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpE
             }
         }
     }
-    fn merge_into(out: &mut PhpArray, src: &PhpArray) {
+    fn merge_into(out: &mut PhpArray, src: &PhpArray) -> Result<(), PhpError> {
+        let full = || PhpError::Error("Cannot add element to the array as the next element is already occupied".into());
         for (k, v) in src.iter() {
             match k {
-                Key::Int(_) => {
-                    let _ = out.append(v.clone());
-                }
+                Key::Int(_) => out.append(v.clone()).map_err(|_| full())?,
                 Key::Str(_) => match out.get(&k) {
                     Some(existing) => {
                         let mut merged = to_arr(existing);
-                        merge_into(&mut merged, &to_arr(v));
+                        merge_into(&mut merged, &to_arr(v))?;
                         out.insert(k.clone(), Zval::Array(Rc::new(merged)));
                     }
                     None => out.insert(k.clone(), v.clone()),
                 },
             }
         }
+        Ok(())
     }
     let mut out = PhpArray::new();
     for (i, arg) in args.iter().enumerate() {
@@ -278,7 +278,7 @@ pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpE
                 arg.type_name_for_error()
             )));
         };
-        merge_into(&mut out, &a);
+        merge_into(&mut out, &a)?;
     }
     Ok(Zval::Array(Rc::new(out)))
 }
@@ -302,7 +302,7 @@ pub fn array_replace(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
         Some(Zval::Array(a)) => (**a).clone(),
         Some(other) => return Err(replace_arg_err("array_replace", 1, other)),
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "array_replace() expects at least 1 argument, 0 given".to_string(),
             ))
         }
@@ -327,7 +327,7 @@ pub fn array_replace_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, Ph
         Some(Zval::Array(a)) => (**a).clone(),
         Some(other) => return Err(replace_arg_err("array_replace_recursive", 1, other)),
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "array_replace_recursive() expects at least 1 argument, 0 given".to_string(),
             ))
         }
@@ -392,6 +392,10 @@ pub fn settype(var: &mut Zval, args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
         PhpError::ArgumentCountError("settype() expects exactly 2 arguments, 1 given".into())
     })?;
     let lc = convert::to_zstr(ty, ctx.diags).as_bytes().to_ascii_lowercase();
+    // PHP 8.5: NAN converted to null/array/object warns (bool/string/int warn in their casts).
+    if matches!(var.deref_clone(), Zval::Double(d) if d.is_nan()) && matches!(lc.as_slice(), b"null" | b"array") {
+        ctx.diags.push(php_types::Diag::Warning(format!("unexpected NAN value was coerced to {}", String::from_utf8_lossy(&lc))));
+    }
     let new = match lc.as_slice() {
         b"int" | b"integer" => Zval::Long(convert::to_long_cast(var, ctx.diags)),
         b"float" | b"double" => Zval::Double(convert::to_double(var)),
@@ -407,6 +411,7 @@ pub fn settype(var: &mut Zval, args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
             }
         },
         b"null" => Zval::Null,
+        b"resource" => return Err(PhpError::ValueError("Cannot convert to resource type".into())),
         _ => {
             return Err(PhpError::ValueError(
                 "settype(): Argument #2 ($type) must be a valid type".into(),
@@ -801,10 +806,10 @@ fn range_num(v: &Zval) -> Option<(f64, bool)> {
 /// increasing range is a `ValueError`.
 pub fn range(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let start = args.first().ok_or_else(|| {
-        PhpError::Error("range() expects at least 2 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("range() expects at least 2 arguments, 0 given".to_string())
     })?;
     let end = args.get(1).ok_or_else(|| {
-        PhpError::Error("range() expects at least 2 arguments, 1 given".to_string())
+        PhpError::ArgumentCountError("range() expects at least 2 arguments, 1 given".to_string())
     })?;
 
     // Signed step (default 1). `cannot be 0` and the increasing-range checks use
@@ -965,13 +970,29 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     };
     let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let mut out = PhpArray::new();
-    match flags {
-        // SORT_REGULAR: loose comparison, never string-coerced.
-        0 => {
-            let mut seen: Vec<Zval> = Vec::new();
+    // php_get_data_compare_func: the flag bits beyond SORT_FLAG_CASE pick the
+    // comparison, anything unknown compares SORT_REGULAR.
+    let ci = flags & 8 != 0;
+    match flags & !8 {
+        // SORT_STRING / SORT_LOCALE_STRING (C locale): byte equality, hashed like
+        // PHP's SORT_STRING fast path; with SORT_FLAG_CASE, ASCII case-folded.
+        2 | 5 => {
+            let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
             for (k, v) in entries {
-                if !seen.iter().any(|s| php_types::ops::loose_eq(s, &v)) {
-                    seen.push(v.clone());
+                let z = ctx.to_zstr(&v);
+                let repr = if ci && flags & !8 == 2 { z.as_bytes().to_ascii_lowercase() } else { z.as_bytes().to_vec() };
+                if seen.insert(repr) {
+                    out.insert(k, v);
+                }
+            }
+        }
+        // SORT_NATURAL[|SORT_FLAG_CASE]: strnatcmp equality.
+        6 => {
+            let mut seen: Vec<Vec<u8>> = Vec::new();
+            for (k, v) in entries {
+                let repr = ctx.to_zstr(&v).as_bytes().to_vec();
+                if !seen.iter().any(|s| php_types::ops::natcmp(s, &repr, ci) == 0) {
+                    seen.push(repr);
                     out.insert(k, v);
                 }
             }
@@ -987,13 +1008,29 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
                 }
             }
         }
-        // SORT_STRING (default) / SORT_LOCALE_STRING / anything else.
-        _ => {
-            let mut seen: Vec<Vec<u8>> = Vec::new();
+        // SORT_REGULAR on all ints, or on all non-numeric strings: loose
+        // equality is plain equality there, so hash (Collection::unique sizes).
+        _ if entries.iter().all(|(_, v)| matches!(v, Zval::Long(_)))
+            || entries.iter().all(|(_, v)| matches!(v, Zval::Str(s) if php_types::numstr::parse_numeric(s.as_bytes()).is_none())) =>
+        {
+            let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
             for (k, v) in entries {
-                let repr = ctx.to_zstr(&v).as_bytes().to_vec();
-                if !seen.contains(&repr) {
-                    seen.push(repr);
+                let repr = match &v {
+                    Zval::Long(n) => n.to_le_bytes().to_vec(),
+                    Zval::Str(s) => s.as_bytes().to_vec(),
+                    _ => unreachable!("filtered above"),
+                };
+                if seen.insert(repr) {
+                    out.insert(k, v);
+                }
+            }
+        }
+        // SORT_REGULAR: loose comparison, never string-coerced.
+        _ => {
+            let mut seen: Vec<Zval> = Vec::new();
+            for (k, v) in entries {
+                if !seen.iter().any(|s| php_types::ops::loose_eq(s, &v)) {
+                    seen.push(v.clone());
                     out.insert(k, v);
                 }
             }
@@ -1006,9 +1043,29 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// the empty array sums to int(0)).
 pub fn array_sum(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_sum")?;
-    let mut acc = Zval::Long(0);
+    array_binop(&arr, Zval::Long(0), "array_sum(): Addition", ops::add, ctx)
+}
+
+/// php_array_binop (8.3+): an operand the operator rejects is not fatal. A
+/// non-numeric string counts as 0 and a resource as its id; arrays and objects
+/// are skipped; each warns `<Op> is not supported on type <t>`.
+fn array_binop(
+    arr: &PhpArray,
+    mut acc: Zval,
+    what: &str,
+    op: fn(&Zval, &Zval, &mut php_types::Diags) -> ops::OpResult,
+    ctx: &mut Ctx,
+) -> Result<Zval, PhpError> {
     for (_, v) in arr.iter() {
-        acc = ops::add(&acc, v, ctx.diags)?;
+        let v = v.deref_clone();
+        let res = if matches!(v, Zval::Object(_)) { None } else { op(&acc, &v, ctx.diags).ok() };
+        match (res, &v) {
+            (Some(r), _) => { acc = r; continue; }
+            (None, Zval::Str(_)) => acc = op(&acc, &Zval::Long(0), ctx.diags)?,
+            (None, Zval::Resource(r)) => { let id = Zval::Long(r.borrow().id as i64); acc = op(&acc, &id, ctx.diags)?; }
+            _ => {}
+        }
+        ctx.diags.push(php_types::Diag::Warning(format!("{what} is not supported on type {}", v.type_name_for_error())));
     }
     Ok(acc)
 }
@@ -1121,7 +1178,7 @@ fn zval_to_key(v: &Zval, ctx: &mut Ctx) -> Key {
 /// `isset`).
 pub fn array_key_exists(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let key = args.first().ok_or_else(|| {
-        PhpError::Error("array_key_exists() expects exactly 2 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("array_key_exists() expects exactly 2 arguments, 0 given".to_string())
     })?;
     let arr = match args.get(1) {
         Some(Zval::Array(a)) => a,
@@ -1132,11 +1189,20 @@ pub fn array_key_exists(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "array_key_exists() expects exactly 2 arguments, 1 given".to_string(),
             ))
         }
     };
+    if matches!(key.deref_clone(), Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+        return Err(PhpError::TypeError(format!(
+            "Cannot access offset of type {} on array",
+            key.deref_clone().type_name_for_error()
+        )));
+    }
+    if matches!(key.deref_clone(), Zval::Null) {
+        ctx.diags.push(php_types::Diag::Deprecated("Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead".into()));
+    }
     let k = zval_to_key(key, ctx);
     Ok(Zval::Bool(arr.contains_key(&k)))
 }
@@ -1145,7 +1211,7 @@ pub fn array_key_exists(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
 /// match, or false. Loose comparison by default.
 pub fn array_search(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let needle = args.first().ok_or_else(|| {
-        PhpError::Error("array_search() expects at least 2 arguments, 0 given".to_string())
+        PhpError::ArgumentCountError("array_search() expects at least 2 arguments, 0 given".to_string())
     })?;
     let arr = match args.get(1) {
         Some(Zval::Array(a)) => a,
@@ -1156,7 +1222,7 @@ pub fn array_search(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "array_search() expects at least 2 arguments, 1 given".to_string(),
             ))
         }
@@ -1180,18 +1246,18 @@ pub fn array_search(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn array_fill(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let start = convert::to_long_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("array_fill() expects exactly 3 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("array_fill() expects exactly 3 arguments, 0 given".to_string())
         })?,
         ctx.diags,
     );
     let count = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("array_fill() expects exactly 3 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("array_fill() expects exactly 3 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
     let value = args.get(2).ok_or_else(|| {
-        PhpError::Error("array_fill() expects exactly 3 arguments, 2 given".to_string())
+        PhpError::ArgumentCountError("array_fill() expects exactly 3 arguments, 2 given".to_string())
     })?;
     if count < 0 {
         return Err(PhpError::ValueError(
@@ -1305,7 +1371,7 @@ pub fn array_count_values(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError
             Zval::Str(s) => Key::from_zstr(s),
             _ => {
                 ctx.diags.push(php_types::Diag::Warning(
-                    "array_count_values(): Can only count scalar values, entry skipped".to_string(),
+                    "array_count_values(): Can only count string and integer values, entry skipped".to_string(),
                 ));
                 continue;
             }
@@ -1390,12 +1456,12 @@ pub fn array_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_pad")?;
     let size = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("array_pad() expects exactly 3 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("array_pad() expects exactly 3 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
     let value = args.get(2).ok_or_else(|| {
-        PhpError::Error("array_pad() expects exactly 3 arguments, 2 given".to_string())
+        PhpError::ArgumentCountError("array_pad() expects exactly 3 arguments, 2 given".to_string())
     })?;
     let len = arr.len() as i64;
     let target = size.unsigned_abs() as usize;
@@ -1432,11 +1498,7 @@ pub fn array_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// array yields 1.
 pub fn array_product(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_product")?;
-    let mut acc = Zval::Long(1);
-    for (_, v) in arr.iter() {
-        acc = ops::mul(&acc, v, ctx.diags)?;
-    }
-    Ok(acc)
+    array_binop(&arr, Zval::Long(1), "array_product(): Multiplication", ops::mul, ctx)
 }
 
 /// array_is_list($array) (PHP 8.1): true iff the keys are exactly 0..n-1 in
@@ -1551,7 +1613,7 @@ fn arr_nth<'a>(
             idx + 1,
             other.type_name_for_error()
         ))),
-        None => Err(PhpError::Error(format!(
+        None => Err(PhpError::ArgumentCountError(format!(
             "{fname}() expects at least {} arguments, {} given",
             idx + 1,
             args.len()
@@ -1655,7 +1717,7 @@ pub fn array_intersect_assoc(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpEr
 pub fn array_column(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let rows = arr_arg(args, "array_column")?;
     let column = args.get(1).ok_or_else(|| {
-        PhpError::Error("array_column() expects at least 2 arguments, 1 given".to_string())
+        PhpError::ArgumentCountError("array_column() expects at least 2 arguments, 1 given".to_string())
     })?;
     let column_key = if matches!(column, Zval::Null) {
         None

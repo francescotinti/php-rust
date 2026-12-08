@@ -323,7 +323,8 @@ impl<'m> super::Vm<'m> {
             }
             return match self.find_user_function(&nm) {
                 Some(func) => Ok(Zval::Array(Rc::new(self.build_func_descriptor(func, None)?))),
-                None => Ok(Zval::Bool(false)),
+                // A builtin's first-class callable (`strlen(...)`): internal, no params/location.
+                None => Ok(Zval::Array(Rc::new(magic_trampoline_descriptor(nm.strip_prefix(b"\\").unwrap_or(&nm))))),
             };
         }
         let m = self.modules[cl.module_id];
@@ -427,6 +428,9 @@ impl<'m> super::Vm<'m> {
         let Some((m, decl, is_abstract)) = self.find_method_reflect(cid, &mname) else {
             return Ok(Zval::Bool(false));
         };
+        if prelude_helper_method(&self.classes[decl].file, &mname) {
+            return Ok(Zval::Bool(false));
+        }
         // WP-54 (owner della cardinalità, WP-47/53): il descrittore è funzione
         // PURA di (declaring class, metodo) — la chiave è (decl, mname), non
         // (cid, mname): i duplicati ereditati (ogni mock PHPUnit = un cid
@@ -699,11 +703,34 @@ impl<'m> super::Vm<'m> {
                 return Ok(Zval::Array(std::rc::Rc::new(a)));
             }
             if let Some(&cid) = self.class_index.get(&key) {
-                for (n, _) in &self.classes[cid].prop_defaults {
-                    // Slots are storage-keyed (mangled for privates); reflection
-                    // speaks source-level names.
-                    let _ = a.append(Zval::Str(PhpStr::new(php_types::prop_display_name(n).to_vec())));
+                // Zend's properties_info order: a user class's own declarations
+                // (statics interleaved in source order) come before the inherited
+                // ones; an internal (prelude) class inherits before declaring.
+                let mut chain = Vec::new();
+                let mut cur = Some(cid);
+                while let Some(c) = cur { chain.push(c); cur = self.classes[c].parent; }
+                let mut names: Vec<&[u8]> = Vec::new();
+                for &c in chain.iter().rev() {
+                    let cc = self.classes[c];
+                    let prelude = cc.file.as_ref() == b"prelude";
+                    let mut st = cc.static_props.iter().peekable();
+                    let mut own: Vec<&[u8]> = Vec::new();
+                    for (i, (n, _)) in cc.own_prop_vis.iter().enumerate() {
+                        while let Some(sp) = st.next_if(|sp| sp.after as usize <= i) { own.push(&sp.name); }
+                        own.push(n);
+                    }
+                    own.extend(st.map(|sp| sp.name.as_ref()));
+                    own.retain(|n| !(prelude && n.starts_with(b"__")));
+                    if prelude {
+                        own.retain(|n| !names.contains(n));
+                        names.extend(own);
+                    } else {
+                        names.retain(|n| !own.contains(n));
+                        own.extend(names);
+                        names = own;
+                    }
                 }
+                for n in names { let _ = a.append(Zval::Str(PhpStr::new(n.to_vec()))); }
             }
         }
         Ok(Zval::Array(Rc::new(a)))
@@ -733,7 +760,9 @@ impl<'m> super::Vm<'m> {
                 while let Some((c, depth)) = queue.pop() {
                     let cls = &self.classes[c];
                     for m in cls.methods.iter().chain(cls.abstract_sigs.iter()) {
-                        if depth > 0 && matches!(m.visibility, crate::hir::Visibility::Private) {
+                        if depth > 0 && matches!(m.visibility, crate::hir::Visibility::Private)
+                            || prelude_helper_method(&cls.file, &m.name)
+                        {
                             continue;
                         }
                         if seen.insert(m.name.to_ascii_lowercase()) {
@@ -867,6 +896,17 @@ impl<'m> super::Vm<'m> {
                 put(&mut a, b"default", default.unwrap_or(Zval::Null));
                 let doc = pi.doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec())));
                 put(&mut a, b"doc", doc);
+                // PHP 8.4: aviz, hooks (names of the concrete ones), virtual (no slot), abstract.
+                let set_vis = pi.set_visibility.map_or(Zval::Null, |v| Zval::Str(PhpStr::new(vis_str(v).to_vec())));
+                put(&mut a, b"setVisibility", set_vis);
+                let mut hooks = php_types::PhpArray::new();
+                let (g, st) = pi.hooks.as_ref().map_or((false, false), |h| (h.get.is_some(), h.set.is_some()));
+                for (n, f) in [(&b"get"[..], g || pi.abstract_hooks & 1 != 0), (&b"set"[..], st || pi.abstract_hooks & 2 != 0)] {
+                    if f { let _ = hooks.append(Zval::Str(PhpStr::new(n.to_vec()))); }
+                }
+                put(&mut a, b"hooks", Zval::Array(Rc::new(hooks)));
+                put(&mut a, b"virtual", Zval::Bool(pi.slot.is_none()));
+                put(&mut a, b"abstract", Zval::Bool(pi.abstract_hooks != 0));
                 return Ok(Zval::Array(Rc::new(a)));
             }
             if let Some(sp) = c.static_props.iter().find(|sp| sp.name.as_ref() == prop.as_slice()) {
@@ -1659,7 +1699,7 @@ impl<'m> super::Vm<'m> {
             let b = obj.borrow();
             (b.id, b.class_id as usize)
         };
-        let key = self.host_prop_key(cid, b"callable");
+        let key = self.host_prop_key(cid, b"__callable");
         let callable = obj.borrow().props.get(key.as_slice()).cloned().unwrap_or(Zval::Null);
         let mut out = PhpArray::new();
         match self.fibers.get(&id).and_then(|s| s.parked.last()) {
@@ -1709,4 +1749,13 @@ fn magic_trampoline_descriptor(name: &[u8]) -> php_types::PhpArray {
     put(b"startLine", Zval::Bool(false));
     put(b"endLine", Zval::Bool(false));
     d
+}
+
+/// A `__name` method of a prelude class that is not a PHP magic method is a
+/// phpr implementation helper: invisible to reflection and method_exists().
+pub(super) fn prelude_helper_method(file: &[u8], name: &[u8]) -> bool {
+    const MAGIC: &[&[u8]] = &[b"__construct", b"__destruct", b"__call", b"__callstatic", b"__get", b"__set", b"__isset",
+        b"__unset", b"__sleep", b"__wakeup", b"__serialize", b"__unserialize", b"__tostring", b"__invoke", b"__set_state",
+        b"__clone", b"__debuginfo"];
+    file == b"prelude" && name.starts_with(b"__") && !MAGIC.iter().any(|m| name.eq_ignore_ascii_case(m))
 }

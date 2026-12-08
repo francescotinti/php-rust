@@ -26,6 +26,7 @@ use mago_syntax::ast::{
     Use, UseItems, UseType, Variable,
 };
 use mago_syntax::parser::parse_file;
+mod parsed; pub use parsed::{lower_parsed_seeded, parse_unit, unit_file, unit_file_owned, ClassIndex, ParsedUnit, SeedNames, TraitBase, TraitTable};
 
 use crate::hir::{
     BinOp, Capture, ClassDecl, ExprKind, FnDecl, HintKind, Line, LoweredTrait, MethodDecl, Param,
@@ -34,9 +35,11 @@ use crate::hir::{
 };
 
 mod stmt;
-mod class;
+mod class; mod trait_compose; mod trait_statics;
 mod curl_consts;
 mod expr;
+mod var_dyn;
+mod used_traits; mod list_order; mod line_memo; mod compile_deprecations; mod deprecated_traits; mod none_returned; mod list_mix; mod nodiscard; mod std_consts; mod deprecated_consts; pub(crate) use deprecated_consts::deprecated_const_msg;
 
 /// Why a script could not be lowered to HIR.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,7 +137,7 @@ pub fn lower_source_seeded(
     source: &[u8],
     seed_classes: &[std::rc::Rc<crate::hir::ClassDecl>],
     seed_static: usize,
-    seed_traits: &[(Vec<u8>, LoweredTrait)],
+    seed_traits: &[(Vec<u8>, std::rc::Rc<LoweredTrait>)],
     seed_globals: &[Box<[u8]>],
     seed_aliases: &[(Vec<u8>, Vec<u8>)],
     declared: &dyn Fn(&[u8]) -> Option<usize>,
@@ -150,7 +153,7 @@ pub fn lower_source_seeded(
             seed_traits,
             seed_globals,
             seed_aliases,
-            declared,
+            SeedNames::Declared(declared),
             seed_conditional,
         )),
         defer,
@@ -160,10 +163,10 @@ pub fn lower_source_seeded(
 type Seed<'a> = (
     &'a [std::rc::Rc<crate::hir::ClassDecl>],
     usize,
-    &'a [(Vec<u8>, LoweredTrait)],
+    &'a [(Vec<u8>, std::rc::Rc<LoweredTrait>)],
     &'a [Box<[u8]>],
     &'a [(Vec<u8>, Vec<u8>)],
-    &'a dyn Fn(&[u8]) -> Option<usize>,
+    SeedNames<'a>,
     &'a rustc_hash::FxHashSet<Vec<u8>>,
 );
 
@@ -225,9 +228,13 @@ fn lower_source_impl(
     let phase_seeded = seed.is_some();
     #[cfg(feature = "mem-census")]
     let phase_t0 = std::time::Instant::now();
-    let arena = Bump::new();
-    let file = File::ephemeral(Cow::Owned(name.to_vec()), Cow::Owned(source.to_vec()));
-    let program = parse_file(&arena, &file);
+    let (arena, file) = (Bump::new(), unit_file(name, source));
+    lower_parsed_impl(name, &file, parse_file(&arena, &file), seed, defer, #[cfg(feature = "mem-census")] (phase_seeded, phase_t0))
+}
+
+/// The lowering half of [`lower_source_impl`] (also `parsed::lower_parsed_seeded`).
+pub(super) fn lower_parsed_impl(name: &[u8], file: &File, program: &mago_syntax::ast::Program<'_>, seed: Option<Seed<'_>>, defer: DeferPolicy,
+    #[cfg(feature = "mem-census")] (phase_seeded, phase_t0): (bool, std::time::Instant)) -> Result<Program, LowerError> {
     // Lexparse accumulates HERE (every seeded pass, retries included);
     // lowerhir accumulates on the happy path only — a lower that errors
     // mid-pass (autoload retry) loses its partial HIR tail, declared.
@@ -255,7 +262,7 @@ fn lower_source_impl(
         return Err(LowerError::Parse(msg));
     }
 
-    let mut low = Lowerer::new(&file, name);
+    let mut low = Lowerer::new(file, name);
     low.defer = match defer {
         DeferPolicy::All => DeferConf::All,
         DeferPolicy::No => DeferConf::No,
@@ -309,7 +316,7 @@ fn lower_source_impl(
                 a1w.close();
             }
             low.classes = pclasses;
-            low.class_index = pindex;
+            low.class_index = ClassIndex::from_map(pindex);
             low.functions = pfunctions;
             low.fn_index = pfn_index;
             // Start the unit's `static $x` ids past the prelude's own bindings:
@@ -347,7 +354,9 @@ fn lower_source_impl(
             low.classes = sclasses.to_vec();
             low.seed_class_len = sclasses.len();
             low.seed_conditional = seed_conditional.clone();
-            let mut ci: HashMap<Vec<u8>, usize> = HashMap::default();
+            let mut trait_base = None;
+            match declared { SeedNames::Index(ix, tb) => (low.class_index, trait_base) = (ix, Some(tb)), SeedNames::Declared(declared) => { // vm/seed_index.rs keeps it
+            let mut ci: HashMap<Vec<u8>, usize> = HashMap::with_capacity_and_hasher(sclasses.len(), Default::default());
             for (i, cd) in sclasses.iter().enumerate() {
                 // WP-70 S-70.2: a seed entry is eagerly resolvable only if its
                 // name is DECLARED (runtime class table) — a conditional
@@ -363,14 +372,8 @@ fn lower_source_impl(
                     // un-executed branch). ONLY for seed-conditional names:
                     // for plain classes the seed position is authoritative
                     // (elision can skew id alignment — hk regression).
-                    let idx = if seed_conditional.contains(&key)
-                        && rid < sclasses.len()
-                        && sclasses[rid].name.to_ascii_lowercase() == key
-                    {
-                        rid
-                    } else {
-                        i
-                    };
+                    let cond = seed_conditional.contains(&key) && rid < sclasses.len() && sclasses[rid].name.to_ascii_lowercase() == key;
+                    let idx = if cond { rid } else { i };
                     ci.entry(key).or_insert(idx);
                 }
             }
@@ -381,21 +384,15 @@ fn lower_source_impl(
                     ci.entry(alias.to_ascii_lowercase()).or_insert(i);
                 }
             }
-            low.class_index = ci;
+            low.class_index = ClassIndex::from_map(ci); } }
             // Seed already-loaded traits so a `use T` here resolves against a trait
             // declared in an earlier (e.g. autoloaded) unit (step 21, trait analogue
             // of seed_classes). The keys are recorded so only this unit's *new*
             // traits are re-emitted in `Program::traits`.
-            low.traits = straits
-                .iter()
-                .map(|(k, t)| {
-                    let mut t = t.clone();
-                    // Seeded from another unit: its closures aren't in this unit's
-                    // table, so flatten must re-append and shift them.
-                    t.external = true;
-                    (k.clone(), t)
-                })
-                .collect();
+            // Seeded from another unit: already `external` (hir::seed_trait — its
+            // closures aren't in this unit's table, so flatten re-appends and
+            // shifts them); shared, not deep-copied.
+            low.traits = TraitTable::new(trait_base.unwrap_or_else(|| std::rc::Rc::new(straits.iter().map(|(k, t)| (k.clone(), std::rc::Rc::clone(t))).collect())));
             let (pfunctions, pfn_index, pstatic) = prelude_functions();
             low.functions = pfunctions;
             low.fn_index = pfn_index;
@@ -405,7 +402,6 @@ fn lower_source_impl(
             low.static_count = sstatic.max(pstatic);
         }
     }
-    let seeded_trait_keys: HashSet<Vec<u8>> = low.traits.keys().cloned().collect();
     // Hoist function declarations first, so a call may textually precede its
     // definition (PHP's function hoisting). Bodies are lowered here; the main
     // pass below skips the declaration statements (they are no-ops). Each hoist
@@ -428,6 +424,7 @@ fn lower_source_impl(
     // still carry top-level `use`s); each `namespace` arm re-scopes its own.
     low.collect_uses(stmts);
     let body = low.lower_stmts(stmts)?;
+    let body = compile_deprecations::prologue(name, std::mem::take(&mut low.compile_deprecations), body);
     // Anonymous classes (`new class {…}`) collected during lowering get ids past
     // every named class; register them so `new` resolves each by its synthetic
     // name at compile time (step 51).
@@ -471,11 +468,8 @@ fn lower_source_impl(
         classes: low.classes,
         // Carry only the traits *this* unit declared (not the seeded ones), so the
         // VM can accumulate them into its cross-unit trait image.
-        traits: low
-            .traits
-            .into_iter()
-            .filter(|(k, _)| !seeded_trait_keys.contains(k))
-            .collect(),
+        // Marked `external` here, once (they only ever feed the seed image).
+        traits: low.traits.into_own().map(|(k, mut t)| { std::rc::Rc::make_mut(&mut t).external = true; (k, t) }).collect(),
         const_attributes: low.const_attributes,
         deferred: low.deferred,
         used_conditional_seed: low.used_conditional_seed.get(),
@@ -798,7 +792,7 @@ type LoweredPrelude = (
     Vec<std::rc::Rc<ClassDecl>>,
     HashMap<Vec<u8>, usize>,
     Vec<std::rc::Rc<FnDecl>>,
-    HashMap<Vec<u8>, usize>,
+    ClassIndex, // fn name index: shared base, cloned per unit without copying
     // The prelude's own `static $x` binding count: every unit's counter must
     // start past it, or a prelude static would alias (or overflow) user cells.
     usize,
@@ -895,7 +889,7 @@ mod main_chain_fp_tests {
 /// The prelude's *functions* only (table + name→index), for the seeded
 /// (`include`/`eval`) lowering path — it takes its classes from the seed image,
 /// so cloning the cached prelude classes there would be pure waste.
-fn prelude_functions() -> (Vec<std::rc::Rc<FnDecl>>, HashMap<Vec<u8>, usize>, usize) {
+fn prelude_functions() -> (Vec<std::rc::Rc<FnDecl>>, ClassIndex, usize) {
     PRELUDE_CACHE.with(|c| {
         let p = c.get_or_init(lower_prelude_uncached);
         (p.2.clone(), p.3.clone(), p.4)
@@ -1024,7 +1018,7 @@ fn lower_prelude_uncached() -> LoweredPrelude {
             arena.chunk_capacity()
         );
     }
-    (low.classes, low.class_index, low.functions, low.fn_index, low.static_count)
+    (low.classes, low.class_index.into_map(), low.functions, ClassIndex::from_map(low.fn_index.into_map()), low.static_count)
 }
 
 /// A name→slot scope: the script globals, or one function's locals. Holds the
@@ -1062,7 +1056,7 @@ impl Scope {
 type LoweredClosure = (Vec<Param>, Vec<Capture>, Vec<Stmt>);
 
 struct Lowerer<'f> {
-    file: &'f File,
+    file: &'f File, line_memo: line_memo::LineMemo, // offset → line memo (line_memo.rs)
     /// `/** ... */` docblock trivia spans of the unit, `(start, end)` byte
     /// offsets in lexical order — the parser drops comments from the AST, so
     /// [`Self::doc_for`] re-attaches them to declarations Zend-style.
@@ -1080,7 +1074,7 @@ struct Lowerer<'f> {
     /// Hoisted top-level user functions and a name→index map (ASCII-lowercased,
     /// since PHP function names are case-insensitive).
     functions: Vec<std::rc::Rc<FnDecl>>,
-    fn_index: HashMap<Vec<u8>, usize>,
+    fn_index: ClassIndex,
     /// Indices into `functions` that are *conditional* declarations (registered at
     /// run time by `DeclareFn`, not resolvable by name eagerly).
     conditional_fns: rustc_hash::FxHashSet<usize>,
@@ -1122,7 +1116,7 @@ struct Lowerer<'f> {
     /// Hoisted user classes and a name→index map (ASCII-lowercased; PHP class
     /// names are case-insensitive), step 19.
     classes: Vec<std::rc::Rc<ClassDecl>>,
-    class_index: HashMap<Vec<u8>, usize>,
+    class_index: ClassIndex,
     /// How many leading `classes` entries came from the cross-unit seed image
     /// (0 for a standalone/main lowering). A statement-level class whose name
     /// maps into the seed prefix is a RE-declaration from a re-included file
@@ -1139,7 +1133,7 @@ struct Lowerer<'f> {
     /// Lowerer — traits are not types and never enter `Program.classes`. Each
     /// entry is fully resolved (nested `use` already flattened), so a consuming
     /// class copies the members verbatim into its own [`ClassDecl`] (D-21.1/2/8).
-    traits: HashMap<Vec<u8>, LoweredTrait>,
+    traits: TraitTable,
     /// Lexical scope for the magic constants `__CLASS__` / `__FUNCTION__` /
     /// `__METHOD__` / `__TRAIT__` (step 49). PHP resolves these at compile time
     /// from the *defining* scope, so we substitute them to string literals while
@@ -1147,6 +1141,7 @@ struct Lowerer<'f> {
     /// is saved/restored around nested bodies, exactly like `fn_by_ref`.
     cur_class: Option<Box<[u8]>>,
     cur_function: Option<Box<[u8]>>,
+    compile_deprecations: Vec<(String, Line)>, dep_scope: Option<Box<[u8]>>, // compile_deprecations.rs
     cur_trait: Option<Box<[u8]>>,
     /// The namespace currently being lowered, e.g. `b"Foo\\Bar"` (empty = global),
     /// step 50. Names are resolved against this at compile time: PHP namespaces are
@@ -1177,7 +1172,7 @@ struct Lowerer<'f> {
     /// Monotonic counter for the synthetic temp slots that array destructuring
     /// (`[$a,$b] = …`) stashes its right-hand side into (step 51). Names use a `@`
     /// prefix, which no PHP variable can have, so they never collide with locals.
-    list_temp: u32,
+    list_temp: u32, fin_scopes: Vec<(Vec<Box<[u8]>>, Vec<(Box<[u8]>, Line)>)>, // labels / gotos (lines) inside each enclosing `finally` body
     /// Anonymous classes (`new class {…}`, step 51) discovered while lowering
     /// expressions, with their synthetic `class@anonymous…` names. Appended to
     /// `classes` (and registered in `class_index`) after the main pass, so they get
@@ -1257,13 +1252,13 @@ struct PromotedParam {
 impl<'f> Lowerer<'f> {
     fn new(file: &'f File, prog_name: &[u8]) -> Self {
         Lowerer {
-            file,
+            file, line_memo: Default::default(),
             docs: Vec::new(),
             globals: Scope::default(),
             locals: None,
             after_closing_tag: false,
             functions: Vec::new(),
-            fn_index: HashMap::default(),
+            fn_index: ClassIndex::default(),
             conditional_fns: Default::default(),
             conditional_classes: Default::default(),
             hoisted_class_spans: HashSet::default(),
@@ -1275,13 +1270,13 @@ impl<'f> Lowerer<'f> {
             static_count: 0,
             strict: false,
             classes: Vec::new(),
-            class_index: HashMap::default(),
+            class_index: ClassIndex::default(),
             seed_class_len: 0,
             seed_conditional: Default::default(),
             used_conditional_seed: std::cell::Cell::new(false),
-            traits: HashMap::default(),
+            traits: TraitTable::default(),
             cur_class: None,
-            cur_function: None,
+            cur_function: None, compile_deprecations: Vec::new(), dep_scope: None,
             cur_trait: None,
             cur_namespace: Vec::new(),
             use_classes: HashMap::default(),
@@ -1290,7 +1285,7 @@ impl<'f> Lowerer<'f> {
             promoted: Vec::new(),
             hook_prop: None,
             hook_backed: false,
-            list_temp: 0,
+            list_temp: 0, fin_scopes: Vec::new(),
             anon_classes: Vec::new(),
             anon_count: 0,
             const_attributes: Vec::new(),
@@ -1705,14 +1700,14 @@ impl<'f> Lowerer<'f> {
 
     /// 1-based source line for a span's start offset (`File::line_number` is 0-based).
     fn line_of(&self, span: Span) -> Line {
-        self.file.line_number(span.start.offset) + 1
+        self.line_memo.line(self.file, span.start.offset) + 1
     }
 
     /// 1-based source line of a span's LAST byte (its closing token, e.g. a class
     /// body's `}`) — `ReflectionClass::getEndLine`. `span.end.offset` sits just past
     /// the token, so step back one byte to land on the closing line itself.
     fn line_of_end(&self, span: Span) -> Line {
-        self.file.line_number(span.end.offset.saturating_sub(1)) + 1
+        self.line_memo.line(self.file, span.end.offset.saturating_sub(1)) + 1
     }
 
     /// The `/** ... */` doc comment lexically attached to a declaration starting
@@ -1887,6 +1882,7 @@ impl<'f> Lowerer<'f> {
                 // The open tag, `declare(...)`, and empty `;` statements may precede
                 // a namespace; anything else makes it no longer the first statement.
                 Statement::OpeningTag(_) | Statement::Declare(_) | Statement::Noop(_) => {}
+                Statement::Inline(i) if i.kind == mago_syntax::ast::InlineKind::Shebang => {}
                 _ => seen_other = true,
             }
         }
@@ -2275,6 +2271,9 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"PHP_FLOAT_DIG" => ExprKind::Int(15),
         // Float limits.
         b"PHP_FLOAT_EPSILON" => ExprKind::Float(f64::EPSILON),
+        b"PHP_ROUND_HALF_UP" => ExprKind::Int(1), b"PHP_ROUND_HALF_DOWN" => ExprKind::Int(2),
+        b"PHP_ROUND_HALF_EVEN" => ExprKind::Int(3), b"PHP_ROUND_HALF_ODD" => ExprKind::Int(4),
+        b"FNM_NOESCAPE" => ExprKind::Int(2), b"FNM_PATHNAME" => ExprKind::Int(1), b"FNM_PERIOD" => ExprKind::Int(4), b"FNM_CASEFOLD" => ExprKind::Int(16), b"INI_SCANNER_NORMAL" => ExprKind::Int(0), b"INI_SCANNER_RAW" => ExprKind::Int(1), b"INI_SCANNER_TYPED" => ExprKind::Int(2),
         b"PHP_FLOAT_MAX" => ExprKind::Float(f64::MAX),
         b"PHP_FLOAT_MIN" => ExprKind::Float(f64::MIN_POSITIVE),
         b"NAN" => ExprKind::Float(f64::NAN),
@@ -2310,7 +2309,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"INFO_ENVIRONMENT" => ExprKind::Int(16),
         b"INFO_VARIABLES" => ExprKind::Int(32),
         b"INFO_LICENSE" => ExprKind::Int(64),
-        b"INFO_ALL" => ExprKind::Int(0x7FFF_FFFF),
+        b"INFO_ALL" => ExprKind::Int(0xFFFF_FFFF),
         // Nominal platform-library versions. phpr does not link these C libraries
         // (it uses Rust crates for regex, mbstring, and TLS via rustls), so these
         // are representative constants for consumers that read them (e.g. Composer's
@@ -2320,9 +2319,12 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"MB_ONIGURUMA_VERSION" => str_lit(b"6.9.9"),
         b"OPENSSL_VERSION_TEXT" => str_lit(b"OpenSSL 3.0.0 7 sep 2023"),
         b"OPENSSL_VERSION_NUMBER" => ExprKind::Int(0x3000_0000),
-        // Platform identity (macOS oracle, matching `DIRECTORY_SEPARATOR`).
-        b"PHP_OS" => str_lit(b"Darwin"),
-        b"PHP_OS_FAMILY" => str_lit(b"Darwin"),
+        b"OPENSSL_RAW_DATA" => ExprKind::Int(1),
+        b"OPENSSL_ZERO_PADDING" => ExprKind::Int(2),
+        b"OPENSSL_DONT_ZERO_PAD_KEY" => ExprKind::Int(4),
+        // Platform identity: the build target, as PHP_OS is the OS PHP was built on.
+        b"PHP_OS" => str_lit(if cfg!(target_os = "macos") { &b"Darwin"[..] } else if cfg!(target_os = "freebsd") { b"FreeBSD" } else { b"Linux" }),
+        b"PHP_OS_FAMILY" => str_lit(if cfg!(target_os = "macos") { &b"Darwin"[..] } else if cfg!(target_os = "freebsd") { b"BSD" } else { b"Linux" }),
         b"DIRECTORY_SEPARATOR" => str_lit(b"/"),
         b"PATH_SEPARATOR" => str_lit(b":"),
         // Global DATE_* format constants (ext/date mirrors of the
@@ -2551,7 +2553,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         // htmlspecialchars / htmlentities flags (step 56b).
         b"ENT_NOQUOTES" => ExprKind::Int(0),
         b"ENT_HTML401" => ExprKind::Int(0),
-        b"ENT_COMPAT" => ExprKind::Int(2),
+        b"ENT_COMPAT" => ExprKind::Int(2), b"HTML_SPECIALCHARS" => ExprKind::Int(0), b"HTML_ENTITIES" => ExprKind::Int(1),
         b"ENT_QUOTES" => ExprKind::Int(3),
         b"ENT_IGNORE" => ExprKind::Int(4),
         b"ENT_SUBSTITUTE" => ExprKind::Int(8),
@@ -3465,7 +3467,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"M_EULER" => ExprKind::Float(0.577_215_664_901_532_9),
         // The 689 ext/curl constants live in a generated sorted table
         // (lower/curl_consts.rs) rather than as match arms here.
-        _ => return curl_consts::curl_constant(name).map(ExprKind::Int),
+        _ => return curl_consts::curl_constant(name).map(ExprKind::Int).or_else(|| std_consts::std_constant(name)),
     })
 }
 
@@ -3554,7 +3556,7 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
         Hint::Integer(_) => HintKind::Scalar(ScalarType::Int),
         Hint::Float(_) => HintKind::Scalar(ScalarType::Float),
         Hint::String(_) => HintKind::Scalar(ScalarType::String),
-        Hint::Bool(_) => HintKind::Scalar(ScalarType::Bool),
+        Hint::Bool(_) => HintKind::Scalar(ScalarType::Bool), Hint::False(_) => HintKind::Literal(false), Hint::True(_) => HintKind::Literal(true),
         Hint::Array(_) => HintKind::Array,
         Hint::Callable(_) => HintKind::Callable,
         Hint::Iterable(_) => HintKind::Iterable,
@@ -3593,7 +3595,7 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
                 _ => Some(TypeHint { kind: HintKind::Union(members), nullable }),
             };
         }
-        // Intersection / `self`/`parent` / `mixed` / `void` / literal types stay unenforced (lowered to `None`) for now.
+        Hint::Parenthesized(p) => return lower_hint(lo, p.hint), Hint::Intersection(_) => { let mut ms = Vec::new(); collect_intersection_members(lo, hint, &mut ms); if ms.is_empty() || ms.iter().any(|m| m.builtin || matches!(&m.name.to_ascii_lowercase()[..], b"self" | b"parent" | b"static")) { return None; } HintKind::Intersection(ms.into_iter().map(|m| m.name).collect()) } // `self`/`parent`/`mixed`/`void` stay unenforced (None)
         _ => return None,
     };
     Some(TypeHint { kind, nullable: false })
@@ -3694,7 +3696,7 @@ fn collect_union_members(lo: &Lowerer, hint: &Hint, out: &mut Vec<crate::hir::Re
             collect_union_members(lo, u.left, out);
             collect_union_members(lo, u.right, out);
         }
-        Hint::Parenthesized(p) => collect_union_members(lo, p.hint, out),
+        Hint::Parenthesized(p) => if let Hint::Intersection(_) = p.hint { let mut ms = Vec::new(); collect_intersection_members(lo, p.hint, &mut ms); let n = ms.iter().map(|m| String::from_utf8_lossy(&m.name).into_owned()).collect::<Vec<_>>().join("&"); out.push(crate::hir::ReflectNamed { name: format!("({n})").into_bytes().into(), builtin: false }); } else { collect_union_members(lo, p.hint, out) }, // DNF member: rendered `(A&B)`
         other => {
             if let Some(n) = reflect_named(lo, other) {
                 out.push(n);

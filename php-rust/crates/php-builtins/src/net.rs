@@ -148,7 +148,7 @@ pub fn gethostbynamel(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let mut out = php_types::PhpArray::new();
     for a in addrs {
         if let std::net::SocketAddr::V4(v4) = a {
-            out.append(Zval::Str(PhpStr::new(v4.ip().to_string().into_bytes())));
+            let _ = out.append(Zval::Str(PhpStr::new(v4.ip().to_string().into_bytes())));
         }
     }
     if out.is_empty() {

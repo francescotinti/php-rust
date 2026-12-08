@@ -13,15 +13,19 @@ abstract class Reflection {
         // readonly (NOT by bit value).
         if ($modifiers & 64)  { $names[] = 'abstract'; }   // IS_ABSTRACT
         if ($modifiers & 32)  { $names[] = 'final'; }      // IS_FINAL
+        if ($modifiers & 512) { $names[] = 'virtual'; }    // IS_VIRTUAL
         if ($modifiers & 1)   { $names[] = 'public'; }     // IS_PUBLIC
         if ($modifiers & 2)   { $names[] = 'protected'; }  // IS_PROTECTED
         if ($modifiers & 4)   { $names[] = 'private'; }    // IS_PRIVATE
+        if ($modifiers & 2048) { $names[] = 'protected(set)'; } // IS_PROTECTED_SET
+        elseif ($modifiers & 4096) { $names[] = 'private(set)'; } // IS_PRIVATE_SET
         if ($modifiers & 16)  { $names[] = 'static'; }     // IS_STATIC
         if ($modifiers & 128) { $names[] = 'readonly'; }   // IS_READONLY
         return $names;
     }
 }
 class ReflectionException extends Exception {}
+enum PropertyHookType: string { case Get = 'get'; case Set = 'set'; }
 // A loaded Zend (C) extension. phpr has no C extensions, so this reflects the
 // bare name it is constructed with: enough for `new ReflectionZendExtension($n)`
 // and its accessors to exist.
@@ -161,8 +165,8 @@ class ReflectionClass implements Reflector {
     public function isReadOnly() { return __reflect_class_modifiers($this->name)['readonly'] ?? false; }
     public function getStartLine() { $l = __reflect_class_loc($this->name); return $l[0] === false ? false : $l[1]; }
     public function getEndLine() { $l = __reflect_class_loc($this->name); return $l[0] === false ? false : $l[2]; }
-    // phpr mangles anonymous classes exactly like PHP: `class@anonymous\0N`.
-    public function isAnonymous() { return strpos($this->name, 'class@anonymous') === 0; }
+    // phpr mangles anonymous classes exactly like PHP: `{Parent|Iface|class}@anonymous\0…`.
+    public function isAnonymous() { return str_contains($this->name, "@anonymous\0"); }
     public function getName() { return $this->name; }
     // Indent every non-empty line of a stringable child (a nested Method block) by
     // $n spaces for the export format.
@@ -375,6 +379,7 @@ class ReflectionClass implements Reflector {
             if ($decl !== false && strcasecmp($decl, $this->name) !== 0 && $rp->isPrivate()) {
                 continue;
             }
+            if ($filter !== null && ($rp->getModifiers() & $filter) === 0) { continue; }
             $out[] = $rp;
         }
         return $out;
@@ -510,12 +515,12 @@ class ReflectionParameter implements Reflector {
     public $name;
     public $__pos; public $__optional; public $__variadic; public $__byref;
     public $__type; public $__hasDefault; public $__default;
-    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted;
+    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted; public $__lazyConst = false;
     public function __construct($function = null, $param = null) {
         if ($function === null) { return; } // internal factory path (__fromInfo)
         $info = is_array($function)
             ? __reflect_method_info($function[0], $function[1])
-            : __reflect_func_info($function);
+            : (__reflect_func_info($function) ?: __reflect_builtin_info($function));
         if ($info === false) { throw new ReflectionException('The function does not exist'); }
         foreach ($info['params'] as $p) {
             if ((is_int($param) && $p['position'] === $param) || $p['name'] === $param) {
@@ -533,6 +538,7 @@ class ReflectionParameter implements Reflector {
         $this->__defaultConst = $p['defaultConstant'] ?? false;
         $this->__defaultError = $p['defaultError'] ?? false;
         $this->__promoted = $p['promoted'] ?? false;
+        $this->__lazyConst = $p['lazyConst'] ?? false;
     }
     public function isPromoted() { return $this->__promoted; }
     public function isDefaultValueConstant() {
@@ -567,7 +573,7 @@ class ReflectionParameter implements Reflector {
         if ($this->__defaultError !== false) {
             throw new Error($this->__defaultError);
         }
-        return $this->__default;
+        return $this->__lazyConst ? constant($this->__defaultConst) : $this->__default;
     }
     // The declaring function/method of this parameter.
     public function getDeclaringFunction() {
@@ -581,6 +587,7 @@ class ReflectionParameter implements Reflector {
     }
     // Deprecated (pre-8.0): the ReflectionClass of a class-typed parameter, else
     // null. `self`/`parent`/`static` resolve against the declaring class.
+    #[\Deprecated(since: "8.0", message: "use ReflectionParameter::getType() instead")]
     public function getClass() {
         $t = $this->__type;
         if ($t === false || isset($t['kind']) || $t['builtin']) { return null; }
@@ -590,10 +597,12 @@ class ReflectionParameter implements Reflector {
         return $n === '' || $n === false ? null : new ReflectionClass($n);
     }
     // Deprecated type predicates (pre-8.0): true for a bare `array`/`callable` hint.
+    #[\Deprecated(since: "8.0", message: "use ReflectionParameter::getType() instead")]
     public function isArray() {
         return $this->__type !== false && !isset($this->__type['kind'])
             && strcasecmp($this->__type['name'], 'array') === 0;
     }
+    #[\Deprecated(since: "8.0", message: "use ReflectionParameter::getType() instead")]
     public function isCallable() {
         return $this->__type !== false && !isset($this->__type['kind'])
             && strcasecmp($this->__type['name'], 'callable') === 0;
@@ -630,7 +639,7 @@ class ReflectionParameter implements Reflector {
             elseif (is_object($v)) {
                 $d = ($v instanceof UnitEnum) ? '\\' . get_class($v) . '::' . $v->name : 'new \\' . get_class($v) . '(...)';
             }
-            elseif (is_array($v)) { $d = str_replace("\n", '', var_export($v, true)); }
+            elseif (is_array($v)) { $d = __reflect_fmt_array($v); }
             else { $d = var_export($v, true); }
             $s .= ' = ' . $d;
         }
@@ -843,6 +852,8 @@ class ReflectionEnum extends ReflectionClass {
 }
 abstract class ReflectionFunctionAbstract implements Reflector {}
 class ReflectionFunction extends ReflectionFunctionAbstract {
+    #[\Deprecated(since: "8.0", message: "as ReflectionFunction can no longer be constructed for disabled functions")]
+    public function isDisabled(): bool { return false; }
     public $name;
     public $__info;
     public $__closure;
@@ -858,13 +869,21 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
         } else {
             $this->name = is_string($name) ? $name : '{closure}';
             $this->__info = __reflect_func_info($this->name);
-            // A callable INTERNAL builtin (registry/host) has no lowered body
-            // to introspect: reflect it as an internal function with an empty
-            // parameter list (declared residue: real param metadata absent —
-            // the reflection corpus' check_all only needs the walk to not
-            // throw, WP-17).
+            // A registry builtin has no lowered body to introspect: its php
+            // signature comes from the generated table; a builtin absent there
+            // reflects with an empty parameter list (WP-17).
             if ($this->__info === false && function_exists($this->name)) {
-                $this->__info = array('params' => array(), 'returnType' => false);
+                $this->__info = __reflect_builtin_info($this->name)
+                    ?: array('params' => array(), 'returnType' => false);
+                $this->name = $this->__info['name'] ?? $this->name;
+            } elseif ($this->__info !== false && ($this->__info['file'] ?? false) === false) {
+                // A prelude-implemented builtin: php's typed signature when its
+                // parameter list is the same one (names, by-ref, variadic).
+                $b = __reflect_builtin_info($this->name);
+                if ($b !== false && __reflect_same_params($b['params'], $this->__info['params'])) {
+                    $this->__info = $b;
+                    $this->name = $b['name'];
+                }
             }
         }
         if ($this->__info === false) {
@@ -895,6 +914,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public function getEndLine() { return $this->__info['endLine'] ?? false; }
     public function isUserDefined() { return ($this->__info['file'] ?? false) !== false; }
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
+    public function getExtensionName() { return $this->isInternal() && !$this instanceof ReflectionMethod ? __builtin_ext($this->name) : false; }
     public function isClosure() { return $this->__closure !== null; }
     // Anonymous = a genuine `function () {}` literal; a first-class callable
     // or method-backed closure reports the named function (Zend checks the
@@ -946,7 +966,8 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     }
     // The PHP `Reflection::export` string for a function (ext/reflection golden output).
     public function __toString() {
-        $src = ($this->__info['file'] ?? false) !== false ? '<user>' : '<internal>';
+        $ext = ($this->__info['file'] ?? false) !== false ? false : $this->getExtensionName();
+        $src = ($this->__info['file'] ?? false) !== false ? '<user>' : ($ext === false ? '<internal>' : "<internal:$ext>");
         $kind = $this->__closure !== null ? 'Closure' : 'Function';
         $s = "$kind [ $src function {$this->name} ] {\n";
         if (($this->__info['file'] ?? false) !== false) {
@@ -1101,6 +1122,18 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->__info === false) {
             throw new ReflectionException(sprintf('Method %s::%s() does not exist', $this->class, $method));
         }
+        // A method a builtin class declares: php's typed signature when the
+        // parameter list is the same one (see ReflectionFunction).
+        if (($this->__info['file'] ?? false) === false && ($sig = __builtin_msig($this->__info['declaringClass'], $method)) !== false) {
+            $old = $this->__info['params'];
+            [$params, $ret] = __reflect_unpack_sig($sig, $old[0]['declClass'] ?? $this->__info['declaringClass'], $old[0]['declFunc'] ?? $method);
+            if (__reflect_same_params($params, $old)) {
+                $this->__info['params'] = $params;
+                $tentative = $ret !== '' && $ret[0] === '!';
+                $this->__info['returnType'] = $tentative ? false : __reflect_builtin_type($ret);
+                $this->__info['tentative'] = $tentative ? __reflect_builtin_type(substr($ret, 1)) : false;
+            }
+        }
     }
     public function isConstructor() { return strcasecmp($this->name, '__construct') === 0; }
     // Named constructor (8.3): build from a "Class::method" string.
@@ -1125,8 +1158,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
     public function getStaticVariables() { return __reflect_static_vars($this->class, $this->name); }
     public function isGenerator() { return $this->__info['isGenerator'] ?? false; }
-    public function hasTentativeReturnType() { return false; }
-    public function getTentativeReturnType() { return null; }
+    public function hasTentativeReturnType() { return ($this->__info['tentative'] ?? false) !== false; }
+    public function getTentativeReturnType() { return ReflectionNamedType::__fromInfo($this->__info['tentative'] ?? false); }
     public function isUserDefined() { return ($this->__info['file'] ?? false) !== false; }
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
     public function isDestructor() { return strcasecmp($this->name, '__destruct') === 0; }
@@ -1140,6 +1173,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isPublic() { return $this->__info['visibility'] === 'public'; }
     public function isProtected() { return $this->__info['visibility'] === 'protected'; }
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
+    #[\Deprecated(since: "8.5", message: "as it has no effect since PHP 8.1")]
     public function setAccessible($accessible) {}
     public function invoke($object, ...$args) {
         return __reflect_invoke($object, $this->class, $this->name, $args);
@@ -1161,18 +1195,19 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
 }
 class ReflectionProperty implements Reflector {
     public function getDocComment() { return $this->__info['doc'] ?? false; }
-    public function isFinal() { return false; }
-    public function isAbstract() { return false; }
-    // Asymmetric visibility (8.4): phpr does not model aviz declarations, so
-    // every property reports symmetric get/set (ORM's RuntimeReflectionService
-    // probes these on each mapped field).
-    public function isProtectedSet() { return false; }
-    public function isPrivateSet() { return false; }
-    public function isVirtual() { return false; }
-    public function hasHooks() { return false; }
+    // `final` is only known when implied by private(set); an explicit `final`
+    // on a property is not modelled (DIVERGENCES 3.48).
+    public function isFinal() { return ($this->getModifiers() & self::IS_FINAL) !== 0; }
+    public function isAbstract() { return ($this->getModifiers() & self::IS_ABSTRACT) !== 0; }
+    // Asymmetric visibility (8.4); a public readonly property is implicitly protected(set).
+    public function isProtectedSet() { return ($this->getModifiers() & self::IS_PROTECTED_SET) !== 0; }
+    public function isPrivateSet() { return ($this->getModifiers() & self::IS_PRIVATE_SET) !== 0; }
+    public function isVirtual() { return $this->__info['virtual'] ?? false; }
+    public function hasHooks() { return ($this->__info['hooks'] ?? []) !== []; }
+    // Hook bodies are not ReflectionMethods in phpr (DIVERGENCES 3.48).
     public function getHooks() { return []; }
-    public function hasHook($type) { return false; }
-    public function getHook($type) { return null; }
+    public function hasHook(PropertyHookType $type) { return in_array($type->value, $this->__info['hooks'] ?? [], true); }
+    public function getHook(PropertyHookType $type) { return null; }
     public function isDynamic() { return $this->__info['dynamic'] ?? false; }
     // A declared property is a "default" property; a dynamic one is not.
     public function isDefault() { return !$this->isDynamic(); }
@@ -1196,6 +1231,7 @@ class ReflectionProperty implements Reflector {
     }
     // Without asymmetric visibility modelled, the settable type equals the type.
     public function getSettableType() { return $this->getType(); }
+    #[\Deprecated(since: "8.5", message: "as it has no effect since PHP 8.1")]
     public function setAccessible($accessible) {}
     public function isLazy($object = null) {
         return $object !== null && __lazy_prop_is_lazy($object, $this->class, $this->name);
@@ -1207,6 +1243,9 @@ class ReflectionProperty implements Reflector {
     const IS_READONLY = 128;
     const IS_PROTECTED_SET = 2048;
     const IS_PRIVATE_SET = 4096;
+    const IS_VIRTUAL = 512;
+    const IS_FINAL = 32;
+    const IS_ABSTRACT = 64;
     public $name;
     public $class;
     public $__info;
@@ -1277,12 +1316,18 @@ class ReflectionProperty implements Reflector {
         elseif ($this->__info['visibility'] === 'protected') { $m |= self::IS_PROTECTED; }
         else { $m |= self::IS_PRIVATE; }
         if ($this->__info['static']) { $m |= self::IS_STATIC; }
+        if ($this->__info['virtual'] ?? false) { $m |= self::IS_VIRTUAL; }
+        if ($this->__info['abstract'] ?? false) { $m |= self::IS_ABSTRACT; }
+        $set = $this->__info['setVisibility'] ?? null;
         if ($this->__info['readonly']) {
             $m |= self::IS_READONLY;
             // PHP 8.4: a `public readonly` property's implicit set-visibility is
             // downgraded to protected (asymmetric visibility), adding IS_PROTECTED_SET.
-            if ($this->__info['visibility'] === 'public') { $m |= self::IS_PROTECTED_SET; }
+            if ($set === null && $this->__info['visibility'] === 'public') { $set = 'protected'; }
         }
+        // private(set) implies final.
+        if ($set === 'protected' && $this->__info['visibility'] !== 'protected') { $m |= self::IS_PROTECTED_SET; }
+        elseif ($set === 'private' && $this->__info['visibility'] !== 'private') { $m |= self::IS_PRIVATE_SET | self::IS_FINAL; }
         return $m;
     }
     public function getDeclaringClass() { return new ReflectionClass($this->__info['declaringClass']); }
@@ -1382,4 +1427,72 @@ class ReflectionExtension implements Reflector {
         }
         return [];
     }
+}
+
+// The descriptor of a registry builtin (see vm/builtin_sigs.rs for the packing).
+function __reflect_builtin_info($name) {
+    $sig = __builtin_sig($name);
+    if ($sig === false) { return false; }
+    $name = strtolower(ltrim($name, '\\'));
+    [$params, $ret] = __reflect_unpack_sig($sig, '', $name);
+    return ['name' => $name, 'params' => $params, 'returnType' => __reflect_builtin_type($ret),
+        'doc' => false, 'isGenerator' => false, 'byRef' => false];
+}
+// [params descriptors, return type text] of a packed builtin signature.
+// An array default as Zend's format_default_value prints it: `[a, b]` for a
+// list, `[k => v, ...]` otherwise, nested the same way.
+function __reflect_fmt_array($v) {
+    $list = array_is_list($v);
+    $out = [];
+    foreach ($v as $k => $e) {
+        $es = is_array($e) ? __reflect_fmt_array($e) : ($e === null ? 'NULL' : var_export($e, true));
+        $out[] = $list ? $es : var_export($k, true) . ' => ' . $es;
+    }
+    return '[' . implode(', ', $out) . ']';
+}
+function __reflect_unpack_sig($sig, $declClass, $declFunc) {
+    $parts = explode("\x1e", $sig);
+    $params = [];
+    foreach (array_slice($parts, 1) as $i => $p) {
+        [$pn, $ty, $fl, $def] = explode("\x1f", $p, 4);
+        $const = false; $val = null;
+        if ($def !== '' && $def[0] === 'C') {
+            $const = substr($def, 2); // evaluated by getDefaultValue (lazily, as php)
+        } elseif ($def !== '') {
+            $val = match ($def[0]) {
+                'N' => null, 'T' => true, 'F' => false, 'A' => [],
+                'I' => (int)substr($def, 2), 'D' => (float)substr($def, 2), default => substr($def, 2),
+            };
+        }
+        $params[] = ['name' => $pn, 'position' => $i, 'optional' => str_contains($fl, 'o'),
+            'variadic' => str_contains($fl, 'v'), 'byref' => str_contains($fl, 'r'),
+            'type' => __reflect_builtin_type($ty), 'hasDefault' => $def !== '', 'default' => $val,
+            'defaultError' => false, 'defaultConstant' => $const, 'promoted' => false,
+            'declClass' => $declClass, 'declFunc' => $declFunc, 'lazyConst' => $const !== false];
+    }
+    return [$params, $parts[0]];
+}
+function __reflect_builtin_type($t) {
+    if ($t === '') { return false; }
+    if ($t[0] === '?') { return __reflect_builtin_named(substr($t, 1), true); }
+    if (!str_contains($t, '|')) { return __reflect_builtin_named($t, $t === 'mixed' || $t === 'null'); }
+    $types = [];
+    $nullable = false;
+    foreach (explode('|', $t) as $m) { $types[] = __reflect_builtin_named($m, false); if ($m === 'null') { $nullable = true; } }
+    return ['kind' => 'union', 'types' => $types, 'nullable' => $nullable];
+}
+function __reflect_builtin_named($n, $nullable) {
+    static $b = ['int' => 1, 'float' => 1, 'string' => 1, 'bool' => 1, 'array' => 1, 'mixed' => 1,
+        'void' => 1, 'null' => 1, 'false' => 1, 'true' => 1, 'callable' => 1, 'iterable' => 1,
+        'object' => 1, 'never' => 1, 'static' => 1];
+    return ['name' => $n, 'builtin' => isset($b[$n]), 'nullable' => $nullable];
+}
+function __reflect_same_params($a, $b) {
+    if (count($a) !== count($b)) { return false; }
+    foreach ($a as $i => $p) {
+        $q = $b[$i];
+        if ($p['name'] !== $q['name'] || $p['byref'] !== $q['byref'] || $p['variadic'] !== $q['variadic']
+            || $p['optional'] !== $q['optional']) { return false; }
+    }
+    return true;
 }

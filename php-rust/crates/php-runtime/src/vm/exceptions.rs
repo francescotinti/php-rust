@@ -73,27 +73,28 @@ impl<'m> Vm<'m> {
             PhpError::Thrown(v @ Zval::Object(_)) => Some(v.clone()),
             _ => None,
         });
+        let mut chain = String::new();
         let (class, message, line, trace, file) = match throwable {
             Some(Zval::Object(o)) => {
-                let b = o.borrow();
-                let class = String::from_utf8_lossy(b.class_name.as_bytes()).into_owned();
-                let message = match b.props.get(b"message") {
-                    Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
-                    _ => String::new(),
-                };
-                let line = match b.props.get(b"line") {
-                    Some(Zval::Long(n)) => *n,
-                    _ => fault_line as i64,
-                };
-                let trace = match b.props.get(self.host_prop_key(b.class_id as usize, b"traceString").as_slice()) {
-                    Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
-                    _ => "#0 {main}".to_string(),
-                };
-                let file = match b.props.get(b"file") {
-                    Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
-                    _ => module_file.clone(),
-                };
-                (class, message, line, trace, file)
+                // Zend renders `__toString()`: the previous exceptions first,
+                // innermost first, each followed by "Next".
+                let mut prevs = Vec::new();
+                let mut cur = o.clone();
+                while prevs.len() < 10_000 {
+                    let key = self.host_prop_key(cur.borrow().class_id as usize, b"previous");
+                    let next = cur.borrow().props.get(key.as_slice()).cloned();
+                    match next {
+                        Some(Zval::Object(p)) if !Rc::ptr_eq(&p, &o) => { prevs.push(p.clone()); cur = p; }
+                        _ => break,
+                    }
+                }
+                for p in prevs.iter().rev() {
+                    let (c, m, l, t, f) = self.throwable_parts(p, fault_line, &module_file);
+                    let j = if c == "TypeError" && m.contains(", called in ") { " and defined in" } else { " in" };
+                    let lbl = if m.is_empty() { c } else { format!("{c}: {m}") };
+                    chain.push_str(&format!("{lbl}{j} {f}:{l}\nStack trace:\n{t}\n\nNext "));
+                }
+                self.throwable_parts(&o, fault_line, &module_file)
             }
             _ => (
                 err.class_name().to_string(),
@@ -111,9 +112,9 @@ impl<'m> Vm<'m> {
         // empty message, rendering "Uncaught Exception in F:L" rather than
         // "Uncaught Exception:  in F:L" (note the doubled space).
         let label = if message.is_empty() {
-            format!("Uncaught {class}")
+            format!("Uncaught {chain}{class}")
         } else {
-            format!("Uncaught {class}: {message}")
+            format!("Uncaught {chain}{class}: {message}")
         };
         // An *argument* TypeError names the call site in its message ("…called in F
         // on line N") and reports the *definition* site here as " and defined in
@@ -122,13 +123,15 @@ impl<'m> Vm<'m> {
         // throwable's, which for these errors are the definition site.
         let arg_type_err = class == "TypeError" && message.contains(", called in ");
         let joiner = if arg_type_err { " and defined in" } else { " in" };
+        // php_error_cb's error_filename: an empty file reads "Unknown" (bug50005).
+        let tfile = if file.is_empty() { "Unknown".to_string() } else { file.to_string() };
         // Web SAPI: the log_errors line for the host's stderr (multiline —
         // continuation lines stay unstamped, like the oracle).
         if self.web && self.ini.get_bool(b"log_errors") {
             self.error_log.push(
                 format!(
                     "PHP Fatal error:  {label}{joiner} {file}:{line}\nStack trace:\n\
-                     {trace}\n  thrown in {file} on line {line}"
+                     {trace}\n  thrown in {tfile} on line {line}"
                 )
                 .into_bytes(),
             );
@@ -145,7 +148,7 @@ impl<'m> Vm<'m> {
             let head =
                 esc_html(&format!("{label}{joiner} {file}:{line}\nStack trace:\n{trace}\n  thrown"));
             let block = format!(
-                "<br />\n<b>Fatal error</b>:  {head} in <b>{file}</b> on line <b>{line}</b><br />\n"
+                "<br />\n<b>Fatal error</b>:  {head} in <b>{tfile}</b> on line <b>{line}</b><br />\n"
             );
             if to_stderr {
                 // Zend's stderr display drops the leading blank line of the
@@ -159,7 +162,7 @@ impl<'m> Vm<'m> {
         } else {
             let block = format!(
                 "\nFatal error: {label}{joiner} {file}:{line}\nStack trace:\n{trace}\n  \
-                 thrown in {file} on line {line}\n"
+                 thrown in {tfile} on line {line}\n"
             );
             if to_stderr {
                 // Zend's stderr display drops the leading blank line of the
@@ -185,6 +188,91 @@ impl<'m> Vm<'m> {
     /// today); a generator resume passes the parked frame's depth, so an
     /// exception uncaught inside the generator surfaces at the resume site (the
     /// resumer then pops the dead generator frame).
+    /// A throwable leaving `@` regions abandons them (their `Op::SuppressEnd`
+    /// is skipped): those opened at frame `from` or deeper — the frames the
+    /// exception unwinds out of (in the catching frame itself, an open region
+    /// must lie inside the `try`). Outer regions stay active, like Zend's
+    /// live-range cleanup. Drops the diagnostics raised under the abandoned
+    /// regions and restores the level END_SILENCE style, innermost first: a
+    /// level changed inside the region survives (bug33771). `@` silences
+    /// warnings, not engine errors / thrown objects (step 48).
+    fn abandon_silence(&mut self, from: usize) {
+        let keep = self.silence_saved.iter().position(|&(_, f)| f >= from).unwrap_or(self.silence_saved.len());
+        if let Some(&outer) = self.suppress_marks.get(keep) {
+            self.diags.truncate(outer);
+            self.diags_rendered = self.diags_rendered.min(outer);
+        }
+        self.suppress_marks.truncate(keep);
+        self.suppress_depth = self.suppress_depth.min(keep as u32);
+        while self.silence_saved.len() > keep {
+            let (saved, _) = self.silence_saved.pop().expect("len > keep");
+            if self.error_level & !4437 == 0 && saved & !4437 != 0 {
+                self.error_level = saved;
+            }
+        }
+    }
+
+    /// (class, message, line, trace, file) of a throwable object.
+    fn throwable_parts(&self, o: &Rc<RefCell<php_types::Object>>, fault_line: Line, module_file: &str) -> (String, String, i64, String, String) {
+        let module_file = module_file.to_string();
+        let b = o.borrow();
+        let class = String::from_utf8_lossy(b.class_name.as_bytes()).into_owned();
+        let message = match b.props.get(b"message") {
+            Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            _ => String::new(),
+        };
+        let line = match b.props.get(b"line") {
+            Some(Zval::Long(n)) => *n,
+            _ => fault_line as i64,
+        };
+        let trace = match b.props.get(self.host_prop_key(b.class_id as usize, b"traceString").as_slice()) {
+            Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            _ => "#0 {main}".to_string(),
+        };
+        let file = match b.props.get(b"file") {
+            Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            _ => module_file.clone(),
+        };
+        (class, message, line, trace, file)
+    }
+
+    /// Zend's `zend_exception_set_previous`: `old` becomes the `previous` of
+    /// the last exception in `new`'s chain — unless `old` is already in it, or
+    /// some link of that chain is already one of `old`'s ancestors (a cycle).
+    fn chain_previous(&mut self, new: &Zval, old: Zval) {
+        let (Zval::Object(n), Zval::Object(o)) = (new, &old) else { return };
+        // The fiber-destroy sentinel (the Fiber object itself) is Zend's
+        // graceful-exit marker: never chained.
+        if o.borrow().class_name.as_bytes().eq_ignore_ascii_case(b"Fiber") { return; }
+        let prev_of = |vm: &mut Self, x: &Rc<RefCell<Object>>| {
+            let key = vm.host_prop_key(x.borrow().class_id as usize, b"previous");
+            let p = x.borrow().props.get(key.as_slice()).cloned();
+            (key, p)
+        };
+        let mut ancestors = Vec::new();
+        let mut anc = o.clone();
+        for _ in 0..10_000 {
+            match prev_of(self, &anc).1 {
+                Some(Zval::Object(x)) => { ancestors.push(x.clone()); anc = x; }
+                _ => break,
+            }
+        }
+        let mut cur = n.clone();
+        for _ in 0..10_000 {
+            if Rc::ptr_eq(&cur, o) || ancestors.iter().any(|a| Rc::ptr_eq(a, &cur)) {
+                return;
+            }
+            let (key, next) = prev_of(self, &cur);
+            match next {
+                Some(Zval::Object(x)) => cur = x,
+                _ => {
+                    cur.borrow_mut().props.set(&key, old);
+                    return;
+                }
+            }
+        }
+    }
+
     pub(super) fn unwind(&mut self, e: PhpError, floor: usize) -> Option<PhpError> {
         log::debug!(
             target: "phpr::exc",
@@ -194,23 +282,14 @@ impl<'m> Vm<'m> {
             floor,
             self.frames.len()
         );
-        // A throwable propagating out of an `@` abandons that suppression region
-        // (its `Op::SuppressEnd` is skipped): drop the diagnostics raised under it
-        // and reset, so a later `catch` resumes with suppression cleared (step 48;
-        // `@` silences warnings, not engine errors / thrown objects).
-        if let Some(&outer) = self.suppress_marks.first() {
-            self.diags.truncate(outer);
-            self.diags_rendered = self.diags_rendered.min(outer);
-            self.suppress_marks.clear();
-            self.suppress_depth = 0;
-        }
-        // Unwind the abandoned silence regions innermost-first, each with
-        // END_SILENCE's conditional restore: a level changed inside the
-        // region survives the exception (bug33771: 30711 set before the
-        // throw is what error_reporting() reads after the catch).
-        while let Some(saved) = self.silence_saved.pop() {
-            if self.error_level & !4437 == 0 && saved & !4437 != 0 {
-                self.error_level = saved;
+        // Diagnostics still queued were raised BEFORE the fault (Zend emits them
+        // at the faulting op's operand fetch): deliver them now, inside the try
+        // region — a user error handler that throws supersedes `e` (bug64135).
+        let mut e = e;
+        if self.diags_rendered < self.diags.len() && !matches!(e, PhpError::Exit(_) | PhpError::FatalAt { .. }) {
+            let line = self.cur_line(self.frames.len() - 1);
+            if let Err(e2) = self.flush_diags(line) {
+                e = e2;
             }
         }
         // The in-flight Throwable object. A user `throw` of an object is itself
@@ -230,9 +309,15 @@ impl<'m> Vm<'m> {
                 match self.class_index.get(name.as_bytes()).copied() {
                     Some(cid) => match self.synthesize_throwable_at(cid, &msg, loc) {
                         Ok(v) => v,
-                        Err(_) => return Some(e),
+                        Err(_) => {
+                            self.abandon_silence(0);
+                            return Some(e);
+                        }
                     },
-                    None => return Some(e),
+                    None => {
+                        self.abandon_silence(0);
+                        return Some(e);
+                    }
                 }
             }
         };
@@ -245,6 +330,17 @@ impl<'m> Vm<'m> {
                 .iter()
                 .find(|r| faulting >= r.start as usize && faulting < r.end as usize)
                 .copied();
+            // Thrown inside a finally body with a parked exception: unless a try
+            // nested in that body handles it, the parked one becomes `previous`.
+            let in_finally = self.frames[top].ext_opt_mut().is_some_and(|x| x.pending_throw.is_some())
+                .then(|| super::finally_chain::finally_body_at(self.frames[top].func, faulting)).flatten();
+            if let Some((fs, fe)) = in_finally {
+                if !region.is_some_and(|r| (r.start as usize) >= fs && (r.start as usize) < fe) {
+                    if let Some(old) = self.frames[top].ext_opt_mut().and_then(|x| x.pending_throw.take()) {
+                        self.chain_previous(&obj, old);
+                    }
+                }
+            }
             if let Some(r) = region {
                 // Caught: any earlier "uncaught" trace stashed by a deeper unwind is
                 // void (the exception is handled after all).
@@ -261,6 +357,11 @@ impl<'m> Vm<'m> {
                 let partial = std::mem::take(&mut self.frames[top].stack);
                 for v in &partial {
                     self.gc_note(v);
+                }
+                drop(partial); // before the destructor probe below
+                while self.frames[top].iters.len() > r.iters as usize {
+                    let it = self.frames[top].iters.pop().expect("iter");
+                    self.gc_note_iter(&it);
                 }
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats
@@ -290,18 +391,35 @@ impl<'m> Vm<'m> {
                 } else {
                     // A new in-flight exception supersedes any exception parked by
                     // an earlier finally in this frame (e.g. a finally that threw).
-                    if let Some(old) =
-                        self.frames[top].ext_opt_mut().and_then(|e| e.pending_throw.take())
-                    {
+                    if let Some(old) = self.frames[top].ext_opt_mut().filter(|_| in_finally.is_none()).and_then(|e| e.pending_throw.take()) {
                         self.gc_note(&old);
                     }
                     self.frames[top].stack.push(obj);
                 }
-                self.frames[top].ip = r.target as usize;
+                let orig_ip = std::mem::replace(&mut self.frames[top].ip, r.target as usize);
                 // The routed handler holds the throwable now; the incoming error's
                 // own clone of it drops here — a refcount decrement like any other.
                 if let PhpError::Thrown(v) = &e {
                     self.gc_note(v);
+                }
+                self.abandon_silence(top);
+                // Zend destroys the unwound frames' locals (and the dropped
+                // temporaries) before the handler runs: probe like `Ret` does.
+                if let Err(e2) = self.gc_ret_probe(top) {
+                    // A destructor threw: undo the handler entry and unwind
+                    // the new exception from the original fault.
+                    self.frames[top].ip = orig_ip;
+                    let parked = if r.is_finally {
+                        self.frames[top].ext_opt_mut().and_then(|x| x.pending_throw.take())
+                    } else {
+                        self.frames[top].stack.pop()
+                    };
+                    match (parked, &e2) {
+                        (Some(v), PhpError::Thrown(n)) => self.chain_previous(n, v),
+                        (Some(v), _) => self.gc_note(&v),
+                        _ => {}
+                    }
+                    return self.unwind(e2, floor);
                 }
                 return None;
             }
@@ -315,6 +433,7 @@ impl<'m> Vm<'m> {
                 if self.uncaught_throwable.is_none() {
                     self.uncaught_throwable = Some(obj);
                 }
+                self.abandon_silence(floor);
                 return Some(e);
             }
             // An unwound frame drops its locals/stack/iterators without running
@@ -323,6 +442,15 @@ impl<'m> Vm<'m> {
             // leave its property guarded (later writes would silently bypass
             // the hook — XSLTProcessor::$maxTemplateDepth validation).
             let dead = self.frames.pop().expect("unwound frame above floor");
+            // zend_object_store_ctor_failed: a constructor left by an exception
+            // never gets its object's destructor run.
+            if dead.flags.get(super::FrameFlags::NEW_CTOR) {
+                if let Some(Zval::Object(o)) = dead.this.as_ref().filter(|t| object_class_id(t).is_some_and(|c| self.magic_method(c, 0).is_some())) {
+                    let id = o.borrow().id;
+                    self.destructed.insert(id);
+                    o.borrow().gc.set_destructed(true);
+                }
+            }
             if let Some(e) = dead.ext() {
                 for key in &e.guard_release {
                     self.magic_guard.remove(key);
@@ -359,17 +487,60 @@ impl<'m> Vm<'m> {
     /// throwables through the same path as the CLI main (a script with a
     /// set_exception_handler must not grow a banner over HTTP).
     pub fn handle_uncaught_exception(&mut self, e: &PhpError) -> bool {
-        let Some(handler) = self.exception_handlers.last().cloned() else {
-            return false;
-        };
-        let Some(obj) = self.error_to_throwable(e) else {
-            return false;
-        };
-        let line = self.fatal_line;
-        // Reached only after `final_flush` is set, so routing is skipped and this
-        // never errs; the now-fallible signature is discharged with `let _`.
-        let _ = self.flush_diags(line);
-        self.call_callable(handler, vec![obj]).is_ok()
+        self.route_uncaught(e.clone()).is_none()
+    }
+
+    /// Zend's `zend_user_exception_handler`: hand uncaught `e` to the active
+    /// exception handler; `None` when handled, else the error left to render
+    /// as the fatal (`e` itself without a handler, or what the handler threw).
+    /// The handler is unset while it runs: one it sets meanwhile receives the
+    /// handler's own exception; otherwise the old one is restored (GH-10695).
+    pub fn route_uncaught(&mut self, e: PhpError) -> Option<PhpError> {
+        let mut e = e;
+        for _ in 0..64 {
+            if self.exception_handlers.last().is_none_or(|h| matches!(h, Zval::Null | Zval::Undef)) {
+                return Some(e);
+            }
+            // The throwable `unwind` stashed for `e` (its trace was captured
+            // while the frames lived) is consumed here.
+            let stash = self.uncaught_throwable.take();
+            let obj = match (&e, stash) {
+                (PhpError::Thrown(v @ Zval::Object(_)), _) => Some(v.clone()),
+                (_, Some(s)) => Some(s),
+                _ => self.error_to_throwable(&e),
+            };
+            let Some(obj) = obj else { return Some(e) };
+            // Zend: the running handler is UNDEF, the old one sits on the stack
+            // (a `restore_exception_handler()` inside drops it for good).
+            let handler = self.exception_handlers.last().cloned().expect("handler");
+            self.exception_handlers.push(Zval::Undef);
+            let depth = self.exception_handlers.len();
+            let line = self.fatal_line;
+            // Reached only after `final_flush` is set, so routing is skipped and this
+            // never errs; the now-fallible signature is discharged with `let _`.
+            let _ = self.flush_diags(line);
+            let r = self.call_engine_callback(handler, vec![obj]);
+            let new_set = self.exception_handlers.len() > depth;
+            if matches!(self.exception_handlers.last(), Some(Zval::Undef)) {
+                self.exception_handlers.pop();
+            }
+            match r {
+                Ok(_) => return None,
+                Err(e2 @ (PhpError::Exit(_) | PhpError::FatalAt { .. })) => return Some(e2),
+                Err(e2) if new_set => e = e2,
+                Err(e2) => return Some(e2),
+            }
+        }
+        Some(e)
+    }
+
+    /// Call `cb` the way the engine does (exception handler, shutdown
+    /// function): its frame shows as called from `[internal function]`.
+    pub(super) fn call_engine_callback(&mut self, cb: Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        self.host_calls.push((self.frames.len(), b"", Vec::new()));
+        let r = self.call_callable(cb, args);
+        self.host_calls.pop();
+        r
     }
 
     /// Build a Throwable object of `cid` carrying `message`, used to materialise
@@ -392,6 +563,7 @@ impl<'m> Vm<'m> {
         message: &str,
         loc: Option<(Vec<u8>, u32)>,
     ) -> Result<Zval, PhpError> {
+        let message = &cut_anon_names(message);
         let value = self.alloc_object(cid)?;
         // The line of the op that faulted (`ip-1` in the faulting frame), the
         // module's file, and the current stack trace — mirroring
@@ -405,6 +577,8 @@ impl<'m> Vm<'m> {
             }
         };
         let (trace, trace_string) = self.capture_trace();
+        // Consumed: a kept record would hold the call's args (object lifetimes, ids).
+        self.native_frame = None;
         if let Zval::Object(o) = &value {
             let mut b = o.borrow_mut();
             b.props
@@ -418,4 +592,25 @@ impl<'m> Vm<'m> {
         }
         Ok(value)
     }
+}
+
+/// Zend formats engine messages with C `%s`, which stops an anonymous class's
+/// name at its NUL: `class@anonymous\0/file.php:3$0` reads `class@anonymous`.
+pub(super) fn cut_anon_names(msg: &str) -> std::borrow::Cow<'_, str> {
+    if !msg.contains("@anonymous\0") {
+        return std::borrow::Cow::Borrowed(msg);
+    }
+    let mut out = String::with_capacity(msg.len());
+    let mut rest = msg;
+    while let Some(p) = rest.find("@anonymous\0") {
+        out.push_str(&rest[..p + "@anonymous".len()]);
+        let tail = &rest[p + "@anonymous\0".len()..];
+        // The generated suffix is `<file>:<line>$<hex>`.
+        rest = match tail.find('$') {
+            Some(d) => tail[d + 1..].trim_start_matches(|c: char| c.is_ascii_hexdigit()),
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
 }

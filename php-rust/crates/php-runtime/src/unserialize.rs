@@ -27,6 +27,8 @@ pub enum Ser {
     /// `C:<len>:"<class>":<len>:{<payload>}` — a legacy `Serializable` record:
     /// class name and the raw opaque payload its `unserialize()` receives.
     CObject(Vec<u8>, Vec<u8>),
+    /// `E:<len>:"<Class>:<Case>";` — an enum case.
+    Enum(Vec<u8>),
     /// `r:<n>;` — the same object as the value numbered `n` (handle copy).
     ObjRef(i64),
     /// `R:<n>;` — a reference aliasing the value slot numbered `n`.
@@ -198,6 +200,13 @@ impl Parser<'_> {
                 }
                 self.eat(b'}')?;
                 Some(Ser::Object(class, props))
+            }
+            b'E' => {
+                self.i += 1;
+                self.eat(b':')?;
+                let spec = self.quoted_bytes()?;
+                self.eat(b';')?;
+                Some(Ser::Enum(spec))
             }
             b'C' => {
                 // Legacy Serializable record: the braces wrap `<len>` raw

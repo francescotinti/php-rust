@@ -19,6 +19,13 @@ interface DateTimeInterface {
 // Date exception hierarchy (PHP 8.3+): only the members phpr actually throws.
 class DateException extends Exception {}
 class DateInvalidTimeZoneException extends DateException {}
+class DateMalformedPeriodStringException extends DateException {}
+class DateMalformedIntervalStringException extends DateException {}
+class DateMalformedStringException extends DateException {}
+class DateInvalidOperationException extends DateException {}
+class DateError extends Error {}
+class DateObjectError extends DateError {}
+class DateRangeError extends DateError {}
 // phpr models instants as UTC unix timestamps; the carried zone label (IANA
 // name or "±HH:MM" offset) resolves through the __tz_* host builtins (TZif
 // reader, D-DT3) for construction, formatting and calendar arithmetic.
@@ -60,10 +67,24 @@ class DateTimeZone {
     // var_dump shows the engine's debug pair (timezone_open_basic1):
     // type 1 = UTC offset, 2 = abbreviation, 3 = identifier.
     public function __debugInfo() {
-        $n = $this->__name;
-        $type = ($n !== '' && ($n[0] === '+' || $n[0] === '-')) ? 1
-              : ((strpos($n, '/') !== false || $n === 'UTC') ? 3 : 2);
-        return ['timezone_type' => $type, 'timezone' => $n];
+        return __date_props($this) + ['timezone_type' => DateTimeZone::__type($this->__name), 'timezone' => $this->__name];
+    }
+    // timezone_type of a zone name (no temporary object: PHP allocates none).
+    public static function __type($n) {
+        return ($n !== '' && ($n[0] === '+' || $n[0] === '-')) ? 1
+            : ((strpos($n, '/') !== false || $n === 'UTC') ? 3 : 2);
+    }
+    public function __serialize(): array {
+        $d = $this->__debugInfo();
+        return ['timezone_type' => $d['timezone_type'], 'timezone' => $d['timezone']] + __date_props($this);
+    }
+    public function __unserialize(array $data): void {
+        if (!is_string($data['timezone'] ?? null) || !is_int($data['timezone_type'] ?? null)) {
+            throw new Error('Invalid serialization data for DateTimeZone object');
+        }
+        DateTimeZone::__construct($data['timezone']);
+        unset($data['timezone_type'], $data['timezone']);
+        __date_props_set($this, $data);
     }
     // Transitions exist only for identifier zones (type 3): offset and
     // abbreviation zones return false, oracle-pinned. Row 0 is the state AT
@@ -83,7 +104,9 @@ class DateTimeZone {
         }
         return $out;
     }
-    public function __toString() { return $this->__name; }
+    public static function listAbbreviations() { return timezone_abbreviations_list(); }
+    // Identifier zones only (offset/abbreviation zones: false), from zone.tab.
+    public function getLocation(): array|false { return DateTimeZone::__type($this->__name) === 3 ? __tz_location($this->__name) : false; }
     // The oracle's 419 identifiers (macOS tzdata), comma-packed to keep the
     // prelude compact. ALL_WITH_BC (WP-10: WP's sanitize_option validates
     // timezone_string against it) appends the 179 backward-compat zones and
@@ -123,7 +146,7 @@ class DateTime implements DateTimeInterface {
             }
             $r = __strtotime_tz($parse, null, $this->__tz);
             if ($r === false) {
-                throw new Exception("DateTime::__construct(): Failed to parse time string ($datetime)");
+                throw new DateMalformedStringException("Failed to parse time string ($datetime)");
             }
             $this->__ts = $r[0];
             if ($r[1] !== null) { $this->__tz = $r[1]; }
@@ -138,21 +161,32 @@ class DateTime implements DateTimeInterface {
         $this->__tz = is_string($timezone) ? $timezone : $timezone->getName();
         return $this;
     }
-    public function __unserialize(array $data) {
-        // Accept both this class's own state keys and the MANGLED private
-        // slots an `(array)` cast produces (symfony DatePoint's constructor
-        // does `$this->__unserialize((array) $now)` on our instances). Any
-        // OTHER key is a subclass property (inherited serialization round
-        // trip) and is restored under its unmangled name.
-        foreach ($data as $k => $v) {
-            if (substr($k, -4) === '__ts') { $this->__ts = $v; }
-            elseif (substr($k, -4) === '__us') { $this->__us = $v; }
-            elseif (substr($k, -4) === '__tz') { $this->__tz = $v; }
-            else {
-                $p = strrpos($k, "\0");
-                $this->{$p === false ? $k : substr($k, $p + 1)} = $v;
+    public function __unserialize(array $data): void {
+        // PHP's own format (__serialize / the `(array)` view: date fields +
+        // raw property keys) — symfony DatePoint does
+        // `$this->__unserialize((array) $now)`. phpr's internal slot keys
+        // (`...__ts` &c.) are still accepted. Other keys restore by raw key.
+        if (array_key_exists('date', $data)) {
+            if (!is_string($data['date']) || !is_int($data['timezone_type'] ?? null) || !is_string($data['timezone'] ?? null)) {
+                throw new Error('Invalid serialization data for DateTime object');
             }
+            [$this->__tz, $this->__us, $parse] = [$data['timezone'], 0, $data['date']];
+            if (preg_match('/\.(\d{1,6})/', $parse, $m) === 1) {
+                $this->__us = (int) str_pad($m[1], 6, '0');
+                $parse = preg_replace('/\.\d{1,6}/', '', $parse, 1);
+            }
+            $r = __strtotime_tz($parse, null, $this->__tz);
+            if ($r === false) { throw new Error('Invalid serialization data for DateTime object'); }
+            $this->__ts = $r[0];
+            if ($r[1] !== null) { $this->__tz = $r[1]; }
+            unset($data['date'], $data['timezone_type'], $data['timezone']);
         }
+        foreach ($data as $k => $v) {
+            if (!is_string($k) || strlen($k) < 4) { continue; }
+            $t = substr($k, -4);
+            if ($t === '__ts' || $t === '__us' || $t === '__tz') { $this->{$t} = $v; unset($data[$k]); }
+        }
+        __date_props_set($this, $data);
     }
     public static function createFromInterface($object) {
         // PHP's C implementation returns `static` and creates the instance
@@ -166,6 +200,13 @@ class DateTime implements DateTimeInterface {
     }
     public static function createFromImmutable($object) { return static::createFromInterface($object); }
     public function format($format) { return DateTime::__fmt($format, $this->__ts, $this->__us, $this->__tz); }
+    // Zend keeps the date outside the property table: these are its
+    // get_properties_for (props, then date fields) and __serialize (date
+    // fields, then props) views, over the real props (__date_props).
+    public function __debugInfo() { return __date_props($this) + DateTime::__serialize(); }
+    public function __serialize(): array {
+        return ['date' => DateTime::__fmt('Y-m-d H:i:s.u', $this->__ts, $this->__us, $this->__tz), 'timezone_type' => DateTimeZone::__type($this->__tz), 'timezone' => $this->__tz] + __date_props($this);
+    }
     // The shared DateTimeInterface::format engine: every zone-dependent
     // specifier (O/P/U/Z/T/e/I, the composite c/r, and this instance's
     // u/v microseconds) is emitted as backslash-escaped literals resolved
@@ -212,23 +253,29 @@ class DateTime implements DateTimeInterface {
     public function setTimestamp($timestamp) { $this->__ts = $timestamp; return $this; }
     public function setDate($year, $month, $day) {
         $w = $this->__ts + $this->getOffset();
-        $this->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year));
+        $this->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year), $this->__ts);
         return $this;
+    }
+    // ISO-8601 week date: week 1 holds January 4th; days overflow like setDate.
+    public function setISODate($year, $week, $dayOfWeek = 1) {
+        $dow = (int) gmdate('N', gmmktime(0, 0, 0, 1, 4, $year));
+        return $this->setDate($year, 1, 4 - ($dow - 1) + ($week - 1) * 7 + ($dayOfWeek - 1));
     }
     public function setTime($hour, $minute, $second = 0) {
         $w = $this->__ts + $this->getOffset();
-        $this->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)));
+        $this->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)), $this->__ts);
         return $this;
     }
     public static function createFromFormat($format, $datetime, $timezone = null) {
-        $r = __date_from_format($format, $datetime);
+        // timelib parse: [epoch, zone label, us]; unparsed fields come from
+        // "now" in the argument/default zone, which also anchors wall times.
+        if (str_contains((string)$datetime, "\0")) { throw new ValueError(__METHOD__ . '(): Argument #2 ($datetime) must not contain any null bytes'); }
+        $r = __date_from_format($format, $datetime, $timezone !== null ? $timezone->getName() : null);
         if ($r === false) { return false; }
-        // The parsed value is a WALL time unless the string carried a zone
-        // (then $r[0] is already the epoch and $r[1] its display label); the
-        // wall time anchors in the $timezone argument or the default zone.
-        $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
-        $d = new DateTime("@" . ($r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0])));
-        $d->__tz = $tzName;
+        // `static`, constructor not run (php_date_instantiate on the called scope).
+        $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $d->__ts = $r[0];
+        $d->__tz = $r[1];
         $d->__us = $r[2];
         return $d;
     }
@@ -237,8 +284,9 @@ class DateTime implements DateTimeInterface {
     public function modify($modifier) {
         // Relative math runs on this instance's zone (wall-clock preserving
         // across DST), not the process default.
-        $r = __strtotime_tz($modifier, $this->__ts, $this->__tz);
-        if ($r !== false) { $this->__ts = $r[0]; }
+        $r = __dt_modify($modifier, $this->__ts, $this->__tz);
+        if ($r === false) { throw new DateMalformedStringException("DateTime::modify(): Failed to parse time string ($modifier)"); }
+        [$this->__ts, $this->__tz] = $r;
         return $this;
     }
     public function add($interval) { $this->__ts = $this->__apply($interval, 1); return $this; }
@@ -258,7 +306,7 @@ class DateTime implements DateTimeInterface {
                 (int)gmdate('s', $w),
                 (int)gmdate('n', $w) + $sign * $iv->m,
                 (int)gmdate('j', $w) + $sign * $iv->d,
-                (int)gmdate('Y', $w) + $sign * $iv->y));
+                (int)gmdate('Y', $w) + $sign * $iv->y), $ts);
         }
         return $ts + $sign * ($iv->h * 3600 + $iv->i * 60 + $iv->s);
     }
@@ -272,15 +320,16 @@ class DateTime implements DateTimeInterface {
         $tzA = $a->getTimezone()->getName(); $tzB = $b->getTimezone()->getName();
         $tsA = $a->getTimestamp();           $tsB = $b->getTimestamp();
         $zA = $a->getOffset();               $zB = $b->getOffset();
+        $usA = (int) $a->format('u');         $usB = (int) $b->format('u');
         $iv = new DateInterval("PT0S");
         $named = $tzA !== 'Z' && (!isset($tzA[0]) || ($tzA[0] !== '+' && $tzA[0] !== '-'));
         if ($tzA === $tzB && $named) {
             $invert = 0;
-            if ($tsA + $zA > $tsB + $zB) {
-                [$one, $two, $zOne, $zTwo] = [$tsB, $tsA, $zB, $zA];
+            if ((($tsA + $zA) <=> ($tsB + $zB) ?: $usA <=> $usB) > 0) {
+                [$one, $two, $zOne, $zTwo, $us] = [$tsB, $tsA, $zB, $zA, $usA - $usB];
                 $invert = 1;
             } else {
-                [$one, $two, $zOne, $zTwo] = [$tsA, $tsB, $zA, $zB];
+                [$one, $two, $zOne, $zTwo, $us] = [$tsA, $tsB, $zA, $zB, $usB - $usA];
             }
             $dstOne = __tz_offset($tzA, $one)[2]; $dstTwo = __tz_offset($tzA, $two)[2];
             $dstCorr = $zTwo - $zOne;
@@ -308,11 +357,11 @@ class DateTime implements DateTimeInterface {
             $iv->invert = $invert; $iv->days = $info['days'];
         } else {
             $invert = 0;
-            if ($tsA > $tsB) {
-                [$one, $two, $zOne] = [$tsB, $tsA, $zB];
+            if (($tsA <=> $tsB ?: $usA <=> $usB) > 0) {
+                [$one, $two, $zOne, $us] = [$tsB, $tsA, $zB, $usA - $usB];
                 $invert = 1;
             } else {
-                [$one, $two, $zOne] = [$tsA, $tsB, $zA];
+                [$one, $two, $zOne, $us] = [$tsA, $tsB, $zA, $usB - $usA];
             }
             // Field diff with the offset delta folded into the seconds ==
             // both walls rendered with the EARLIER side's offset.
@@ -321,23 +370,37 @@ class DateTime implements DateTimeInterface {
             $iv->h = $info['h']; $iv->i = $info['i']; $iv->s = $info['s'];
             $iv->invert = $invert; $iv->days = intdiv(abs($two - $one), 86400);
         }
+        if ($us < 0) { // timelib_do_rel_normalize: borrow a second from the fields
+            $us += 1000000; $iv->s--;
+            if ($iv->s < 0) { $iv->s += 60; $iv->i--; }
+            if ($iv->i < 0) { $iv->i += 60; $iv->h--; }
+            if ($iv->h < 0) { $iv->h += 24; $iv->d--; if (is_int($iv->days)) { $iv->days--; } }
+        }
+        $iv->f = $us / 1000000.0;
         return $iv;
     }
 }
 class DateInterval {
+    public static function createFromDateString(string $datetime): DateInterval {
+        if (__interval_from_date_string($datetime) === false) {
+            throw new DateMalformedIntervalStringException("Unknown or bad format ($datetime)");
+        }
+        return @date_interval_create_from_date_string($datetime);
+    }
     public $y = 0;
     public $m = 0;
     public $d = 0;
     public $h = 0;
     public $i = 0;
     public $s = 0;
-    public $f = 0;
+    public $f = 0.0;
     public $invert = 0;
     public $days = false;
+    public $from_string = false;
     public function __construct($duration) {
         $p = __interval_parse($duration);
         if ($p === false) {
-            throw new Exception("DateInterval::__construct(): Unknown or bad format ($duration)");
+            throw new DateMalformedIntervalStringException("Unknown or bad format ($duration)");
         }
         $this->y = $p['y']; $this->m = $p['m']; $this->d = $p['d'];
         $this->h = $p['h']; $this->i = $p['i']; $this->s = $p['s'];
@@ -363,7 +426,7 @@ class DateTimeImmutable implements DateTimeInterface {
             }
             $r = __strtotime_tz($parse, null, $this->__tz);
             if ($r === false) {
-                throw new Exception("DateTimeImmutable::__construct(): Failed to parse time string ($datetime)");
+                throw new DateMalformedStringException("Failed to parse time string ($datetime)");
             }
             $this->__ts = $r[0];
             if ($r[1] !== null) { $this->__tz = $r[1]; }
@@ -374,6 +437,7 @@ class DateTimeImmutable implements DateTimeInterface {
         $zi = __tz_offset($this->__tz, $this->__ts);
         return $zi === false ? 0 : $zi[0];
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::setTimezone() does not modify the object itself")]
     public function setTimezone($timezone) {
         // `clone` keeps the runtime class, so a userland subclass (monolog's
         // JsonSerializableDateTimeImmutable) survives, like PHP's `static`.
@@ -381,21 +445,32 @@ class DateTimeImmutable implements DateTimeInterface {
         $c->__tz = is_string($timezone) ? $timezone : $timezone->getName();
         return $c;
     }
-    public function __unserialize(array $data) {
-        // Accept both this class's own state keys and the MANGLED private
-        // slots an `(array)` cast produces (symfony DatePoint's constructor
-        // does `$this->__unserialize((array) $now)` on our instances). Any
-        // OTHER key is a subclass property (inherited serialization round
-        // trip) and is restored under its unmangled name.
-        foreach ($data as $k => $v) {
-            if (substr($k, -4) === '__ts') { $this->__ts = $v; }
-            elseif (substr($k, -4) === '__us') { $this->__us = $v; }
-            elseif (substr($k, -4) === '__tz') { $this->__tz = $v; }
-            else {
-                $p = strrpos($k, "\0");
-                $this->{$p === false ? $k : substr($k, $p + 1)} = $v;
+    public function __unserialize(array $data): void {
+        // PHP's own format (__serialize / the `(array)` view: date fields +
+        // raw property keys) — symfony DatePoint does
+        // `$this->__unserialize((array) $now)`. phpr's internal slot keys
+        // (`...__ts` &c.) are still accepted. Other keys restore by raw key.
+        if (array_key_exists('date', $data)) {
+            if (!is_string($data['date']) || !is_int($data['timezone_type'] ?? null) || !is_string($data['timezone'] ?? null)) {
+                throw new Error('Invalid serialization data for DateTimeImmutable object');
             }
+            [$this->__tz, $this->__us, $parse] = [$data['timezone'], 0, $data['date']];
+            if (preg_match('/\.(\d{1,6})/', $parse, $m) === 1) {
+                $this->__us = (int) str_pad($m[1], 6, '0');
+                $parse = preg_replace('/\.\d{1,6}/', '', $parse, 1);
+            }
+            $r = __strtotime_tz($parse, null, $this->__tz);
+            if ($r === false) { throw new Error('Invalid serialization data for DateTimeImmutable object'); }
+            $this->__ts = $r[0];
+            if ($r[1] !== null) { $this->__tz = $r[1]; }
+            unset($data['date'], $data['timezone_type'], $data['timezone']);
         }
+        foreach ($data as $k => $v) {
+            if (!is_string($k) || strlen($k) < 4) { continue; }
+            $t = substr($k, -4);
+            if ($t === '__ts' || $t === '__us' || $t === '__tz') { $this->{$t} = $v; unset($data[$k]); }
+        }
+        __date_props_set($this, $data);
     }
     public static function createFromInterface($object) {
         // PHP's C implementation returns `static` and creates the instance
@@ -409,45 +484,66 @@ class DateTimeImmutable implements DateTimeInterface {
     }
     public static function createFromMutable($object) { return static::createFromInterface($object); }
     public function format($format) { return DateTime::__fmt($format, $this->__ts, $this->__us, $this->__tz); }
+    // Zend keeps the date outside the property table: these are its
+    // get_properties_for (props, then date fields) and __serialize (date
+    // fields, then props) views, over the real props (__date_props).
+    public function __debugInfo() { return __date_props($this) + DateTimeImmutable::__serialize(); }
+    public function __serialize(): array {
+        return ['date' => DateTime::__fmt('Y-m-d H:i:s.u', $this->__ts, $this->__us, $this->__tz), 'timezone_type' => DateTimeZone::__type($this->__tz), 'timezone' => $this->__tz] + __date_props($this);
+    }
     public function getTimestamp() { return $this->__ts; }
     // Every "wither" clones: the runtime class survives (PHP returns `static`,
     // monolog's JsonSerializableDateTimeImmutable relies on it), and so do
     // the timezone label and (where PHP keeps them) the microseconds.
+    #[\NoDiscard(message: "as DateTimeImmutable::setTimestamp() does not modify the object itself")]
     public function setTimestamp($timestamp) {
         $c = clone $this; $c->__ts = $timestamp; $c->__us = 0; return $c;
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::setDate() does not modify the object itself")]
     public function setDate($year, $month, $day) {
         $c = clone $this;
         $w = $this->__ts + $this->getOffset();
-        $c->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year));
+        $c->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year), $this->__ts);
         return $c;
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::setISODate() does not modify the object itself")]
+    public function setISODate($year, $week, $dayOfWeek = 1) {
+        $dow = (int) gmdate('N', gmmktime(0, 0, 0, 1, 4, $year));
+        return $this->setDate($year, 1, 4 - ($dow - 1) + ($week - 1) * 7 + ($dayOfWeek - 1));
+    }
+    #[\NoDiscard(message: "as DateTimeImmutable::setTime() does not modify the object itself")]
     public function setTime($hour, $minute, $second = 0, $microsecond = 0) {
         $c = clone $this;
         $w = $this->__ts + $this->getOffset();
-        $c->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)));
+        $c->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)), $this->__ts);
         $c->__us = $microsecond;
         return $c;
     }
     public static function createFromFormat($format, $datetime, $timezone = null) {
-        $r = __date_from_format($format, $datetime);
+        // timelib parse: [epoch, zone label, us]; unparsed fields come from
+        // "now" in the argument/default zone, which also anchors wall times.
+        if (str_contains((string)$datetime, "\0")) { throw new ValueError(__METHOD__ . '(): Argument #2 ($datetime) must not contain any null bytes'); }
+        $r = __date_from_format($format, $datetime, $timezone !== null ? $timezone->getName() : null);
         if ($r === false) { return false; }
-        // Wall time unless the string carried a zone (see DateTime).
-        $tzName = $r[1] !== null ? $r[1] : ($timezone !== null ? $timezone->getName() : date_default_timezone_get());
-        $d = new DateTimeImmutable("@" . ($r[1] !== null ? $r[0] : __tz_wall_ts($tzName, $r[0])));
-        $d->__tz = $tzName;
+        // `static`, constructor not run (php_date_instantiate on the called scope).
+        $d = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $d->__ts = $r[0];
+        $d->__tz = $r[1];
         $d->__us = $r[2];
         return $d;
     }
     // Warnings/errors of the last createFromFormat parse; false when clean.
     public static function getLastErrors() { return __date_get_last_errors(); }
+    #[\NoDiscard(message: "as DateTimeImmutable::modify() does not modify the object itself")]
     public function modify($modifier) {
         // Relative math runs on this instance's zone (see DateTime::modify).
-        $r = __strtotime_tz($modifier, $this->__ts, $this->__tz);
-        if ($r === false) { return false; }
-        $c = clone $this; $c->__ts = $r[0]; return $c;
+        $r = __dt_modify($modifier, $this->__ts, $this->__tz);
+        if ($r === false) { throw new DateMalformedStringException("DateTimeImmutable::modify(): Failed to parse time string ($modifier)"); }
+        $c = clone $this; [$c->__ts, $c->__tz] = $r; return $c;
     }
+    #[\NoDiscard(message: "as DateTimeImmutable::add() does not modify the object itself")]
     public function add($interval) { $c = clone $this; $c->__ts = $this->__apply($interval, 1); return $c; }
+    #[\NoDiscard(message: "as DateTimeImmutable::sub() does not modify the object itself")]
     public function sub($interval) { $c = clone $this; $c->__ts = $this->__apply($interval, -1); return $c; }
     private function __apply($iv, $dir) {
         // timelib_add: Y/M/D wall-calendar re-anchored in the zone, then
@@ -462,7 +558,7 @@ class DateTimeImmutable implements DateTimeInterface {
                 (int)gmdate('s', $w),
                 (int)gmdate('n', $w) + $sign * $iv->m,
                 (int)gmdate('j', $w) + $sign * $iv->d,
-                (int)gmdate('Y', $w) + $sign * $iv->y));
+                (int)gmdate('Y', $w) + $sign * $iv->y), $ts);
         }
         return $ts + $sign * ($iv->h * 3600 + $iv->i * 60 + $iv->s);
     }
@@ -481,6 +577,7 @@ function date_create($datetime = "now", $timezone = null) {
         return false;
     }
 }
+function timezone_location_get(DateTimeZone $object): array|false { return $object->getLocation(); }
 function timezone_identifiers_list($timezoneGroup = DateTimeZone::ALL, $countryCode = null) { return DateTimeZone::listIdentifiers($timezoneGroup, $countryCode); }
 // timezone_open() returns false where the constructor throws (WP's
 // wp_timezone_override_offset probes the option value exactly this way).
@@ -517,25 +614,183 @@ function date_create_immutable($datetime = "now", $timezone = null) {
 }
 function date_format($object, $format) { return $object->format($format); }
 function date_timestamp_get($object) { return $object->getTimestamp(); }
-function date_diff($base, $target, $absolute = false) {
-    $r = $base->diff($target);
+function date_diff($baseObject, $targetObject, $absolute = false) {
+    $r = $baseObject->diff($targetObject);
     if ($absolute) { $r->invert = 0; }
     return $r;
 }
 function date_add($object, $interval) { return $object->add($interval); }
 function date_sub($object, $interval) { return $object->sub($interval); }
-function date_modify($object, $modifier) { return $object->modify($modifier); }
+function date_modify(DateTime $object, string $modifier): DateTime|false {
+    try { return $object->modify($modifier); } catch (DateMalformedStringException $e) {
+        \__warning_from_caller('date_modify(): ' . substr($e->getMessage(), strlen('DateTime::modify(): ')));
+        return false;
+    }
+}
 function date_date_set($object, $year, $month, $day) { return $object->setDate($year, $month, $day); }
-function date_time_set($object, $hour, $minute, $second = 0) { return $object->setTime($hour, $minute, $second); }
+function date_time_set($object, $hour, $minute, $second = 0, $microsecond = 0) { return $object->setTime($hour, $minute, $second, $microsecond); }
 function date_timestamp_set($object, $timestamp) { return $object->setTimestamp($timestamp); }
-function date_create_from_format($format, $datetime, $timezone = null) { return DateTime::createFromFormat($format, $datetime, $timezone); }
-function date_create_immutable_from_format($format, $datetime, $timezone = null) { return DateTimeImmutable::createFromFormat($format, $datetime, $timezone); }
+function date_isodate_set(DateTime $object, int $year, int $week, int $dayOfWeek = 1): DateTime { return $object->setISODate($year, $week, $dayOfWeek); }
+function date_offset_get(DateTimeInterface $object): int { return $object->getOffset(); }
+function date_timezone_get(DateTimeInterface $object): DateTimeZone|false { return $object->getTimezone(); }
+function date_timezone_set(DateTime $object, DateTimeZone $timezone): DateTime { return $object->setTimezone($timezone); }
+function date_get_last_errors(): array|false { return DateTime::getLastErrors(); }
+#[\Deprecated(message: "use date_sun_info() instead", since: "8.1")]
+function date_sunrise(int $timestamp, int $returnFormat = 1, ?float $latitude = null, ?float $longitude = null, ?float $zenith = null, ?float $utcOffset = null): string|int|float|false {
+    return __sun_rise_set(false, $timestamp, $returnFormat, $latitude ?? (float) ini_get('date.default_latitude'), $longitude ?? (float) ini_get('date.default_longitude'), $zenith ?? (float) ini_get('date.sunrise_zenith'), $utcOffset);
+}
+#[\Deprecated(message: "use date_sun_info() instead", since: "8.1")]
+function date_sunset(int $timestamp, int $returnFormat = 1, ?float $latitude = null, ?float $longitude = null, ?float $zenith = null, ?float $utcOffset = null): string|int|float|false {
+    return __sun_rise_set(true, $timestamp, $returnFormat, $latitude ?? (float) ini_get('date.default_latitude'), $longitude ?? (float) ini_get('date.default_longitude'), $zenith ?? (float) ini_get('date.sunset_zenith'), $utcOffset);
+}
+function date_create_from_format($format, $datetime, $timezone = null) {
+    if (str_contains((string)$datetime, "\0")) { throw new ValueError('date_create_from_format(): Argument #2 ($datetime) must not contain any null bytes'); }
+    return DateTime::createFromFormat($format, $datetime, $timezone);
+}
+function date_create_immutable_from_format($format, $datetime, $timezone = null) {
+    if (str_contains((string)$datetime, "\0")) { throw new ValueError('date_create_immutable_from_format(): Argument #2 ($datetime) must not contain any null bytes'); }
+    return DateTimeImmutable::createFromFormat($format, $datetime, $timezone);
+}
 function date_interval_format($object, $format) { return $object->format($format); }
 function date_interval_create_from_date_string($datetime) {
     $p = __interval_from_date_string($datetime);
-    if ($p === false) { return false; }
+    if ($p === false) {
+        \__warning_from_caller("date_interval_create_from_date_string(): Unknown or bad format ($datetime)");
+        return false;
+    }
     $iv = new DateInterval("PT0S");
     $iv->y = $p['y']; $iv->m = $p['m']; $iv->d = $p['d'];
     $iv->h = $p['h']; $iv->i = $p['i']; $iv->s = $p['s'];
     return $iv;
+}
+// DatePeriod (Laravel: Carbon's CarbonPeriod extends it). Mirrors
+// ext/date: `recurrences` stores the count PLUS the included start date,
+// getRecurrences() hands back the constructor's count (NULL with an end
+// date); iteration yields clones of the start's class.
+class DatePeriod implements IteratorAggregate {
+    const EXCLUDE_START_DATE = 1;
+    const INCLUDE_END_DATE = 2;
+    public $start = null;
+    public $current = null;
+    public $end = null;
+    public $interval = null;
+    public $recurrences = 1;
+    public $include_start_date = true;
+    public $include_end_date = false;
+    public function __construct($start, $interval = null, $end = null, $options = 0) {
+        if (is_string($start)) {
+            \__deprecated_from_caller('Calling DatePeriod::__construct(string $isostr, int $options = 0) is deprecated, use DatePeriod::createFromISO8601String() instead');
+            $options = is_int($interval) ? $interval : 0;
+            $p = DatePeriod::__iso($start);
+            $start = $p[0]; $interval = $p[1]; $end = $p[2];
+        }
+        if (!($start instanceof DateTimeInterface)) {
+            throw new TypeError("DatePeriod::__construct() accepts (DateTimeInterface, DateInterval, int [, int]), or (DateTimeInterface, DateInterval, DateTime [, int]), or (string [, int]) as arguments");
+        }
+        $this->start = clone $start;
+        $this->interval = clone $interval;
+        $this->include_start_date = !($options & 1);
+        $this->include_end_date = (bool) ($options & 2);
+        if ($end instanceof DateTimeInterface) {
+            $this->end = clone $end;
+            $this->recurrences = (int) $this->include_start_date + (int) $this->include_end_date;
+        } else {
+            $r = (int) $end;
+            if ($r < 1) {
+                throw new DateMalformedPeriodStringException("DatePeriod::__construct(): Recurrence count must be greater than 0");
+            }
+            $this->recurrences = $r + (int) $this->include_start_date + (int) $this->include_end_date;
+        }
+    }
+    private static function __iso($iso) {
+        $parts = explode('/', $iso);
+        $rec = null; $start = null; $iv = null; $end = null;
+        foreach ($parts as $part) {
+            if ($part !== '' && $part[0] === 'R') { $rec = (int) substr($part, 1); }
+            elseif ($part !== '' && $part[0] === 'P') { $iv = new DateInterval($part); }
+            else {
+                try { $d = new DateTime($part); } catch (DateMalformedStringException $e) { $d = null; $iv = null; break; }
+                if ($start === null) { $start = $d; } else { $end = $d; }
+            }
+        }
+        if ($start === null || $iv === null || ($rec === null && $end === null)) {
+            throw new DateMalformedPeriodStringException("Unknown or bad format ($iso)");
+        }
+        return [$start, $iv, $end ?? $rec];
+    }
+    public static function createFromISO8601String($specification, $options = 0) {
+        return new static($specification, $options);
+    }
+    public function getStartDate() { return clone $this->start; }
+    public function getEndDate() { return $this->end === null ? null : clone $this->end; }
+    public function getDateInterval() { return clone $this->interval; }
+    public function getRecurrences() {
+        $r = $this->recurrences - (int) $this->include_start_date - (int) $this->include_end_date;
+        return $r === 0 ? null : $r;
+    }
+    private static function __key($d) { return [$d->getTimestamp(), (int) $d->format('u')]; }
+    public function getIterator(): Iterator {
+        $cur = clone $this->start;
+        if (!$this->include_start_date) { $cur = DatePeriod::__step($cur, $this->interval); }
+        $i = 0;
+        while (true) {
+            if ($this->end !== null) {
+                $a = DatePeriod::__key($cur); $b = DatePeriod::__key($this->end);
+                if ($this->include_end_date ? $a > $b : $a >= $b) { break; }
+            } elseif ($i >= $this->recurrences) {
+                break;
+            }
+            $this->current = clone $cur;
+            yield $i => clone $cur;
+            $i++;
+            $cur = DatePeriod::__step($cur, $this->interval);
+        }
+    }
+    private static function __step($d, $iv) {
+        return $d instanceof DateTimeImmutable ? $d->add($iv) : (clone $d)->add($iv);
+    }
+    public function __serialize(): array {
+        return [
+            'start' => $this->start, 'current' => $this->current, 'end' => $this->end,
+            'interval' => $this->interval, 'recurrences' => $this->recurrences,
+            'include_start_date' => $this->include_start_date,
+            'include_end_date' => $this->include_end_date,
+        ];
+    }
+    public function __unserialize(array $data): void {
+        foreach (['start', 'current', 'end', 'interval', 'recurrences', 'include_start_date', 'include_end_date'] as $k) {
+            if (array_key_exists($k, $data)) { $this->$k = $data[$k]; }
+        }
+    }
+    #[\Deprecated(since: "8.5", message: "this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()")]
+    public function __wakeup(): void {}
+    public static function __set_state(array $array) {
+        $p = (new ReflectionClass(static::class))->newInstanceWithoutConstructor();
+        $p->__unserialize($array);
+        return $p;
+    }
+}
+
+// php_date_modify: `@N` moves the object to +00:00; any other zone in the
+// modifier is ignored — its wall-clock fields stay in the object's zone.
+function __dt_modify($modifier, $ts, $tz) {
+    $r = __strtotime_tz($modifier, $ts, $tz);
+    if ($r === false) { return false; }
+    // A date without a time keeps the object's time of day (only strtotime's
+    // fill_holes zeroes it): the result ignores the base's time and the text
+    // has no time element.
+    if (!preg_match('/\d\s*:|\d\s*[ap]\.?m\b|noon|midnight|today|tomorrow|yesterday|now|^\s*@|\dT\d|\b(?:mon|tue|wed|thu|fri|sat|sun)/i', (string) $modifier)) {
+        $r2 = __strtotime_tz($modifier, $ts + 3661, $tz);
+        if ($r2 !== false && $r2[0] === $r[0]) {
+            $zr = __tz_offset($r[1] ?? $tz, $r[0]);
+            $zo = __tz_offset($tz, $ts);
+            $day = $r[0] + ($zr === false ? 0 : $zr[0]);
+            $own = $ts + ($zo === false ? 0 : $zo[0]);
+            return [__tz_wall_ts($tz, $day - ($day % 86400 + 86400) % 86400 + ($own % 86400 + 86400) % 86400, $ts), $tz];
+        }
+    }
+    if ($r[1] === null) { return [$r[0], $tz]; }
+    if (ltrim((string) $modifier)[0] === '@') { return [$r[0], '+00:00']; }
+    $zi = __tz_offset($r[1], $r[0]);
+    return [__tz_wall_ts($tz, $r[0] + ($zi === false ? 0 : $zi[0]), $ts), $tz];
 }

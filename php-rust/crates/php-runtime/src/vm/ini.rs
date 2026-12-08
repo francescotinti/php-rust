@@ -86,6 +86,7 @@ impl IniTable {
         // thread_local (php_types::tz) that outlives a Vm when several run on
         // one thread (unit tests); re-anchor it to the table default.
         let _ = php_types::tz::set_default_timezone("UTC");
+        php_types::dtoa::set_precisions(14, -1); // same reset for EG(precision) / serialize_precision
         let mut t = BTreeMap::new();
         let mut add = |name: &str, default: &str, access: i64, settable: bool, int_typed: bool| {
             t.insert(
@@ -96,7 +97,7 @@ impl IniTable {
                     access,
                     settable,
                     int_typed,
-                    deprecated_off_default: name.starts_with("session.sid_"),
+                    deprecated_off_default: name.starts_with("session.sid_") || name.starts_with("assert."),
                     null_value: false,
                 },
             );
@@ -123,8 +124,19 @@ impl IniTable {
         // Superglobal-parsing cap, same value under every SAPI (site-health).
         add("max_input_vars", "1000", INI_PERDIR | INI_SYSTEM, false, false);
         add("default_socket_timeout", "60", INI_ALL, false, false);
-        add("precision", "14", INI_ALL, false, false);
-        add("serialize_precision", "-1", INI_ALL, false, false);
+        add("precision", "14", INI_ALL, true, false);
+        // Assertions (vm/assert.rs): bail/callback are report-only (not honoured).
+        add("zend.assertions", "1", INI_ALL, true, false);
+        add("assert.active", "1", INI_ALL, true, false);
+        add("assert.exception", "1", INI_ALL, true, false);
+        add("assert.warning", "1", INI_ALL, true, false);
+        add("assert.bail", "0", INI_ALL, false, false);
+        add("highlight.comment", "#FF8000", INI_ALL, true, false);
+        add("highlight.default", "#0000BB", INI_ALL, true, false);
+        add("highlight.html", "#000000", INI_ALL, true, false);
+        add("highlight.keyword", "#007700", INI_ALL, true, false);
+        add("highlight.string", "#DD0000", INI_ALL, true, false);
+        add("serialize_precision", "-1", INI_ALL, true, false);
         // phpr resolves includes against the working directory only; ".:" is
         // the value its include-failure messages always embedded. Settable
         // because PHPUnit's process-isolation runner round-trips it
@@ -142,6 +154,8 @@ impl IniTable {
         // (always the case under CLI) to decide HTML-ness (WP-17).
         add("default_mimetype", "text/html", INI_ALL, true, false);
         add("default_charset", "UTF-8", INI_ALL, true, false);
+        // ext/iconv charsets ("" = default_charset); iconv_set_encoding writes them.
+        for k in ["iconv.input_encoding", "iconv.output_encoding", "iconv.internal_encoding"] { add(k, "", INI_ALL, true, false); }
         // Wrapped around every displayed diagnostic by the default render
         // (main.c php_error_cb); both empty under `php -n`. Settable: WP's
         // template tests round-trip them (error_prepend_string data sets).
@@ -159,9 +173,14 @@ impl IniTable {
         // `-n`; writes propagate to php_types::tz so the date builtins and
         // date_default_timezone_get() see them.
         add("date.timezone", "UTC", INI_ALL, true, false);
+        // Sun-function defaults (date_sunrise/date_sunset read them).
+        for (k, v) in [("date.default_latitude", "31.7667"), ("date.default_longitude", "35.2333"), ("date.sunrise_zenith", "90.833333"), ("date.sunset_zenith", "90.833333")] {
+            add(k, v, INI_ALL, true, false);
+        }
         // The cycle-collector switch (WP-46): honoured live — gc_enable()/
         // gc_disable() mirror here, and an ini_set lands in Vm::gc_enabled.
         add("zend.enable_gc", "1", INI_ALL, true, false);
+        add("zend.exception_string_param_max_len", "15", INI_ALL, true, false);
         // Diagnostics-display directives (CLI defaults; the web SAPI swaps in
         // its own at request init — html_errors=1, output_buffering=4096).
         // html_errors/display_errors/log_errors are honoured by the render
@@ -451,6 +470,11 @@ impl<'m> Vm<'m> {
         if !user_settable {
             return Ok(Zval::Bool(false));
         }
+        // OnUpdateAssertions: -1 (compiled out) can only be switched in php.ini.
+        if name == b"zend.assertions" && (leading_long(trim_ascii(&global)) == -1) != (leading_long(trim_ascii(&value)) == -1) {
+            self.diags.push(Diag::Warning("zend.assertions may be completely enabled or disabled only in php.ini".to_string()));
+            return Ok(Zval::Bool(false));
+        }
         if !self.ini_session_value_ok("ini_set()", &name, &value) {
             return Ok(Zval::Bool(false));
         }
@@ -482,6 +506,14 @@ impl<'m> Vm<'m> {
             )));
         }
         let value = normalize_bool_ini(&name, value);
+        // OnSetPrecision / OnSetSerializePrecision: anything below -1 fails.
+        if (name == b"precision" || name == b"serialize_precision") && leading_long(trim_ascii(&value)) < -1 {
+            return Ok(Zval::Bool(false));
+        }
+        // OnSetExceptionStringParamMaxLen: 0..=1000000.
+        if name == b"zend.exception_string_param_max_len" && !(0..=1_000_000).contains(&leading_long(trim_ascii(&value))) {
+            return Ok(Zval::Bool(false));
+        }
         let entry = self.ini.0.get_mut(&name).expect("checked above");
         if name == b"date.timezone" {
             let _ = php_types::tz::set_default_timezone(
@@ -505,6 +537,7 @@ impl<'m> Vm<'m> {
             self.gc_enabled = ini_bool(&self.ini.0[&name[..]].local);
             self.gc_idle_set([false; 2]);
         }
+        self.sync_precisions();
         Ok(Zval::Str(PhpStr::new(old)))
     }
 
@@ -549,6 +582,7 @@ impl<'m> Vm<'m> {
                 entry.local = entry.global.clone();
             }
         }
+        self.sync_precisions();
         Ok(Zval::Null)
     }
 
@@ -707,6 +741,7 @@ impl<'m> Vm<'m> {
                 }
             }
         }
+        self.sync_precisions();
         let mut dep = Vec::new();
         if !self.ini.get_bool(b"session.use_only_cookies") {
             dep.push("PHP Startup: Disabling session.use_only_cookies INI setting is deprecated");
@@ -723,6 +758,13 @@ impl<'m> Vm<'m> {
         for msg in dep {
             self.render_startup_diag("Deprecated", msg);
         }
+    }
+
+    /// Hand the live `precision` / `serialize_precision` to the float formatter.
+    fn sync_precisions(&self) {
+        let get = |n: &[u8]| self.ini.get(n).map_or(0, |v| leading_long(trim_ascii(v)));
+        php_types::dtoa::set_precisions(get(b"precision"), get(b"serialize_precision"));
+        super::BT_STR_MAX.with(|c| c.set(get(b"zend.exception_string_param_max_len").clamp(0, 1_000_000) as usize));
     }
 
     /// Set a directive's local value directly — the session module's setters

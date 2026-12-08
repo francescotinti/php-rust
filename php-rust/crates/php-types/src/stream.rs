@@ -721,6 +721,11 @@ impl Stream {
                 break;
             }
             filled += got;
+            // _php_stream_read: only plain files and memory/temp streams read
+            // greedily; pipes, sockets and stdin return after one read.
+            if !matches!(self.backend, StreamBackend::File(_) | StreamBackend::Memory(_) | StreamBackend::GzFile { .. }) {
+                break;
+            }
         }
         buf.truncate(filled);
         Ok(buf)
@@ -781,6 +786,14 @@ impl Stream {
             if one[0] == b'\n' {
                 break;
             }
+        }
+        // `php://temp` fills a line read from its inner memory stream GREEDILY
+        // (a chunk-sized request): one that comes up short raises EOF, which
+        // `feof` reports once the buffered data is consumed — so the last line
+        // already reads as EOF (oracle-pinned; `php://memory` does not, and
+        // data ending on an 8 KiB chunk boundary is not modelled).
+        if !self.eof && self.uri.starts_with(b"php://temp") && self.at_end() {
+            self.eof = true;
         }
         if out.is_empty() {
             Ok(None)

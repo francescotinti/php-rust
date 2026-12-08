@@ -10,6 +10,13 @@
 // from the raising side.
 class PDOException extends RuntimeException {
     public $errorInfo = null;
+    // The engine's PDOException carries the SQLSTATE string as its code,
+    // which the typed `int $code` constructor parameter would reject.
+    public static function __make($message, $code) {
+        $e = new PDOException($message);
+        $e->code = $code;
+        return $e;
+    }
 }
 class PDO {
     const PARAM_NULL = 0;
@@ -137,7 +144,7 @@ class PDO {
     public function __construct($dsn, $username = null, $password = null, $options = null) {
         $r = __pdo_open((string)$dsn);
         if (is_array($r)) {
-            $e = new PDOException($r[0], $r[1]);
+            $e = PDOException::__make($r[0], $r[1]);
             if ($r[2] !== null) { $e->errorInfo = array($r[2], $r[1], $r[3]); }
             throw $e;
         }
@@ -340,7 +347,7 @@ class PDO {
         if ($e[2] !== null) { $this->__driverErr = array($e[2], $e[3]); }
         $mode = isset($this->__attrs[PDO::ATTR_ERRMODE]) ? $this->__attrs[PDO::ATTR_ERRMODE] : PDO::ERRMODE_EXCEPTION;
         if ($mode === PDO::ERRMODE_EXCEPTION) {
-            $ex = new PDOException($e[0], $e[1]);
+            $ex = PDOException::__make($e[0], $e[1]);
             $ex->errorInfo = array($e[1], $e[2], $e[3]);
             throw $ex;
         }
@@ -657,7 +664,7 @@ class PDOStatement implements IteratorAggregate {
         $this->__err = array($e[1], $e[2], $e[3]);
         $mode = $this->__pdo !== null ? $this->__pdo->getAttribute(PDO::ATTR_ERRMODE) : PDO::ERRMODE_EXCEPTION;
         if ($mode === PDO::ERRMODE_EXCEPTION) {
-            $ex = new PDOException($e[0], $e[1]);
+            $ex = PDOException::__make($e[0], $e[1]);
             $ex->errorInfo = array($e[1], $e[2], $e[3]);
             throw $ex;
         }

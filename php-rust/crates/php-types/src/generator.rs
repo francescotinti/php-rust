@@ -74,6 +74,9 @@ pub struct GenState {
     pub cur_key: Zval,
     /// Current value at the active suspension point.
     pub cur_val: Zval,
+    /// The reference (`Zval::Ref`) a `function &gen()` yielded by reference, so a
+    /// `foreach ($gen as &$v)` aliases it; `cur_val` keeps its value.
+    pub cur_ref: Option<Zval>,
     /// The `return` value of the body, available via `getReturn()` once `Done`.
     pub ret: Zval,
     /// Next auto-key handed to a keyless `yield` (starts at 0).

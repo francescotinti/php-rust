@@ -35,6 +35,9 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
     // for the prop-init thunk (whose `PropSet` ops carry names, not keys).
     let mut flat_defaults: Vec<(Box<[u8]>, Box<[u8]>, Option<&Expr>, Option<&crate::hir::TypeHint>, Option<&crate::hir::ReflectType>)> = Vec::new();
     let mut vis_entries: Vec<(Box<[u8]>, PropVis)> = Vec::new();
+    // `__*` properties declared by prelude classes are engine state, invisible
+    // to userland views of the object (ObjectInfo::is_internal).
+    let mut internal_keys: Vec<Box<[u8]>> = Vec::new();
     // Property hooks (step 50), flattened parent-first like the layout: a
     // most-derived `get`/`set` overrides the inherited one. A *virtual* hooked
     // property (no backing) is excluded from the object layout below.
@@ -53,6 +56,10 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             } else {
                 p.name.clone()
             };
+            let sealed_view = ctx.classes[x].name.as_ref() == b"SensitiveParameterValue";
+            if ctx.classes[x].file.as_ref() == b"prelude" && (p.name.starts_with(b"__") || sealed_view) && !internal_keys.contains(&skey) {
+                internal_keys.push(skey.clone());
+            }
             if p.get_hook.is_some() || p.set_hook.is_some() {
                 let inherited_backed = backed_seen.contains(p.name.as_ref());
                 let entry = prop_hooks.entry(p.name.clone()).or_insert(PropHooks {
@@ -78,14 +85,19 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                 // child's `public protected(set) mixed $foo = 1;` under a
                 // hooked parent still reads through the parent's get hook);
                 // the redeclaration only adds backing storage and a default.
-                if let Some(entry) = prop_hooks.get_mut(p.name.as_ref()) {
-                    entry.backed = true;
+                // An abstract contract (`abstract public int $p { get; }`) adds no
+                // storage: the implementing redeclaration decides backed/virtual.
+                if p.abstract_hooks.is_empty() {
+                    if let Some(entry) = prop_hooks.get_mut(p.name.as_ref()) {
+                        entry.backed = true;
+                    }
+                    backed_seen.insert(p.name.clone());
                 }
-                backed_seen.insert(p.name.clone());
             }
             // A virtual hooked property has no backing storage: keep it out of the
             // instance layout (not allocated, not dumped). Backed ones stay.
-            let virtual_prop = (p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed;
+            let virtual_prop = ((p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed)
+                || (!p.abstract_hooks.is_empty() && !backed_seen.contains(p.name.as_ref()));
             if !virtual_prop {
                 match flat_defaults.iter_mut().find(|(k, _, _, _, _)| k.as_ref() == skey.as_ref()) {
                     Some(e) => {
@@ -226,8 +238,11 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         .consts
         .iter()
         .map(|k| {
-            let func = compile_const_thunk(&k.name, &k.value, ctx, cid)
+            let mut func = compile_const_thunk(&k.name, &k.value, ctx, cid)
                 .unwrap_or_else(|e| const_stub(&k.name, &e));
+            // A typed constant: its thunk's return check is the type check (vm/calls.rs).
+            func.ret_shape = Func::ret_shape_of(&k.hint, false, false);
+            func.ret_hint = k.hint.clone();
             CompiledConst {
                 name: k.name.clone(),
                 func,
@@ -255,7 +270,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     ),
                 },
             };
-            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, init }
+            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, init, after: sp.after, hint: sp.hint.clone() }
         })
         .collect();
 
@@ -383,6 +398,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     },
                     slot: None, // stamped below, once the layout exists
                     doc: p.doc.clone(),
+                    abstract_hooks: p.abstract_hooks.iter().fold(0, |m, h| m | if h.ends_with(b"set") { 2 } else { 1 }),
                 },
             );
         }
@@ -450,7 +466,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         is_abstract: cd.is_abstract,
         props_layout,
         prop_defaults,
-        info: Rc::new(ObjectInfo::from_entries_typed(vis_entries, prop_type_displays)),
+        info: Rc::new(ObjectInfo::from_entries_typed(vis_entries, prop_type_displays).with_internal(internal_keys)),
         methods,
         methods_ci,
         abstract_methods: cd.abstract_methods.clone(),

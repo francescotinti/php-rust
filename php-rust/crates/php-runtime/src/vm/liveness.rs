@@ -165,6 +165,17 @@ fn effect(op: &Op, park_targets: &[usize]) -> Effect {
             e.uses.push(*slot as u32);
         }
         Op::LoadVarPushConst { slot, .. } => e.uses.push(*slot as u32),
+        Op::FetchDimSS { base, key } => {
+            e.uses.push(*base as u32);
+            e.uses.push(*key as u32);
+        }
+        Op::FetchDimSC { base, .. } => e.uses.push(*base as u32),
+        Op::PropSetRecvPop { recv, val, cst, .. } => {
+            e.uses.push(*recv as u32);
+            if !*cst {
+                e.uses.push(*val as u32);
+            }
+        }
         Op::PropGetSlot { slot, .. } | Op::StringifySlot { slot } => {
             e.uses.push(*slot as u32)
         }
@@ -635,6 +646,7 @@ fn renounce(func: &Func) -> (bool, Bits) {
             | Op::BinaryTCPropSetPop { .. }
             | Op::BinarySCSCDst { .. }
             | Op::LoadVarPushConst { .. }
+            | Op::FetchDimSS { .. } | Op::FetchDimSC { .. } | Op::PropSetRecvPop { .. }
             | Op::Call { .. }
             | Op::CallArgs { .. }
             | Op::CallArrayMultisort { .. }

@@ -31,3 +31,7 @@ fn magic_class_method_in_enum() {
         "s"
     );
 }
+
+// A-AH29: force-link mimalloc — php_types::memcensus mi_* externs resolve
+// only against it in mem-census test builds (dev-dep only).
+use mimalloc as _;

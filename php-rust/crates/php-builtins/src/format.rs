@@ -234,7 +234,8 @@ pub(crate) fn format_impl(
     diags: &mut Diags,
 ) -> Result<Vec<u8>, PhpError> {
     let required = max_arg_index(fmt) + 1;
-    let mut out = Vec::with_capacity(fmt.len());
+    // Headroom for the converted arguments: avoids 2-3 regrowths per call.
+    let mut out = Vec::with_capacity(fmt.len() + 8 * args.len() + 16);
     let mut i = 0;
     let mut next_arg = 1usize; // args[0] is the format itself.
 
@@ -355,7 +356,7 @@ pub(crate) fn format_impl(
         // ValueError, rather than silently emitting the character).
         if !matches!(
             conv,
-            b'd' | b'i'
+            b'd'
                 | b'u'
                 | b'f'
                 | b'F'
@@ -402,10 +403,45 @@ pub(crate) fn format_impl(
             }
         };
 
+        // No width and no `+`: pad_numeric/pad_plain reduce to sign + digits and
+        // the bare string, so write straight into `out` (same conversion calls,
+        // same diagnostics) — no fmt machinery, no intermediate buffers.
+        if spec.width == 0 && !spec.plus {
+            match conv {
+                b'd' => {
+                    let n = convert::to_long_cast(arg, diags);
+                    if n < 0 {
+                        out.push(b'-');
+                    }
+                    push_decimal(&mut out, n.unsigned_abs());
+                    continue;
+                }
+                b's' if spec.precision.is_none() => {
+                    out.extend_from_slice(convert::to_zstr(arg, diags).as_bytes());
+                    continue;
+                }
+                _ => {}
+            }
+        }
         let formatted = format_one(conv, arg, &spec, diags);
         out.extend_from_slice(&formatted);
     }
     Ok(out)
+}
+
+/// Append the decimal digits of `n` (same bytes as `n.to_string()`).
+fn push_decimal(out: &mut Vec<u8>, mut n: u64) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    out.extend_from_slice(&buf[i..]);
 }
 
 /// Read a run of ASCII digits at `pos`; returns (value?, next_index).
@@ -426,7 +462,7 @@ fn read_uint(fmt: &[u8], pos: usize) -> (Option<u64>, usize) {
 /// Format one resolved argument for conversion char `conv`.
 fn format_one(conv: u8, arg: &Zval, spec: &Spec, diags: &mut Diags) -> Vec<u8> {
     match conv {
-        b'd' | b'i' => {
+        b'd' => {
             let n = convert::to_long_cast(arg, diags);
             let neg = n < 0;
             let mag = (n as i128).unsigned_abs().to_string().into_bytes();
@@ -449,6 +485,11 @@ fn format_one(conv: u8, arg: &Zval, spec: &Spec, diags: &mut Diags) -> Vec<u8> {
         b'c' => {
             let n = convert::to_long_cast(arg, diags);
             vec![n as u8]
+        }
+        // php_sprintf_appenddouble: NaN / [-]INF ignore width, sign flag and padding.
+        b'f' | b'F' | b'e' | b'E' | b'g' | b'G' | b'h' | b'H' if !convert::to_double(arg).is_finite() => {
+            let v = convert::to_double(arg);
+            if v.is_nan() { b"NaN".to_vec() } else if v < 0.0 { b"-INF".to_vec() } else { b"INF".to_vec() }
         }
         b'f' | b'F' => {
             let v = convert::to_double(arg);
