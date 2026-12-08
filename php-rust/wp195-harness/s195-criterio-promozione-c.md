@@ -394,3 +394,17 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
 - Esito pin G19 `01fd282b40a7f7ef`: batteria rc 0 (un dente interno che fissava il silenzio di `foreach (null …)`
   ora attende l'avviso); sonde 2020, 0 morsi contro s192 e 0 contro G18 (uguali all'oracolo 167.015 → 167.416);
   fuzz 0 morsi di blocco; secondarie 33 (erano 56).
+- Cura 33 (forma 65) — un generatore interrogato mentre gira (da un gestore d'errore, da sé stesso). Criterio scritto
+  prima delle cifre, uguale a PHP 8.5.7 su: l'avviso di `yield $u` e di `return $u` consegnato nel frame del
+  generatore (anche senza `try`: prima usciva nel frame di chi riprende) e mentre il generatore risulta ancora in
+  corsa — `next`/`send`/`throw` dal gestore danno «Cannot resume an already running generator», `getReturn`
+  l'Exception «hasn't returned»; `current`/`key`/`valid`/`rewind`/`foreach` su un generatore che corre verso
+  il suo primo valore danno lo stesso Error, salvo quando sta delegando (`yield from`) o il valore è già posato
+  (`yield $k => expr`, che lo rende visibile al gestore); `yield from` su un generatore in corsa (Error) e su sé
+  stesso («Impossible to yield from the Generator being currently run»); un gestore che lancia sull'avviso di
+  `return $u` raggiunge chi riprende, senza `try`/`finally` del generatore. Residui dichiarati: un delegato
+  condiviso da due generatori esterni (ciascuno tiene il proprio cursore); `yield $k => $v` con entrambe non
+  definite (il secondo avviso non vede il valore già posato). Costo annotato per la fase 2: un test in più in testa a
+  `Ret` (diagnostiche pendenti), la consegna dopo ogni `yield` con diagnostiche pendenti anche senza `try`.
+- Esito pin G20 `e1648dab9500f200`: batteria rc 0; sonde 2022, 0 morsi contro s192 e 0 contro G19 (uguali
+  all'oracolo 167.431 → 167.558); fuzz 0 morsi di blocco; secondarie 25 (erano 33: rev195ar a zero).

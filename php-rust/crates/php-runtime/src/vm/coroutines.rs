@@ -17,6 +17,7 @@ impl<'m> Vm<'m> {
             func_name,
             status: GenStatus::NotStarted,
             advanced: false,
+            value_set: false,
             cur_key: Zval::Null,
             cur_val: Zval::Null,
             ret: Zval::Null,
@@ -37,10 +38,6 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     fn diag_after_yield(&mut self, id: u32) -> Result<(), PhpError> {
         let Some(frame) = self.generators.remove(&id) else { return Ok(()) };
-        if !frame.func.ops.iter().any(|o| matches!(o, Op::Nop)) {
-            self.generators.insert(id, frame);
-            return Ok(());
-        }
         self.frames.push(frame);
         let line = self.cur_line(self.frames.len() - 1);
         let r = self.flush_diags(line);
@@ -142,6 +139,7 @@ impl<'m> Vm<'m> {
             Ok(RunExit::Yielded { key, value }) => {
                 // The frame was already parked by `Op::Yield` / `Op::YieldFrom`.
                 if self.diags_pending() && !self.in_error_handler {
+                    self.yield_value_early(gs_rc, &value);
                     if let Err(e) = self.diag_after_yield(id) {
                         // The handler threw: the generator is over, like one whose body threw (the arm below).
                         let mut gs = gs_rc.borrow_mut();
@@ -169,14 +167,16 @@ impl<'m> Vm<'m> {
                     GenKey::Keyed(z) | GenKey::Verbatim(z) => z,
                 };
                 let old = (std::mem::replace(&mut gs.cur_key, resolved), std::mem::replace(&mut gs.cur_val, value));
-                gs.status = GenStatus::Suspended;
+                (gs.status, gs.value_set) = (GenStatus::Suspended, true);
                 drop(gs);
                 self.gc_note_dying(&old.0); // what the previous `yield` handed out dies here when no one kept it
                 self.gc_note_dying(&old.1);
                 Ok(())
             }
             Ok(RunExit::Returned(v)) => {
-                // The body returned; `Op::Ret` already popped the generator frame.
+                // The body returned; `Op::Ret` already popped the generator frame. What `return $plainVar` raised is
+                // delivered while the generator still runs (S-195 p.65).
+                let r = if self.diags_pending() && !self.in_error_handler { let line = self.frames.len().checked_sub(1).map_or(0, |t| self.cur_line(t)); self.flush_diags(line) } else { Ok(()) };
                 let mut gs = gs_rc.borrow_mut();
                 gs.ret = v;
                 let old = (std::mem::replace(&mut gs.cur_key, Zval::Null), std::mem::replace(&mut gs.cur_val, Zval::Null));
@@ -184,7 +184,7 @@ impl<'m> Vm<'m> {
                 drop(gs);
                 self.gc_note_dying(&old.0);
                 self.gc_note_dying(&old.1);
-                Ok(())
+                r
             }
             Ok(RunExit::Suspended { .. }) => {
                 // `Fiber::suspend` reached across a generator resume (a fiber
@@ -221,10 +221,13 @@ impl<'m> Vm<'m> {
     /// Prime a `NotStarted` generator to its first `yield` (GEN); a no-op
     /// otherwise. Mirrors `eval::ensure_started`.
     pub(super) fn ensure_started(&mut self, gs_rc: &Rc<RefCell<GenState>>) -> Result<(), PhpError> {
-        if matches!(gs_rc.borrow().status, GenStatus::NotStarted) {
-            self.resume_generator(gs_rc, Zval::Null)?;
+        let (status, set, id) = { let gs = gs_rc.borrow(); (gs.status, gs.value_set, gs.id) };
+        match status {
+            GenStatus::NotStarted => self.resume_generator(gs_rc, Zval::Null),
+            // S-195 p.65: asked for its first value while it runs towards it (from an error handler, say).
+            GenStatus::Running if !set && !self.gen_delegating(id) => Err(PhpError::Error("Cannot resume an already running generator".to_string())),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     /// Synthesize a plain `Exception` carrying `msg`, for the generator misuse

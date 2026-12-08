@@ -4288,6 +4288,7 @@ impl<'m> super::Vm<'m> {
                     // Frame (`drop(frame)` dopo gli svuotamenti): qui la nota è
                     // `gc_note_this` (stesso braccio, stesso ordine) e il rilascio
                     // è il `truncate`.
+                    if self.diags_rendered < self.diags.len() && self.frames[top].func.is_generator { self.gen_ret_diags(top)?; }
                     let fused = {
                         let f = &self.frames[top];
                         f.func.ret_shape == 0
@@ -4368,7 +4369,7 @@ impl<'m> super::Vm<'m> {
                             Zval::Generator(rc) => {
                                 self.frames[top].ext_mut().yield_from =
                                     Some(YieldFromState::Gen { rc: Rc::clone(&rc), opaque: false });
-                                self.ensure_started(&rc)?; // prime to its first yield
+                                self.yield_from_start(top, &rc)?; // prime to its first yield
                             }
                             Zval::Object(_) if self.object_is_traversable(&delegate) => {
                                 // A Traversable delegate (Symfony Finder pipes

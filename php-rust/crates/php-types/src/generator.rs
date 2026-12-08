@@ -70,6 +70,9 @@ pub struct GenState {
     /// (any resume while already `Suspended`). `rewind()` then becomes a fatal
     /// ("Cannot rewind a generator that was already run"), step 39-7.
     pub advanced: bool,
+    /// `true` once a `yield` has set a value (Zend's `generator->value` no longer UNDEF): until then a running
+    /// generator asked for its current value is resumed, which fails.
+    pub value_set: bool,
     /// Current key at the active suspension point (NULL before start / once done).
     pub cur_key: Zval,
     /// Current value at the active suspension point.

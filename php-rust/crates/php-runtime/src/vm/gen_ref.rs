@@ -28,6 +28,65 @@ impl<'m> Vm<'m> {
         })
     }
 
+    /// `yield from <generator>`: one that is running cannot be delegated to; a fresh one runs to its first `yield`.
+    pub(super) fn yield_from_start(&mut self, top: usize, rc: &Rc<RefCell<GenState>>) -> Result<(), PhpError> {
+        let r = if matches!(rc.borrow().status, GenStatus::Running) {
+            let own = self.frames[top].gen_id() == Some(rc.borrow().id);
+            Err(PhpError::Error((if own { "Impossible to yield from the Generator being currently run" } else { "Cannot resume an already running generator" }).to_string()))
+        } else {
+            self.ensure_started(rc)
+        };
+        if r.is_err() {
+            if let Some(x) = self.frames.get_mut(top).and_then(|f| f.ext.as_mut()) { x.yield_from = None; }
+        }
+        r
+    }
+
+    /// Whether the running generator `id` is inside a `yield from` (Zend then answers from the delegate, resuming nothing).
+    pub(super) fn gen_delegating(&self, id: u32) -> bool {
+        let f = self.generators.get(&id).or_else(|| self.frames.iter().rev().find(|f| f.gen_id() == Some(id)));
+        f.and_then(|f| f.ext()).is_some_and(|x| x.yield_from.is_some())
+    }
+
+    /// A `yield` whose value is not a plain variable has stored it before anything it raises is delivered (the key
+    /// is read after the value): a handler asking for the current value finds it.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn yield_value_early(&mut self, rc: &Rc<RefCell<GenState>>, value: &Zval) {
+        let id = rc.borrow().id;
+        let Some(f) = self.generators.get(&id) else { return };
+        let (ops, ip) = (&f.func.ops, f.ip);
+        let var = |back: usize| ip.checked_sub(back).and_then(|i| ops.get(i)).is_some_and(|o| matches!(o, Op::LoadVar { .. } | Op::LoadSlot(_)));
+        let early = match (ip.checked_sub(1).and_then(|i| ops.get(i)), ip.checked_sub(2).and_then(|i| ops.get(i))) {
+            (Some(Op::Yield { .. }), Some(Op::Swap)) => !var(4),
+            (Some(Op::Yield { .. }), _) => !var(2),
+            _ => false,
+        };
+        if early {
+            let mut gs = rc.borrow_mut();
+            let old = std::mem::replace(&mut gs.cur_val, value.clone());
+            gs.value_set = true;
+            drop(gs);
+            self.gc_note_dying(&old);
+        }
+    }
+
+    /// What `return $plainVar` raised in a generator is delivered in its frame, while it still runs; a handler that
+    /// throws reaches the resumer — never a `try` or `finally` of the generator (Zend leaves without looking).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn gen_ret_diags(&mut self, top: usize) -> Result<(), PhpError> {
+        if self.in_error_handler || self.frames[top].gen_id().is_none() {
+            return Ok(());
+        }
+        let line = self.cur_line(top);
+        let r = self.flush_diags(line);
+        if r.is_err() && self.frames.len() == top + 1 {
+            self.frames[top].ip = self.frames[top].func.ops.len() + 1; // outside every `try`
+        }
+        r
+    }
+
     /// The rewind a `foreach` starts with: the generator runs to its first `yield`; one already past it cannot be
     /// iterated again.
     pub(super) fn gen_rewind(&mut self, rc: &Rc<RefCell<GenState>>) -> Result<(), PhpError> {
