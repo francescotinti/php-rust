@@ -4277,17 +4277,16 @@ impl<'m> super::Vm<'m> {
                         let ret = f.stack.pop().unwrap_or(Zval::Null);
                         let mut slots = std::mem::take(&mut f.slots);
                         let mut stack = std::mem::take(&mut f.stack);
-                        self.gc_note_slots(self.frames[top].func.variadic_slot, &mut slots);
+                        let (vs, this) = (f.func.variadic_slot, f.this.take());
+                        self.frames.truncate(top); // gone before its locals die: a destructor they run does not see it (nor does its trace)
+                        let pr = self.gc_note_slots(vs, &mut slots, Some(top - 1));
                         for v in &stack {
                             self.gc_note(v);
                         }
-                        if self.frames[top].this.is_some() {
-                            self.gc_note_this(top);
-                        }
+                        if let Some(t) = &this { self.gc_note_this_val(t); }
                         slots.clear();
                         stack.clear();
-                        self.frames.truncate(top);
-                        self.frame_pool.put(slots, stack);
+                        self.frame_pool.put(slots, stack); pr?;
                         // §3.35: dying locals destruct at `leave` — S-190 cursor probe (vm/gc_probe), out of line.
                         if self.gc_probe_mark < self.gc_buf.len() {
                             self.gc_ret_probe(top - 1)?;
@@ -7245,14 +7244,15 @@ impl<'m> super::Vm<'m> {
         if in_place {
             let mut slots = std::mem::take(&mut self.frames[top].slots);
             let mut stack = std::mem::take(&mut self.frames[top].stack);
-            self.gc_note_slots(self.frames[top].func.variadic_slot, &mut slots);
+            let vs = self.frames[top].func.variadic_slot;
+            self.frames.truncate(top); // (gone before its locals die, like the fused return)
+            let pr = self.gc_note_slots(vs, &mut slots, Some(top - 1));
             for v in &stack {
                 self.gc_note(v);
             }
             slots.clear();
             stack.clear();
-            self.frames.truncate(top);
-            self.frame_pool.put(slots, stack);
+            self.frame_pool.put(slots, stack); pr?;
         } else {
             let mut dead = self.frames.pop().expect("Ret pops the active frame");
             if self.frames.is_empty() && !self.final_flush {
@@ -7267,8 +7267,8 @@ impl<'m> super::Vm<'m> {
                 // release their references now: note any tracked objects so
                 // the next sweep reconsiders them (drives destruction of an
                 // object whose last reference was a returning function's local).
-                self.gc_note_frame(&mut dead);
-                self.recycle_frame(dead);
+                let pr = self.gc_note_frame_at(&mut dead, (top > 0 && fl & FrameFlags::IN_DESTRUCTOR == 0).then(|| top - 1));
+                self.recycle_frame(dead); pr?;
             }
         }
         // §3.35: dying locals destruct at `leave` (S-190 cursor probe, vm/gc_probe); a destructor

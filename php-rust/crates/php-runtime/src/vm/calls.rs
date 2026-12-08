@@ -1840,17 +1840,17 @@ impl<'m> Vm<'m> {
         let ret = f.stack.pop().unwrap_or(Zval::Null);
         let mut slots = std::mem::take(&mut f.slots);
         let mut stack = std::mem::take(&mut f.stack);
-        self.gc_note_slots(self.frames[top].func.variadic_slot, &mut slots);
+        let (vs, this) = (f.func.variadic_slot, f.this.take());
+        self.frames.truncate(top); // gone before its locals die (see the fused return of `run_loop`)
+        let pr = self.gc_note_slots(vs, &mut slots, Some(top - 1));
         for v in &stack {
             self.gc_note(v);
         }
-        if self.frames[top].this.is_some() {
-            self.gc_note_this(top);
-        }
+        if let Some(t) = &this { self.gc_note_this_val(t); }
         slots.clear();
         stack.clear();
-        self.frames.truncate(top);
         self.frame_pool.put(slots, stack);
+        pr?;
         if self.gc_probe_mark < self.gc_buf.len() {
             self.gc_ret_probe(top - 1)?;
         }

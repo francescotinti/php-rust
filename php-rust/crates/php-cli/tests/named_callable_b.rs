@@ -1254,3 +1254,37 @@ try { h(); } catch (LogicException $e) { echo '|C'; } unset($e); echo "\n";
 |F~x|C"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_ninth_matrix_a_destructor_at_return_still_sees_the_later_locals_alive_stays_cured() {
+    let script = r##"class D { function __construct(public $t){} function __destruct(){ echo '!',$this->t; } }
+class DG extends D { function __destruct(){ echo '!',$this->t,'g',gc_collect_cycles(); } }
+class DT extends D { function __destruct(){ echo '!',$this->t; throw new LogicException($this->t); } }
+class M { function m($p){ $l=new DG('l'); $a=new D('a'); } }
+function t($n,$f){ echo "#$n "; try { $r=$f(); echo '=',json_encode($r); } catch(Throwable $e){ echo '|',get_class($e),':',$e->getMessage(); for($p=$e->getPrevious();$p;$p=$p->getPrevious()) echo '<',$p->getMessage(); } echo "|\n"; }
+t(1,function(){ $l=new DG('l'); $a=new D('a'); });
+t(2,function(){ (function(...$p){ $l=new DG('l'); })(new D('a')); });
+t(3,function(){ (new M)->m(1); });
+function ft($x){ $l=new DT('l'); $a=new D('a'); return $x; }
+t(4,function(){ return ft(1); });
+function ft2($x){ $l=new DT('l'); $a=new DT('a'); $b=new D('b'); return $x; }
+t(5,function(){ return ft2(1); });
+function fi(int $x): int { $l=new DG('l'); $a=new D('a'); return $x; }
+t(6,function(){ return fi(1); });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 !lg0!a=null|
+#2 !lg0!a=null|
+#3 !lg0!a=null|
+#4 !l!a|LogicException:l|
+#5 !l!a!b|LogicException:a<l|
+#6 !lg0!a=1|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}

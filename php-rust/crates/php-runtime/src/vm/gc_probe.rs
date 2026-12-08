@@ -118,19 +118,53 @@ impl<'m> Vm<'m> {
     ///
     /// Each value is DROPPED as it is noted, so the next one sees the true count: two slots sharing an array, or a slot
     /// and the trace of an exception in another, would otherwise both see a second holder and neither would walk it.
+    ///
+    /// With a `caller` (a function returning into that frame) what a slot released is destroyed BEFORE the next slot
+    /// dies, as in Zend: its destructor still sees the later locals alive. An error a destructor raises does not stop the
+    /// rest from dying; a later one takes the earlier as its `previous` and is the outcome.
     #[inline]
-    pub(super) fn gc_note_slots(&mut self, vs: Option<Slot>, slots: &mut [Zval]) {
-        let vs = vs.map_or(usize::MAX, |s| s as usize);
-        for i in 0..slots.len() {
-            if i != vs {
-                let v = std::mem::replace(&mut slots[i], Zval::Null);
-                self.gc_note_dying(&v);
+    pub(super) fn gc_note_slots(&mut self, vs: Option<Slot>, slots: &mut [Zval], caller: Option<usize>) -> Result<(), PhpError> {
+        let (vs, mut r) = (vs.map_or(usize::MAX, |s| s as usize), Ok(()));
+        for i in (0..slots.len()).filter(|&i| i != vs).chain((vs < slots.len()).then_some(vs)) {
+            let v = std::mem::replace(&mut slots[i], Zval::Null);
+            self.gc_note_dying(&v);
+            drop(v);
+            if let (Some(c), true) = (caller, self.gc_probe_mark < self.gc_buf.len()) {
+                r = match (r, self.gc_ret_probe(c)) {
+                    (Err(PhpError::Thrown(Zval::Object(o))), Err(PhpError::Thrown(Zval::Object(n)))) => {
+                        self.set_previous(&n, &o, Zval::Object(o.clone()));
+                        Err(PhpError::Thrown(Zval::Object(n)))
+                    }
+                    (Err(e), _) | (Ok(()), Err(e)) => Err(e),
+                    (Ok(()), Ok(())) => Ok(()),
+                };
             }
         }
-        if let Some(s) = slots.get_mut(vs) {
-            let v = std::mem::replace(s, Zval::Null);
-            self.gc_note_dying(&v);
+        r
+    }
+
+    /// `gc_note_this` for a receiver already taken out of its (popped) frame: the tail shortcut, else the full note.
+    #[inline(never)]
+    pub(super) fn gc_note_this_val(&mut self, this: &Zval) {
+        if let Zval::Object(o) = this {
+            let live = { let b = o.borrow(); !b.gc.destructed() && b.gc.buffered() };
+            if live && self.gc_buf.last().is_some_and(|s| s.as_ref().is_some_and(|l| Rc::ptr_eq(l, o))) {
+                let p = self.gc_buf.len() - 1;
+                if p >= self.gc_buf_head && self.gc_probe_mark > p {
+                    self.gc_probe_mark = p;
+                }
+                #[cfg(feature = "census-time")]
+                census_time::note_this(true);
+                return;
+            }
         }
+        #[cfg(feature = "census-time")]
+        census_time::note_this(false);
+        self.gc_note_receiver(this);
+    }
+
+    pub(super) fn gc_note_frame(&mut self, frame: &mut super::Frame<'m>) {
+        let _ = self.gc_note_frame_at(frame, None);
     }
 
     /// What an exception makes a frame drop, in the order of Zend's cleanup: the unfinished calls first (their receivers and
@@ -224,41 +258,6 @@ impl<'m> Vm<'m> {
         } else {
             self.gc_note(v);
         }
-    }
-
-    /// S-192 (criterion `wp192-harness/s192-criterio-k0.md`, step 2): the `$this` note of a method `Ret` when the receiver is
-    /// a live object that is ALREADY the tail slot of the buffer — the case
-    /// of every method return after the first in a statement. It performs
-    /// exactly what `gc_note_receiver → gc_note → gc_note_slow` (iv-b) does
-    /// there (re-open the probe window on the tail slot) with one borrow and
-    /// no receiver move; `false` sends every other receiver down that chain.
-    /// Known gap: the `gc-census`/`zval-census` counters inside `gc_note` do
-    /// not see the notes answered here (instrument builds under-count them).
-    #[inline(always)]
-    pub(super) fn gc_note_this_tail(&mut self, top: usize) -> bool {
-        let hit = self.gc_note_this_tail_inner(top);
-        #[cfg(feature = "census-time")]
-        census_time::note_this(hit);
-        hit
-    }
-
-    #[inline(always)]
-    fn gc_note_this_tail_inner(&mut self, top: usize) -> bool {
-        let Some(Zval::Object(o)) = &self.frames[top].this else { return false };
-        {
-            let b = o.borrow();
-            if b.gc.destructed() || !b.gc.buffered() {
-                return false;
-            }
-        }
-        if !self.gc_buf.last().is_some_and(|s| s.as_ref().is_some_and(|l| Rc::ptr_eq(l, o))) {
-            return false;
-        }
-        let p = self.gc_buf.len() - 1;
-        if p >= self.gc_buf_head && self.gc_probe_mark > p {
-            self.gc_probe_mark = p;
-        }
-        true
     }
 
     /// S-195 p.65: a statement `Sweep` in a function that a DESTRUCTOR called, while the sweep that launched that destructor

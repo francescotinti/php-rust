@@ -232,29 +232,34 @@ impl<'m> Vm<'m> {
                 self.gc_note_dying(&old);
                 continue;
             };
-            let prev = |vm: &Self, x: &Rc<RefCell<Object>>| {
-                let b = x.borrow();
-                match b.props.get(vm.host_prop_key(b.class_id as usize, b"previous").as_slice()) {
-                    Some(Zval::Object(p)) => Some(p.clone()),
-                    _ => None,
-                }
-            };
-            let (mut anc, mut tail, mut cyclic) = (Some(o.clone()), n.clone(), false);
-            while let Some(a) = anc {
-                cyclic |= Rc::ptr_eq(&a, n);
-                anc = if cyclic { None } else { prev(self, &a) };
-            }
-            while let Some(p) = if cyclic { None } else { prev(self, &tail) } {
-                cyclic |= Rc::ptr_eq(&p, o);
-                tail = p;
-            }
-            if cyclic {
-                self.gc_note(&old);
-                continue;
-            }
-            let key = self.host_prop_key(tail.borrow().class_id as usize, b"previous");
-            tail.borrow_mut().props.set(key.as_slice(), old);
+            let (n, o) = (n.clone(), o.clone());
+            self.set_previous(&n, &o, old);
         }
+    }
+
+    /// `old` (the object `o`) goes to the end of `n`'s `previous` chain; never a cycle (then `old` is only noted).
+    pub(super) fn set_previous(&mut self, n: &Rc<RefCell<Object>>, o: &Rc<RefCell<Object>>, old: Zval) {
+        let prev = |vm: &Self, x: &Rc<RefCell<Object>>| {
+            let b = x.borrow();
+            match b.props.get(vm.host_prop_key(b.class_id as usize, b"previous").as_slice()) {
+                Some(Zval::Object(p)) => Some(p.clone()),
+                _ => None,
+            }
+        };
+        let (mut anc, mut tail, mut cyclic) = (Some(o.clone()), n.clone(), false);
+        while let Some(a) = anc {
+            cyclic |= Rc::ptr_eq(&a, n);
+            anc = if cyclic { None } else { prev(self, &a) };
+        }
+        while let Some(p) = if cyclic { None } else { prev(self, &tail) } {
+            cyclic |= Rc::ptr_eq(&p, o);
+            tail = p;
+        }
+        if cyclic {
+            return self.gc_note(&old);
+        }
+        let key = self.host_prop_key(tail.borrow().class_id as usize, b"previous");
+        tail.borrow_mut().props.set(key.as_slice(), old);
     }
 
     /// `Op::EndFinally` (EXC-2/2b) takes only what was parked FOR THIS finally — tagged at or after its `try`'s start;

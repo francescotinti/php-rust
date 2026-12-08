@@ -4624,9 +4624,9 @@ impl<'m> Vm<'m> {
     /// `foreach` iterators, surplus args and any parked exception all release
     /// their references, so a tracked object reached only through them may now be
     /// collectable. Not for *parked* frames (a suspended generator keeps these).
-    fn gc_note_frame(&mut self, frame: &mut Frame<'m>) {
-        if let Some(p) = frame.ext().and_then(|e| e.parked.as_deref()) { // Zend's order: what a discarded transfer held and the live loop variables (inner first) go before the CVs
-            self.gc_note_parked(p);
+    fn gc_note_frame_at(&mut self, frame: &mut Frame<'m>, caller: Option<usize>) -> Result<(), PhpError> {
+        if let Some(p) = frame.ext_opt_mut().and_then(|e| e.parked.take()) { // Zend's order: what a discarded transfer held and the live loop variables (inner first) go before the CVs
+            self.gc_note_parked(&p); // (and dropped: what dies next must see it gone)
         }
         while let Some(v) = frame.stack.pop() {
             self.gc_note_dying(&v);
@@ -4634,9 +4634,8 @@ impl<'m> Vm<'m> {
         while let Some(it) = frame.iters.pop() {
             self.gc_note_iter(&it);
         }
-        // (the variadic pack goes last among the slots: Zend holds its values in the frame's extra arguments,
-        // released after the CVs)
-        self.gc_note_slots(frame.func.variadic_slot, &mut frame.slots);
+        // (the variadic pack goes last among the slots: Zend holds its values in the frame's extra arguments, released after the CVs)
+        let r = self.gc_note_slots(frame.func.variadic_slot, &mut frame.slots, caller);
         if let Some(e) = frame.ext() {
             for v in &e.extra_args {
                 self.gc_note(v);
@@ -4654,6 +4653,7 @@ impl<'m> Vm<'m> {
         if let Some(this) = &frame.this {
             self.gc_note_receiver(this);
         }
+        r
     }
 
     fn gc_note_receiver(&mut self, this: &Zval) {
@@ -4684,27 +4684,6 @@ impl<'m> Vm<'m> {
         } else {
             self.gc_note(this);
         }
-    }
-
-    /// L-MR1 (S-185, wp185-harness/s185-criterio-mc2.md): the `$this` note of
-    /// the fused method `Ret`, with the frame still in `frames` (slots and
-    /// stack already taken and noted). The receiver is moved out and back so
-    /// the `Rc::strong_count` seen by the cascade test is the frame's own
-    /// holding — exactly what [`Self::gc_note_frame`] sees on the popped
-    /// frame — and it is released by the `truncate` that follows, after the
-    /// buffer clears, in the order of `recycle_frame`'s `drop(frame)`.
-    /// Forma 2 (S-185, gate disasm rc=5: inlinato portava 7 `bl` nel loop —
-    /// drop glue, bounds check, `gc_note_receiver`): fuori linea, UNA chiamata.
-    #[inline(never)]
-    fn gc_note_this(&mut self, top: usize) {
-        if self.gc_note_this_tail(top) {
-            return; // S-192: live receiver already in the tail slot (vm/gc_probe)
-        }
-        let this = self.frames[top].this.take();
-        if let Some(this) = &this {
-            self.gc_note_receiver(this);
-        }
-        self.frames[top].this = this;
     }
 
     /// WP-30 frame arena: build a frame reusing pooled backing buffers.
