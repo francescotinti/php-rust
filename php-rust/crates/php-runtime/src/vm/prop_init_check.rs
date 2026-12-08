@@ -78,3 +78,21 @@ impl<'m> Vm<'m> {
         }
     }
 }
+
+impl<'m> Vm<'m> {
+    /// `$o->p =& $v` where `p` would be served by `__get` (absent, unset or
+    /// inaccessible, and not guarded): zend_std_get_property_ptr_ptr yields no
+    /// slot, so ZEND_ASSIGN_OBJ_REF throws "Cannot assign by reference to
+    /// overloaded object" even when `__get` returns by reference.
+    pub(super) fn bind_ref_overloaded(&self, base: FieldBase, top: usize, steps: &[FieldStep]) -> bool {
+        let [FieldStep::Prop(name)] = steps else { return false };
+        let base_val = match base {
+            FieldBase::Local(s) => self.frames[top].slots.get(s as usize),
+            FieldBase::Global(s) => self.frames[0].slots.get(s as usize),
+            FieldBase::Superglobal(i) => self.superglobals.get(i as usize),
+            FieldBase::This => self.frames[top].this.as_ref(),
+        };
+        let Some(o) = base_val.and_then(deref_object) else { return false };
+        self.magic_applies(&o, name, self.frames[top].class, MagicKind::Get, b"__get").is_some()
+    }
+}

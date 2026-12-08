@@ -3176,6 +3176,9 @@ impl<'m> super::Vm<'m> {
                             "Cannot assign by reference to overloaded object".to_string(),
                         ));
                     }
+                    if self.bind_ref_overloaded(*base, top, &steps) {
+                        return Err(PhpError::Error("Cannot assign by reference to overloaded object".to_string()));
+                    }
                     let top_val = self.frames[top].stack.pop().expect("BindRefTo value");
                     let cell = match top_val {
                         Zval::Ref(rc) => rc,
@@ -3242,6 +3245,9 @@ impl<'m> super::Vm<'m> {
                         return Err(PhpError::Error(
                             "Cannot assign by reference to overloaded object".to_string(),
                         ));
+                    }
+                    if self.bind_ref_overloaded(*base, top, &steps) {
+                        return Err(PhpError::Error("Cannot assign by reference to overloaded object".to_string()));
                     }
                     let top_val = self.frames[top].stack.pop().expect("BindRefToChecked value");
                     let cell = match top_val {
