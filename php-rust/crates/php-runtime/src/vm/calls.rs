@@ -1818,7 +1818,7 @@ impl<'m> Vm<'m> {
     /// the parameter name (`Some` for a fixed parameter → "Argument #N ($name)…",
     /// `None` for a variadic-pack element → "Argument #N …", matching PHP which
     /// omits the name for a variadic element).
-    fn arg_type_error(
+    pub(super) fn arg_type_error(
         &self,
         f: &Func,
         arg_num: usize,

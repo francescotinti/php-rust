@@ -1880,8 +1880,15 @@ impl<'m> super::Vm<'m> {
                     // Coerce a just-filled scalar-hinted default (step 14). A valid
                     // constant default always coerces; keep the value otherwise.
                     let v = self.frames[top].slots[*slot as usize].clone();
-                    if let Ok(c) = coerce_to_hint(v, &hint, &mut self.diags, self.frames[top].module.strict) {
-                        self.frames[top].slots[*slot as usize] = c;
+                    match coerce_to_hint(v.clone(), &hint, &mut self.diags, self.frames[top].module.strict) {
+                        Ok(c) => self.frames[top].slots[*slot as usize] = c,
+                        // A constant-expression default of the wrong type is Zend's RECV_INIT argument TypeError.
+                        Err(_) => {
+                            let f: &'m Func = self.frames[top].func;
+                            let line = self.cur_line(top.saturating_sub(1));
+                            let i = *slot as usize;
+                            return Err(self.arg_type_error(f, i + 1, f.param_names.get(i).map(|n| &n[..]), hint, &v.type_name_for_error(), line));
+                        }
                     }
                 }
                 Op::CheckArity { required, exactly } => {
