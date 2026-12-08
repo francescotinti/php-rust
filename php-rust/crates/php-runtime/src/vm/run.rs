@@ -1667,6 +1667,8 @@ impl<'m> super::Vm<'m> {
                             let strict = self.frames[top].module.strict;
                             let v = self.frames[top].stack.pop().expect("StoreSlot value");
                             let v = self.typed_ref_assign(&cell, v, strict)?;
+                            // `$ref = 0` as an expression yields the COERCED value: fix the Dup'd copy too.
+                            if matches!(func.ops.get(ip.wrapping_sub(1)), Some(Op::Dup)) { if let Some(d) = self.frames[top].stack.last_mut() { *d = v.clone(); } }
                             self.frames[top].stack.push(v);
                         }
                     }
