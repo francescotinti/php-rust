@@ -855,8 +855,7 @@ impl<'a> FnCompiler<'a> {
                 self.expr(b)?;
                 return Ok(self.emit(Op::CmpJmpConst { op: *op, cidx: k, addr: Addr::MAX, when, const_lhs: true }));
             }
-            self.expr(a)?;
-            self.expr(b)?;
+            self.binary_operands(a, b)?;
             return Ok(self.emit(Op::CmpJmp { op: *op, addr: Addr::MAX, when }));
         }
         self.expr(cond)?;

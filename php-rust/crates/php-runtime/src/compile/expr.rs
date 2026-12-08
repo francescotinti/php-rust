@@ -158,8 +158,7 @@ impl<'a> super::FnCompiler<'a> {
                     }
                     return Ok(());
                 }
-                self.expr(a)?;
-                self.expr(b)?;
+                self.binary_operands(a, b)?;
                 self.emit_binary(*op);
             }
             ExprKind::Unary(op, a) => {
@@ -212,6 +211,7 @@ impl<'a> super::FnCompiler<'a> {
                 // `a xor b` evaluates both operands (no short-circuit) and yields a
                 // bool: `(bool)a != (bool)b`. `!!x` coerces to bool, then loose
                 // `!=` on the two bools is logical xor (eval: `Bool(a ^ b)`).
+                let (a, b) = if Self::left_read_late(a, b) { (b, a) } else { (a, b) }; // (the test is symmetric)
                 self.expr(a)?;
                 self.emit(Op::Unary(crate::hir::UnOp::Not));
                 self.emit(Op::Unary(crate::hir::UnOp::Not));

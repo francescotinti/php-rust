@@ -753,6 +753,7 @@ pub fn vm_new<'m>(
         exception_handlers: Vec::new(),
         error_handlers: Vec::new(),
         in_error_handler: false,
+        handler_floor: 0,
         final_flush: false,
         suppress_depth: 0,
         suppress_marks: Vec::new(),
@@ -3213,6 +3214,7 @@ pub struct Vm<'m> {
     /// Re-entrancy guard: while a user error handler is running, a diagnostic it
     /// raises is *not* routed back into the handler (it default-renders instead).
     in_error_handler: bool,
+    handler_floor: usize, // S-195 p.66: `error_handlers.len()` when the running handler was entered — one it installs itself is live
     /// Set true once `run()` returns (in [`run_module`]): the final flush,
     /// `render_fatal`, and shutdown destructors must render raw and never call a
     /// user error handler. Load-bearing guard in [`Vm::raise_diagnostic`].
@@ -5858,7 +5860,7 @@ impl<'m> Vm<'m> {
     /// that throws propagates as `Err`. `error_reporting` does NOT gate routing — the
     /// handler is invoked even under `error_reporting(0)`.
     fn route_to_handler(&mut self, errno: i64, message: &str, line: Line) -> Result<Option<bool>, PhpError> {
-        let active = if !self.final_flush && !self.in_error_handler {
+        let active = if !self.final_flush && (!self.in_error_handler || self.error_handlers.len() > self.handler_floor) {
             self.error_handlers
                 .last()
                 // `set_error_handler(null, …)` pushes a null entry: the engine
@@ -5880,9 +5882,9 @@ impl<'m> Vm<'m> {
             Zval::Str(PhpStr::new(hfile)),
             Zval::Long(hline as i64),
         ];
-        self.in_error_handler = true;
+        let was = (std::mem::replace(&mut self.in_error_handler, true), std::mem::replace(&mut self.handler_floor, self.error_handlers.len()));
         let r = self.call_callable(handler, args);
-        self.in_error_handler = false;
+        (self.in_error_handler, self.handler_floor) = was;
         let r = r?; // the handler threw — propagate to the faulting statement.
         // Oracle-confirmed: ONLY a literal boolean `false` lets the default handler
         // run; `null` (incl. no return), `0`, `''` — anything else — suppresses.

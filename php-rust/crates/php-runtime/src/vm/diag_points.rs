@@ -147,6 +147,12 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn diag_after_op(&mut self, top: usize, ip: usize) -> Result<(), PhpError> {
         if self.in_error_handler || self.frames.len() != top + 1 {
+            if self.in_error_handler && top < self.frames.len() {
+                // S-195 p.66: what the handler itself raises is rendered at once, the default way (PHP does not
+                // re-enter the handler for it), where it arises — not after the handler, at the outer line.
+                let line = self.frames[top].func.lines.get(ip).copied().unwrap_or(0);
+                return self.flush_diags(line);
+            }
             return Ok(());
         }
         // A plain variable that `return`/`yield` takes as its operand is read BY that op in Zend: its "Undefined

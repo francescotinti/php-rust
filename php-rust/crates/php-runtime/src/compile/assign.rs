@@ -967,6 +967,26 @@ impl<'a> super::FnCompiler<'a> {
         Err(CompileError::Unsupported("`??=` on this place".into()))
     }
 
+    /// The two operands of a binary operator, left under right on the stack. Zend reads a plain variable on the left
+    /// when the operator RUNS — after the right side has been evaluated (`$i + $i++` is 3) and after whatever it
+    /// raised; only a literal or another variable on the right cannot tell (S-195 p.66).
+    pub(super) fn binary_operands(&mut self, a: &Expr, b: &Expr) -> R<()> {
+        if Self::left_read_late(a, b) {
+            self.expr(b)?;
+            self.expr(a)?;
+            self.emit(Op::Swap);
+        } else {
+            self.expr(a)?;
+            self.expr(b)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn left_read_late(a: &Expr, b: &Expr) -> bool {
+        matches!(a.kind, ExprKind::Var(_))
+            && !matches!(b.kind, ExprKind::Var(_) | ExprKind::Null { .. } | ExprKind::Bool { .. } | ExprKind::Int { .. } | ExprKind::Float { .. } | ExprKind::Str { .. })
+    }
+
     /// The value of a `yield`. In a by-reference generator (`function &g()`) a variable is yielded as a reference to
     /// it — created when it is not there, without a word; anything else raises the notice and goes by value.
     pub(super) fn yield_value(&mut self, v: &Expr) -> R<()> {

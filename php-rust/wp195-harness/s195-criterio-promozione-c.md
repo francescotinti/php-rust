@@ -408,3 +408,21 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
   `Ret` (diagnostiche pendenti), la consegna dopo ogni `yield` con diagnostiche pendenti anche senza `try`.
 - Esito pin G20 `e1648dab9500f200`: batteria rc 0; sonde 2022, 0 morsi contro s192 e 0 contro G19 (uguali
   all'oracolo 167.431 → 167.558); fuzz 0 morsi di blocco; secondarie 25 (erano 33: rev195ar a zero).
+- Cura 34 (forma 66) — due difetti della famiglia rev195ap. Criterio scritto prima delle cifre, uguale a PHP 8.5.7 su:
+  (1) una variabile semplice a SINISTRA di un operatore binario (aritmetici, bit, confronti, `<=>`, `**`, `xor`,
+  anche nelle condizioni di `if`/`while`/`for`) viene letta quando l'operatore esegue, cioè dopo la valutazione
+  del lato destro: `$i + $i++` dà 3, `$i * ($i = 5)` dà 25, e un «Undefined variable» sul lato sinistro esce dopo
+  le diagnostiche del destro (era un difetto di VALORE, non solo d'ordine; la concatenazione lo faceva già); (2) ciò
+  che un gestore d'errore solleva mentre gira (aritmetica non numerica, conversione array→stringa, …) è reso subito,
+  nel modo predefinito, con la riga in cui nasce — prima usciva dopo il gestore con la riga dell'istruzione esterna
+  e, con un gestore che rifiuta (`false`), dopo il rendering della diagnostica esterna; un gestore installato DENTRO
+  il gestore (`set_error_handler` … `restore_error_handler`) è attivo per ciò che segue. Residui dichiarati:
+  interpolazione di due sole parti che inizia con una variabile (`"$a{$b[k]}"`: PHP la compila come un CONCAT e
+  legge `$a` tardi; per noi è indistinguibile da `"$a" . $b[k]`, che legge presto); argomenti variabile delle
+  funzioni «frameless» di PHP 8.4+ (`max($i, $i++)` legge `$i` alla chiamata); `$a[$i] = $i++` e simili
+  (indice letto tardi) non sondati; una diagnostica del gestore in un file diverso da quello dell'istruzione esterna;
+  phpr accetta `"{$i++}"`, che per PHP è errore di sintassi. Costo annotato per la fase 2: `Swap` in più e perdita
+  delle fusioni slot-temp per `$var OP <espressione>` (da recuperare con una forma fusa a lettura tardiva).
+- Esito pin G21 `2b31ffc501858224`: batteria rc 0; sonde 2026, 0 morsi contro s192 e 0 contro G20 (uguali
+  all'oracolo 167.664 → 168.088); fuzz 74 cartelle, 0 morsi di blocco; secondarie 3 (erano 25: rev195ap a zero,
+  rev195ao da 3 a 1, rev195ah 2).
