@@ -5957,10 +5957,12 @@ impl<'m> Vm<'m> {
             phase |= 1;
             buf.started = true;
         }
-        let out = self.apply_ob_callback(&buf.callback, content, phase)?;
+        // S-195: a handler that throws is switched off, what it was given goes on to the parent and the buffer stays.
+        let kept = buf.callback.as_ref().map(|_| content.clone());
+        let (out, thrown) = match self.apply_ob_callback(&buf.callback, content, phase) { Ok(o) => (o, Ok(())), Err(e) => { buf.callback = None; (kept.unwrap_or_default(), Err(e)) } };
         let r = self.write_output(&out);
         self.ob_stack.push(buf);
-        r
+        r.and(thrown)
     }
 
     /// Run an output buffer's handler (if any) over `content` with the given phase
@@ -14921,7 +14923,7 @@ host_builtins! {
     b"spl_autoload_unregister" => vm.ho_spl_autoload_unregister(args),
     b"spl_autoload_functions" => vm.ho_spl_autoload_functions(),
     b"spl_autoload_call" => vm.ho_spl_autoload_call(args),
-    b"call_user_func" => vm.ho_call_user_func(args),
+    b"call_user_func" => vm.ho_call_user_func(args), b"\\call_user_func" => { vm.host_weak = true; vm.ho_call_user_func(args) }, b"\\call_user_func_array" => { vm.host_weak = true; vm.ho_call_user_func_array(args) },
     b"call_user_func_array" => vm.ho_call_user_func_array(args),    b"iterator_to_array" => vm.ho_iterator_to_array(args),
     b"iterator_count" => vm.ho_iterator_count(args),
     b"json_encode" => vm.ho_json_encode(args),

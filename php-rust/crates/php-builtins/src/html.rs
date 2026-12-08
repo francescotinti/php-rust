@@ -191,9 +191,19 @@ pub fn htmlspecialchars(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
 pub fn htmlentities(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = super::string::str_at(args, ctx, 0, "htmlentities", 1)?;
     let (single, double, apos_named) = flags_of(args, 1, ctx);
+    let double_encode = args.get(3).is_none_or(|v| convert::to_bool(v, ctx.diags));
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
+        if s[i] == b'&' && !double_encode {
+            // Unlike htmlspecialchars, a named entity must be one of the table's to be left alone.
+            let known = |n: &[u8]| n.starts_with(b"#") || [&b"amp"[..], b"lt", b"gt", b"quot"].contains(&n) || LATIN1.contains(&n) || HTML401_EXT.iter().any(|&(e, _)| e == n);
+            if let Some(len) = entity_len(&s[i..]).filter(|&len| known(&s[i + 1..i + len - 1])) {
+                out.extend_from_slice(&s[i..i + len]);
+                i += len;
+                continue;
+            }
+        }
         if s[i] < 0x80 {
             if !encode_special(&mut out, s[i], single, double, apos_named) {
                 out.push(s[i]);

@@ -340,3 +340,19 @@
   `call_user_func('f', nome: v)` diretto resta «unsupported» in compilazione; default non letterali (633 parametri)
   → ordine d'array come prima; il conteggio degli argomenti dagli stub vale solo per le chiamate con nomi.
 - Costo annotato (fase 2): una ricerca in tabella per chiamata di builtin con argomenti (`Vm::zpp`, fuori linea).
+
+## Cure 28–30 (forma 62, 08/12) — sei test del corpus emersi dalla forma 61
+
+La CI di `98a5bbdb` ha dato 6 extra: quattro erano file che prima non compilavano («unsupported construct», quindi
+fuori dal conto) e ora girano; due erano peggioramenti veri.
+- **Cura 28**: `call_user_func[_array]` scritto non qualificato dentro un namespace è una vera chiamata interna:
+  il chiamato riceve gli argomenti alla maniera debole anche sotto `strict_types` (qualificato o globale resta stretto).
+- **Cura 29**: un gestore di `ob_start` che lancia viene spento, il suo ingresso passa al genitore e il buffer resta
+  (prima buffer e contenuto andavano persi).
+- **Cura 30**: `htmlentities` onora `double_encode: false` (solo per le entità della sua tabella, come Zend).
+- Restano com'erano (non compilano, come prima): `assert` con nomi; un nome che indica un parametro per riferimento;
+  i nomi verso un variadico per riferimento (`array_multisort`).
+- Lezione di processo: il cancello contro s192 NON vede un peggioramento fra due cure (G15→G16: 323 righe perse, 0
+  morsi contro s192). Da ora ogni pin si confronta anche col pin precedente (`sonde-gate.py <pin-1> <pin> sonde`).
+- Esito pin G17 `52c5fb1dc4989c42`: batteria rc 0; sonde 2007, 0 morsi contro s192 e 0 contro G15 (uguali all'oracolo
+  166.476); fuzz 0; secondarie 60 (invariato).

@@ -1119,7 +1119,8 @@ impl<'a> super::FnCompiler<'a> {
                 return self.emit_builtin_spread(canon, args);
             }
             self.push_value_args(args)?; // rejects spread (out of slice here)
-            self.emit(Op::CallHostBuiltin { name: canon.into(), argc: args.len() as u32 });
+            let weak = fallback.is_some() && canon.starts_with(b"call_user_func"); // S-195: unqualified in a namespace it is a real internal call, weak whatever the file declares
+            self.emit(Op::CallHostBuiltin { name: if weak { [b"\\", canon].concat().into() } else { canon.into() }, argc: args.len() as u32 });
             return Ok(());
         }
         // `array_multisort`: all arguments are by-reference (arrays sorted in

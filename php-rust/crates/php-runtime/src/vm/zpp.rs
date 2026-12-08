@@ -98,8 +98,10 @@ fn spec(name: &[u8]) -> Option<Spec> {
 }
 
 /// Whether a call to the builtin `name` with named arguments can be laid out at run time ([`Vm::named_layout`]).
-pub(crate) fn can_layout(name: &[u8]) -> bool {
-    spec(&name.to_ascii_lowercase()).is_some_and(|s| !s.iter().any(|p| p.variadic))
+/// Not `assert` (compiled with the text of its call) nor a call that names a by-reference parameter.
+pub(crate) fn can_layout(name: &[u8], named: &[&[u8]]) -> bool {
+    !name.eq_ignore_ascii_case(b"assert")
+        && spec(&name.to_ascii_lowercase()).is_some_and(|s| !s.iter().any(|p| p.variadic || (p.by_ref && named.contains(&p.name.as_bytes()))))
 }
 
 fn exact(k: &HintKind, v: &Zval) -> bool {
@@ -202,7 +204,7 @@ impl<'m> Vm<'m> {
         let mut slots: Vec<Option<Zval>> = args.iter().cloned().map(Some).collect();
         for (n, v) in named {
             let Some(at) = spec.iter().position(|p| !p.variadic && p.name.as_bytes() == &n[..]) else {
-                if spec.iter().any(|p| p.variadic && p.name == "args") {
+                if spec.iter().any(|p| p.variadic && (p.by_ref || p.name == "args")) {
                     return Ok(None); // `call_user_func` and its kin hand the names on to the function they call
                 }
                 if spec.iter().any(|p| p.variadic) {
