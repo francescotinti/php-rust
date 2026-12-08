@@ -189,3 +189,32 @@ impl<'m> Vm<'m> {
         bad_prop_name(name)
     }
 }
+
+impl<'m> Vm<'m> {
+    /// A `.=` operand: an object with `__toString` becomes its string (a
+    /// missing one is left to the concat funnel's error/warning).
+    pub(super) fn concat_operand(&mut self, v: &Zval) -> Result<Zval, PhpError> {
+        if let Some(o) = deref_object(v) {
+            let cid = o.borrow().class_id as usize;
+            if resolve_method_runtime(&self.classes, cid, b"__toString").is_some() {
+                return self.call_method_sync(Zval::Object(o), b"__toString", Vec::new());
+            }
+            // zval_try_get_string: a non-stringable object throws.
+            let name = String::from_utf8_lossy(o.borrow().class_name.as_bytes()).into_owned();
+            return Err(PhpError::Error(format!("Object of class {name} could not be converted to string")));
+        }
+        match v.deref_clone() {
+            Zval::Closure(_) => Err(PhpError::Error("Object of class Closure could not be converted to string".into())),
+            Zval::Generator(_) => Err(PhpError::Error("Object of class Generator could not be converted to string".into())),
+            _ => Ok(v.clone()),
+        }
+    }
+}
+
+/// Tag peek (no clone): an object-like value a concat must stringify itself.
+pub(super) fn objlike(v: &Zval) -> bool {
+    match v {
+        Zval::Ref(c) => matches!(&*c.borrow(), Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)),
+        v => matches!(v, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)),
+    }
+}

@@ -2733,6 +2733,7 @@ impl<'m> super::Vm<'m> {
                 Op::AssignOpPath { base, nkeys, op } => {
                     if !self.typed_refs.is_empty() && self.typed_ref_dim_write(top, *base, *nkeys, typed_ref_elem::TrMode::Op(*op))? { continue; }
                     let rhs = self.frames[top].stack.pop().expect("AssignOpPath rhs");
+                    let rhs = if *op == BinOp::Concat { self.concat_operand(&rhs)? } else { rhs }; // the dim walker has no `__toString`
                     let mut keys = self.pop_keys(top, *nkeys);
                     let key = keys.pop().expect("AssignOpPath key");
                     if let DimBase::Local(s) = *base { if self.warn_undef_rmw(top, s as usize) { self.flush_diags(self.cur_line(top))?; } } // RW fetch of an undefined container

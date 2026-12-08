@@ -7772,6 +7772,8 @@ impl<'m> Vm<'m> {
 
     /// [`apply_binop`] with `BcMath\Number` / `GMP` operator overloading first.
     fn apply_binop_ovl(&mut self, op: BinOp, a: &Zval, b: &Zval) -> Result<Zval, PhpError> {
+        // `.=` reaches here unstringified (only `.` emits Stringify): an object operand's `__toString` runs, op1 first (concat_function).
+        if op == BinOp::Concat && (prop_init_check::objlike(a) || prop_init_check::objlike(b)) { let (a, b) = (self.concat_operand(a)?, self.concat_operand(b)?); return apply_binop(op, &a, &b, &mut self.diags); }
         if let Some(r) = self.try_number_binop(op, a, b)? {
             return Ok(r);
         }
