@@ -121,6 +121,19 @@ pub fn dval_to_lval_noisy(d: f64, diags: &mut Diags) -> i64 {
     }
 }
 
+/// An explicit numeric conversion of an object (`(int)`, `(float)`, intval,
+/// floatval, settype): Zend warns "Object of class C could not be converted
+/// to int|float" and yields 1. `None` for a non-object.
+pub fn obj_num_cast_warn(v: &Zval, int: bool, diags: &mut Diags) -> Option<Zval> {
+    let v = v.deref_clone();
+    if !matches!(v, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+        return None;
+    }
+    let ty = if int { "int" } else { "float" };
+    diags.push(Diag::Warning(format!("Object of class {} could not be converted to {ty}", v.type_name_for_error())));
+    Some(if int { Zval::Long(1) } else { Zval::Double(1.0) })
+}
+
 /// zend_dval_to_lval_safe: noisy conversion + the lossy deprecation when the
 /// value fit but did not round-trip (oracle: NAN | 0 emits BOTH diagnostics).
 pub fn dval_to_lval_safe(d: f64, diags: &mut Diags) -> i64 {

@@ -4184,10 +4184,17 @@ impl<'m> super::Vm<'m> {
                     } else {
                         std::collections::HashMap::new()
                     };
+                    if name.eq_ignore_ascii_case(b"settype") {
+                        if self.settype_vm(top, *slot as usize, &rest)?.is_some() { self.frames[top].stack.push(Zval::Bool(true)); continue; }
+                    }
                     let mut produced = Vec::new();
                     let result = builtin_ref_call(f.0, &mut self.frames[top].slots[*slot as usize], &rest, &mut produced, &mut self.diags, &stringify);
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
-                    if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
+                    if self.diags_pending() {
+                        let keep = super::key_diag::settype_keep(&name, &self.frames[top].slots[*slot as usize], true);
+                        let line = self.cur_line(top); self.flush_diags(line)?;
+                        super::key_diag::settype_restore(&mut self.frames[top].slots[*slot as usize], keep);
+                    }
                     let result = if result.is_err() { // trace frame `array_push(NULL, 1)` (native_frame.rs)
                         let first = match self.frames[top].slots[*slot as usize].deref_clone() { Zval::Undef => Zval::Null, v => v };
                         let args: Vec<Zval> = std::iter::once(first).chain(rest.iter().cloned()).collect();
@@ -4242,7 +4249,9 @@ impl<'m> super::Vm<'m> {
                     let mut produced = Vec::new();
                     let result = builtin_ref_call(f, &mut self.frames[top].slots[*slot as usize], &rest, &mut produced, &mut self.diags, &stringify);
                     self.write_output(&produced)?;
+                    let keep = super::key_diag::settype_keep(&name, &self.frames[top].slots[*slot as usize], self.diags_pending());
                     self.flush_diags(line)?;
+                    super::key_diag::settype_restore(&mut self.frames[top].slots[*slot as usize], keep);
                     let result = result?;
                     self.frames[top].stack.push(result);
                 }
@@ -4271,7 +4280,9 @@ impl<'m> super::Vm<'m> {
                         builtin_ref_call(f.0, &mut leaf, &rest, &mut produced, &mut self.diags, &stringify)
                     };
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
+                    let keep = super::key_diag::settype_keep(&name, &cell.borrow(), self.diags_pending());
                     if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
+                    if let Some(v) = keep { *cell.borrow_mut() = v; }
                     let result = result?;
                     self.frames[top].stack.push(result);
                 }

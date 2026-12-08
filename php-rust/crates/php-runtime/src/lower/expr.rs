@@ -1818,6 +1818,7 @@ impl<'f> Lowerer<'f> {
         // it when `rhs` is an lvalue (a non-place rhs — e.g. `[&$v] = f()` — aliases
         // the value copy instead, with no writeback).
         let src_place = if elements.clone().any(elem_has_ref) {
+            if super::list_order::has_nullsafe(rhs) { return Err(LowerError::Fatal { message: "Cannot take reference of a nullsafe chain".into(), line }); }
             let p = self.lower_place(rhs, line).ok();
             // zend_compile_assign: a by-ref pattern needs a variable or a call.
             if p.is_none() && !matches!(rhs, Expression::Call(_)) {

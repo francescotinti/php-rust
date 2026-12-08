@@ -38,3 +38,17 @@ fn needs_hoist(place: &Place) -> bool {
         _ => false,
     })
 }
+
+/// Whether an lvalue-ish chain contains a nullsafe step (`$a?->b->c`,
+/// `$a->b?->c`): Zend refuses a reference into it at compile time.
+pub(super) fn has_nullsafe(e: &Expression) -> bool {
+    use mago_syntax::ast::{Access, Call};
+    match e {
+        Expression::Access(Access::NullSafeProperty(_)) | Expression::Call(Call::NullSafeMethod(_)) => true,
+        Expression::Access(Access::Property(p)) => has_nullsafe(p.object),
+        Expression::Call(Call::Method(m)) => has_nullsafe(m.object),
+        Expression::ArrayAccess(a) => has_nullsafe(a.array),
+        Expression::Parenthesized(p) => has_nullsafe(p.expression),
+        _ => false,
+    }
+}

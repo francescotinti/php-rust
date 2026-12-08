@@ -187,3 +187,20 @@ impl Vm<'_> {
         self.stamp_diags_since(top, d0)
     }
 }
+
+/// `settype()` converts in place and THEN stores: a user error handler run by
+/// the conversion's diagnostic (NAN → bool/int/…) cannot overwrite the result.
+/// Snapshot of the converted value to restore after the flush (`None` = n/a).
+pub(super) fn settype_keep(name: &[u8], cell: &Zval, pending: bool) -> Option<Zval> {
+    (pending && name.eq_ignore_ascii_case(b"settype")).then(|| cell.deref_clone())
+}
+
+/// Write `keep` back through `cell` (a slot or a reference cell).
+pub(super) fn settype_restore(cell: &mut Zval, keep: Option<Zval>) {
+    if let Some(v) = keep {
+        match cell {
+            Zval::Ref(rc) => *rc.borrow_mut() = v,
+            other => *other = v,
+        }
+    }
+}

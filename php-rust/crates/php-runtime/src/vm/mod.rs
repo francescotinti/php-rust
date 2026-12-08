@@ -46,7 +46,7 @@ use crate::hir::{
 
 mod arrays;
 mod native_frame;
-mod offset_err; mod key_diag;
+mod offset_err; mod key_diag; mod settype_vm;
 use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
@@ -18784,8 +18784,8 @@ fn apply_unop(op: UnOp, a: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
 
 fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
     match kind {
-        CastKind::Int => Zval::Long(convert::to_long_cast(a, d)),
-        CastKind::Float => Zval::Double(convert::to_double(a)),
+        CastKind::Int => convert::obj_num_cast_warn(a, true, d).unwrap_or_else(|| Zval::Long(convert::to_long_cast(a, d))),
+        CastKind::Float => convert::obj_num_cast_warn(a, false, d).unwrap_or_else(|| Zval::Double(convert::to_double(a))),
         CastKind::String => Zval::Str(convert::to_zstr_cast(a, d)),
         CastKind::Bool => Zval::Bool(convert::to_bool(a, d)),
         // `(array)`: an array passes through, null/unset → empty, an object's
