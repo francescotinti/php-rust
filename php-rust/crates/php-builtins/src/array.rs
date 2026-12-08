@@ -407,6 +407,7 @@ pub fn settype(var: &mut Zval, args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
             }
         },
         b"null" => Zval::Null,
+        b"resource" => return Err(PhpError::ValueError("Cannot convert to resource type".into())),
         _ => {
             return Err(PhpError::ValueError(
                 "settype(): Argument #2 ($type) must be a valid type".into(),

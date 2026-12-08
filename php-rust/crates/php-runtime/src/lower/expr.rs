@@ -812,12 +812,11 @@ impl<'f> Lowerer<'f> {
             P::BitwiseNot(_) => ExprKind::Unary(UnOp::BitNot, Box::new(self.lower_expr(operand)?)),
             P::PreIncrement(_) => self.lower_incdec(operand, true, true, line)?,
             P::PreDecrement(_) => self.lower_incdec(operand, false, true, line)?,
-            P::IntCast(..) | P::IntegerCast(..) => cast(CastKind::Int, self)?,
-            P::FloatCast(..) | P::DoubleCast(..) | P::RealCast(..) => cast(CastKind::Float, self)?,
-            P::StringCast(..) | P::BinaryCast(..) => cast(CastKind::String, self)?,
-            P::BoolCast(..) | P::BooleanCast(..) => cast(CastKind::Bool, self)?,
-            P::ArrayCast(..) => cast(CastKind::Array, self)?,
-            P::ObjectCast(..) => cast(CastKind::Object, self)?,
+            P::IntegerCast(..) | P::DoubleCast(..) | P::BinaryCast(..) | P::BooleanCast(..) => { let (old, new, k) = match op { P::IntegerCast(..) => ("integer", "int", CastKind::Int), P::DoubleCast(..) => ("double", "float", CastKind::Float), P::BinaryCast(..) => ("binary", "string", CastKind::String), _ => ("boolean", "bool", CastKind::Bool) };
+                self.compile_deprecated(format!("Non-canonical cast ({old}) is deprecated, use the ({new}) cast instead"), line); cast(k, self)? }
+            P::IntCast(..) => cast(CastKind::Int, self)?, P::FloatCast(..) | P::RealCast(..) => cast(CastKind::Float, self)?,
+            P::StringCast(..) => cast(CastKind::String, self)?, P::BoolCast(..) => cast(CastKind::Bool, self)?,
+            P::ArrayCast(..) => cast(CastKind::Array, self)?, P::ObjectCast(..) => cast(CastKind::Object, self)?,
             // `(unset)$x` was removed in PHP 8.0: the exact compile-time fatal.
             // `(void)` (8.5) casts to nothing and is valid only as a statement;
             // as a read it keeps the honest Unsupported.
