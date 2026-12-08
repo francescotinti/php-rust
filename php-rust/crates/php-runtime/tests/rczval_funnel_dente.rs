@@ -62,3 +62,7 @@ fn rczval_pattern_resta_nel_funnel() {
     }
     assert!(bad.is_empty(), "dente rczval-funnel:\n{}", bad.join("\n"));
 }
+
+// A-AH29: force-link mimalloc — php_types::memcensus mi_* externs resolve
+// only against it in mem-census test builds (dev-dep only).
+use mimalloc as _;

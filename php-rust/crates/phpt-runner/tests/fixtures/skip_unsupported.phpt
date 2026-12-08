@@ -1,6 +1,6 @@
 --TEST--
 unsupported construct -> skip
 --FILE--
-<?php (void) 1; echo 1;
+<?php echo 1; exit(status: 0);
 --EXPECT--
 1

@@ -15547,10 +15547,10 @@ fn allowed_targets_str(flags: i64) -> String {
     parts.join(", ")
 }
 
+thread_local! { pub(super) static BT_STR_MAX: std::cell::Cell<usize> = const { std::cell::Cell::new(15) }; } // zend.exception_string_param_max_len
 /// Format one argument the way `debug_print_backtrace` does: scalars literal,
 /// a string single-quoted and truncated to 15 bytes + `...`, arrays as `Array`,
 /// objects/closures/generators as `Object(Class)`, resources as `Resource id #N`.
-thread_local! { pub(super) static BT_STR_MAX: std::cell::Cell<usize> = const { std::cell::Cell::new(15) }; } // zend.exception_string_param_max_len
 fn format_bt_arg(v: &Zval) -> String {
     match v {
         Zval::Undef | Zval::Null | Zval::ArgPlace(_) => "NULL".to_string(),
@@ -17833,17 +17833,6 @@ fn make_cell_bridge(cell: &mut Zval) -> Rc<RefCell<Zval>> {
     rc
 }
 
-/// The keys of the array a `foreach … as &$v` iterates, snapshotted once at loop
-/// entry (REF-3). A reference is followed; a non-array yields no keys (the loop
-/// runs zero times), matching the by-value path's tolerance of non-iterables.
-fn ref_array_keys(cell: &Zval) -> Vec<Key> {
-    match cell {
-        Zval::Array(a) => a.iter().map(|(k, _)| k.clone()).collect(),
-        // BORROW-OK: shared read at loop entry (Matsakis WP-71).
-        Zval::Ref(rc) => ref_array_keys(&rc.borrow()),
-        _ => Vec::new(),
-    }
-}
 
 // M-70.2 (WP-70): count of skip-routes taken because a cell on a walk path
 // was already borrowed — a reference CYCLE closing back onto a cell that is
