@@ -1855,6 +1855,10 @@ impl<'m> Vm<'m> {
         // whose argument TypeError has no ", called in …" suffix and reports the
         // call site (not a definition site) — a plain TypeError does exactly that.
         if f.file.as_ref() == b"prelude" {
+            // Raised in the internal frame, located at the user call site.
+            if call_line > 0 && self.module.file.as_ref() != b"prelude" {
+                return PhpError::TypeErrorAt { msg: head, file: self.module.file.to_vec().into_boxed_slice(), line: call_line };
+            }
             return PhpError::TypeError(head);
         }
         // Called back by a builtin (`array_map`, `Fiber->start`): Zend names no

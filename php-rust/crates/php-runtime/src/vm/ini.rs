@@ -180,6 +180,7 @@ impl IniTable {
         // The cycle-collector switch (WP-46): honoured live — gc_enable()/
         // gc_disable() mirror here, and an ini_set lands in Vm::gc_enabled.
         add("zend.enable_gc", "1", INI_ALL, true, false);
+        add("zend.exception_string_param_max_len", "15", INI_ALL, true, false);
         // Diagnostics-display directives (CLI defaults; the web SAPI swaps in
         // its own at request init — html_errors=1, output_buffering=4096).
         // html_errors/display_errors/log_errors are honoured by the render
@@ -509,6 +510,10 @@ impl<'m> Vm<'m> {
         if (name == b"precision" || name == b"serialize_precision") && leading_long(trim_ascii(&value)) < -1 {
             return Ok(Zval::Bool(false));
         }
+        // OnSetExceptionStringParamMaxLen: 0..=1000000.
+        if name == b"zend.exception_string_param_max_len" && !(0..=1_000_000).contains(&leading_long(trim_ascii(&value))) {
+            return Ok(Zval::Bool(false));
+        }
         let entry = self.ini.0.get_mut(&name).expect("checked above");
         if name == b"date.timezone" {
             let _ = php_types::tz::set_default_timezone(
@@ -759,6 +764,7 @@ impl<'m> Vm<'m> {
     fn sync_precisions(&self) {
         let get = |n: &[u8]| self.ini.get(n).map_or(0, |v| leading_long(trim_ascii(v)));
         php_types::dtoa::set_precisions(get(b"precision"), get(b"serialize_precision"));
+        super::BT_STR_MAX.with(|c| c.set(get(b"zend.exception_string_param_max_len").clamp(0, 1_000_000) as usize));
     }
 
     /// Set a directive's local value directly — the session module's setters

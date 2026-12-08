@@ -15550,6 +15550,7 @@ fn allowed_targets_str(flags: i64) -> String {
 /// Format one argument the way `debug_print_backtrace` does: scalars literal,
 /// a string single-quoted and truncated to 15 bytes + `...`, arrays as `Array`,
 /// objects/closures/generators as `Object(Class)`, resources as `Resource id #N`.
+thread_local! { pub(super) static BT_STR_MAX: std::cell::Cell<usize> = const { std::cell::Cell::new(15) }; } // zend.exception_string_param_max_len
 fn format_bt_arg(v: &Zval) -> String {
     match v {
         Zval::Undef | Zval::Null | Zval::ArgPlace(_) => "NULL".to_string(),
@@ -15562,8 +15563,9 @@ fn format_bt_arg(v: &Zval) -> String {
             let b = s.as_bytes();
             let esc = |c: &u8| match *c { b'\n' => "\\n".into(), b'\r' => "\\r".into(), b'\t' => "\\t".into(), 0x0c => "\\f".into(), 0x0b => "\\v".into(), b'\\' => "\\\\".into(), 0x1b => "\\e".into(),
                 c if !(32..=126).contains(&c) => format!("\\x{c:02X}"), c => (c as char).to_string() };
-            let shown: String = b[..b.len().min(15)].iter().map(esc).collect();
-            format!("'{shown}{}'", if b.len() > 15 { "..." } else { "" })
+            let max = BT_STR_MAX.with(|c| c.get());
+            let shown: String = b[..b.len().min(max)].iter().map(esc).collect();
+            format!("'{shown}{}'", if b.len() > max { "..." } else { "" })
         }
         Zval::Array(_) => "Array".to_string(),
         Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes().split(|&c| c == 0).next().unwrap_or(b""))),
