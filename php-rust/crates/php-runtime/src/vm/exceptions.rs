@@ -123,13 +123,15 @@ impl<'m> Vm<'m> {
         // throwable's, which for these errors are the definition site.
         let arg_type_err = class == "TypeError" && message.contains(", called in ");
         let joiner = if arg_type_err { " and defined in" } else { " in" };
+        // php_error_cb's error_filename: an empty file reads "Unknown" (bug50005).
+        let tfile = if file.is_empty() { "Unknown".to_string() } else { file.to_string() };
         // Web SAPI: the log_errors line for the host's stderr (multiline —
         // continuation lines stay unstamped, like the oracle).
         if self.web && self.ini.get_bool(b"log_errors") {
             self.error_log.push(
                 format!(
                     "PHP Fatal error:  {label}{joiner} {file}:{line}\nStack trace:\n\
-                     {trace}\n  thrown in {file} on line {line}"
+                     {trace}\n  thrown in {tfile} on line {line}"
                 )
                 .into_bytes(),
             );
@@ -146,7 +148,7 @@ impl<'m> Vm<'m> {
             let head =
                 esc_html(&format!("{label}{joiner} {file}:{line}\nStack trace:\n{trace}\n  thrown"));
             let block = format!(
-                "<br />\n<b>Fatal error</b>:  {head} in <b>{file}</b> on line <b>{line}</b><br />\n"
+                "<br />\n<b>Fatal error</b>:  {head} in <b>{tfile}</b> on line <b>{line}</b><br />\n"
             );
             if to_stderr {
                 // Zend's stderr display drops the leading blank line of the
@@ -160,7 +162,7 @@ impl<'m> Vm<'m> {
         } else {
             let block = format!(
                 "\nFatal error: {label}{joiner} {file}:{line}\nStack trace:\n{trace}\n  \
-                 thrown in {file} on line {line}\n"
+                 thrown in {tfile} on line {line}\n"
             );
             if to_stderr {
                 // Zend's stderr display drops the leading blank line of the
@@ -280,6 +282,16 @@ impl<'m> Vm<'m> {
             floor,
             self.frames.len()
         );
+        // Diagnostics still queued were raised BEFORE the fault (Zend emits them
+        // at the faulting op's operand fetch): deliver them now, inside the try
+        // region — a user error handler that throws supersedes `e` (bug64135).
+        let mut e = e;
+        if self.diags_rendered < self.diags.len() && !matches!(e, PhpError::Exit(_) | PhpError::FatalAt { .. }) {
+            let line = self.cur_line(self.frames.len() - 1);
+            if let Err(e2) = self.flush_diags(line) {
+                e = e2;
+            }
+        }
         // The in-flight Throwable object. A user `throw` of an object is itself
         // (EXC-1). An engine error (EXC-3a) is resolved to its prelude class by
         // name and a Throwable is synthesized carrying its message; if the class

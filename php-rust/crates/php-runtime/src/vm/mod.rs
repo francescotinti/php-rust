@@ -25599,7 +25599,8 @@ mod tests {
         // Error throwable and handed to the handler.
         let out = vm_outcome(b"<?php set_exception_handler(function($e){ echo 'H:'.get_class($e); }); $x->foo();");
         assert!(out.fatal.is_none(), "fatal: {:?}", out.fatal);
-        assert_eq!(out.stdout, b"H:Error");
+        // The undefined-variable warning precedes the handler (oracle-pinned).
+        assert!(out.stdout.ends_with(b"on line 1\nH:Error"), "{}", String::from_utf8_lossy(&out.stdout));
     }
 
     #[test]
