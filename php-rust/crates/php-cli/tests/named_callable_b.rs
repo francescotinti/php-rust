@@ -1391,3 +1391,71 @@ t(8,function(){ $a=new W('a'); foreach([new W('i'), new W('j')] as $v) { str_rep
 #8 ~s~j~a~i|T m|"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_ninth_matrix_concat_converts_its_left_operand_after_the_right_one_is_evaluated_stays_cured() {
+    let script = r##"class S { function __construct(public $t){} function __toString(){ echo 's',$this->t; return 'S'.$this->t; } function __destruct(){ echo '!',$this->t; } }
+class D { function __construct(public $t){} function __destruct(){ echo '!',$this->t; } }
+function f($x){ echo 'f'; return $x; }
+function g(){ global $u; $u = 'changed'; return 'g'; }
+function h(&$r){ $r = 'byref'; return 'h'; }
+function thr(){ echo 't'; throw new Exception('m'); }
+function t($n,$f){ echo "#$n "; try { $r=$f(); echo '=',is_object($r)?'obj':var_export($r,true); } catch(Throwable $e){ echo '|',get_class($e),':',$e->getMessage(); } unset($e,$r); echo "|\n"; }
+$u = 'orig';
+t(1,function(){ global $u; return $u . g(); });
+t(2,function(){ $v = 'a'; return $v . h($v); });
+t(3,function(){ $v = 'a'; return $v . f('x') . h($v) . $v; });
+t(4,function(){ $i = 1; return $i . ++$i; });
+t(5,function(){ $v = 'a'; return "$v" . h($v); });
+t(6,function(){ return new S('a') . f('x'); });
+t(7,function(){ return new S('a') . thr(); });
+t(8,function(){ return new D('a') . f('x'); });
+t(9,function(){ return new S('a') . f('x') . new S('b'); });
+t(10,function(){ $o = new S('o'); return $o->t . f('x') . $o; });
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"#1 ='changedg'|
+#2 ='byrefh'|
+#3 f='axhbyref'|
+#4 ='22'|
+#5 ='ah'|
+#6 fsa!a='Sax'|
+#7 t!a|Exception:m|
+#8 f!a|Error:Object of class D could not be converted to string|
+#9 fsa!asb!b='SaxSb'|
+#10 fso!o='oxSo'|"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_a_jump_out_of_a_finally_block_is_refused_at_compile_time_stays_cured() {
+    let refused = [
+        r##"function a(){ foreach([1,2] as $v){ try { echo 1; } finally { continue; } } } echo 'x';"##,
+        r##"while(1){ try { echo 1; } finally { try { break; } finally { echo 2; } } } echo 'x';"##,
+        r##"function a(){ try { echo 1; } finally { goto out; } out: echo 2; } echo 'x';"##,
+    ];
+    let run = |script: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .arg("-r")
+            .arg(script)
+            .stdin(Stdio::null())
+            .output()
+            .expect("spawn phpr");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    for script in refused {
+        let got = run(script);
+        assert!(got.contains("Fatal error: jump out of a finally block is disallowed in Command line code on line 1"), "{script}: {got}");
+        assert!(!got.contains('x') || !got.ends_with('x'), "{script}: {got}");
+    }
+    assert_eq!(run(r##"function a(){ try { echo 1; } finally { foreach([1,2] as $v){ break; } a: echo 3; if (0) goto a; } } a(); echo 'x';"##), "13x");
+}

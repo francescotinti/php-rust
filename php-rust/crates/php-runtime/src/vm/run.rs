@@ -565,13 +565,9 @@ impl<'m> super::Vm<'m> {
                         self.frames.push(frame);
                     }
                     None => {
-                        let name = String::from_utf8_lossy(
-                            o.borrow().class_name.as_bytes(),
-                        )
-                        .into_owned();
-                        return Err(PhpError::Error(format!(
-                            "Object of class {name} could not be converted to string"
-                        )));
+                        let name = String::from_utf8_lossy(o.borrow().class_name.as_bytes()).into_owned();
+                        self.frames[top].stack.push(v); // it dies with the statement's operands, in their order
+                        return Err(PhpError::Error(format!("Object of class {name} could not be converted to string")));
                     }
                 }
             }

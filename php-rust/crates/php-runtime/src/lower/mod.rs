@@ -526,15 +526,7 @@ fn validate_goto(body: &[Stmt]) -> Result<(), LowerError> {
     collect_goto(body, &mut Vec::new(), &mut counter, &mut labels, &mut gotos)?;
     for (name, gstack, line) in gotos {
         match labels.get(name) {
-            None => {
-                return Err(LowerError::Fatal {
-                    message: format!(
-                        "'goto' to undefined label '{}'",
-                        String::from_utf8_lossy(name)
-                    ),
-                    line,
-                });
-            }
+            None => return Err(LowerError::Fatal { message: format!("'goto' to undefined label '{}'", String::from_utf8_lossy(name)), line }),
             Some(lstack) => {
                 // Find the first barrier enclosing the label that does not also
                 // enclose the goto: that is the construct being jumped *into*.
@@ -543,16 +535,19 @@ fn validate_goto(body: &[Stmt]) -> Result<(), LowerError> {
                     .enumerate()
                     .find(|(i, (id, _))| gstack.get(*i).map(|(g, _)| g) != Some(id));
                 if let Some((_, (_, kind))) = mismatch {
-                    return Err(LowerError::Fatal {
-                        message: kind.message().to_string(),
-                        line,
-                    });
+                    return Err(LowerError::Fatal { message: kind.message().to_string(), line });
+                }
+                // …and a `finally` block around the goto that is not around the label is being jumped out of.
+                if gstack.iter().skip(lstack.len()).any(|(_, k)| *k == BarrierKind::Finally) {
+                    return Err(LowerError::Fatal { message: JUMP_OUT_OF_FINALLY.to_string(), line });
                 }
             }
         }
     }
     Ok(())
 }
+
+const JUMP_OUT_OF_FINALLY: &str = "jump out of a finally block is disallowed";
 
 /// The kind of construct a `goto` is forbidden from jumping *into* (step 45).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -587,23 +582,24 @@ fn collect_goto<'a>(
         match &s.kind {
             StmtKind::Label(name) => {
                 if labels.insert(name, stack.clone()).is_some() {
-                    return Err(LowerError::Fatal {
-                        message: format!(
-                            "Label '{}' already defined",
-                            String::from_utf8_lossy(name)
-                        ),
-                        line: s.line,
-                    });
+                    return Err(LowerError::Fatal { message: format!("Label '{}' already defined", String::from_utf8_lossy(name)), line: s.line });
                 }
             }
             StmtKind::Goto(name) => gotos.push((name, stack.clone(), s.line)),
+            // A `break`/`continue` N leaves the N innermost loops/switches: none of them may lie outside a `finally`
+            // block the statement is in.
+            StmtKind::Break(n) | StmtKind::Continue(n) => {
+                let mut left = (*n).max(1);
+                for (_, kind) in stack.iter().rev() {
+                    match kind {
+                        BarrierKind::Finally => return Err(LowerError::Fatal { message: JUMP_OUT_OF_FINALLY.to_string(), line: s.line }),
+                        BarrierKind::LoopOrSwitch => left -= 1,
+                    }
+                    if left == 0 { break; }
+                }
+            }
             StmtKind::Block(b) => collect_goto(b, stack, counter, labels, gotos)?,
-            StmtKind::If {
-                then,
-                elseifs,
-                otherwise,
-                ..
-            } => {
+            StmtKind::If { then, elseifs, otherwise, .. } => {
                 collect_goto(then, stack, counter, labels, gotos)?;
                 for (_, b) in elseifs {
                     collect_goto(b, stack, counter, labels, gotos)?;

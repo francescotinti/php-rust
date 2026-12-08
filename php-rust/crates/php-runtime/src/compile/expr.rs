@@ -110,43 +110,46 @@ impl<'a> super::FnCompiler<'a> {
             }
             ExprKind::Binary(op, a, b) => {
                 if *op == BinOp::Concat {
-                    // String concatenation stringifies each operand, honouring
-                    // `__toString` on object operands (OOP-3c). The nested
-                    // Concat spine (`.` chains, string interpolation) is
-                    // FLATTENED (WP-34): parts evaluate and stringify in the
-                    // exact order of the old pairwise emission — the elided
-                    // intermediate Concats and the Stringify of an
-                    // already-Str value were pure. Literal Str parts skip
-                    // their no-op Stringify; empty literals (the
-                    // interpolation seed) vanish.
+                    // String concatenation stringifies each operand, honouring `__toString` (OOP-3c). The nested Concat
+                    // spine (`.` chains, interpolation) is FLATTENED (WP-34): literal Str parts skip their no-op
+                    // Stringify; empty literals (the interpolation seed) vanish.
                     fn flatten<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
-                        if let ExprKind::Binary(BinOp::Concat, a, b) = &e.kind {
-                            flatten(a, out);
-                            flatten(b, out);
-                        } else {
-                            out.push(e);
+                        match &e.kind {
+                            ExprKind::Binary(BinOp::Concat, a, b) => { flatten(a, out); flatten(b, out); }
+                            _ => out.push(e),
                         }
                     }
                     let mut parts: Vec<&Expr> = Vec::new();
                     flatten(a, &mut parts);
                     flatten(b, &mut parts);
+                    // Zend's CONCAT converts its left operand once the right one has been EVALUATED (`$obj . f()`: f runs,
+                    // then `__toString`). Only the first part can tell, and only when the second is not a literal or a variable.
+                    let quiet = |p: &Expr| matches!(&p.kind, ExprKind::Str(_) | ExprKind::Var(_));
+                    let late = parts.len() > 1 && !matches!(&parts[0].kind, ExprKind::Str(_)) && !quiet(parts[1]);
                     parts.retain(|p| !matches!(&p.kind, ExprKind::Str(s) if s.is_empty()));
-                    // All-literal chain (line-split strings): byte-concat is
-                    // the whole semantics — fold to one constant at compile.
+                    // All-literal chain (line-split strings): fold to one constant at compile.
                     if parts.iter().all(|p| matches!(&p.kind, ExprKind::Str(_))) {
                         let mut all = Vec::new();
                         for p in &parts {
-                            if let ExprKind::Str(s) = &p.kind {
-                                all.extend_from_slice(s);
-                            }
+                            if let ExprKind::Str(s) = &p.kind { all.extend_from_slice(s); }
                         }
                         let k = self.konst(Const::Str(php_types::PhpStr::new(all)));
                         self.emit(Op::PushConst(k));
                         return Ok(());
                     }
-                    for p in &parts {
+                    // A plain variable on the left is READ that late too (Zend reads a CV operand when the op runs); the
+                    // `Nop` delivers its "Undefined variable" here, in this frame.
+                    let late_var = late && matches!(&parts[0].kind, ExprKind::Var(_));
+                    for (i, p) in parts.iter().enumerate() {
+                        if late_var && i == 0 { continue; }
                         self.expr(p)?;
-                        if !matches!(&p.kind, ExprKind::Str(_)) {
+                        if late_var && i == 1 {
+                            self.expr(parts[0])?;
+                            for op in [Op::Nop, Op::Stringify, Op::Swap] { self.emit(op); }
+                        } else if late && i == 1 {
+                            for op in [Op::Swap, Op::Stringify, Op::Swap] { self.emit(op); }
+                        }
+                        if !matches!(&p.kind, ExprKind::Str(_)) && !(late && i == 0) {
                             self.emit(Op::Stringify);
                         }
                     }
