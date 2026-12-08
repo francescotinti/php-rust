@@ -229,7 +229,7 @@ impl<'m> Vm<'m> {
             let returned = f.ext().and_then(|e| e.parked.as_deref()).is_some_and(|p| p.transfers.iter().any(|t| t.0 > tag && matches!(t.1, super::Transfer::Return(_))));
             let inside = || f.func.ops.iter().position(|o| matches!(o, Op::EndFinally { start, .. } if *start == tag)).is_some_and(|end| (tag as usize..=end).contains(&at));
             let (Zval::Object(n), Zval::Object(o), false) = (new, &old, returned && !inside()) else {
-                self.gc_note(&old);
+                self.gc_note_dying(&old);
                 continue;
             };
             let prev = |vm: &Self, x: &Rc<RefCell<Object>>| {
@@ -289,7 +289,7 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn gc_note_parked(&mut self, p: &Parked) {
         for (_, x) in &p.throws {
-            self.gc_note(x);
+            self.gc_note_dying(x);
         }
     }
 
@@ -387,10 +387,7 @@ impl<'m> Vm<'m> {
                 // parks the exception on the stack for `CatchMatch`; a finally
                 // region parks it in `pending_throw`, to be re-raised at
                 // `EndFinally` (EXC-2).
-                let (partial, from) = (std::mem::take(&mut self.frames[top].stack), self.gc_buf.len());
-                for v in &partial {
-                    self.gc_note(v);
-                }
+                let (mut partial, from) = (std::mem::take(&mut self.frames[top].stack), self.gc_buf.len());
                 // A new in-flight exception supersedes the one parked by a finally it is leaving (e.g. a finally that threw): the
                 // old one becomes its `previous`; one parked for a finally the handler lies in stays, for its own `EndFinally`.
                 // (Before the parked transfers go: a `return` among them may have discarded it already.)
@@ -413,13 +410,13 @@ impl<'m> Vm<'m> {
                 let open = |o: &&Op| matches!(o, Op::IterNext { end, .. } | Op::IterNextRef { end, .. } if faulting < *end as usize);
                 let around = if above == 0 { 0 } else { f.func.ops.get(r.start as usize..=faulting).map_or(0, |s| s.iter().filter(open).count()) };
                 let freed = if above == around { above } else { 0 };
-                for _ in 0..freed {
-                    let it = self.frames[top].iters.pop().expect("iterator above the try");
-                    self.gc_note_iter(&it);
-                }
                 // What they held is destroyed NOW, as Zend's live-range cleanup does — before the handler runs — and in
-                // its order: the outer loop's first (the buffer's own order; measured on PHP 8.5, sonde/r44m_iter_order).
+                // its order: the outer loop's first (noted in that order; measured on PHP 8.5, sonde/r44m_iter_order).
                 // (A destructor that throws here is not carried.)
+                let at = self.frames[top].iters.len() - freed;
+                let left: Vec<_> = self.frames[top].iters.drain(at..).collect();
+                let ops = &self.frames[top].func.ops;
+                self.gc_note_unwound(std::mem::take(&mut partial), left, ops, faulting);
                 if freed > 0 {
                     self.sweep_at_landing(partial, from);
                 }
@@ -470,6 +467,8 @@ impl<'m> Vm<'m> {
                 if self.uncaught_throwable.is_none() {
                     self.uncaught_throwable = Some(obj);
                 }
+                let last = self.frames[top].stack.last().cloned();
+                self.ctor_failed(&self.frames[top].func.ops, faulting, last.as_ref());
                 return Some(e);
             }
             // An unwound frame drops its locals/stack/iterators without running
@@ -478,14 +477,26 @@ impl<'m> Vm<'m> {
             // leave its property guarded (later writes would silently bypass
             // the hook — XSLTProcessor::$maxTemplateDepth validation).
             let dead = self.frames.pop().expect("unwound frame above floor");
-            if let Some(e) = dead.ext() {
-                for key in &e.guard_release {
-                    self.magic_guard.remove(key);
-                }
-            }
-            self.gc_note_frame(&dead);
-            self.recycle_frame(dead);
+            self.kill_unwound(dead);
         }
+    }
+
+    /// The death of a frame an exception leaves — in `unwind`'s loop, or the floor frame of a nested run that its driver
+    /// drops: its guards are released and what it held is noted in the order of Zend's cleanup (`gc_note_unwound`).
+    pub(super) fn kill_unwound(&mut self, mut dead: super::Frame<'m>) {
+        if let Some(e) = dead.ext() {
+            for key in &e.guard_release {
+                self.magic_guard.remove(key);
+            }
+        }
+        let (stack, iters) = (std::mem::take(&mut dead.stack), std::mem::take(&mut dead.iters));
+        let from = self.gc_buf.len();
+        self.gc_note_unwound(stack, iters, &dead.func.ops, dead.ip.saturating_sub(1));
+        self.gc_note_frame(&mut dead);
+        self.recycle_frame(dead);
+        // What only the dead frame held is destroyed NOW, frame by frame, as Zend does while it unwinds — before the
+        // handler runs, and while a builtin up the Rust stack still holds its own arguments (PHP's trace would keep those).
+        self.sweep_at_landing(Vec::new(), from);
     }
 
     /// Convert an uncaught [`PhpError`] to the Throwable object a

@@ -981,7 +981,7 @@ impl<'m> super::Vm<'m> {
                     });
                     if raw & crate::bytecode::PropIc::TY != 0 {
                         let ocid = o.borrow().class_id as usize;
-                        value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| matches!(o.borrow().props.get_slot(slot), Some(Zval::Ref(_))) || vm.prop_hooked(ocid, name))? }; // S-195
+                        value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |_| matches!(o.borrow().props.get_slot(slot), Some(Zval::Ref(_))))? }; // S-195
                         if !self.typed_refs.is_empty() {
                             let cell = {
                                 let b = o.borrow();
@@ -1089,7 +1089,7 @@ impl<'m> super::Vm<'m> {
             // sotto con esito negativo — condizione di fill del ramo NP.
             let mut np_fillable = false;
             if !self.hook_guarded(oid, name) {
-                if let Some(func) = self.prop_hook(cid, name, true) {
+                if let Some(func) = self.prop_hook_for(cur, cid, name, true)? {
                     if !DISCARD {
                         self.frames[top].stack.push(value.clone());
                     }
@@ -1230,7 +1230,7 @@ impl<'m> super::Vm<'m> {
             // property's declared type (or TypeError). The assignment
             // expression yields the coerced value.
             if declared_slot {
-                value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| match slot_idx { Some(i) => matches!(o.borrow().props.get_slot(i), Some(Zval::Ref(_))), None => matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) } || vm.prop_hooked(ocid, name))? }; // S-195
+                value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |_| match slot_idx { Some(i) => matches!(o.borrow().props.get_slot(i), Some(Zval::Ref(_))), None => matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) })? }; // S-195
                 if ro_mark != 0 { super::field_plain::ro_mark_key(o, &key, ro_mark == 2); }
             }
         }
@@ -1334,7 +1334,7 @@ impl<'m> super::Vm<'m> {
             // (a backing read inside the hook).
             let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
             if !self.hook_guarded(oid, &name) {
-                if let Some(func) = self.prop_hook(cid, &name, false) {
+                if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
                     self.push_hook(func, target.clone(), oid, &name, None);
                     return Ok(());
                 }
@@ -4277,9 +4277,7 @@ impl<'m> super::Vm<'m> {
                         let ret = f.stack.pop().unwrap_or(Zval::Null);
                         let mut slots = std::mem::take(&mut f.slots);
                         let mut stack = std::mem::take(&mut f.stack);
-                        for v in &slots {
-                            self.gc_note(v);
-                        }
+                        self.gc_note_slots(self.frames[top].func.variadic_slot, &mut slots);
                         for v in &stack {
                             self.gc_note(v);
                         }
@@ -5095,7 +5093,7 @@ impl<'m> super::Vm<'m> {
                     if let Zval::Object(o) = &target {
                         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
                         if !self.hook_guarded(oid, &name) {
-                            if let Some(func) = self.prop_hook(cid, &name, false) {
+                            if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
                                 self.push_hook(func, target.clone(), oid, &name, None);
                                 continue;
                             }
@@ -5381,7 +5379,7 @@ impl<'m> super::Vm<'m> {
                     let set = if let Zval::Object(o) = &target {
                         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
                         if !self.hook_guarded(oid, &name) {
-                            if let Some(func) = self.prop_hook(cid, &name, false) {
+                            if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
                                 self.push_hook(func, target.clone(), oid, &name, None);
                                 self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
                                 continue;
@@ -5419,7 +5417,7 @@ impl<'m> super::Vm<'m> {
                     let set = if let Zval::Object(o) = &target {
                         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
                         if !self.hook_guarded(oid, &name) {
-                            if let Some(func) = self.prop_hook(cid, &name, false) {
+                            if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
                                 self.push_hook(func, target.clone(), oid, &name, None);
                                 self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
                                 continue;
@@ -5508,7 +5506,7 @@ impl<'m> super::Vm<'m> {
                         // for being non-null (step 50). Hooks precede `__isset`.
                         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
                         if !self.hook_guarded(oid, &name) {
-                            if let Some(func) = self.prop_hook(cid, &name, false) {
+                            if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
                                 self.push_hook(func, target.clone(), oid, &name, None);
                                 self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
                                 continue;
@@ -7247,9 +7245,7 @@ impl<'m> super::Vm<'m> {
         if in_place {
             let mut slots = std::mem::take(&mut self.frames[top].slots);
             let mut stack = std::mem::take(&mut self.frames[top].stack);
-            for v in &slots {
-                self.gc_note(v);
-            }
+            self.gc_note_slots(self.frames[top].func.variadic_slot, &mut slots);
             for v in &stack {
                 self.gc_note(v);
             }
@@ -7258,7 +7254,7 @@ impl<'m> super::Vm<'m> {
             self.frames.truncate(top);
             self.frame_pool.put(slots, stack);
         } else {
-            let dead = self.frames.pop().expect("Ret pops the active frame");
+            let mut dead = self.frames.pop().expect("Ret pops the active frame");
             if self.frames.is_empty() && !self.final_flush {
                 // The script `main` is returning: park its frame — the
                 // slots ARE the global variables, and Zend keeps them
@@ -7271,7 +7267,7 @@ impl<'m> super::Vm<'m> {
                 // release their references now: note any tracked objects so
                 // the next sweep reconsiders them (drives destruction of an
                 // object whose last reference was a returning function's local).
-                self.gc_note_frame(&dead);
+                self.gc_note_frame(&mut dead);
                 self.recycle_frame(dead);
             }
         }

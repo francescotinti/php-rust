@@ -44,11 +44,11 @@ impl<'m> Vm<'m> {
         self.frames.push(frame);
         let line = self.cur_line(self.frames.len() - 1);
         let r = self.flush_diags(line);
-        let frame = self.frames.pop().expect("generator frame");
+        let mut frame = self.frames.pop().expect("generator frame");
         if r.is_ok() {
             self.generators.insert(id, frame);
         } else {
-            self.gc_note_frame(&frame);
+            self.gc_note_frame(&mut frame);
             self.recycle_frame(frame);
         }
         r
@@ -168,8 +168,7 @@ impl<'m> Vm<'m> {
                 // the baseline; drop it (noting what it held) and surface the
                 // exception at the resumer.
                 let dead = self.frames.pop().expect("dead generator frame");
-                self.gc_note_frame(&dead);
-                self.recycle_frame(dead);
+                self.kill_unwound(dead);
                 let (k, v) = {
                     let mut gs = gs_rc.borrow_mut();
                     gs.status = GenStatus::Done;
@@ -357,8 +356,7 @@ impl<'m> Vm<'m> {
                 // baseline frame; drop the whole segment, noting what it held.
                 while self.frames.len() > baseline {
                     let dead = self.frames.pop().expect("fiber frames above baseline");
-                    self.gc_note_frame(&dead);
-                    self.recycle_frame(dead);
+                        self.kill_unwound(dead);
                 }
                 if let Some(st) = self.fibers.get_mut(&id) {
                     st.status = FiberStatus::Terminated;
@@ -402,8 +400,8 @@ impl<'m> Vm<'m> {
             // A non-closure callable (builtin / generator function) did not push a
             // plain fiber frame; out of scope.
             while self.frames.len() > baseline {
-                let dead = self.frames.pop().expect("frames above baseline");
-                self.gc_note_frame(&dead);
+                let mut dead = self.frames.pop().expect("frames above baseline");
+                self.gc_note_frame(&mut dead);
                 self.recycle_frame(dead);
             }
             self.fibers.remove(&id);

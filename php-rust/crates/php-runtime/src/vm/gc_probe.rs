@@ -113,6 +113,119 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
+    /// The slots of a dying frame, in Zend's order: the CVs first to last, but what a variadic parameter packed
+    /// last — Zend's RECV_VARIADIC copies the values, the originals stay in the frame's extra arguments, freed after the CVs.
+    ///
+    /// Each value is DROPPED as it is noted, so the next one sees the true count: two slots sharing an array, or a slot
+    /// and the trace of an exception in another, would otherwise both see a second holder and neither would walk it.
+    #[inline]
+    pub(super) fn gc_note_slots(&mut self, vs: Option<Slot>, slots: &mut [Zval]) {
+        let vs = vs.map_or(usize::MAX, |s| s as usize);
+        for i in 0..slots.len() {
+            if i != vs {
+                let v = std::mem::replace(&mut slots[i], Zval::Null);
+                self.gc_note_dying(&v);
+            }
+        }
+        if let Some(s) = slots.get_mut(vs) {
+            let v = std::mem::replace(s, Zval::Null);
+            self.gc_note_dying(&v);
+        }
+    }
+
+    /// What an exception makes a frame drop, in the order of Zend's cleanup: the unfinished calls first (their receivers and
+    /// arguments stand on the operand stack as plain objects; innermost call first), then the live temporaries as they were
+    /// created — the loop variables (outer first), then whatever else the faulting statement had built (a partial array…).
+    ///
+    /// The loop variables go in the order of Zend's live ranges, sorted by start: a loop's range starts at the loop, but a
+    /// `return` inside it frees the variable early (innermost first) and the range starts again after that — so past a
+    /// `return` (the faulting op `at` is an `EndFinally` re-raising after one, say) the inner loop's goes first.
+    /// (Each value is dropped as it is noted, like `gc_note_slots`.)
+    /// See `gc_note_unwound`: `last` is the top of the operand stack of a frame an exception leaves at op `at`.
+    pub(super) fn ctor_failed(&mut self, ops: &[Op], at: usize, last: Option<&Zval>) {
+        if let (Some(Op::InvokeMethod { .. } | Op::InvokeCtor { .. } | Op::InvokeCtorArgs), Some(Zval::Object(o))) = (ops.get(at), last) {
+            self.destructed.insert(o.borrow().id);
+            o.borrow().gc.set_destructed(true);
+        }
+    }
+
+    pub(super) fn gc_note_unwound(&mut self, stack: Vec<Zval>, iters: Vec<IterState>, ops: &[Op], at: usize) {
+        // A `new` whose constructor did not complete (it threw, or its arguments did not bind) leaves an object that is
+        // never destructed (Zend's zend_object_store_ctor_failed): it is the copy the constructor call left on the stack.
+        self.ctor_failed(ops, at, stack.last());
+        let (mut stack, mut iters): (_, Vec<_>) = (stack, iters.into_iter().map(Some).collect());
+        for s in stack.iter_mut().rev().filter(|v| matches!(v, Zval::Object(_))) {
+            let v = std::mem::replace(s, Zval::Null);
+            self.gc_note_dying(&v);
+        }
+        let mut order: Vec<usize> = (0..iters.len()).collect();
+        if iters.len() > 1 {
+            let around = |(i, o): (usize, &Op)| matches!(o, Op::IterNext { end, .. } | Op::IterNextRef { end, .. } if at < *end as usize).then_some(i);
+            let open: Vec<usize> = ops.iter().take(at).enumerate().filter_map(around).collect();
+            if open.len() >= iters.len() {
+                let open = &open[open.len() - iters.len()..];
+                order.sort_by_key(|&j| match ops[open[j]..at].iter().rposition(|o| matches!(o, Op::Ret | Op::ParkReturn)) {
+                    Some(r) => (open[j] + r, iters.len() - j),
+                    None => (open[j], 0),
+                });
+            }
+        }
+        for j in order {
+            if let Some(it) = iters[j].take() {
+                self.gc_note_iter(&it);
+            }
+        }
+        for v in stack {
+            self.gc_note_dying(&v);
+        }
+    }
+
+    /// A run the host drove (a builtin's callback, `__toString`, a hook…) has returned: what its light sweeps demoted goes
+    /// back to the buffer as a seed. The builtin may be holding it in an argument it drops with no note when it
+    /// returns (`array_map($f, [new D])`): the statement's own sweep must look at it again, not the next main sweep.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn gc_reseed_cb(&mut self, mark: usize) {
+        let ids = self.cb_log.1.split_off(mark);
+        let free = |o: &Rc<RefCell<Object>>| {
+            let b = o.borrow();
+            !b.gc.destructed() && !b.gc.buffered()
+        };
+        let seeds: Vec<_> = ids.iter().filter_map(|id| self.created.get(id).cloned()).filter(free).collect();
+        if seeds.is_empty() {
+            return;
+        }
+        // They were released before whatever is buffered now: they go first (the buffer's order is release order).
+        let later: Vec<_> = self.gc_buf[self.gc_buf_head..].iter_mut().filter_map(|s| s.take()).collect();
+        let later: Vec<_> = later.into_iter().map(|o| { let birth = o.borrow().gc.birth(); o.borrow().gc.clear(); (o, birth) }).collect();
+        for o in seeds {
+            if self.gc_buf_push(&o, true) {
+                let b = o.borrow();
+                self.gc_cycle_roots.remove(&b.id);
+                b.gc.set_cycle_root(false);
+            }
+        }
+        for (o, birth) in later {
+            self.gc_buf_push(&o, birth);
+        }
+    }
+
+    /// The note of a value whose holder is being dropped for certain (a slot or an operand of a dying frame): an object
+    /// only it held, with no destructor left to run, is released in place — what IT held is noted now, depth first, before
+    /// the holder's next value (Zend's refcount cascade), not when a later sweep finds the object dead.
+    #[inline]
+    pub(super) fn gc_note_dying(&mut self, v: &Zval) {
+        if let Zval::Object(_) = v {
+            let mut work = Vec::new();
+            self.gc_release_child(v, &mut work);
+            if !work.is_empty() {
+                self.gc_release_walk(work);
+            }
+        } else {
+            self.gc_note(v);
+        }
+    }
+
     /// S-192 (criterion `wp192-harness/s192-criterio-k0.md`, step 2): the `$this` note of a method `Ret` when the receiver is
     /// a live object that is ALREADY the tail slot of the buffer — the case
     /// of every method return after the first in a statement. It performs
@@ -146,6 +259,33 @@ impl<'m> Vm<'m> {
             self.gc_probe_mark = p;
         }
         true
+    }
+
+    /// S-195 p.65: a statement `Sweep` in a function that a DESTRUCTOR called, while the sweep that launched that destructor
+    /// still owns the buffer — no drain since (a drain rewinds the cursor to 0) and nothing buffered since the launch: inert.
+    /// Run, it would go on draining that sweep's candidates from inside the destructor — the next object's destructor
+    /// nested in this one's callee, their effects in reverse order (every pin up to s192).
+    #[inline]
+    pub(super) fn gc_flight_holds(&self, top: usize) -> bool {
+        let (floor, d) = self.gc_flight;
+        self.gc_buf_head != 0 && top > d && self.gc_buf.len() == floor && self.frames[d].flags.get(FrameFlags::IN_DESTRUCTOR)
+    }
+
+    /// S-195 p.65: the note of an array that is dying (its last handle is being released). The objects only it held go
+    /// depth first, like Zend's cascade — a destructor-less one is walked in place, so what IT held is noted before the
+    /// array's next element (`[new C(new G(1)), new G(2)]`: 1 then 2). Everything else is noted as it always was.
+    pub(super) fn gc_note_dying_arr(&mut self, a: &Rc<PhpArray>) {
+        let mut work = Vec::new();
+        for (_, ev) in a.iter() {
+            if matches!(ev, Zval::Object(_)) {
+                self.gc_release_child(ev, &mut work);
+            } else {
+                self.gc_note(ev);
+            }
+            if !work.is_empty() {
+                self.gc_release_walk(std::mem::take(&mut work));
+            }
+        }
     }
 
     /// Drop every buffered candidate and rewind both cursors (request reset,

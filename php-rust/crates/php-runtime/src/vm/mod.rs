@@ -778,8 +778,9 @@ pub fn vm_new<'m>(
         teardown_weaks: Vec::new(),
         destructed: HashSet::default(),
         gc_buf: Vec::new(),
-        gc_buf_head: 0,
+        gc_buf_head: 0, cb_log: (0, Vec::new()),
         gc_probe_mark: 0,
+        gc_flight: (0, 0),
         host_weak: false,
         magic_memo: Default::default(),
         gc_cycle_roots: HashSet::default(),
@@ -3319,12 +3320,12 @@ pub struct Vm<'m> {
     /// collect_cycles, but persists across the destructor-scheduling break
     /// (the re-run sweep resumes at [`Self::gc_buf_head`]).
     gc_buf: Vec<Option<Rc<RefCell<Object>>>>,
-    /// Pop cursor into [`Self::gc_buf`]: slots before it are spent. A Vm
-    /// field, not a sweep local — a sweep that schedules a destructor breaks
-    /// out mid-drain and the re-run continues here.
+    /// Pop cursor into [`Self::gc_buf`]: slots before it are spent. A Vm field, not a sweep local — a sweep that schedules a destructor breaks out mid-drain and the re-run continues here.
     gc_buf_head: usize,
+    cb_log: (u32, Vec<u32>), // depth of host-driven runs and what their light sweeps demoted (`gc_reseed_cb`)
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
+    gc_flight: (usize, usize), // buffer length and frame index at the last destructor launch (`gc_flight_holds`)
     host_weak: bool, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
@@ -4033,12 +4034,9 @@ impl<'m> Vm<'m> {
                 // the marker is phpr's cheap narrowing of the same rule).
                 if a.may_hold_containers() {
                     if Rc::strong_count(a) == 1 {
-                        for (_, ev) in a.iter() {
-                            self.gc_note(ev);
-                        }
+                        self.gc_note_dying_arr(a); // depth first into what only it held (vm/gc_probe)
                     } else {
-                        // Zend gc_possible_root(IS_ARRAY): a shared container
-                        // losing a holder is a possible cycle root (WP-46).
+                        // Zend gc_possible_root(IS_ARRAY): a shared container losing a holder is a possible cycle root (WP-46).
                         self.gc_root_arr(a);
                     }
                 }
@@ -4164,6 +4162,7 @@ impl<'m> Vm<'m> {
     /// Body of [`Self::gc_sweep_impl`] — never call directly: the wrapper owns
     /// the `gc_idle` refresh.
     fn gc_sweep_body(&mut self, resume: Option<(usize, usize)>, main: bool) -> Result<(), PhpError> {
+        if resume.is_some_and(|(top, _)| self.gc_flight_holds(top)) { return Ok(()); }
         #[cfg(feature = "gc-census")]
         gc_census::sweep(main);
         #[cfg(feature = "mem-census")]
@@ -4223,14 +4222,13 @@ impl<'m> Vm<'m> {
                 gc_census::cand_demoted();
                 let b = o.borrow();
                 b.gc.clear();
-                // The mirror flags guard the redundant hash inserts: 95% of
-                // demotions re-demote an id already in the sets.
+                // The mirror flags guard the redundant hash inserts: 95% of demotions re-demote an id already in the sets.
                 if !b.gc.cycle_root() {
                     b.gc.set_cycle_root(true);
                     self.gc_cycle_roots.insert(b.id);
                 }
-                // A light sweep's demotion must be re-checked by the
-                // enclosing main sweep (unhooked temp deaths).
+                // A light sweep's demotion must be re-checked by the enclosing main sweep (unhooked temp deaths).
+                if !main && self.cb_log.0 > 0 { self.cb_log.1.push(b.id); } // …and when the host-driven run it happened in returns
                 if !main && !b.gc.light_demoted() {
                     b.gc.set_light_demoted(true);
                     self.gc_light_demoted.insert(b.id);
@@ -4364,9 +4362,8 @@ impl<'m> Vm<'m> {
                         self.gc_refresh_sweep_bound();
                     }
                 }
-                // Drop the candidate buffer. Selection exhausted it, so every
-                // slot is spent (`None`) — except a verify-mismatch leftover
-                // parked behind the cursor, whose marks must clear with it.
+                // Drop the candidate buffer. Selection exhausted it, so every slot is spent (`None`) — except
+                // a verify-mismatch leftover parked behind the cursor, whose marks must clear with it.
                 for slot in self.gc_buf.drain(..) {
                     if let Some(o) = slot {
                         o.borrow().gc.clear();
@@ -4454,6 +4451,7 @@ impl<'m> Vm<'m> {
                 match resume {
                     Some((top, ip)) => {
                         self.frames[top].ip = ip; // re-run Sweep after it returns
+                        self.gc_flight = (self.gc_buf.len(), self.frames.len());
                         self.frames.push(frame);
                         // `o` stays alive via `frame.this`; it is freed (and its
                         // contents cascaded by the `Ret` hook) when that frame
@@ -4461,13 +4459,11 @@ impl<'m> Vm<'m> {
                         break;
                     }
                     None => {
-                        // Synchronous mode: run the destructor to completion and
-                        // keep sweeping (the `Ret` hook cascades as usual). The
-                        // return must surface to the bounded drive — a `ret_cell`
-                        // would swallow the baseline return and the drive would
-                        // run the caller's ops (the drive_to_return lesson).
+                        // Synchronous mode: run the destructor to completion and keep sweeping (the `Ret` hook cascades as usual). The return must surface
+                        // to the bounded drive — a `ret_cell` would swallow the baseline return and the drive would run the caller's ops (the drive_to_return lesson).
                         frame.ret_cell = None;
                         let baseline = self.frames.len();
+                        self.gc_flight = (self.gc_buf.len(), baseline);
                         self.frames.push(frame);
                         // The frame's `this` must be the LAST holder when the
                         // destructor returns: `gc_note_receiver` cascades the
@@ -4500,27 +4496,31 @@ impl<'m> Vm<'m> {
     /// buffered path (`gc_note` → next sweep pass), exactly as [`Self::gc_cascade`]
     /// did for everything.
     fn gc_release_cascade(&mut self, o: &Rc<RefCell<Object>>) {
-        // Per-id transient caches (a var_dump's memoized `__debugInfo` array
-        // clones the object's own containers — tidy 010's `child` list) die
-        // with the object, not at id reuse: they would otherwise hold the
-        // subtree's containers shared and defeat the exclusivity checks below.
+        // Per-id transient caches (a var_dump's memoized `__debugInfo` array clones the object's own containers — tidy 010's `child` list) die
+        // with the object, not at id reuse: they would otherwise hold the subtree's containers shared and defeat the exclusivity checks below.
         let oid = o.borrow().id;
         if !self.var_dump_debug.is_empty() { self.var_dump_debug.remove(&oid); } // S-195 S1: no hash on the empty map
         if !self.stringify_args.is_empty() { self.stringify_args.remove(&oid); }
-        let mut work: Vec<RelItem> = vec![RelItem::Obj(Rc::clone(o))];
+        self.gc_release_walk(vec![RelItem::Obj(Rc::clone(o))]);
+    }
+    #[inline] fn gc_release_walk(&mut self, mut work: Vec<RelItem>) { // S-195 p.65: also the walk of a dying array that holds objects
         while let Some(item) = work.pop() {
             match item {
                 RelItem::Obj(p) => {
-                    let b = p.borrow();
+                    let (b, at) = (p.borrow(), work.len());
                     for (_, v) in b.props.iter() {
                         self.gc_release_child(v, &mut work);
                     }
+                    if work.len() > at + 1 { work[at..].reverse(); } // popped in property order
                 }
                 RelItem::Arr(a) => {
+                    let at = work.len();
                     for (_, v) in a.iter() {
                         self.gc_release_child(v, &mut work);
                     }
+                    if work.len() > at + 1 { work[at..].reverse(); }
                 }
+                RelItem::Note(o) => self.gc_note(&Zval::Object(o)),
             }
         }
     }
@@ -4531,16 +4531,13 @@ impl<'m> Vm<'m> {
     /// exclusively-held array/reference is walked in place (a tidyNode's
     /// `child` list holds the nodes through an array); everything else keeps
     /// the buffered path, exactly as `gc_cascade` noted it.
-    fn gc_release_child(&mut self, v: &Zval, work: &mut Vec<RelItem>) {
+    #[inline] fn gc_release_child(&mut self, v: &Zval, work: &mut Vec<RelItem>) {
         match v {
             Zval::Object(rc) => {
                 let (id, cid, lazy) = {
                     let b = rc.borrow();
-                    // A pending BIRTH entry is phpr's own temp-death seed, not
-                    // a real holder's pending release — consume it (drop the
-                    // buffer clone in place; the slot goes stale as `None`) so
-                    // the child frees inside this cascade, like Zend (tidy
-                    // 010's tree dying as a temp).
+                    // A pending BIRTH entry is phpr's own temp-death seed, not a real holder's pending release — consume it (drop the buffer clone
+                    // in place; the slot goes stale as `None`) so the child frees inside this cascade, like Zend (tidy 010's tree dying as a temp).
                     if b.gc.birth() {
                         if let Some(p) = b.gc.pos() {
                             b.gc.clear();
@@ -4577,8 +4574,10 @@ impl<'m> Vm<'m> {
                     if !self.var_dump_debug.is_empty() { self.var_dump_debug.remove(&id); }
                     if !self.stringify_args.is_empty() { self.stringify_args.remove(&id); }
                     work.push(RelItem::Obj(Rc::clone(rc)));
+                } else if work.is_empty() {
+                    self.gc_note(v); // nothing waits to be walked: its turn is now
                 } else {
-                    self.gc_note(v);
+                    work.push(RelItem::Note(Rc::clone(rc)));
                 }
             }
             Zval::Array(a) if Rc::strong_count(a) == 1 => {
@@ -4625,34 +4624,32 @@ impl<'m> Vm<'m> {
     /// `foreach` iterators, surplus args and any parked exception all release
     /// their references, so a tracked object reached only through them may now be
     /// collectable. Not for *parked* frames (a suspended generator keeps these).
-    fn gc_note_frame(&mut self, frame: &Frame<'m>) {
-        for v in &frame.slots {
-            self.gc_note(v);
+    fn gc_note_frame(&mut self, frame: &mut Frame<'m>) {
+        if let Some(p) = frame.ext().and_then(|e| e.parked.as_deref()) { // Zend's order: what a discarded transfer held and the live loop variables (inner first) go before the CVs
+            self.gc_note_parked(p);
         }
-        for v in &frame.stack {
-            self.gc_note(v);
+        while let Some(v) = frame.stack.pop() {
+            self.gc_note_dying(&v);
         }
+        while let Some(it) = frame.iters.pop() {
+            self.gc_note_iter(&it);
+        }
+        // (the variadic pack goes last among the slots: Zend holds its values in the frame's extra arguments,
+        // released after the CVs)
+        self.gc_note_slots(frame.func.variadic_slot, &mut frame.slots);
         if let Some(e) = frame.ext() {
             for v in &e.extra_args {
                 self.gc_note(v);
             }
         }
-        for it in &frame.iters {
-            self.gc_note_iter(it);
-        }
-        // `$$name` variables die with the frame too (Zend destroys the symbol
-        // table after the CVs: `[c2][c1]q`). The table is a HashMap, so they
-        // are noted in name order to keep the destructor order deterministic
-        // (§3.35 cure, 2026-10-22; was: never noted, freed at a later sweep).
+        // `$$name` variables die with the frame too (Zend destroys the symbol table after the CVs: `[c2][c1]q`). The table is a HashMap, so
+        // they are noted in name order to keep the destructor order deterministic (§3.35 cure, 2026-10-22; was: never noted, freed at a later sweep).
         if let Some(dv) = frame.dyn_vars.as_deref() {
             let mut names: Vec<&Vec<u8>> = dv.keys().collect();
             names.sort();
             for k in names {
                 self.gc_note(&dv[k]);
             }
-        }
-        if let Some(p) = frame.ext().and_then(|e| e.parked.as_deref()) {
-            self.gc_note_parked(p);
         }
         if let Some(this) = &frame.this {
             self.gc_note_receiver(this);
@@ -4679,7 +4676,7 @@ impl<'m> Vm<'m> {
                 // OBS-7 (INV-RECV-1): destructed non-created cascade,
                 // exact count.
                 if Rc::strong_count(o) == 1 {
-                    self.gc_cascade(o);
+                    self.gc_release_cascade(o);
                 }
             } else {
                 self.gc_note(this);
@@ -7917,7 +7914,7 @@ impl<'m> Vm<'m> {
                 (b.id, b.class_id as usize)
             };
             if !self.hook_guarded(oid, name) {
-                if let Some(func) = self.prop_hook(ocid, name, true) {
+                if let Some(func) = self.prop_hook_for(cur, ocid, name, true)? {
                     let baseline = self.frames.len();
                     self.push_hook(func, target.clone(), oid, name, Some(value));
                     self.frames.last_mut().expect("hook frame just pushed").ret_cell = None;
@@ -11909,7 +11906,7 @@ impl<'m> Vm<'m> {
                 (b.id, b.class_id as usize)
             };
             if !self.hook_guarded(oid, name) {
-                if let Some(func) = self.prop_hook(cid, name, false) {
+                if let Some(func) = self.prop_hook_for(cur, cid, name, false)? {
                     let baseline = self.frames.len();
                     self.push_hook(func, target.clone(), oid, name, None);
                     return self.drive_to_return(baseline);
@@ -14489,8 +14486,8 @@ impl<'m> Vm<'m> {
         // raise the count; verdict invariant by direction.
         self.typed_refs.retain(|t| t.cell.strong_count() > 0);
         let ptr = Rc::as_ptr(cell);
-        if self.typed_refs.iter().any(|t| std::ptr::eq(t.cell.as_ptr(), ptr)) {
-            return;
+        if self.typed_refs.iter().any(|t| std::ptr::eq(t.cell.as_ptr(), ptr) && std::ptr::eq(t.obj.as_ptr(), Rc::as_ptr(owner)) && *t.prop == *prop) {
+            return; // one entry per SOURCE: a cell two typed properties share is held to both types (S-195 p.66)
         }
         self.typed_refs.push(TypedRefSource {
             cell: Rc::downgrade(cell),
@@ -14538,17 +14535,18 @@ impl<'m> Vm<'m> {
             })
             .map(|t| (t.hint.clone(), t.class_name.clone(), t.prop.clone()))
             .collect();
-        let mut v = v;
+        let (orig, mut v, mut first) = (v.clone(), v, None::<String>);
         for (hint, cls, prop) in sources {
-            let was_long = matches!(v, Zval::Long(_));
-            v = calls::undo_ref_widen(&hint, strict, was_long, self.coerce_or_check_hint(v, &hint, strict)).map_err(|given| {
-                PhpError::TypeError(format!(
-                    "Cannot assign {given} to reference held by property {}::${} of type {}",
-                    String::from_utf8_lossy(&cls),
-                    String::from_utf8_lossy(&prop),
-                    hint.display_name(),
-                ))
-            })?;
+            // Every source judges the ORIGINAL value (Zend names its type); the conversions must agree, the first one's is the outcome.
+            let at = format!("property {}::${} of type {}", String::from_utf8_lossy(&cls), String::from_utf8_lossy(&prop), hint.display_name());
+            match calls::undo_ref_widen(&hint, strict, matches!(orig, Zval::Long(_)), self.coerce_or_check_hint(orig.clone(), &hint, strict)) {
+                Err(given) => return Err(PhpError::TypeError(format!("Cannot assign {given} to reference held by {at}"))),
+                Ok(c) => match &first {
+                    None => { first = Some(at); v = c; }
+                    Some(a0) if std::mem::discriminant(&c) != std::mem::discriminant(&v) => return Err(PhpError::TypeError(format!("Cannot assign {} to reference held by {a0} and {at}, as this would result in an inconsistent type conversion", orig.type_name_for_error()))),
+                    Some(_) => {}
+                },
+            }
         }
         Ok(v)
     }
@@ -15426,6 +15424,7 @@ host_builtins! {
 enum RelItem {
     Obj(Rc<RefCell<Object>>),
     Arr(Rc<PhpArray>),
+    Note(Rc<RefCell<Object>>), // S-195 p.65: a child that keeps the buffered path, noted in its turn (depth first, like Zend's cascade)
 }
 
 /// One reconstructed call-stack entry (see [`Vm::collect_backtrace`]).
@@ -22609,9 +22608,9 @@ mod tests {
                 try { f9(); } catch (Exception $e) { echo 'C'; } $n = new D('u2'); unset($n); echo '.';"
             ),
             // RE-PINNED 2026-10-22 (cura §3.35): i locali di __toString/__isset/
-            // __set muoiono al `leave` (== oracle); il locale del `finally`
-            // sotto srotolamento resta dopo `C` (oracle `[u1]C`: unwind, §3.35 (2)).
-            b"[s1]prestrpost[s2].[h1]Y[h2][h3].[t2][t1][t3].C[u1][u2]."
+            // __set muoiono al `leave` (== oracle). RE-PINNED 2026-12-07 (S-195 p.66): il locale del
+            // frame ucciso dallo srotolamento muore prima del gestore (`[u1]C`, == oracle; era `C[u1]`).
+            b"[s1]prestrpost[s2].[h1]Y[h2][h3].[t2][t1][t3].[u1]C[u2]."
         );
     }
 

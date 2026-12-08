@@ -1116,8 +1116,9 @@ impl<'m> Vm<'m> {
             }
         }
         // Zend names the CLASS of an object value in the mismatch message; the scalar coercion layer only knows "object".
-        let given = match (given.as_str(), obj_name) {
-            ("object", Some(n)) => n,
+        let given = match (given.as_str(), obj_name, &value) {
+            ("object", Some(n), _) => n,
+            ("bool", _, Zval::Bool(b)) => b.to_string(), // Zend's zend_zval_value_name: "true" / "false"
             _ => given,
         };
         if self.widen_stash.is_some() && !self.prop_declared_once(ocid, name) { self.widen_stash = None; } // the hint is resolved by name
@@ -1140,13 +1141,27 @@ impl<'m> Vm<'m> {
     /// S-195: whether the set side of `name` is guarded (readonly, asymmetric visibility). The deferred nested leaf does not
     /// enforce those guards on any pin: there the refusal of the int is the only error left, and it stays.
     pub(super) fn prop_guarded_set(&self, ocid: ClassId, name: &[u8]) -> bool {
-        super::prop_info(&self.classes, ocid, name).is_none_or(|pi| pi.readonly || pi.set_visibility.is_some() || pi.hooks.is_some())
+        super::prop_info(&self.classes, ocid, name).is_none_or(|pi| pi.readonly || pi.set_visibility.is_some())
     }
 
-    /// S-195: whether `name` has property hooks. Hook dispatch precedes the visibility check and its guard outlives a
-    /// throwing hook on every pin, so the write that lands on a hooked property keeps the refusal at all three sites.
-    pub(super) fn prop_hooked(&self, ocid: ClassId, name: &[u8]) -> bool {
-        super::prop_info(&self.classes, ocid, name).is_none_or(|pi| pi.hooks.is_some())
+    /// The hook of `name` for an access made from scope `cur`: a hook runs only for an access the scope may make, so the
+    /// visibility refusals come first, as in Zend (S-195 p.66; before, a private hooked property was writable from
+    /// outside — the hook ran unchecked). An inaccessible property of a class with the magic accessor is left to it.
+    pub(super) fn prop_hook_for(&self, cur: Option<ClassId>, cid: ClassId, name: &[u8], set: bool) -> Result<Option<&'m Func>, PhpError> {
+        let Some(f) = self.prop_hook(cid, name, set) else { return Ok(None) };
+        if let super::PropAccess::Denied { decl, vis } = super::resolve_prop_access(&self.classes, cid, name, cur) {
+            let magic: &[u8] = if set { b"__set" } else { b"__get" };
+            if super::resolve_method_runtime(&self.classes, cid, magic).is_some() {
+                return Ok(None);
+            }
+            return Err(super::prop_access_error(&self.classes, decl, name, vis));
+        }
+        if set {
+            if let Some(e) = super::asym_write_error(&self.classes, cur, cid, name, "modify") {
+                return Err(e);
+            }
+        }
+        Ok(Some(f))
     }
 
     /// S-195: on the error path of a plain `$o->p = v`, the write site (which knows the slot) takes the stashed float
@@ -1374,6 +1389,16 @@ impl<'m> Vm<'m> {
     /// (B1) and [`Self::vm_stringify`] (D2) — both run a freshly-pushed frame to its
     /// `Ret` from inside a host builtin.
     pub(super) fn drive_to_return(&mut self, baseline: usize) -> Result<Zval, PhpError> {
+        let mark = self.cb_log.1.len();
+        self.cb_log.0 += 1;
+        let r = self.drive_to_return_run(baseline);
+        self.cb_log.0 -= 1;
+        if self.cb_log.1.len() > mark {
+            self.gc_reseed_cb(mark);
+        }
+        r
+    }
+    fn drive_to_return_run(&mut self, baseline: usize) -> Result<Zval, PhpError> {
         let outcome = loop {
             match self.run_loop(baseline) {
                 Ok(exit) => break Ok(exit),
@@ -1391,8 +1416,7 @@ impl<'m> Vm<'m> {
                 // contents like the unwind path does.
                 while self.frames.len() > baseline {
                     let dead = self.frames.pop().expect("frames above baseline");
-                    self.gc_note_frame(&dead);
-                    self.recycle_frame(dead);
+                    self.kill_unwound(dead);
                 }
                 Err(e)
             }
@@ -1816,9 +1840,7 @@ impl<'m> Vm<'m> {
         let ret = f.stack.pop().unwrap_or(Zval::Null);
         let mut slots = std::mem::take(&mut f.slots);
         let mut stack = std::mem::take(&mut f.stack);
-        for v in &slots {
-            self.gc_note(v);
-        }
+        self.gc_note_slots(self.frames[top].func.variadic_slot, &mut slots);
         for v in &stack {
             self.gc_note(v);
         }

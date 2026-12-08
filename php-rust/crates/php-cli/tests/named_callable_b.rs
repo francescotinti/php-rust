@@ -1136,3 +1136,121 @@ echo 's '; s(); echo "\nu "; u(); echo "\n";
 u ~R~L"##;
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
 }
+
+#[test]
+fn the_forty_ninth_matrix_a_hook_runs_only_for_an_access_the_scope_may_make_stays_cured() {
+    let script = r##"class H3 { private string $z = 'z' { set { $this->z = $value . '!'; } get => $this->z; } public private(set) string $w = 'w' { set { $this->w = $value; } }
+  function rd(){ return $this->z . $this->w; } function wr($v){ $this->z = $v; $this->w = $v; } }
+$o = new H3;
+foreach ([fn() => $o->z = 't', fn() => $o->z, fn() => $o->w = 't', function() use ($o) { $n = 'z'; $o->$n = 't'; }] as $f) { try { $f(); echo "ok\n"; } catch (Error $e) { echo $e->getMessage(), "\n"; } }
+echo $o->rd(), "\n"; $o->wr('q'); echo $o->rd(), "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"Cannot access private property H3::$z
+Cannot access private property H3::$z
+Cannot modify private(set) property H3::$w from global scope
+Cannot access private property H3::$z
+zw
+q!q"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_an_object_whose_constructor_failed_is_never_destructed_stays_cured() {
+    let script = r##"class K { function __construct(public $x = 0, $t = 0) { if ($t) throw new Exception('c'); } function __destruct() { echo '[Kd', $this->x, ']'; } }
+class L extends K { function __construct($t) { parent::__construct(7, $t); } }
+function mk($t) { return new K(1, $t); }
+function gg() { yield 1; new K(3, 1); }
+try { new K(2, 1); } catch (Exception $e) { echo 'A '; } unset($e); echo '| ';
+try { $k = mk(1); } catch (Exception $e) { echo 'B '; } unset($e); echo '| ';
+try { new L(1); } catch (Exception $e) { echo 'C '; } unset($e); echo '| ';
+try { new K(...['x' => 5, 'zz' => 1]); } catch (Error $e) { echo 'E '; } unset($e); echo '| ';
+try { $o = new K(6); $o->__construct(6, 1); } catch (Exception $e) { echo 'F '; } unset($e, $o); echo '| ';
+try { foreach (gg() as $v) {} } catch (Exception $e) { echo 'G '; } unset($e); echo '| ';
+try { $c = 'K'; new $c(5, 1); } catch (Exception $e) { echo 'H '; } unset($e); echo "| end\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"A | B | C | E | F [Kd6]| G | H | end"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_a_cell_two_typed_properties_share_is_held_to_both_types_stays_cured() {
+    let script = r##"class A { public float|string $fs = '5'; public string $s = 's'; function link() { $this->s = &$this->fs; return $this; } }
+$a = (new A)->link();
+try { $a->fs = 5.5; echo "ok\n"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+try { $a->s = 5; echo "ok\n"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+$a->fs = 'x'; var_dump($a->fs, $a->s);
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"Cannot assign float to reference held by property A::$fs of type string|float and property A::$s of type string, as this would result in an inconsistent type conversion
+ok
+string(1) "x"
+string(1) "x""##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_a_hooked_union_property_widens_like_a_plain_one_stays_cured() {
+    let script = r##"declare(strict_types=1);
+class P { public float|string $h = 'h' { set { $this->h = $value; } } public float|string $t = 't' { set(float|string $value) { $this->t = $value; } } public ?P $o = null; }
+$o = new P; $o->h = 5; $o->t = 6; var_dump($o->h, $o->t);
+$o->o = new P; $o->o->h = 7; var_dump($o->o->h);
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"float(5)
+float(6)
+float(7)"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
+
+#[test]
+fn the_forty_ninth_matrix_what_a_dead_frame_held_dies_before_the_handler_in_php_order_stays_cured() {
+    let script = r##"class D { function __construct(public $t) {} function __destruct() { echo '~', $this->t; } }
+function thr() { throw new LogicException('x'); }
+function f(...$r) { $a = new D('a'); $b = new D('b'); thr(); }
+function g() { $l = new D('l'); foreach ([new D('i')] as $v) { f(new D('v1'), new D('v2')); } }
+try { g(); } catch (LogicException $e) { echo '|C'; } unset($e); echo "\n";
+function h() { $x = new D('x'); try { thr(); } finally { echo '|F'; } }
+try { h(); } catch (LogicException $e) { echo '|C'; } unset($e); echo "\n";
+"##;
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr"))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .arg("-r")
+        .arg(script)
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn phpr");
+    let expected = r##"~a~b~l~i|C~v1~v2
+|F~x|C"##;
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), expected);
+}
