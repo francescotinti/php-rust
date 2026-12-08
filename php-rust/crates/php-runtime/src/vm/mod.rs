@@ -10352,7 +10352,7 @@ impl<'m> Vm<'m> {
                 // The PDO classes are marked not-serializable in ext/pdo:
                 // unserializing one throws (doctrine/instantiator's fallback
                 // path converts this into its UnexpectedValueException).
-                if matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow" | b"sensitiveparametervalue") {
+                if matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow" | b"sensitiveparametervalue" | b"generator" | b"closure" | b"weakreference") {
                     let msg = format!(
                         "Unserialization of '{}' is not allowed",
                         String::from_utf8_lossy(&class)

@@ -4358,6 +4358,7 @@ impl<'m> super::Vm<'m> {
                     drop(b);
                     vals.iter().find_map(|val| find_opaque_in_graph(val, seen))
                 }
+                Zval::Closure(_) | Zval::Generator(_) | Zval::WeakHandle(_) => Some(match v { Zval::Closure(_) => "Closure", Zval::Generator(_) => "Generator", _ => "WeakReference" }.into()),
                 _ => None,
             }
         }
