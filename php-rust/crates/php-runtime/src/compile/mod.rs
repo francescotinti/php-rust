@@ -616,10 +616,9 @@ struct FnCompiler<'a> {
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
     is_main: bool,
-    /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
-    /// bare `return;`) then raises the "Only variable references should be returned
-    /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
+    /// `function &f()` body: a plain `return <expr>;` raises the "Only variable references should be returned by reference" notice (non-lvalue). `yields_ref`: same for a `function &gen()`'s `yield <non-lvalue>`.
     returns_ref: bool,
+    yields_ref: bool,
     /// Names of the HIR-allocated local slots (without the leading `$`), used to
     /// label the "Undefined variable" warning at a source-level `$x` read. Empty
     /// for bodies with no named locals (const / prop-init thunks).
@@ -723,7 +722,7 @@ impl<'a> FnCompiler<'a> {
             closure_scope: false,
             closure_shift: 0,
             is_main,
-            returns_ref: false,
+            returns_ref: false, yields_ref: false,
             slot_names,
             n_locals,
             n_temps_cur: 0,

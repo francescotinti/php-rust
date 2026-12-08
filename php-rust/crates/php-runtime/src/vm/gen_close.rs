@@ -49,6 +49,21 @@ impl<'m> Vm<'m> {
 
     fn gen_force_close(&mut self, id: u32, live: Option<Rc<RefCell<GenState>>>) -> Result<(), PhpError> {
         let Some(mut frame) = self.generators.remove(&id) else { return Ok(()) };
+        // zend_generator_dtor_storage releases the `yield from` delegate first:
+        // its pending finally runs before ours (bug71601).
+        if let Some(YieldFromState::Gen { rc, .. }) = frame.ext_mut().yield_from.take() {
+            let did = rc.borrow().id;
+            if Rc::strong_count(&rc) == 1 && matches!(rc.borrow().status, GenStatus::Suspended) && self.generators.contains_key(&did) {
+                let watched = self.gen_watch.iter().position(|(g, _)| *g == did);
+                if let Some(p) = watched {
+                    self.gen_watch.swap_remove(p);
+                    self.generators.insert(id, frame);
+                    self.gen_force_close(did, Some(rc))?;
+                    let Some(f) = self.generators.remove(&id) else { return Ok(()) };
+                    frame = f;
+                }
+            }
+        }
         // ip 0: never started (its body's first op may open the try).
         let at = frame.ip.checked_sub(1);
         let region = at.and_then(|at| frame.func.exc_table.iter().find(|r| r.is_finally && at >= r.start as usize && at < r.end as usize).copied());
@@ -64,6 +79,10 @@ impl<'m> Vm<'m> {
             let it = frame.iters.pop().expect("iter");
             self.gc_note_iter(&it);
         }
+        // Zend frees the suspended temporaries before the finally runs (bug71980).
+        self.generators.insert(id, frame);
+        self.gc_sweep_impl(None, true)?;
+        let Some(mut frame) = self.generators.remove(&id) else { return Ok(()) };
         frame.ip = r.target as usize;
         frame.ext_mut().pending_transfer = Some(Transfer::Return(Zval::Null));
         self.generators.insert(id, frame);

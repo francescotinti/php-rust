@@ -159,6 +159,8 @@ impl<'m> Vm<'m> {
                 let (k, v) = {
                     let mut gs = gs_rc.borrow_mut();
                     gs.status = GenStatus::Done;
+                    // Aborted, not returned: getReturn() must throw (Undef marks it).
+                    gs.ret = Zval::Undef;
                     (
                         std::mem::replace(&mut gs.cur_key, Zval::Null),
                         std::mem::replace(&mut gs.cur_val, Zval::Null),
@@ -315,7 +317,7 @@ impl<'m> Vm<'m> {
                 // body that returns before any yield exposes its value); before the
                 // body has returned, it is an error (GEN-2).
                 self.ensure_started(&gs_rc)?;
-                if !matches!(gs_rc.borrow().status, GenStatus::Done) {
+                if !matches!(gs_rc.borrow().status, GenStatus::Done) || matches!(gs_rc.borrow().ret, Zval::Undef) {
                     return Err(self
                         .gen_exception("Cannot get return value of a generator that hasn't returned"));
                 }

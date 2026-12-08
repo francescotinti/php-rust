@@ -4474,7 +4474,7 @@ impl<'m> super::Vm<'m> {
                                 // opaque (PHP: only a DIRECT generator delegate
                                 // propagates getReturn()).
                                 YieldFromState::Gen { opaque: true, .. } => Zval::Null,
-                                YieldFromState::Gen { rc, .. } => rc.borrow().ret.clone(),
+                                YieldFromState::Gen { rc, .. } => match rc.borrow().ret.clone() { Zval::Undef => Zval::Null, v => v },
                             };
                             self.frames[top].stack.push(value);
                         }

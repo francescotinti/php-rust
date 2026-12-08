@@ -758,13 +758,13 @@ impl<'f> Lowerer<'f> {
                         self.note_seed_super(&pkey, i);
                         Some(i)
                     }
-                    None => {
-                        return Err(LowerError::UndefinedClass {
-                            name: pname,
-                            kind: MissingSym::Class,
-                            line,
-                        })
+                    // Generator/Closure are engine-handled finals outside the class table.
+                    None if matches!(&pkey[..], b"generator" | b"closure") => {
+                        let p = if pkey[0] == b'g' { "Generator" } else { "Closure" };
+                        let message = format!("Class {} cannot extend final class {p}", String::from_utf8_lossy(&name));
+                        return Err(LowerError::Fatal { message, line });
                     }
+                    None => return Err(LowerError::UndefinedClass { name: pname, kind: MissingSym::Class, line }),
                 }
             }
             None => None,

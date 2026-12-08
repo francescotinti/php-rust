@@ -857,10 +857,9 @@ impl<'a> super::FnCompiler<'a> {
                 }
             }
             ExprKind::Yield { key, value } => {
-                // `yield`, `yield $v`, `yield $k => $v` (GEN). Push the value (NULL
-                // for a bare `yield`) and, if present, the key beneath it, then
-                // suspend. `Op::Yield` leaves the `send()` value on the stack, so
-                // the `yield` expression yields it (and `StmtKind::Expr` pops it).
+                // `yield [$k =>] $v` (GEN): push key, value (NULL if bare), suspend; `Op::Yield` leaves the `send()` value on the stack.
+                let lit = |e: &Expr| matches!(e.kind, ExprKind::Null | ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str(_) | ExprKind::Const { .. } | ExprKind::Binary(..) | ExprKind::And(..) | ExprKind::Or(..));
+                if self.yields_ref && value.as_deref().is_some_and(lit) { let k = self.konst(Const::Str(php_types::PhpStr::new(&b"Only variable references should be yielded by reference"[..]))); self.emit(Op::EmitNotice(k)); }
                 if let Some(k) = key {
                     self.expr(k)?;
                 }
