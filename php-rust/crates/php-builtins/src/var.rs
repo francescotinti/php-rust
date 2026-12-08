@@ -40,6 +40,7 @@ fn ref_recurses(cell: &std::rc::Rc<std::cell::RefCell<Zval>>, seen: &[usize]) ->
     match &*cell.borrow() {
         Zval::Array(a) => seen.contains(&(Rc::as_ptr(a) as usize)),
         Zval::Object(o) => seen.contains(&(Rc::as_ptr(o) as usize)),
+        Zval::Closure(c) => seen.contains(&(Rc::as_ptr(c) as usize)),
         _ => false,
     }
 }
@@ -116,10 +117,17 @@ pub(crate) fn dump(
         // A closure dumps as a `Closure` object with its name/file/line (or the
         // wrapped `function`) plus a `parameter` pseudo-property (step 18-7).
         Zval::Closure(c) => {
+            // A closure capturing itself by reference (`use (&$f)`) is a cycle.
+            let ptr = Rc::as_ptr(c) as usize;
+            if seen.contains(&ptr) {
+                out.extend_from_slice(b"*RECURSION*\n");
+                return;
+            }
             let props = closure_properties(c, debug);
             out.extend_from_slice(
                 format!("object(Closure)#{} ({}) {{\n", c.id, props.len()).as_bytes(),
             );
+            seen.push(ptr);
             for (k, val) in &props {
                 spaces(out, indent + 2);
                 out.extend_from_slice(b"[\"");
@@ -128,6 +136,7 @@ pub(crate) fn dump(
                 spaces(out, indent + 2);
                 dump(out, val, indent + 2, seen, debug);
             }
+            seen.pop();
             spaces(out, indent);
             out.extend_from_slice(b"}\n");
         }

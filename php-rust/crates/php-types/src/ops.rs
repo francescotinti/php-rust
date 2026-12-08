@@ -1054,6 +1054,24 @@ fn loose_eq_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
             }
             true
         }
+        // zend_closure_compare: the same instance, or two first-class-callable
+        // ("fake") closures of the same function, `$this`, scope and called class.
+        (Zval::Closure(l), Zval::Closure(r)) => {
+            Rc::ptr_eq(l, r)
+                || match (&l.named, &r.named) {
+                    (Some(x), Some(y)) => {
+                        x.as_bytes().eq_ignore_ascii_case(y.as_bytes())
+                            && l.scope == r.scope
+                            && l.lsb == r.lsb
+                            && match (&l.bound_this, &r.bound_this) {
+                                (None, None) => true,
+                                (Some(Zval::Object(p)), Some(Zval::Object(q))) => Rc::ptr_eq(p, q),
+                                _ => false,
+                            }
+                    }
+                    _ => false,
+                }
+        }
         (Zval::Ref(c), _) => loose_eq_r(&c.borrow(), b)?,
         (_, Zval::Ref(c)) => loose_eq_r(a, &c.borrow())?,
         _ => compare_r(a, b)? == 0,
