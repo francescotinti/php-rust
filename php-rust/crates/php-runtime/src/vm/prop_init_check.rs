@@ -84,15 +84,58 @@ impl<'m> Vm<'m> {
     /// inaccessible, and not guarded): zend_std_get_property_ptr_ptr yields no
     /// slot, so ZEND_ASSIGN_OBJ_REF throws "Cannot assign by reference to
     /// overloaded object" even when `__get` returns by reference.
-    pub(super) fn bind_ref_overloaded(&self, base: FieldBase, top: usize, steps: &[FieldStep]) -> bool {
-        let [FieldStep::Prop(name)] = steps else { return false };
-        let base_val = match base {
+    pub(super) fn bind_ref_overloaded(&mut self, base: FieldBase, top: usize, steps: &[FieldStep]) -> Result<(), PhpError> {
+        let [FieldStep::Prop(name)] = steps else { return Ok(()) };
+        let Some(o) = deref_object(&self.field_base_value(base, top)) else { return Ok(()) };
+        let Some((_, _, oid)) = self.magic_applies(&o, name, self.frames[top].class, MagicKind::Get, b"__get") else { return Ok(()) };
+        // The write fetch (BP_VAR_W) runs the guarded `__get` first; a result
+        // that is neither a reference nor an object raises the notice.
+        let gkey = (oid, MagicKind::Get, name.to_vec());
+        let ins = self.magic_guard.insert(gkey.clone());
+        let r = self.call_method_sync_raw(Zval::Object(o.clone()), b"__get", vec![Zval::Str(PhpStr::new(name.to_vec()))]);
+        if ins {
+            self.magic_guard.remove(&gkey);
+        }
+        if !matches!(r?, Zval::Ref(_) | Zval::Object(_)) {
+            let cname = String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned();
+            self.diags.push(Diag::Notice(format!("Indirect modification of overloaded property {cname}::${} has no effect", String::from_utf8_lossy(name))));
+            let line = self.cur_line(top);
+            self.flush_diags(line)?;
+        }
+        Err(PhpError::Error("Cannot assign by reference to overloaded object".to_string()))
+    }
+}
+
+impl<'m> Vm<'m> {
+    /// `$o->p++` on a property `__get` serves (zend_std_get_property_ptr_ptr
+    /// yields no slot): the old value comes from the guarded `__get`; the
+    /// caller writes the new one through the ordinary property set (`__set`).
+    pub(super) fn magic_incdec_read(&mut self, obj: &Zval, name: &[u8], cur: Option<ClassId>) -> Result<Option<Zval>, PhpError> {
+        let Zval::Object(o) = obj else { return Ok(None) };
+        let cid = o.borrow().class_id as usize;
+        if self.prop_hook(cid, name, false).is_some() || self.prop_hook(cid, name, true).is_some() {
+            return Ok(None);
+        }
+        let Some((_, _, oid)) = self.magic_applies(o, name, cur, MagicKind::Get, b"__get") else { return Ok(None) };
+        let gkey = (oid, MagicKind::Get, name.to_vec());
+        let ins = self.magic_guard.insert(gkey.clone());
+        let r = self.call_method_sync_raw(obj.clone(), b"__get", vec![Zval::Str(PhpStr::new(name.to_vec()))]);
+        if ins {
+            self.magic_guard.remove(&gkey);
+        }
+        Ok(Some(r?.deref_clone()))
+    }
+}
+
+impl<'m> Vm<'m> {
+    /// The (dereferenced) value of a field-op base; `Null` when absent.
+    pub(super) fn field_base_value(&self, base: FieldBase, top: usize) -> Zval {
+        let v = match base {
             FieldBase::Local(s) => self.frames[top].slots.get(s as usize),
             FieldBase::Global(s) => self.frames[0].slots.get(s as usize),
             FieldBase::Superglobal(i) => self.superglobals.get(i as usize),
             FieldBase::This => self.frames[top].this.as_ref(),
         };
-        let Some(o) = base_val.and_then(deref_object) else { return false };
-        self.magic_applies(&o, name, self.frames[top].class, MagicKind::Get, b"__get").is_some()
+        v.map_or(Zval::Null, |v| v.deref_clone())
     }
 }

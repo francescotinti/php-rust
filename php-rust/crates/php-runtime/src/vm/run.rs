@@ -3176,9 +3176,7 @@ impl<'m> super::Vm<'m> {
                             "Cannot assign by reference to overloaded object".to_string(),
                         ));
                     }
-                    if self.bind_ref_overloaded(*base, top, &steps) {
-                        return Err(PhpError::Error("Cannot assign by reference to overloaded object".to_string()));
-                    }
+                    self.bind_ref_overloaded(*base, top, &steps)?;
                     let top_val = self.frames[top].stack.pop().expect("BindRefTo value");
                     let cell = match top_val {
                         Zval::Ref(rc) => rc,
@@ -3246,9 +3244,7 @@ impl<'m> super::Vm<'m> {
                             "Cannot assign by reference to overloaded object".to_string(),
                         ));
                     }
-                    if self.bind_ref_overloaded(*base, top, &steps) {
-                        return Err(PhpError::Error("Cannot assign by reference to overloaded object".to_string()));
-                    }
+                    self.bind_ref_overloaded(*base, top, &steps)?;
                     let top_val = self.frames[top].stack.pop().expect("BindRefToChecked value");
                     let cell = match top_val {
                         Zval::Ref(rc) => rc,
@@ -5220,6 +5216,13 @@ impl<'m> super::Vm<'m> {
                     }
                     // `++`/`--` initializes a lazy object like a compound assign.
                     let obj = self.lazy_prop_access(obj_d, &name, cur, None, (MagicKind::Get, b"__get"))?;
+                    if let Some(old) = self.magic_incdec_read(&obj, &name, cur)? {
+                        let mut newv = old.clone();
+                        if *inc { ops::increment(&mut newv, &mut self.diags)?; } else { ops::decrement(&mut newv, &mut self.diags)?; }
+                        self.frames[top].stack.push(if *pre { newv.clone() } else { old });
+                        self.prop_set_entry::<true>(top, obj, newv, &name, &crate::bytecode::PropIc::default())?;
+                        continue;
+                    }
                     // ONE resolution (see PropOpSet above).
                     let mut slot_idx: Option<u32> = None;
                     let key: Cow<[u8]> = match object_class_id(&obj) {
@@ -6548,6 +6551,17 @@ impl<'m> super::Vm<'m> {
                         }
                         RmwFastOut::Miss(keys) => keys,
                     };
+                    if let ([FieldStep::PropDyn], [k]) = (&steps[..], &keys[..]) {
+                        let obj = self.field_base_value(*base, top);
+                        let name: Rc<[u8]> = Rc::from(convert::to_zstr_cast(k, &mut self.diags).as_bytes());
+                        if let Some(old) = self.magic_incdec_read(&obj, &name, self.frames[top].class)? {
+                            let mut newv = old.clone();
+                            if *inc { ops::increment(&mut newv, &mut self.diags)?; } else { ops::decrement(&mut newv, &mut self.diags)?; }
+                            self.frames[top].stack.push(if *pre { newv.clone() } else { old });
+                            self.prop_set_entry::<true>(top, obj, newv, &name, &crate::bytecode::PropIc::default())?;
+                            continue;
+                        }
+                    }
                     self.rmw_field_key_diags(*base, top, &steps, &keys)?;
                     if let Some(root) = self.rmw_root(*base, top, &steps)? {
                         let old = {
@@ -7393,16 +7407,23 @@ impl<'m> super::Vm<'m> {
                 if !inst_guard && self.magic_applies(&o, &n, cur, MagicKind::Get, b"__get").is_some() {
                     let gkey = (oid, MagicKind::Get, n.to_vec());
                     let ins = self.magic_guard.insert(gkey.clone());
-                    let r = self.call_method_sync(
-                        Zval::Object(Rc::clone(&o)),
-                        b"__get",
-                        vec![Zval::Str(PhpStr::new(n.to_vec()))],
-                    );
+                    let r = self.call_method_sync_raw(Zval::Object(Rc::clone(&o)), b"__get", vec![Zval::Str(PhpStr::new(n.to_vec()))]);
                     if ins {
                         self.magic_guard.remove(&gkey);
                     }
-                    let v = r?;
-                    break 'makeref_magic Some(php_types::zcell_prop(v.deref_clone()));
+                    // `&__get`'s reference is the bound cell; any other non-object
+                    // result is a temporary (zend_std_read_property, BP_VAR_W).
+                    match r? {
+                        Zval::Ref(c) => break 'makeref_magic Some(c),
+                        v @ Zval::Object(_) => break 'makeref_magic Some(php_types::zcell_prop(v)),
+                        v => {
+                            let cname = String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned();
+                            self.diags.push(Diag::Notice(format!("Indirect modification of overloaded property {cname}::${} has no effect", String::from_utf8_lossy(&n))));
+                            let line = self.cur_line(top);
+                            self.flush_diags(line)?;
+                            break 'makeref_magic Some(php_types::zcell_prop(v));
+                        }
+                    }
                 }
                 // `__get` guard-suppressed on a forwarding PROXY WRAPPER
                 // with an absent slot: Zend's ptr-fetch falls back to a
