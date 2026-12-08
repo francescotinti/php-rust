@@ -1078,6 +1078,31 @@ impl PhpArray {
         (self.cursor()..self.slots_len()).find(|&i| self.live_at(i))
     }
 
+    /// Live-position iteration for a by-reference `foreach` (Zend's hash
+    /// iterator): the number of slots (live or tombstoned), the first live slot
+    /// at or after `start` with its key, and the slot holding `key`.
+    pub fn slot_count(&self) -> usize {
+        self.slots_len()
+    }
+
+    pub fn live_from(&self, start: usize) -> Option<(usize, Key)> {
+        let i = (start..self.slots_len()).find(|&i| self.live_at(i))?;
+        Some((i, match &self.repr {
+            Repr::Packed(_) => Key::Int(i as i64),
+            Repr::Hashed { entries, .. } => entries[i].as_ref().unwrap().0.clone(),
+        }))
+    }
+
+    pub fn pos_of(&self, key: &Key) -> Option<usize> {
+        match &self.repr {
+            Repr::Packed(slots) => match key {
+                Key::Int(i) if *i >= 0 && (*i as usize) < slots.len() && slots[*i as usize].is_some() => Some(*i as usize),
+                _ => None,
+            },
+            Repr::Hashed { entries, index } => index.lookup(key, entries).map(|p| p as usize),
+        }
+    }
+
     /// `current($a)`: the value at the internal pointer, or `None` (PHP `false`).
     pub fn ptr_current(&self) -> Option<Zval> {
         self.cursor_pos().map(|i| match &self.repr {

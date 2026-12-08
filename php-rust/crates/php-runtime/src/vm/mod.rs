@@ -46,7 +46,7 @@ use crate::hir::{
 
 mod arrays;
 mod native_frame;
-mod offset_err; mod key_diag; mod settype_vm;
+mod offset_err; mod key_diag; mod settype_vm; mod iter_ref;
 use offset_err::{illegal_offset, offset_error};
 mod calls;
 // Without `op-census` only the arm/dump stubs and the unit tests use the
@@ -2190,7 +2190,7 @@ fn census_walk_iter(it: &IterState, seen: &mut rustc_hash::FxHashSet<usize>) -> 
             .iter()
             .map(|(k, v)| mc::deep_size(k, seen, 0) + mc::deep_size(v, seen, 0))
             .sum(),
-        IterState::ByRef { keys, .. } => (keys.len() * 32) as u64,
+        IterState::ByRef { .. } => 32,
         IterState::ObjVals { obj, .. } | IterState::ObjRefs { obj, .. } => {
             mc::deep_size(obj, seen, 0)
         }
@@ -2854,7 +2854,7 @@ impl FramePool {
 /// the array.
 enum IterState {
     ByVal { entries: Vec<(Zval, Zval)>, pos: usize },
-    ByRef { source: Slot, keys: Vec<Key>, pos: usize },
+    ByRef { source: Slot, it: iter_ref::RefIter }, // live hash position (Zend's iterator), iter_ref.rs
     /// `foreach` over a plain (non-Traversable) object: fully *live* hash-cursor
     /// semantics (PHP iterates the property table by position) — each step
     /// recomputes the visible entries and yields the first not yet visited, so a
@@ -19610,7 +19610,7 @@ mod tests {
 
     #[test]
     fn foreach_over_non_array_is_empty() {
-        assert_eq!(vm_stdout(b"<?php foreach (null as $v) echo $v; echo 'done';"), b"done");
+        assert_eq!(vm_stdout(b"<?php foreach (@[] as $v) echo $v; foreach ([] as $v) echo $v; echo 'done';"), b"done"); // null warns (foreach() argument must be of type array|object)
     }
 
     #[test]

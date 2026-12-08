@@ -3282,7 +3282,13 @@ impl<'m> super::Vm<'m> {
                         Zval::Object(_) => {
                             IterState::ObjVals { obj: deref.clone(), scope, yielded: Vec::new() }
                         }
-                        _ => IterState::ByVal { entries: snapshot_entries(&iterable), pos: 0 },
+                        Zval::Array(_) | Zval::Closure(_) => IterState::ByVal { entries: snapshot_entries(&iterable), pos: 0 },
+                        other => {
+                            let msg = format!("foreach() argument must be of type array|object, {} given", other.value_name_for_error());
+                            self.diags.push(Diag::Warning(msg));
+                            let line = self.cur_line(top); self.flush_diags(line)?;
+                            IterState::ByVal { entries: Vec::new(), pos: 0 }
+                        }
                     };
                     self.frames[top].iters.push(it_state);
                 }
@@ -3536,8 +3542,12 @@ impl<'m> super::Vm<'m> {
                             continue;
                         }
                     }
-                    let keys = ref_array_keys(&self.frames[top].slots[*source as usize]);
-                    self.frames[top].iters.push(IterState::ByRef { source: *source, keys, pos: 0 });
+                    if !matches!(src, Zval::Array(_)) {
+                        let msg = format!("foreach() argument must be of type array|object, {} given", src.value_name_for_error());
+                        self.diags.push(Diag::Warning(msg));
+                        let line = self.cur_line(top); self.flush_diags(line)?;
+                    }
+                    self.frames[top].iters.push(IterState::ByRef { source: *source, it: Default::default() });
                 }
                 Op::IterNextRef { value, key, end } => {
                     // A plain-object by-ref foreach: bind `$v` to the property's
@@ -3619,23 +3629,17 @@ impl<'m> super::Vm<'m> {
                         continue;
                     }
                     let next = {
-                        let it = self.frames[top].iters.last_mut().expect("IterNextRef without iterator");
-                        let IterState::ByRef { source, keys, pos } = it else {
+                        let fr = &mut self.frames[top];
+                        let Some(IterState::ByRef { source, it }) = fr.iters.last_mut() else {
                             unreachable!("IterNextRef on a by-value iterator");
                         };
-                        if *pos >= keys.len() {
-                            None
-                        } else {
-                            let k = keys[*pos].clone();
-                            let src = *source;
-                            *pos += 1;
-                            Some((src, k))
-                        }
+                        it.step(&fr.slots[*source as usize]).map(|k| (*source, k))
                     };
                     match next {
                         None => self.frames[top].ip = *end as usize,
                         Some((src, k)) => {
                             let cell = elem_cell(&mut self.frames[top].slots[src as usize], &k);
+                            if let Some(IterState::ByRef { it, .. }) = self.frames[top].iters.last_mut() { it.cell = Rc::downgrade(&cell); }
                             if let Some(ks) = key {
                                 store_slot(&mut self.frames[top].slots[*ks as usize], key_to_zval(&k));
                             }
