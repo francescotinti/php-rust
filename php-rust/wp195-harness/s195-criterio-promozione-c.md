@@ -435,3 +435,13 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
   cattura automatica di `fn` restano mute. Costo annotato: un test in più per cattura per valore in `MakeClosure`.
 - Esito pin G22 `ddcbb901760b7af4`: batteria rc 0; sonde 2028, 0 morsi contro s192 e 0 contro G21 (uguali
   all'oracolo 168.100 → 168.117); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle (erano 3).
+- Cura 37 (forma 68) — residuo dichiarato della forma 66 misurato e curato. Criterio scritto prima delle cifre, uguale
+  a PHP 8.5.7 su: una variabile semplice usata come indice (o nome dinamico di proprietà) di un bersaglio di scrittura
+  (`$a[$i] = $i++`, `$a[$i][$j] OP= …`, `$o->$p = …`, `$o->a[$i] = …`, `A::$s[$i] = …`, ArrayObject, offset di
+  stringa) e come chiave di un letterale (`[$i => $i++]`) è letta quando la scrittura GIRA, dopo il lato destro; ogni
+  altra espressione d'indice resta valutata prima, nell'ordine. Residui dichiarati: `$a[$i] ??= $i++` (Zend legge
+  l'indice due volte); la BASE variabile di `$v->p = ($v = …)`; base `f()[…]`; l'avviso 8.5 «Using null as an array
+  offset» fuori dai cammini RMW (cura successiva). Costo annotato: due op (parcheggio e ripresa del lato destro) più
+  un azzeramento per ogni scrittura con indice variabile e lato destro non banale.
+- Esito pin G23 `b8aa158056869f54`: batteria rc 0; sonde 2031, 0 morsi contro s192 e 0 contro G22 (uguali
+  all'oracolo 168.133 → 168.170); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle.

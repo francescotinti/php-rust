@@ -472,6 +472,11 @@ impl<'a> super::FnCompiler<'a> {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_place(p, rhs));
         }
+        if let Some((p, r, n)) = self.late_keys(place, rhs)? {
+            let done = self.assign_place(&p, &r);
+            self.late_keys_end(n);
+            return done;
+        }
         if let Some((class, name)) = static_place_parts(&place.base) {
             return self.static_prop_rmw(&class, &name, &place.steps, true, |s, p| {
                 s.assign_place(p, rhs)
@@ -987,6 +992,53 @@ impl<'a> super::FnCompiler<'a> {
             && !matches!(b.kind, ExprKind::Var(_) | ExprKind::Null { .. } | ExprKind::Bool { .. } | ExprKind::Int { .. } | ExprKind::Float { .. } | ExprKind::Str { .. })
     }
 
+    /// A write target whose index (or dynamic property name) is a plain variable: Zend reads that variable when the
+    /// write RUNS, after the right side (`$a[$i] = $i++` writes `$a[1]`). Every other index expression keeps its
+    /// place before the right side, parked in a temporary; the right side is parked too, and the target is compiled
+    /// again over the temporaries. Returns the rewritten target, the parked right side and the temporaries taken.
+    fn late_keys(&mut self, place: &Place, rhs: &Expr) -> R<Option<(Place, Expr, u32)>> {
+        let late = |s: &PlaceStep| matches!(s, PlaceStep::Index(k) | PlaceStep::PropDyn(k) if Self::left_read_late(k, rhs));
+        if matches!(place.base, PlaceBase::Value(_)) || !place.steps.iter().any(late) {
+            return Ok(None);
+        }
+        let (mut p, mut n) = (place.clone(), 0);
+        for s in &mut p.steps {
+            if let PlaceStep::Index(k) | PlaceStep::PropDyn(k) = s {
+                if Self::left_read_late(&Expr { line: k.line, kind: ExprKind::Var(0) }, k) {
+                    let t = self.alloc_temp();
+                    self.expr(k)?;
+                    self.emit(Op::StoreSlot(t));
+                    *k = Expr { line: k.line, kind: ExprKind::Var(t) };
+                    n += 1;
+                }
+            }
+        }
+        let t = self.alloc_temp();
+        self.expr(rhs)?;
+        self.emit(Op::StoreSlot(t));
+        Ok(Some((p, Expr { line: rhs.line, kind: ExprKind::Var(t) }, n + 1)))
+    }
+
+    /// The temporaries of [`Self::late_keys`] let go of what they held (the last `n` taken).
+    fn late_keys_end(&mut self, n: u32) {
+        for _ in 0..n {
+            self.free_temp();
+            let (t, k) = (self.n_locals + self.n_temps_cur, self.konst(Const::Null));
+            self.emit(Op::PushConst(k));
+            self.emit(Op::StoreSlot(t));
+        }
+    }
+
+    /// The value of a keyed array-literal element; a plain variable as its key is read after it (`[$i => $i++]`).
+    pub(super) fn keyed_value(&mut self, key: Option<&Expr>, value: &Expr) -> R<()> {
+        self.expr(value)?;
+        if let Some(k) = key.filter(|k| Self::left_read_late(k, value)) {
+            self.expr(k)?;
+            self.emit(Op::Swap);
+        }
+        Ok(())
+    }
+
     /// The value of a `yield`. In a by-reference generator (`function &g()`) a variable is yielded as a reference to
     /// it — created when it is not there, without a word; anything else raises the notice and goes by value.
     pub(super) fn yield_value(&mut self, v: &Expr) -> R<()> {
@@ -1077,6 +1129,11 @@ impl<'a> super::FnCompiler<'a> {
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_op_place(op, p, rhs));
+        }
+        if let Some((p, r, n)) = self.late_keys(place, rhs)? {
+            let done = self.assign_op_place(op, &p, &r);
+            self.late_keys_end(n);
+            return done;
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
             return self.static_prop_rmw(&class, &name, &place.steps, true, |s, p| {

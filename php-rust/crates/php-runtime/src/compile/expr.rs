@@ -269,7 +269,7 @@ impl<'a> super::FnCompiler<'a> {
                         self.emit(Op::ArrayAppendSpread);
                         continue;
                     }
-                    if let Some(k) = &el.key {
+                    if let Some(k) = el.key.as_ref().filter(|k| el.by_ref || !Self::left_read_late(k, &el.value)) {
                         self.expr(k)?;
                     }
                     // A by-reference element (`['k' => &$v]`) pushes a *reference*
@@ -292,7 +292,7 @@ impl<'a> super::FnCompiler<'a> {
                             let (base, steps) = self.field_path(&place)?;
                             self.emit(Op::MakeRef { base, steps: steps.into() });
                         }
-                        _ => self.expr(&el.value)?,
+                        _ => self.keyed_value(el.key.as_ref(), &el.value)?,
                     }
                     if el.key.is_some() {
                         self.emit(Op::ArrayInsert);
