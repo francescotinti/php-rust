@@ -45,7 +45,11 @@ impl<'f> Lowerer<'f> {
         if let Expression::Parenthesized(p) = e {
             return self.lower_expr(p.expression);
         }
-
+        if let Some(b) = low_prec::tail_low(e) { // (`print 'x' and 0` is `(print 'x') and 0`: see lower/low_prec)
+            let (line, l) = (self.line_of(e.span()), low_prec::with_cut(b, || self.lower_expr(e))?);
+            let (l, r) = (Box::new(l), Box::new(self.lower_expr(b.rhs)?));
+            return Ok(Expr { line, kind: match b.operator { BinaryOperator::LowAnd(_) => ExprKind::And(l, r), BinaryOperator::LowOr(_) => ExprKind::Or(l, r), _ => ExprKind::Xor(l, r) } });
+        }
         let line = self.line_of(e.span());
         let kind = match e {
             Expression::Literal(lit) => self.lower_literal(lit, line)?,
@@ -363,17 +367,15 @@ impl<'f> Lowerer<'f> {
                     Yield::Value(v) => ExprKind::Yield {
                         key: None,
                         value: match &v.value {
-                            Some(e) => Some(Box::new(self.lower_expr(e)?)),
+                            Some(e) => Some(Box::new(self.lower_expr(low_prec::eff(e))?)),
                             None => None,
                         },
                     },
                     Yield::Pair(p) => ExprKind::Yield {
                         key: Some(Box::new(self.lower_expr(p.key)?)),
-                        value: Some(Box::new(self.lower_expr(p.value)?)),
+                        value: Some(Box::new(self.lower_expr(low_prec::eff(p.value))?)),
                     },
-                    Yield::From(fr) => {
-                        ExprKind::YieldFrom(Box::new(self.lower_expr(fr.iterator)?))
-                    }
+                    Yield::From(fr) => ExprKind::YieldFrom(Box::new(self.lower_expr(low_prec::eff(fr.iterator))?)),
                 };
                 self.fn_saw_yield = true;
                 kind
@@ -544,7 +546,7 @@ impl<'f> Lowerer<'f> {
                     }
                 },
                 // `print expr` — an expression that emits then yields int(1).
-                Construct::Print(p) => ExprKind::Print(Box::new(self.lower_expr(p.value)?)),
+                Construct::Print(p) => ExprKind::Print(Box::new(self.lower_expr(low_prec::eff(p.value))?)),
                 // `exit`/`die [arg]` — `die` is an exact alias of `exit`. Both
                 // take an optional single positional argument.
                 Construct::Exit(e) => {
@@ -1013,12 +1015,9 @@ impl<'f> Lowerer<'f> {
         {
             if let Some(Argument::Positional(p)) = fc.argument_list.arguments.first() {
                 if p.ellipsis.is_none() {
-                    let sp = p.value.span();
-                    let src =
-                        &self.file.contents[sp.start.offset as usize..sp.end.offset as usize];
-                    let mut desc = b"assert(".to_vec();
-                    desc.extend_from_slice(src);
-                    desc.push(b')');
+                    // (Zend prints the AST back; a node the exporter does not cover keeps the source text)
+                    let (sp, src) = (p.value.span(), &self.file.contents[..]);
+                    let desc = ast_export::export_assert(p.value, src).unwrap_or_else(|| [&b"assert("[..], &src[sp.start.offset as usize..sp.end.offset as usize], b")"].concat());
                     args.push(Expr {
                         kind: ExprKind::Str(desc.into_boxed_slice()),
                         line,

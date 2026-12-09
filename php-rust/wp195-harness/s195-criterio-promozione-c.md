@@ -709,3 +709,26 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (matrice propria 8.3
   utente (`isInternal()` falso); un `__clone_fn` dell'utente verrebbe rinominato.
 - **Esito G37** (`bb64ee4e486a9427`): batteria rc 0; sonde G36→G37 0 morsi (170.107 → 170.145); contro s192 0 morsi;
   cartelle fuzz 0 morsi di blocco; perdite 0; nessun nome nuovo del corpus in enum, attributes, clone, closures, constants.
+- CI di `4ff805b7` (forma 82): extra 5 (i noti), mancanti 181.
+
+### Cura 54 (forma 83) — messaggio di `assert()` come ristampa dell'AST; `print`/`yield` contro `and`/`or`/`xor`
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin. Nato dall'istruttoria dei 5 nomi skip→fail del corpus.
+- **Radice (a)**: il messaggio di un `assert()` fallito riportava il TESTO sorgente; Zend ristampa l'AST
+  (`zend_ast_export`): `assert($a==1)` → «assert($a == 1)», `array(1,2)` → `[1, 2]`, `"x"` → `'x'`, `or` → `||`,
+  parentesi rifatte dalle priorità, concatenazioni di letterali fuse, interi fuori scala come float. Nuovo
+  `lower/ast_export.rs` (espressioni): un nodo non coperto fa ripiegare sul testo sorgente.
+- **Radice (b)**, scoperta scrivendo (a): il parser consegna `print 'x' and 0` come `print ('x' and 0)` — non
+  stampava `x`; idem `yield 1 and 2`, `yield from [1] and 0` (Fatal «only with arrays and Traversables, bool
+  given»), `$x = print 'e' and print 'f'`, `!print 'm' and 1`. Nuovo `lower/low_prec.rs`: il binario basso
+  trovato come operando non parentesizzato di un `print`/`yield` in coda viene tagliato e ricostruito attorno
+  all'espressione intera, rispettando la precedenza fra `or` < `xor` < `and`.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G37 e contro s192, «uguali all'oracolo» non scende; denti
+  verdi (63 espressioni + 2 matrici di precedenza); nessun nome nuovo in assert, generators, arrow_functions.
+- **Costo annotato**: `tail_low` gira a ogni `lower_expr` (un match sul tipo del nodo): solo a compilazione.
+- **Residui dichiarati**: corpi di closure e classi anonime dentro `assert()` (serve lo stampatore delle
+  istruzioni: i 3 nomi `expect_015`, `expect_020`, `cast_to_void_ast` restano), heredoc/nowdoc e backtick dentro
+  `assert()` (testo sorgente); `(void)` accettato in posizione di espressione (Zend: ParseError). Scoperto e NON
+  curato qui: una chiamata con argomenti nominati verso una funzione definita in un'ALTRA unità (`eval`,
+  `include`) non compila («unsupported builtin call with named arguments»; in `eval` muore in silenzio) → forma 84.
+- **Esito G38** `cb23b8f2691e3424`: batteria rc 0; sonde contro G37 0 morsi (170.166 → 170.242 uguali all'oracolo);
+  contro s192 0 morsi (98.923 → 170.242); blocchi 0, leaks 0. Criterio soddisfatto.
