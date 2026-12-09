@@ -393,8 +393,8 @@ pub fn settype(var: &mut Zval, args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
     })?;
     let lc = convert::to_zstr(ty, ctx.diags).as_bytes().to_ascii_lowercase();
     let new = match lc.as_slice() {
-        b"int" | b"integer" => Zval::Long(convert::to_long_cast(var, ctx.diags)),
-        b"float" | b"double" => Zval::Double(convert::to_double(var)),
+        b"int" | b"integer" => { convert::object_num_warn(var, "int", ctx.diags); Zval::Long(convert::to_long_cast(var, ctx.diags)) }
+        b"float" | b"double" => { convert::object_num_warn(var, "float", ctx.diags); Zval::Double(convert::to_double(var)) }
         b"string" => Zval::Str(convert::to_zstr_cast(var, ctx.diags)),
         b"bool" | b"boolean" => Zval::Bool(convert::to_bool(var, ctx.diags)),
         b"array" => match var.deref_clone() {

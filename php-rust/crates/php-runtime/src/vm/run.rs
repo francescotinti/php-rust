@@ -2667,7 +2667,7 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.push(v);
                         continue;
                     }
-                    let v = self.read_dim_is(&base, &key); self.frames[top].stack.push(v);
+                    let v = self.read_dim_is(&base, &key)?; self.frames[top].stack.push(v);
                 }
                 Op::AssignPath { base, nkeys, append } => {
                     if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top) { continue; } // S-194 P2
@@ -6706,10 +6706,12 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.push(Zval::Bool(set));
                         continue;
                     }
+                    super::obj_dim::clear();
                     let set = matches!(
                         self.field_value(*base, top, &steps, keys),
                         Some(v) if !matches!(v, Zval::Null | Zval::Undef)
                     );
+                    self.obj_dim_check()?;
                     self.frames[top].stack.push(Zval::Bool(set));
                 }
                 Op::FieldEmpty { base, steps } => {
@@ -6763,12 +6765,14 @@ impl<'m> super::Vm<'m> {
                     }
                     // empty == !isset || !truthy(value): an unreachable/null leaf is
                     // empty; otherwise test the value's boolean.
+                    super::obj_dim::clear();
                     let empty = match self.field_value(*base, top, &steps, keys) {
                         Some(v) if !matches!(v, Zval::Null | Zval::Undef) => {
                             !convert::to_bool(&v, &mut self.diags)
                         }
                         _ => true,
                     };
+                    self.obj_dim_check()?;
                     self.frames[top].stack.push(Zval::Bool(empty));
                 }
                 Op::FieldUnset { base, steps } => {
@@ -7561,7 +7565,7 @@ impl<'m> super::Vm<'m> {
                     }
                 }
             }
-            let nn = super::null_offset::has_null(&keys); let cell = {
+            let nn = super::null_offset::has_null(&keys); super::obj_dim::clear(); let cell = {
                 let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                 if let Some(mut root) = lazy_root {
                     field_cell(&mut root, &steps, &mut keys.into_iter(), fs)?
@@ -7573,7 +7577,7 @@ impl<'m> super::Vm<'m> {
                         field_cell(base_cell, &steps, &mut keys.into_iter(), fs)?
                     }
                 }
-            }; if nn { self.null_offsets(); }
+            }; if nn { self.null_offsets(); } self.obj_dim_check()?;
             // A reference to a *typed* property keeps enforcing its type
             // on writes through the alias (PHP's typed references).
             match &steps[..] {

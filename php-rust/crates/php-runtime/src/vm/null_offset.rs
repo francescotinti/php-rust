@@ -48,10 +48,23 @@ impl<'m> Vm<'m> {
     }
 
     /// `$base[$key] ?? …` on a plain value.
-    pub(super) fn read_dim_is(&mut self, base: &Zval, key: &Zval) -> Zval {
+    pub(super) fn read_dim_is(&mut self, base: &Zval, key: &Zval) -> Result<Zval, PhpError> {
+        self.not_array(base)?;
         if matches!(key, Zval::Null) && matches!(base, Zval::Array(_)) {
             self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string()));
         }
-        read_dim_nullable(base, key)
+        Ok(read_dim_nullable(base, key))
+    }
+
+    /// S-195 p.72: `$obj[k]` in a quiet fetch (`isset`, `empty`, `??`) on an object that is not ArrayAccess throws like
+    /// the plain read: Zend has no quiet branch for it.
+    pub(super) fn not_array(&self, base: &Zval) -> Result<(), PhpError> {
+        match base {
+            Zval::Ref(c) => { let v = c.borrow().clone(); self.not_array(&v) }
+            Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) if self.as_arrayaccess(base).is_none() => {
+                Err(PhpError::Error(format!("Cannot use object of type {} as array", base.type_name_for_error())))
+            }
+            _ => Ok(()),
+        }
     }
 }

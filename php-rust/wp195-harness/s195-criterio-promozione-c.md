@@ -492,3 +492,30 @@ Scritto PRIMA delle cifre (09/12).
   classe anonima nei messaggi (`class@anonymous\0percorso`: Zend tronca al NUL) — famiglia successiva.
 - Esito pin G26 `4629742306dbe3d8`: batteria rc 0; sonde 2041, 0 morsi contro s192 e 0 contro G25 (uguali
   all'oracolo 168.335 → 169.388); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 53 cartelle; perdite 0.
+- CI di `f4ecdccf` (forma 71): extra 4, mancanti 139. `flexible-heredoc-complex-test4` è tornato a passare. I quattro
+  nomi in più sono tutti test che prima erano SALTATI per costrutto non supportato e ora girano fino a un vuoto
+  vecchio: `expect_015`/`expect_020` (ristampa dell'AST di `assert`), `gh20435_2` (la traccia non scrive il nome di
+  un argomento con nome raccolto dal variadico: `__invoke(bar: 'bar')`), `trampoline_closure_named_arguments`
+  (Reflection sui parametri della closure-trampolino di `__callStatic`). Nessun pass→fail.
+
+### Cura 43 (forma 72) — un oggetto usato come array o come numero
+Scritto PRIMA delle cifre (09/12). Trovata dalla matrice propria (REGOLE §7) partendo dai nomi delle classi anonime.
+- **Radici, preesistenti su ogni pin (valore sbagliato in silenzio)**: (1) `$obj[k]` in LETTURA su un oggetto non
+  ArrayAccess dava null / «non impostato»: Zend lancia «Cannot use object of type X as array» in lettura piena,
+  `isset`, `empty`, `??`, cammini annidati, cammini di proprietà (`$this->o['k']`), presa per riferimento. (2) Un
+  oggetto contro un intero o un float: `(int)$o`, `(float)$o`, `intval`, `floatval`, `settype` e i confronti
+  (`==`, `<`, `<=>`, …) leggono l'oggetto come 1 con l'avviso «Object of class X could not be converted to
+  int|float»; phpr non avvisava e nei confronti rispondeva falso. Un enum resta incomparabile e muto; oggetto contro
+  array: l'oggetto è il maggiore.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G26 e contro s192, «uguali all'oracolo» non scende; i quattro
+  denti nuovi verdi; ArrayObject, SplFixedArray, SplObjectStorage, WeakMap, ArrayIterator, SplDoublyLinkedList e
+  ArrayAccess utente invariati (righe 22–27 e 37 di `r58_of`).
+- **Residui dichiarati**: l'avviso manca quando il confronto avviene dentro un builtin o dentro un array
+  (`max`, `min`, `sort`, `in_array`, `array_search`, `[$o] == [1]`: il valore è ora giusto, l'avviso no);
+  `sprintf('%d', $o)` lancia invece di avvisare; `SimpleXMLElement == 5`; `isset($fixed[i])` su elemento null di
+  SplFixedArray; **riferimento a un elemento di un oggetto ArrayAccess** (`$x = &$aa['k']`, `f($aa['k'])` con
+  parametro per riferimento, anche su ArrayObject): il riferimento resta staccato e la scrittura si perde, su ogni
+  pin — famiglia successiva; nomi delle classi anonime nei messaggi — famiglia successiva. Costo annotato: due
+  test di tag in più sui confronti generici, una scrittura TLS per `isset`/`empty` di campo sul cammino generico.
+- Esito pin G27 `a88798607f49c69f`: batteria rc 0; sonde 2045, 0 morsi contro s192 e 0 contro G26 (uguali
+  all'oracolo 169.419 → 169.493); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 53 cartelle; perdite 0.

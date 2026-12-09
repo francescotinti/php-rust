@@ -818,6 +818,7 @@ pub(crate) fn intval(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             return Ok(Zval::Long(intval_base(s.as_bytes(), base)));
         }
     }
+    convert::object_num_warn(v, "int", ctx.diags);
     Ok(Zval::Long(convert::to_long_cast(v, ctx.diags)))
 }
 
@@ -876,7 +877,8 @@ fn intval_base(s: &[u8], base: i64) -> i64 {
     }
     if neg { acc.wrapping_neg() } else { acc }
 }
-pub(crate) fn floatval(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+pub(crate) fn floatval(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    convert::object_num_warn(arg1(args, "floatval")?, "float", ctx.diags);
     Ok(Zval::Double(convert::to_double(arg1(args, "floatval")?)))
 }
 pub(crate) fn strval(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {

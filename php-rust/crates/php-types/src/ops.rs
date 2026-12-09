@@ -561,12 +561,42 @@ pub fn compare(a: &Zval, b: &Zval) -> i32 {
 }
 
 
+fn objectish(v: &Zval) -> bool {
+    matches!(v, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_))
+}
+
+/// S-195 p.72 — zend_std_compare_objects with ONE object operand: against an int or a float the object reads as the
+/// number 1 (the warning is the VM's, [`object_number_operands`]); against an array it is simply the greater; an enum
+/// case is uncomparable. `Some`: the verdict; `None`: go on with the (possibly rewritten) operands.
+#[cold]
+#[inline(never)]
+fn object_scalar_pair(a: &mut Zval, b: &mut Zval) -> Option<i32> {
+    let lhs = objectish(a);
+    let (o, v) = if lhs { (&mut *a, &*b) } else { (&mut *b, &*a) };
+    if matches!(&*o, Zval::Object(x) if x.borrow().info.is_enum_case) {
+        return matches!(v, Zval::Long(_) | Zval::Double(_) | Zval::Array(_) | Zval::Str(_)).then_some(1);
+    }
+    match v {
+        Zval::Array(_) => Some(if lhs { 1 } else { -1 }),
+        Zval::Long(_) | Zval::Double(_) if crate::convert::object_num_warn(o, "int", &mut Diags::new()) => {
+            *o = if matches!(v, Zval::Long(_)) { Zval::Long(1) } else { Zval::Double(1.0) };
+            None
+        }
+        _ => None,
+    }
+}
+
 /// [`compare`] with the recursion guard of [`cmp_protect`] propagated.
 fn compare_r(a: &Zval, b: &Zval) -> Result<i32, NestingTooDeep> {
     // Follow references up front (D-R11): the rest of the routine, and the
     // recursive `compare_arrays` call, then only ever see plain values.
     let mut oa = a.deref_clone();
     let mut ob = b.deref_clone();
+    if objectish(&oa) != objectish(&ob) {
+        if let Some(r) = object_scalar_pair(&mut oa, &mut ob) {
+            return Ok(r);
+        }
+    }
     let mut converted = false;
     loop {
         match (&oa, &ob) {
@@ -959,6 +989,27 @@ fn cmp_protect<T>(left: &Rc<T>) -> Result<CmpGuard, NestingTooDeep> {
         s.push(key);
         Ok(CmpGuard)
     })
+}
+
+/// S-195 p.72: an object compared with an int or a float is read as the number 1 of that type, under the warning of
+/// [`crate::convert::object_num_warn`]. `None`: not such a pair.
+#[cold]
+#[inline(never)]
+pub fn object_number_operands(a: &Zval, b: &Zval, d: &mut Diags) -> Option<(Zval, Zval)> {
+    let (a, b) = (a.deref_clone(), b.deref_clone());
+    if [&a, &b].iter().any(|v| matches!(v, Zval::Object(x) if x.borrow().info.is_enum_case)) {
+        return None; // (uncomparable, and silent)
+    }
+    let one = |n: &Zval| match n {
+        Zval::Long(_) => Some((Zval::Long(1), "int")),
+        Zval::Double(_) => Some((Zval::Double(1.0), "float")),
+        _ => None,
+    };
+    if let Some((x, ty)) = one(&b) {
+        return crate::convert::object_num_warn(&a, ty, d).then(|| (x, b));
+    }
+    let (x, ty) = one(&a)?;
+    crate::convert::object_num_warn(&b, ty, d).then(|| (a, x))
 }
 
 /// `==` for the VM: the recursion guard surfaces as the catchable `Error`.

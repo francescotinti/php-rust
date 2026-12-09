@@ -170,6 +170,28 @@ pub fn to_long_cast(v: &Zval, diags: &mut Diags) -> i64 {
     }
 }
 
+/// S-195 p.72: an object has no number: `(int)$o`, `(float)$o`, `intval($o)` and `$o == 1` read it as 1 and warn
+/// (zend_std_cast_object_tostring's failure branch). `ty` is "int" or "float". Classes with a cast or compare handler
+/// of their own are left to their callers. Returns whether `v` was such an object.
+pub fn object_num_warn(v: &Zval, ty: &str, diags: &mut Diags) -> bool {
+    let class = match v {
+        Zval::Ref(c) => return object_num_warn(&c.borrow(), ty, diags),
+        Zval::Object(o) => {
+            let o = o.borrow();
+            let n = o.class_name.as_bytes();
+            if n == b"GMP" || n == b"BcMath\\Number" || n == b"SimpleXMLElement" {
+                return false;
+            }
+            String::from_utf8_lossy(n).into_owned()
+        }
+        Zval::Closure(_) => "Closure".to_string(),
+        Zval::Generator(_) => "Generator".to_string(),
+        _ => return false,
+    };
+    diags.push(Diag::Warning(format!("Object of class {class} could not be converted to {ty}")));
+    true
+}
+
 /// zval_get_double semantics (silent).
 pub fn to_double(v: &Zval) -> f64 {
     match v {

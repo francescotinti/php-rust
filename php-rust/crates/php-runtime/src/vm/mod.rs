@@ -80,7 +80,8 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
+mod obj_dim; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -14058,6 +14059,7 @@ impl<'m> Vm<'m> {
                 SilentOut::Verdict(b) => return Ok(DimIsLeaf::Verdict(b)),
                 SilentOut::Object(obj, at) => {
                     if !self.object_implements(&obj, b"arrayaccess") {
+                        self.not_array(&obj)?;
                         return Ok(DimIsLeaf::Missing);
                     }
                     if at + 1 == keys.len() {
@@ -17970,6 +17972,9 @@ fn field_walk(
         }
         FieldStep::Index => {
             let key = keys.next().expect("ref index key");
+            if matches!(target, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+                obj_dim::note(target); // (the caller throws unless it is ArrayAccess)
+            }
             let Some(k) = null_offset::key_is(&key) else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
             };
@@ -18546,6 +18551,9 @@ fn unstringable(v: &Zval) -> Option<String> {
 
 fn apply_binop(op: BinOp, a: &Zval, b: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
     use BinOp::*;
+    if matches!(op, Eq | NotEq | Lt | Le | Gt | Ge | Spaceship) && (is_objectish(a) || is_objectish(b)) {
+        if let Some((x, y)) = ops::object_number_operands(a, b, d) { return apply_binop(op, &x, &y, d); }
+    }
     Ok(match op {
         Add => ops::add(a, b, d)?,
         Sub => ops::sub(a, b, d)?,
@@ -18688,10 +18696,14 @@ fn apply_unop(op: UnOp, a: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
     })
 }
 
+fn is_objectish(v: &Zval) -> bool {
+    matches!(v, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) | Zval::Ref(_))
+}
+
 fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
     match kind {
-        CastKind::Int => Zval::Long(convert::to_long_cast(a, d)),
-        CastKind::Float => Zval::Double(convert::to_double(a)),
+        CastKind::Int => { convert::object_num_warn(a, "int", d); Zval::Long(convert::to_long_cast(a, d)) }
+        CastKind::Float => { convert::object_num_warn(a, "float", d); Zval::Double(convert::to_double(a)) }
         CastKind::String => Zval::Str(convert::to_zstr_cast(a, d)),
         CastKind::Bool => Zval::Bool(convert::to_bool(a, d)),
         // `(array)`: an array passes through, null/unset → empty, an object's

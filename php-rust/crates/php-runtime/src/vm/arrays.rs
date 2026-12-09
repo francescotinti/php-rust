@@ -74,7 +74,7 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
             }),
         },
         Some((k, rest)) => match cell {
-            Zval::Object(_) => SilentOut::Object(cell.clone(), depth),
+            Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) => SilentOut::Object(cell.clone(), depth),
             Zval::Array(a) => match super::null_offset::key_is(k).and_then(|key| a.get(&key)) {
                 Some(child) => silent_walk(child, rest, depth + 1, mode),
                 None => SilentOut::Missing,
@@ -691,6 +691,7 @@ pub(super) fn field_get(cell: &Zval, steps: &[FieldStep], keys: &mut std::vec::I
                     Zval::Str(s) if rest.is_empty() => {
                         string_offset(s, &key).map(|byte| Zval::Str(PhpStr::new(vec![byte])))
                     }
+                    Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) => { super::obj_dim::note(cell); None }
                     _ => None,
                 }
             }
@@ -1085,6 +1086,7 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
                 Ok(Zval::Str(PhpStr::new(vec![s.as_bytes()[idx as usize]])))
             }
         }
+        Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) => super::list_scalar::fetch(base, diags), // not ArrayAccess: throws
         _ => Ok(read_dim(base, key)),
     }
 }
