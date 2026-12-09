@@ -1853,9 +1853,9 @@ impl<'f> Lowerer<'f> {
         plist: &FunctionLikeParameterList,
         _line: Line,
     ) -> Result<Vec<Param>, LowerError> {
-        // Reset the promoted-parameter accumulator for this parameter list; the
-        // owning `__construct` drains it right after this call (property promotion).
-        self.promoted.clear();
+        // The owning `__construct` drains the promoted parameters right after this call (property promotion)
+        // (collected locally: a closure in a default value lowers its own parameter list — S-195 p.77)
+        let mut promoted = Vec::new();
         let mut params = Vec::new();
         for p in plist.parameters.iter() {
             let by_ref = p.ampersand.is_some();
@@ -1875,7 +1875,7 @@ impl<'f> Lowerer<'f> {
                     Some(list) => self.lower_hooks(list, &pname, _line)?,
                     None => (None, None, true, Vec::new()),
                 };
-                self.promoted.push(PromotedParam {
+                promoted.push(PromotedParam {
                     name: pname,
                     visibility: visibility_of(p.modifiers.iter()),
                     set_visibility: set_visibility_of(p.modifiers.iter()),
@@ -1914,7 +1914,7 @@ impl<'f> Lowerer<'f> {
                 promoted: p.is_promoted_property(),
             });
         }
-        Ok(params)
+        self.promoted = promoted; Ok(params)
     }
 
     /// Lower an anonymous function `function (params) use (...) { body }` into a

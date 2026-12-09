@@ -37,6 +37,28 @@ impl<'f> Lowerer<'f> {
     }
 }
 
+/// A parenthesized intersection inside a union (DNF, 8.2): one member, spelled `(A&B)`.
+pub(super) fn dnf_member(lo: &Lowerer, hint: &Hint) -> Option<crate::hir::ReflectNamed> {
+    match hint {
+        Hint::Parenthesized(p) => dnf_member(lo, p.hint),
+        Hint::Intersection(_) => {
+            let mut members = Vec::new();
+            collect_intersection_members(lo, hint, &mut members);
+            let names: Vec<Vec<u8>> = members.iter().map(|n| n.name.to_vec()).collect();
+            Some(crate::hir::ReflectNamed { name: [&b"("[..], &names.join(&b'&'), b")"].concat().into(), builtin: false })
+        }
+        other => reflect_named(lo, other),
+    }
+}
+
+/// `E_STRICT` (deprecated since 8.4) is read through the hidden `__e_strict()`, which raises the notice.
+pub(super) fn e_strict(name: &[u8], folded: ExprKind) -> ExprKind {
+    match name {
+        b"E_STRICT" => ExprKind::Call { name: b"__e_strict"[..].into(), fallback: None, args: Vec::new(), named: Vec::new() },
+        _ => folded,
+    }
+}
+
 pub(super) fn pipe_rhs(callable: &Expression, line: Line) -> Result<(), LowerError> {
     match callable {
         Expression::ArrowFunction(_) => Err(LowerError::Fatal { message: "Arrow functions on the right hand side of |> must be parenthesized".to_string(), line }),

@@ -495,6 +495,8 @@ class ReflectionNamedType extends ReflectionType {
     public function allowsNull(): bool { return $this->__nullable; }
     public function isBuiltin() { return $this->__builtin; }
     public function __toString(): string {
+        // A DNF member `(A&B)` made nullable is spelled as the union it is.
+        if ($this->__nullable && ($this->__name[0] ?? '') === '(') { return $this->__name . '|null'; }
         $q = ($this->__nullable && $this->__name !== 'mixed' && $this->__name !== 'null') ? '?' : '';
         return $q . $this->__name;
     }

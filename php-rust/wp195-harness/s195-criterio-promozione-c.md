@@ -597,3 +597,19 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (residui dichiarati 
   per ogni lettura di costante di classe (il corpo è `#[cold]`).
 - **Esito G31** (`58b28ce09b5c373f`): batteria rc 0; sonde G30→G31 0 morsi (169.766 → 169.791); contro s192 0 morsi;
   cartelle fuzz 0 morsi di blocco; perdite 0.
+- CI di `acf3f6f9` (forma 76): (extra 5, mancanti 175) / (extra 5, mancanti 175) — expect_015.phpt, expect_020.phpt, gh20435_2.phpt, trampoline_closure_named_arguments.phpt, cast_to_void_ast.phpt.
+
+### Cura 48 (forma 77) — il default `Closure` di un parametro promosso; DNF in Reflection; `E_STRICT`
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (matrice `n8.php`: 11 casi su 24 sbagliati su G31).
+- **Radici**: `__construct(public Closure $c = static function() {…}, …)`: la lista dei parametri della closure
+  azzerava l'accumulatore dei promossi → la proprietà `$c` NON veniva assegnata («Undefined property»), in
+  silenzio; ora l'accumulatore è locale a ogni lista. `(A&B)|null` in Reflection usciva `null` (il membro
+  intersezione veniva scartato); `E_STRICT` non avvertiva («Constant E_STRICT is deprecated since 8.4, the error
+  level was removed»).
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G31 e contro s192, «uguali all'oracolo» non scende; denti verdi.
+- **Residui dichiarati** (dalla stessa matrice, famiglie successive): `Random\Randomizer` e i motori (assenti);
+  `Closure::getCurrent()`; `#[\Deprecated]` su una costante globale; `private(set)` su proprietà STATICA non
+  applicato; costanti di classe tipizzate in Reflection (`getType/hasType`); `isFinal`/`isAbstract` espliciti di
+  ReflectionProperty; `getTypes()` di un'unione DNF dà un tipo nominato per il membro intersezione.
+- **Esito G32** (`f4b3107f5d1b883e`): batteria rc 0; sonde G31→G32 0 morsi (169.810 → 169.823); contro s192 0 morsi;
+  cartelle fuzz 0 morsi di blocco; perdite 0.

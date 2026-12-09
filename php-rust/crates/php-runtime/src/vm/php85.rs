@@ -49,6 +49,14 @@ impl<'m> Vm<'m> {
         res.map(|_| obj)
     }
 
+    /// `E_STRICT` read (see `lower/php85`): the level was removed in 8.4, the constant is deprecated.
+    pub(super) fn ho_e_strict(&mut self) -> Result<Zval, PhpError> {
+        let line = self.cur_line(self.frames.len().saturating_sub(1));
+        self.flush_diags(line)?;
+        self.raise_diagnostic(8192, "Constant E_STRICT is deprecated since 8.4, the error level was removed", line)?;
+        Ok(Zval::Long(2048))
+    }
+
     /// The readonly properties of a fresh copy, by storage key: each may be written once more (`__clone`, clone with).
     /// A private property is stored under its mangled key; its declaration is looked up by the bare name.
     pub(super) fn readonly_grant(&self, o: &Rc<RefCell<Object>>) -> Vec<Box<[u8]>> {

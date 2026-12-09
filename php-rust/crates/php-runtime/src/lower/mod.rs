@@ -3743,6 +3743,7 @@ fn reflect_named(lo: &Lowerer, hint: &Hint) -> Option<crate::hir::ReflectNamed> 
             })
         }
         Hint::Parent(_) => (b"parent", false),
+        Hint::Intersection(_) | Hint::Parenthesized(_) => return php85::dnf_member(lo, hint),
         Hint::Identifier(id) => return Some(ReflectNamed { name: lo.resolve_class(id), builtin: false }),
         _ => return None,
     };
