@@ -651,3 +651,22 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (residuo dichiarato 
   (violazione della regola «mai build e CI concorrenti»): l'esito CI di quel commit va letto con questa riserva.
 - **Esito G34** (`142b7bd63ee13b43`): batteria rc 0; sonde G33→G34 0 morsi (169.842 → 169.924); contro s192 0 morsi;
   cartelle fuzz 0 morsi di blocco; perdite 0. CI di `05967c13` (forma 78): extra 5 (gli stessi), mancanti 180.
+- CI di `f209924b` (forma 79): extra 5 (gli stessi), mancanti 180.
+
+### Cura 51 (forma 80) — `#[\Override]` (metodi 8.3, proprietà 8.5)
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin: trovato dalla matrice propria sulle aree 8.3–8.5.
+- **Radice**: l'attributo era ignorato; una classe con `#[\Override] function nope() {}` senza controparte
+  veniva dichiarata in silenzio. Ora `lower/override_attr.rs` controlla la lista dei membri già appiattita (un
+  metodo di trait è giudicato nella classe che lo usa) contro la catena dei genitori e le interfacce: metodo
+  privato del genitore e costruttore concreto del genitore NON contano; interfacce, enum, classi anonime
+  («class@anonymous::zz()»), metodi astratti propri, proprietà (anche promosse e statiche).
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G34 e contro s192, «uguali all'oracolo» non scende; dente verde.
+- **Residui dichiarati**: genitore dichiarato DOPO il figlio nello stesso file (il controllo resta aperto: nessun
+  Fatal); `#[\Override]` su un hook di proprietà; una classe che usa un trait fallisce alla dichiarazione in
+  Zend (l'output precedente esce), da noi all'abbassamento (non esce). Emersi dalla stessa matrice e NON curati
+  qui: `final` su proprietà (anche promossa) non conservato né applicato, `ReflectionClass::isReadOnly`,
+  `clone` come callable, `#[\Deprecated]` sui casi enum, ini `max_memory_limit`, estensione `Uri\`,
+  `Closure::getCurrent`.
+- **Esito G35** (`22581205e5f8e15f`): batteria rc 0; sonde G34→G35 0 morsi (169.932 → 169.992); contro s192 0 morsi;
+  cartelle fuzz 0 morsi di blocco; perdite 0. Il primo giro del gate di sviluppo aveva 129 morsi su tre sonde:
+  `#[\Override]` su `__toString` (interfaccia implicita `Stringable`) dava un Fatal falso — curato prima del pin.

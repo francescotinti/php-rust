@@ -532,9 +532,8 @@ impl<'f> Lowerer<'f> {
         for member in iface.members.iter() {
             match member {
                 ClassLikeMember::Constant(c) => self.lower_class_const(c, &mut consts, line)?,
-                // Interface methods are signatures only (abstract) — no body to
-                // run, but their names are reported by `get_class_methods` and
-                // their full signatures back the Reflection surface.
+                // Interface methods are signatures only (abstract) — no body to run, but their names are reported
+                // by `get_class_methods` and their full signatures back the Reflection surface.
                 ClassLikeMember::Method(m) => {
                     abstract_methods.push(m.name.value.into());
                     abstract_sigs.push(self.lower_method(m, line, &mut props)?);
@@ -554,6 +553,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
+        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&abstract_sigs, &[]], &props, line)?;
         Ok(ClassDecl {
             file: self.unit_file(),
             name: join_ns(&self.cur_namespace, iface.name.value),
@@ -841,10 +841,9 @@ impl<'f> Lowerer<'f> {
             }
         }
         self.cur_class = saved_cls;
-        // Flatten any `use TraitName;` members into this class (step 21). The
-        // class's own declarations take precedence and come first; trait members
-        // follow, so the instance layout / dump order matches PHP's (own props
-        // before trait props).
+        // Flatten any `use TraitName;` members into this class (step 21). The class's own declarations take
+        // precedence and come first; trait members follow, so the instance layout / dump order matches PHP's
+        // (own props before trait props).
         if !uses.is_empty() {
             let (own_m, own_p, own_s, own_c) =
                 member_name_sets(&methods, &props, &static_props, &consts);
@@ -865,6 +864,7 @@ impl<'f> Lowerer<'f> {
             static_props.extend(t_static);
             consts.extend(t_consts);
         }
+        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &props, line)?;
         // By-ref property-hook validations (PHP 8.4, `zend_inheritance.c` wording
         // verbatim). 1: a *backed* property (own backing, or backing inherited
         // from an ancestor's plain/backed declaration) whose get hook returns by
@@ -1185,12 +1185,10 @@ impl<'f> Lowerer<'f> {
             consts.extend(t_consts);
             // Traits used by an enum cannot contribute (static) properties.
             if !t_props.is_empty() || !t_static.is_empty() {
-                return Err(LowerError::Unsupported {
-                    what: "trait with properties used in enum",
-                    line,
-                });
+                return Err(LowerError::Unsupported { what: "trait with properties used in enum", line });
             }
         }
+        self.check_override(&name, None, &interfaces, [&methods, &[]], &[], line)?;
         let uses_traits: Vec<Box<[u8]>> = uses
             .iter()
             .flat_map(|u| u.trait_names.iter())
