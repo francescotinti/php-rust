@@ -55,6 +55,7 @@ pub(super) fn dnf_member(lo: &Lowerer, hint: &Hint) -> Option<crate::hir::Reflec
 pub(super) fn e_strict(name: &[u8], folded: ExprKind) -> ExprKind {
     match name {
         b"E_STRICT" => ExprKind::Call { name: b"__e_strict"[..].into(), fallback: None, args: Vec::new(), named: Vec::new() },
+        b"MT_RAND_PHP" => ExprKind::Call { name: b"__mt_rand_php"[..].into(), fallback: None, args: Vec::new(), named: Vec::new() },
         _ => folded,
     }
 }

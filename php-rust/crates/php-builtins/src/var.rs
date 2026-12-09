@@ -703,7 +703,23 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
             }
             seen.push(ptr);
             let opaque = php_types::is_opaque_handle_class(obj.class_name.as_bytes());
-            for (k, val) in obj.props.iter() {
+            // `__debugInfo()` (precomputed by the VM, as for var_dump) replaces the property table.
+            let dbg = match ctx.debug_info.get(&obj.id) {
+                Some(Zval::Array(d)) => Some(Rc::clone(d)),
+                _ => None,
+            };
+            for (k, val) in dbg.iter().flat_map(|d| d.iter()) {
+                spaces(out, indent + 4);
+                out.push(b'[');
+                match k {
+                    Key::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
+                    Key::Str(s) => out.extend_from_slice(s.as_bytes()),
+                }
+                out.extend_from_slice(b"] => ");
+                print_r_into(out, &val, indent + 8, ctx, seen);
+                out.push(b'\n');
+            }
+            for (k, val) in obj.props.iter().filter(|_| dbg.is_none()) {
                 if pdo_hidden_prop(k) || opaque {
                     continue;
                 }

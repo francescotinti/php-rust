@@ -7766,7 +7766,11 @@ impl<'m> Vm<'m> {
                         continue;
                     }
                     if resolve_method_runtime(&self.classes, cid, b"__debugInfo").is_some() {
+                        let noted = o.borrow().gc.buffered();
                         let res = self.call_method_sync(v.clone(), b"__debugInfo", Vec::new())?;
+                        // The dump's own call must not leave a release note on the receiver: a buffered child outlives its
+                        // dying parent, and the handles would come back parent-first (ids after `var_dump(new A(new B))`).
+                                if !noted { let b = o.borrow(); if let (true, Some(p)) = (b.gc.buffered(), b.gc.pos()) { b.gc.clear(); self.gc_buf[p] = None; } }
                         if let Zval::Array(a) = &res {
                             for (_, val) in a.iter() {
                                 stack.push(val.clone());
@@ -14956,7 +14960,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args),
-    b"__e_strict" => vm.ho_e_strict(),
+    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args),

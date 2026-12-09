@@ -630,3 +630,24 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (residui dichiarati 
   per scrittura statica; un `is_empty()` per lettura di costante utente.
 - **Esito G33** (`eb692a4a5a29ef1e`): batteria rc 0; sonde G32→G33 0 morsi (169.827 → 169.838); contro s192 0 morsi;
   cartelle fuzz 0 morsi di blocco; perdite 0.
+
+### Cura 50 (forma 79) — `Random\Randomizer` e i motori; `mt_srand(…, MT_RAND_PHP)`; `print_r` e `__debugInfo()`
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (residuo dichiarato della cura 48).
+- **Radici**: l'API a oggetti di ext/random mancava del tutto («Class "Random\Randomizer" not found»). Ora: unità
+  prelude `lower/prelude_random.php` (Randomizer, Engine, CryptoSafeEngine, IntervalBoundary, le tre eccezioni,
+  Mt19937, PcgOneseq128XslRr64, Xoshiro256StarStar, Secure) sopra i builtin `__rng_*` di
+  `php-builtins/src/random_engine.rs` (stati, salti, forma serializzata, riduzione senza bias a 32/64 bit,
+  γ-section di getFloat): sequenze con seme uguali a Zend byte per byte, anche con motore utente. `MT_RAND_MT19937`
+  / `MT_RAND_PHP` non esistevano; `mt_srand($s, MT_RAND_PHP)` ha la variante storica e i due avvisi;
+  `mt_rand` su intervallo a 64 bit componeva le parole al contrario e senza scarto; `rand($max, $min)` scambia;
+  il messaggio di `mt_rand(5, 1)` è quello di Zend. A margine: `print_r` ignorava `__debugInfo()`.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G33 e contro s192, «uguali all'oracolo» non scende; dente verde.
+- **Residui dichiarati**: `pickArrayKeys` su array con buchi nella tabella (il ramo «bucket vuoti» di Zend);
+  `(array)`/Reflection di un motore mostrano la proprietà privata `s`; `constant('MT_RAND_PHP')` non avverte;
+  `print_r(new ArrayObject)` stampa `__storage`; **ordine degli id oggetto dopo `var_dump(new A(new B))` quando B
+  ha `__debugInfo()`** (il figlio resta annotato nel buffer del GC emulato e torna alla lista dopo il padre: id #2
+  dove Zend dà #1 — preesistente, istruito e non curato: tocca `gc_release_child`).
+- **Nota di processo**: le build di sviluppo di questa cura sono partite mentre la CI di `05967c13` girava
+  (violazione della regola «mai build e CI concorrenti»): l'esito CI di quel commit va letto con questa riserva.
+- **Esito G34** (`142b7bd63ee13b43`): batteria rc 0; sonde G33→G34 0 morsi (169.842 → 169.924); contro s192 0 morsi;
+  cartelle fuzz 0 morsi di blocco; perdite 0. CI di `05967c13` (forma 78): extra 5 (gli stessi), mancanti 180.

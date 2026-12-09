@@ -89,6 +89,14 @@ impl<'m> Vm<'m> {
         Ok(Zval::Long(2048))
     }
 
+    /// `MT_RAND_PHP` read (deprecated since 8.3), same route as `E_STRICT`.
+    pub(super) fn ho_mt_rand_php(&mut self) -> Result<Zval, PhpError> {
+        let line = self.cur_line(self.frames.len().saturating_sub(1));
+        self.flush_diags(line)?;
+        self.raise_diagnostic(8192, "Constant MT_RAND_PHP is deprecated since 8.3, as it uses a biased non-standard variant of Mt19937", line)?;
+        Ok(Zval::Long(1))
+    }
+
     /// The readonly properties of a fresh copy, by storage key: each may be written once more (`__clone`, clone with).
     /// A private property is stored under its mangled key; its declaration is looked up by the bare name.
     pub(super) fn readonly_grant(&self, o: &Rc<RefCell<Object>>) -> Vec<Box<[u8]>> {

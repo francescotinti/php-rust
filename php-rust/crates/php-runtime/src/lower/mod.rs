@@ -767,7 +767,7 @@ const PRELUDE_NS_SRC: &[u8] = include_bytes!("prelude_ns.php");
 
 /// The `BcMath\Number` value object (PHP 8.4+): its own namespaced unit,
 /// hoisted alongside `Pdo\Sqlite`. Delegates to the bc* builtins.
-const PRELUDE_BC_SRC: &[u8] = include_bytes!("prelude_bcmath.php");
+const PRELUDE_BC_SRC: &[u8] = concat!(include_str!("prelude_bcmath.php"), include_str!("prelude_random.php")).as_bytes();
 
 /// The `GMP` value object and the `gmp_*` functions (global namespace),
 /// delegating to the `_gmp_*` builtins. Hoisted for both classes AND functions.
@@ -2582,7 +2582,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"E_USER_ERROR" => ExprKind::Int(256),
         b"E_USER_WARNING" => ExprKind::Int(512),
         b"E_USER_NOTICE" => ExprKind::Int(1024),
-        b"E_STRICT" => ExprKind::Int(2048),
+        b"E_STRICT" => ExprKind::Int(2048), b"MT_RAND_MT19937" => ExprKind::Int(0), b"MT_RAND_PHP" => ExprKind::Int(1),
         b"E_RECOVERABLE_ERROR" => ExprKind::Int(4096),
         b"E_DEPRECATED" => ExprKind::Int(8192),
         b"E_USER_DEPRECATED" => ExprKind::Int(16384),

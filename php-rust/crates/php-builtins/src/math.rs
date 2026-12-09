@@ -606,123 +606,102 @@ pub fn is_infinite(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 }
 
 // ---------------------------------------------------------------------------
-// mt_rand / rand — MT19937, faithful to ext/standard/mt_rand.c so a seeded
-// sequence matches PHP byte for byte.
+// mt_rand / rand — the shared MT19937 of ext/random (random.c), so a seeded
+// sequence matches PHP byte for byte. The generator is `random_engine::Mt`.
 // ---------------------------------------------------------------------------
 
-struct Mt19937 {
-    state: [u32; 624],
-    idx: usize,
-}
-
-impl Mt19937 {
-    fn seeded(seed: u32) -> Mt19937 {
-        let mut state = [0u32; 624];
-        state[0] = seed;
-        for i in 1..624 {
-            let prev = state[i - 1];
-            state[i] = (1812433253u32
-                .wrapping_mul(prev ^ (prev >> 30)))
-                .wrapping_add(i as u32);
-        }
-        Mt19937 { state, idx: 624 }
-    }
-
-    fn next(&mut self) -> u32 {
-        if self.idx >= 624 {
-            for i in 0..624 {
-                let y = (self.state[i] & 0x8000_0000) | (self.state[(i + 1) % 624] & 0x7fff_ffff);
-                let mut n = self.state[(i + 397) % 624] ^ (y >> 1);
-                if y & 1 != 0 {
-                    n ^= 0x9908_b0df;
-                }
-                self.state[i] = n;
-            }
-            self.idx = 0;
-        }
-        let mut y = self.state[self.idx];
-        self.idx += 1;
-        y ^= y >> 11;
-        y ^= (y << 7) & 0x9d2c_5680;
-        y ^= (y << 15) & 0xefc6_0000;
-        y ^ (y >> 18)
-    }
-}
+use crate::random_engine::{badscale, reduce as rng_reduce, Mt};
 
 thread_local! {
-    static MT: std::cell::RefCell<Option<Mt19937>> = const { std::cell::RefCell::new(None) };
+    static MT: std::cell::RefCell<Option<Mt>> = const { std::cell::RefCell::new(None) };
 }
 
-fn mt_next() -> u32 {
+fn mt_with<R>(f: impl FnOnce(&mut Mt) -> R) -> R {
     MT.with(|c| {
         let mut m = c.borrow_mut();
         if m.is_none() {
             // Unseeded: seed from the OS, as PHP does on first use.
             let mut b = [0u8; 4];
             let _ = getrandom::getrandom(&mut b);
-            *m = Some(Mt19937::seeded(u32::from_le_bytes(b)));
+            *m = Some(Mt::seeded(u32::from_le_bytes(b), false));
         }
-        m.as_mut().unwrap().next()
+        f(m.as_mut().unwrap())
     })
 }
 
-/// `php_random_range32` verbatim: raw word for the full range, `& (n-1)` for a
-/// power-of-two span, otherwise modulo with redraws above the unbiased limit.
-pub(crate) fn mt_range(umax: u32) -> u32 {
-    let mut result = mt_next();
-    if umax == u32::MAX {
-        return result;
-    }
-    let n = umax.wrapping_add(1); // inclusive span
-    if n & (n - 1) == 0 {
-        return result & (n - 1);
-    }
-    let limit = u32::MAX - (u32::MAX % n) - 1;
-    while result > limit {
-        result = mt_next();
-    }
-    result % n
+fn mt_next() -> u32 {
+    mt_with(|m| m.next())
 }
 
-/// mt_rand() / mt_rand($min, $max); rand() is its alias since PHP 7.1.
+/// `php_random_range32` over the shared generator.
+pub(crate) fn mt_range(umax: u32) -> u32 {
+    loop {
+        if let Some(v) = rng_reduce(false, umax as u64, mt_next() as u64) {
+            return v as u32;
+        }
+    }
+}
+
+/// `php_mt_rand_common`: `php_random_range`, or the legacy scaling under `MT_RAND_PHP`.
+fn mt_common(min: i64, max: i64) -> i64 {
+    if mt_with(|m| m.php) {
+        return badscale(min, max, (mt_next() >> 1) as u64);
+    }
+    let umax = (max as u64).wrapping_sub(min as u64);
+    if umax <= u32::MAX as u64 {
+        return min.wrapping_add(mt_range(umax as u32) as i64);
+    }
+    loop {
+        let wide = mt_next() as u64 | (mt_next() as u64) << 32;
+        if let Some(v) = rng_reduce(true, umax, wide) {
+            return min.wrapping_add(v as i64);
+        }
+    }
+}
+
+/// mt_rand() / mt_rand($min, $max).
 pub fn mt_rand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     if args.is_empty() {
         return Ok(Zval::Long((mt_next() >> 1) as i64));
     }
     let min = to_int_arg(args, 0, "mt_rand", 1, "min")?;
     let max = to_int_arg(args, 1, "mt_rand", 2, "max")?;
-    if min > max {
-        return Err(PhpError::ValueError(format!(
-            "mt_rand(): Argument #1 ($min) must be less than or equal to argument #2 ($max)"
-        )));
+    if max < min {
+        return Err(PhpError::ValueError(
+            "mt_rand(): Argument #2 ($max) must be greater than or equal to argument #1 ($min)".to_string(),
+        ));
     }
-    let umax = (max as i128 - min as i128) as u128;
-    if umax <= u32::MAX as u128 {
-        Ok(Zval::Long(min.wrapping_add(mt_range(umax as u32) as i64)))
-    } else {
-        // 64-bit span: two words, then the same rejection idea via modulo bias
-        // being negligible for PHP's use (ext uses rand_range64 similarly).
-        let wide = ((mt_next() as u64) << 32) | mt_next() as u64;
-        Ok(Zval::Long(min.wrapping_add((wide as u128 % (umax + 1)) as i64)))
-    }
+    Ok(Zval::Long(mt_common(min, max)))
 }
 
-/// mt_srand($seed = unset) / srand: (re)seed the shared MT19937 state.
-pub fn mt_srand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+/// rand() / rand($min, $max): mt_rand, except that a reversed range is swapped.
+pub fn rand(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    if args.is_empty() {
+        return Ok(Zval::Long((mt_next() >> 1) as i64));
+    }
+    let min = to_int_arg(args, 0, "rand", 1, "min")?;
+    let max = to_int_arg(args, 1, "rand", 2, "max")?;
+    Ok(Zval::Long(if max < min { mt_common(max, min) } else { mt_common(min, max) }))
+}
+
+/// mt_srand($seed = null, $mode = MT_RAND_MT19937) / srand: (re)seed the shared MT19937 state.
+pub fn mt_srand(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let php = matches!(args.get(1), Some(Zval::Long(1)));
+    if php {
+        ctx.diags.push(php_types::Diag::Deprecated("The MT_RAND_PHP variant of Mt19937 is deprecated".to_string()));
+    }
     let seed = match args.first() {
-        Some(v) => match v {
-            Zval::Long(n) => *n as u32,
-            Zval::Bool(b) => *b as u32,
-            Zval::Double(d) => *d as i64 as u32,
-            _ => 0,
-        },
-        None => {
+        Some(Zval::Long(n)) => *n as u32,
+        Some(Zval::Bool(b)) => *b as u32,
+        Some(Zval::Double(d)) => *d as i64 as u32,
+        Some(Zval::Null) | None => {
             let mut b = [0u8; 4];
             let _ = getrandom::getrandom(&mut b);
             u32::from_le_bytes(b)
         }
+        Some(_) => 0,
     };
-    MT.with(|c| *c.borrow_mut() = Some(Mt19937::seeded(seed)));
+    MT.with(|c| *c.borrow_mut() = Some(Mt::seeded(seed, php)));
     Ok(Zval::Null)
 }
 
