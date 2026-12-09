@@ -317,6 +317,8 @@ pub struct StaticPropDecl {
     /// Name without the leading `$`.
     pub name: Box<[u8]>,
     pub visibility: Visibility,
+    /// Asymmetric write visibility (`public private(set) static`, PHP 8.5).
+    pub set_visibility: Option<Visibility>,
     pub default: Option<Expr>,
 }
 

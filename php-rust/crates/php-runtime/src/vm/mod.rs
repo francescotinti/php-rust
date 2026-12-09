@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -774,7 +774,7 @@ pub fn vm_new<'m>(
         static_props: HashMap::default(),
         statics: vec![None; module.static_count],
         closure_statics: HashMap::default(),
-        magic_guard: HashSet::default(), const_dep_seen: Default::default(),
+        magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(),
         typed_refs: Vec::new(),
         widen_stash: None, widen_off: false,
         created: Default::default(),
@@ -3282,6 +3282,8 @@ pub struct Vm<'m> {
     magic_guard: HashSet<(u32, MagicKind, Vec<u8>)>,
     /// S-195 p.76: (reading constant-expression thunk, class, constant) already reported by `const_deprecated`.
     const_dep_seen: rustc_hash::FxHashSet<(usize, ClassId, usize)>,
+    /// S-195 p.78: the global constants declared with `#[\Deprecated]`, and the unit holding the attribute.
+    dep_consts: rustc_hash::FxHashMap<Vec<u8>, &'m Module>,
     /// Live reference cells that alias a *typed* property's storage (PHP's
     /// typed-reference sources, narrowed to the cells phpr hands out via
     /// `&$o->typedProp` / by-ref foreach / a `&get` hook returning a typed

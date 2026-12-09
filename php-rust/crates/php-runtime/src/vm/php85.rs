@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Set once any compiled class declares a static property with an asymmetric write visibility: until then the
+/// static write ops skip the check altogether (S-195 p.78).
+pub(crate) static ANY_STATIC_ASET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the
     /// scope of the call; a readonly property may be written once more, as inside `__clone`.
@@ -47,6 +51,34 @@ impl<'m> Vm<'m> {
         }
         o.borrow_mut().clear_readonly_clone_writable();
         res.map(|_| obj)
+    }
+
+    /// The cell of a static property for WRITING: an asymmetric `private(set)` / `protected(set)` (8.5) is checked
+    /// against the scope of frame `top` first.
+    #[inline]
+    pub(super) fn ensure_static_w(&mut self, target: ClassTarget, name: &[u8], top: usize, ip: usize, how: &str) -> Result<Option<Rc<RefCell<Zval>>>, PhpError> {
+        if ANY_STATIC_ASET.load(std::sync::atomic::Ordering::Relaxed) {
+            self.static_set_check(target, name, top, how)?;
+        }
+        self.ensure_static(target, name, top, ip)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn static_set_check(&mut self, target: ClassTarget, name: &[u8], top: usize, how: &str) -> Result<(), PhpError> {
+        let start = self.target_class_id(target, top)?;
+        let Some((decl, idx)) = find_static_prop(&self.classes, start, name) else { return Ok(()) };
+        let entry = &self.classes[decl].static_props[idx];
+        let (cur, Some(set_vis)) = (self.frames[top].class, entry.set_visibility) else { return Ok(()) };
+        if !visible_from(&self.classes, cur, entry.visibility, decl) || visible_from(&self.classes, cur, set_vis, decl) {
+            return Ok(()); // (not readable from here: `ensure_static` reports that; or writable)
+        }
+        let kind = if set_vis == crate::hir::Visibility::Private { "private" } else { "protected" };
+        let scope = match cur {
+            Some(c) => format!("scope {}", String::from_utf8_lossy(&self.classes[c].name)),
+            None => "global scope".to_string(),
+        };
+        Err(PhpError::Error(format!("Cannot {how} {kind}(set) property {}::${} from {scope}", String::from_utf8_lossy(&self.classes[decl].name), String::from_utf8_lossy(name))))
     }
 
     /// `E_STRICT` read (see `lower/php85`): the level was removed in 8.4, the constant is deprecated.

@@ -65,6 +65,9 @@ impl<'f> Lowerer<'f> {
                 // `#[Attr]` on the declaration is shared by every `const A=1, B=2`
                 // item; retain it per constant for ReflectionConstant.
                 let attrs = self.lower_attributes(&node.attribute_lists, line)?;
+                if !attrs.is_empty() && node.items.iter().count() > 1 {
+                    return Err(LowerError::Fatal { message: "Cannot apply attributes to multiple constants at once".to_string(), line });
+                }
                 let mut items = Vec::new();
                 for it in node.items.iter() {
                     let name = join_ns(&self.cur_namespace, it.name.value);

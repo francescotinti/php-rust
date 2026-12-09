@@ -1926,7 +1926,7 @@ pub struct StaticVarDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledStaticProp {
     pub name: Box<[u8]>,
-    pub visibility: Visibility,
+    pub visibility: Visibility, pub set_visibility: Option<Visibility>, // (8.5 asymmetric write visibility: `Vm::ensure_static_w`)
     pub init: StaticInit,
 }
 

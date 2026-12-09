@@ -1595,6 +1595,7 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             ))
                         })?;
+                    if !self.dep_consts.is_empty() { self.global_const_deprecated(top, name, fallback.as_deref())?; }
                     self.frames[top].stack.push(v);
                 }
                 Op::DefineConst { name } => {
@@ -1607,7 +1608,7 @@ impl<'m> super::Vm<'m> {
                             String::from_utf8_lossy(&name)
                         )));
                     } else {
-                        self.constants.insert(name.to_vec(), value);
+                        self.constants.insert(name.to_vec(), value); self.note_dep_const(top, name);
                     }
                 }
                 Op::Pop => {
@@ -6337,7 +6338,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(v);
                 }
                 Op::StaticPropSet { target, name } => {
-                    let cell = match self.ensure_static(*target, &name, top, ip)? {
+                    let cell = match self.ensure_static_w(*target, &name, top, ip, "modify")? {
                         Some(c) => c,
                         None => continue,
                     };
@@ -6348,14 +6349,14 @@ impl<'m> super::Vm<'m> {
                 Op::StaticPropRef { target, name } => {
                     // `$x = &Class::$sp`: the property's storage cell itself,
                     // wrapped as a reference value — the alias is live both ways.
-                    let cell = match self.ensure_static(*target, &name, top, ip)? {
+                    let cell = match self.ensure_static_w(*target, &name, top, ip, "indirectly modify")? {
                         Some(c) => c,
                         None => continue,
                     };
                     self.frames[top].stack.push(Zval::Ref(cell));
                 }
                 Op::StaticPropOpSet { target, name, op } => {
-                    let cell = match self.ensure_static(*target, &name, top, ip)? {
+                    let cell = match self.ensure_static_w(*target, &name, top, ip, "indirectly modify")? {
                         Some(c) => c,
                         None => continue,
                     };
@@ -6370,7 +6371,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::StaticPropIncDec { target, name, inc, pre } => {
-                    let cell = match self.ensure_static(*target, &name, top, ip)? {
+                    let cell = match self.ensure_static_w(*target, &name, top, ip, "indirectly modify")? {
                         Some(c) => c,
                         None => continue,
                     };
@@ -6409,7 +6410,7 @@ impl<'m> super::Vm<'m> {
                         convert::to_zstr_cast(&nameval, &mut self.diags).as_bytes().to_vec().into();
                     let classval = self.frames[top].stack[n - 2].clone();
                     let cid = self.resolve_dynamic_class(&classval)?;
-                    let cell = match self.ensure_static(ClassTarget::Class(cid), &name, top, ip)? {
+                    let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "modify")? {
                         Some(c) => c,
                         None => continue,
                     };
@@ -6435,7 +6436,7 @@ impl<'m> super::Vm<'m> {
                 Op::StaticPropSetDynamic { name } => {
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
                     let cid = self.resolve_dynamic_class(&classval)?;
-                    let cell = match self.ensure_static(ClassTarget::Class(cid), &name, top, ip)? {
+                    let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "modify")? {
                         Some(c) => c,
                         None => continue,
                     };
@@ -6447,7 +6448,7 @@ impl<'m> super::Vm<'m> {
                 Op::StaticPropOpSetDynamic { name, op } => {
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
                     let cid = self.resolve_dynamic_class(&classval)?;
-                    let cell = match self.ensure_static(ClassTarget::Class(cid), &name, top, ip)? {
+                    let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "indirectly modify")? {
                         Some(c) => c,
                         None => continue,
                     };
@@ -6467,7 +6468,7 @@ impl<'m> super::Vm<'m> {
                     // thunk can re-run this op; pop it once the cell is ready.
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
                     let cid = self.resolve_dynamic_class(&classval)?;
-                    let cell = match self.ensure_static(ClassTarget::Class(cid), &name, top, ip)? {
+                    let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "indirectly modify")? {
                         Some(c) => c,
                         None => continue,
                     };

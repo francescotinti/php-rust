@@ -256,7 +256,10 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     ),
                 },
             };
-            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, init }
+            if sp.set_visibility.is_some() {
+                crate::vm::php85::ANY_STATIC_ASET.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, set_visibility: sp.set_visibility, init }
         })
         .collect();
 

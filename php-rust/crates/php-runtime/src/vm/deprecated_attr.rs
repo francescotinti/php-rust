@@ -44,6 +44,33 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// `const NAME = …;` just ran in frame `top`: remember it when the declaration carries `#[\Deprecated]` (8.5).
+    #[inline]
+    pub(super) fn note_dep_const(&mut self, top: usize, name: &[u8]) {
+        let module = self.frames[top].module;
+        if module.const_attributes.get(name).is_some_and(|a| a.iter().any(|a| is_deprecated(&a))) {
+            self.dep_consts.insert(name.to_vec(), module);
+        }
+    }
+
+    /// A global constant was read in frame `top` (`name`, or its global `fallback`).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn global_const_deprecated(&mut self, top: usize, name: &[u8], fallback: Option<&[u8]>) -> Result<(), PhpError> {
+        let hit = if self.constants.contains_key(name) { Some(name) } else { fallback };
+        let Some((key, module)) = hit.and_then(|n| self.dep_consts.get_key_value(n)).map(|(k, m)| (k.clone(), *m)) else { return Ok(()) };
+        let Some(attr) = module.const_attributes.get(&key[..]).and_then(|a| a.iter().find(is_deprecated)) else { return Ok(()) };
+        let line = self.cur_line(top);
+        self.flush_diags(line)?;
+        let baseline = self.frames.len();
+        self.frames.push(Frame::new(&attr.args_thunk, module));
+        let args = self.drive_to_return(baseline)?;
+        let mut msg = format!("Constant {} is deprecated", String::from_utf8_lossy(&key));
+        finish(&mut msg, &args);
+        self.flush_diags(line)?;
+        self.raise_diagnostic(16384, &msg, line)
+    }
+
     #[cold]
     #[inline(never)]
     fn const_deprecated_slow(&mut self, decl: ClassId, idx: usize, top: usize) -> Result<(), PhpError> {
@@ -71,6 +98,10 @@ impl<'m> Vm<'m> {
         self.flush_diags(line)?;
         self.raise_diagnostic(16384, &msg, line)
     }
+}
+
+fn is_deprecated(a: &&crate::bytecode::CompiledAttribute) -> bool {
+    a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Deprecated")
 }
 
 /// ` since X`, `, message` — and an anonymous class named as PHP prints it.

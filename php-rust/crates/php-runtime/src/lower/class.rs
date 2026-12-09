@@ -1328,7 +1328,7 @@ impl<'f> Lowerer<'f> {
             if is_static {
                 static_out.push(crate::hir::StaticPropDecl {
                     name,
-                    visibility,
+                    visibility, set_visibility: set_visibility_of(plain.modifiers.iter()),
                     default,
                 });
             } else {

@@ -613,3 +613,20 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (matrice `n8.php`: 1
   ReflectionProperty; `getTypes()` di un'unione DNF dà un tipo nominato per il membro intersezione.
 - **Esito G32** (`f4b3107f5d1b883e`): batteria rc 0; sonde G31→G32 0 morsi (169.810 → 169.823); contro s192 0 morsi;
   cartelle fuzz 0 morsi di blocco; perdite 0.
+- CI di `3af9baac` (forma 77): extra 5 (gli stessi), mancanti 176.
+
+### Cura 49 (forma 78) — `private(set)` su proprietà statica; `#[\Deprecated]` su costante globale
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (residui dichiarati della cura 48).
+- **Radici**: `public static private(set) int $n` (8.5): la visibilità di scrittura non era nemmeno conservata →
+  `St::$n = 9` da fuori RIUSCIVA in silenzio. Ora le otto op di scrittura statica la controllano («Cannot [indirectly]
+  modify private(set) property St::$n from global scope»), dietro un flag di processo acceso solo se una classe
+  compilata ne dichiara una. `#[\Deprecated] const GC = 5;` (8.5) non avvertiva: la dichiarazione registra la
+  costante e la lettura (`ConstFetch`) avverte «Constant GC is deprecated[ since S][, messaggio]»; gli attributi
+  su `const A = 1, B = 2;` sono il Fatal di Zend.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G32 e contro s192, «uguali all'oracolo» non scende; dente verde.
+- **Residui dichiarati**: `St::$a[] = v` / `unset(St::$a[k])` da fuori dicono «Cannot modify» dove Zend dice
+  «Cannot indirectly modify» (e l'errore arriva dopo la valutazione del lato destro); `constant('GC')` non
+  avverte; il Fatal «Property with asymmetric visibility must have type». Costo annotato: una lettura atomica
+  per scrittura statica; un `is_empty()` per lettura di costante utente.
+- **Esito G33** (`eb692a4a5a29ef1e`): batteria rc 0; sonde G32→G33 0 morsi (169.827 → 169.838); contro s192 0 morsi;
+  cartelle fuzz 0 morsi di blocco; perdite 0.
