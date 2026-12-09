@@ -1880,7 +1880,7 @@ impl<'m> super::Vm<'m> {
         // class's context (the thunk ref is `'m`, so it survives `&mut self`).
         self.class_const_class_autoload(&cname);
         if let Some((decl, idx)) = self.class_const_ref(&cname) {
-            let thunk: &'m Func = &self.classes[decl].consts[idx].func;
+            self.const_deprecated(decl, idx, self.frames.len().saturating_sub(1))?; let thunk: &'m Func = &self.classes[decl].consts[idx].func;
             return self.run_value_thunk(thunk, Some(decl));
         }
         // `constant("Enum::Case")` materialises the case singleton.

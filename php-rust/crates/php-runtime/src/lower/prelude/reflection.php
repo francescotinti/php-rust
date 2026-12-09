@@ -13,15 +13,19 @@ abstract class Reflection {
         // readonly (NOT by bit value).
         if ($modifiers & 64)  { $names[] = 'abstract'; }   // IS_ABSTRACT
         if ($modifiers & 32)  { $names[] = 'final'; }      // IS_FINAL
+        if ($modifiers & 512) { $names[] = 'virtual'; }    // IS_VIRTUAL
         if ($modifiers & 1)   { $names[] = 'public'; }     // IS_PUBLIC
         if ($modifiers & 2)   { $names[] = 'protected'; }  // IS_PROTECTED
         if ($modifiers & 4)   { $names[] = 'private'; }    // IS_PRIVATE
+        if ($modifiers & 2048) { $names[] = 'protected(set)'; }
+        if ($modifiers & 4096) { $names[] = 'private(set)'; }
         if ($modifiers & 16)  { $names[] = 'static'; }     // IS_STATIC
         if ($modifiers & 128) { $names[] = 'readonly'; }   // IS_READONLY
         return $names;
     }
 }
 class ReflectionException extends Exception {}
+enum PropertyHookType: string { case Get = 'get'; case Set = 'set'; }
 // A loaded Zend (C) extension. phpr has no C extensions, so this reflects the
 // bare name it is constructed with: enough for `new ReflectionZendExtension($n)`
 // and its accessors to exist.
@@ -1165,17 +1169,17 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
 }
 class ReflectionProperty implements Reflector {
     public function getDocComment() { return $this->__info['doc'] ?? false; }
-    public function isFinal() { return false; }
+    // `private(set)` on a wider property makes it final (8.4).
+    public function isFinal() { return ($this->__info['setVis'] ?? '') === 'private' && $this->__info['visibility'] !== 'private'; }
     public function isAbstract() { return false; }
-    // Asymmetric visibility (8.4): phpr does not model aviz declarations, so
-    // every property reports symmetric get/set (ORM's RuntimeReflectionService
-    // probes these on each mapped field).
-    public function isProtectedSet() { return false; }
-    public function isPrivateSet() { return false; }
-    public function isVirtual() { return false; }
-    public function hasHooks() { return false; }
+    // Asymmetric visibility and hooks (8.4), from `__reflect_prop_details` (ORM's
+    // RuntimeReflectionService probes these on each mapped field).
+    public function isProtectedSet() { return ($this->__info['setVis'] ?? '') === 'protected'; }
+    public function isPrivateSet() { return ($this->__info['setVis'] ?? '') === 'private'; }
+    public function isVirtual() { return $this->__info['virtual'] ?? false; }
+    public function hasHooks() { return ($this->__info['hooks'] ?? []) !== []; }
     public function getHooks() { return []; }
-    public function hasHook($type) { return false; }
+    public function hasHook($type) { return in_array($type instanceof PropertyHookType ? $type->value : $type, $this->__info['hooks'] ?? [], true); }
     public function getHook($type) { return null; }
     public function isDynamic() { return $this->__info['dynamic'] ?? false; }
     // A declared property is a "default" property; a dynamic one is not.
@@ -1281,12 +1285,12 @@ class ReflectionProperty implements Reflector {
         elseif ($this->__info['visibility'] === 'protected') { $m |= self::IS_PROTECTED; }
         else { $m |= self::IS_PRIVATE; }
         if ($this->__info['static']) { $m |= self::IS_STATIC; }
-        if ($this->__info['readonly']) {
-            $m |= self::IS_READONLY;
-            // PHP 8.4: a `public readonly` property's implicit set-visibility is
-            // downgraded to protected (asymmetric visibility), adding IS_PROTECTED_SET.
-            if ($this->__info['visibility'] === 'public') { $m |= self::IS_PROTECTED_SET; }
-        }
+        if ($this->__info['readonly']) { $m |= self::IS_READONLY; }
+        // PHP 8.4 asymmetric visibility (a `public readonly` property is implicitly protected(set)).
+        $sv = $this->__info['setVis'] ?? '';
+        if ($sv === 'protected') { $m |= self::IS_PROTECTED_SET; } elseif ($sv === 'private') { $m |= self::IS_PRIVATE_SET; }
+        if ($this->__info['virtual'] ?? false) { $m |= 512; }
+        if ($this->isFinal()) { $m |= 32; }
         return $m;
     }
     public function getDeclaringClass() { return new ReflectionClass($this->__info['declaringClass']); }

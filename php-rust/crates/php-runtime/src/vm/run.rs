@@ -6095,7 +6095,7 @@ impl<'m> super::Vm<'m> {
                     // NB: the magic `::class` is compile-time only — a dynamic
                     // `C::{'class'}` is an Undefined constant in PHP.
                     if let Some((decl, idx)) = find_const_runtime(&self.classes, cid, &name) {
-                        let thunk: &'m Func = &self.classes[decl].consts[idx].func;
+                        self.const_deprecated(decl, idx, top)?; let thunk: &'m Func = &self.classes[decl].consts[idx].func;
                         let v = self.run_value_thunk(thunk, Some(decl))?;
                         self.frames[top].stack.push(v);
                     } else if let Some(ci) = self.enum_case_idx(cid, &name) {
@@ -6125,7 +6125,7 @@ impl<'m> super::Vm<'m> {
                             self.cur_line(top)
                         )));
                     }
-                    let thunk = &self.classes[*class].consts[*idx as usize].func;
+                    self.const_deprecated(*class, *idx as usize, top)?; let thunk = &self.classes[*class].consts[*idx as usize].func;
                     let mut frame = Frame::new(thunk, self.class_mod(*class));
                     frame.class = Some(*class);
                     frame.static_class = Some(*class);
@@ -6153,7 +6153,7 @@ impl<'m> super::Vm<'m> {
                             String::from_utf8_lossy(&name)
                         )));
                     };
-                    let thunk = &self.classes[decl].consts[idx].func;
+                    self.const_deprecated(decl, idx, top)?; let thunk = &self.classes[decl].consts[idx].func;
                     let mut frame = Frame::new(thunk, self.class_mod(decl));
                     frame.class = Some(decl);
                     frame.static_class = Some(decl);
@@ -6207,7 +6207,7 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             )));
                         };
-                        let thunk = &self.classes[decl].consts[idx].func;
+                        self.const_deprecated(decl, idx, top)?; let thunk = &self.classes[decl].consts[idx].func;
                         let mut frame = Frame::new(thunk, self.class_mod(decl));
                         frame.class = Some(decl);
                         frame.static_class = Some(decl);

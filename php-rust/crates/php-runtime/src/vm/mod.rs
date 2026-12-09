@@ -774,7 +774,7 @@ pub fn vm_new<'m>(
         static_props: HashMap::default(),
         statics: vec![None; module.static_count],
         closure_statics: HashMap::default(),
-        magic_guard: HashSet::default(),
+        magic_guard: HashSet::default(), const_dep_seen: Default::default(),
         typed_refs: Vec::new(),
         widen_stash: None, widen_off: false,
         created: Default::default(),
@@ -3280,6 +3280,8 @@ pub struct Vm<'m> {
     /// Active magic-accessor guards (object id, kind, property) — a magic method
     /// is not re-entered for the same access while it is running (OOP-3b).
     magic_guard: HashSet<(u32, MagicKind, Vec<u8>)>,
+    /// S-195 p.76: (reading constant-expression thunk, class, constant) already reported by `const_deprecated`.
+    const_dep_seen: rustc_hash::FxHashSet<(usize, ClassId, usize)>,
     /// Live reference cells that alias a *typed* property's storage (PHP's
     /// typed-reference sources, narrowed to the cells phpr hands out via
     /// `&$o->typedProp` / by-ref foreach / a `&get` hook returning a typed

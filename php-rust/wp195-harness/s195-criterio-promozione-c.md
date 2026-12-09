@@ -578,3 +578,22 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (matrice `n1.php`: l
 - **Esito G30** (`6c2b75e0b38958d9`): batteria rc 0 (due denti del runner .phpt usavano `(void) 1;` come esempio di
   costrutto non supportato: ora usano `$x = (void) 1;`); sonde G29→G30 0 morsi (169.679 → 169.762); contro s192
   0 morsi; cartelle fuzz 0 morsi di blocco; perdite 0.
+- CI di `b897b419` (forma 75): extra 5, mancanti 170. Il quinto nome è `type_casts/cast_to_void_ast.phpt`: skip→fail
+  (prima «unsupported construct (void cast)», ora gira e cade sulla ristampa dell'AST di `assert`, come expect_015/020).
+
+### Cura 47 (forma 76) — `#[\Deprecated]` sulle costanti di classe; ReflectionProperty e visibilità asimmetrica
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (residui dichiarati della cura 46).
+- **Radici**: una costante di classe con `#[\Deprecated]` non avvertiva mai: ora l'avviso («Constant C::X is
+  deprecated[ since S][, messaggio]») nasce dove la costante è LETTA (le cinque strade: op statica, `static::`,
+  `$obj::`, `C::{$n}`, `constant()`), una sola volta per lettura dentro un'espressione costante (il valore di
+  un'altra costante, un default di proprietà: Zend la valuta una volta), mai attraverso Reflection.
+  `ReflectionProperty::isPrivateSet/isProtectedSet/isVirtual/hasHooks/hasHook/isFinal/getModifiers` e
+  `Reflection::getModifierNames` rispondevano come se la visibilità asimmetrica e gli hook non esistessero;
+  mancava l'enum `PropertyHookType`.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G30 e contro s192, «uguali all'oracolo» non scende; denti verdi.
+- **Residui dichiarati**: `#[\Deprecated]` su un caso di enum; il default di un parametro che legge una costante
+  deprecata avverte a ogni chiamata (Zend una volta); `final` esplicito su una proprietà e la visibilità asimmetrica
+  delle proprietà statiche in Reflection; `getHooks/getHook`. Costo annotato: un confronto `attributes.is_empty()`
+  per ogni lettura di costante di classe (il corpo è `#[cold]`).
+- **Esito G31** (`58b28ce09b5c373f`): batteria rc 0; sonde G30→G31 0 morsi (169.766 → 169.791); contro s192 0 morsi;
+  cartelle fuzz 0 morsi di blocco; perdite 0.

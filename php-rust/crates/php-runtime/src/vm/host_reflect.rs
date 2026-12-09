@@ -890,6 +890,23 @@ impl<'m> super::Vm<'m> {
                 put(&mut a, b"default", default.unwrap_or(Zval::Null));
                 let doc = pi.doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec())));
                 put(&mut a, b"doc", doc);
+                // S-195 p.76: asymmetric visibility (a public readonly property is implicitly protected(set)) and hooks.
+                let set_vis: &[u8] = match pi.set_visibility {
+                    Some(crate::hir::Visibility::Private) => b"private",
+                    Some(crate::hir::Visibility::Protected) => b"protected",
+                    Some(crate::hir::Visibility::Public) => b"",
+                    None if pi.readonly && pi.visibility == crate::hir::Visibility::Public => b"protected",
+                    None => b"",
+                };
+                put(&mut a, b"setVis", Zval::Str(PhpStr::new(set_vis.to_vec())));
+                put(&mut a, b"virtual", Zval::Bool(pi.hooks.as_ref().is_some_and(|h| !h.backed)));
+                let mut hooks = php_types::PhpArray::new();
+                for (name, on) in [(&b"get"[..], pi.hooks.as_ref().is_some_and(|h| h.get.is_some())), (&b"set"[..], pi.hooks.as_ref().is_some_and(|h| h.set.is_some()))] {
+                    if on {
+                        let _ = hooks.append(Zval::Str(PhpStr::new(name.to_vec())));
+                    }
+                }
+                put(&mut a, b"hooks", Zval::Array(Rc::new(hooks)));
                 return Ok(Zval::Array(Rc::new(a)));
             }
             if let Some(sp) = c.static_props.iter().find(|sp| sp.name.as_ref() == prop.as_slice()) {
