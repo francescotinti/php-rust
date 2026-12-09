@@ -892,7 +892,7 @@ impl<'m> super::Vm<'m> {
     /// (hook, `__set`, typed/readonly, gc_note sul valore rimpiazzato) è
     /// il codice storico del braccio, `continue` → `return Ok(())`.
     #[inline(always)]
-    fn prop_set_entry<const DISCARD: bool>(
+    pub(super) fn prop_set_entry<const DISCARD: bool>(
         &mut self,
         top: usize,
         obj: Zval,
@@ -4511,7 +4511,7 @@ impl<'m> super::Vm<'m> {
                     };
                     // Opaque handle classes (GdImage) are uncloneable, like
                     // their internal PHP counterparts.
-                    if crate::vm::is_opaque_handle_class(o.borrow().class_name.as_bytes()) {
+                    if crate::vm::is_opaque_handle_class(o.borrow().class_name.as_bytes()) || self.is_throwable_obj(o) {
                         let msg = format!(
                             "Trying to clone an uncloneable object of class {}",
                             String::from_utf8_lossy(o.borrow().class_name.as_bytes())
@@ -4632,13 +4632,7 @@ impl<'m> super::Vm<'m> {
                         // property of the copy may be re-initialised once. Grant the
                         // permission now; the `__clone` frame revokes it on return so
                         // a manual `$o->__clone()` (no grant) still fatals on a write.
-                        let writable: Vec<Box<[u8]>> = clone_rc
-                            .borrow()
-                            .props
-                            .iter()
-                            .map(|(n, _)| n.to_vec().into_boxed_slice())
-                            .filter(|n| prop_readonly_decl(&self.classes, cid, n).is_some())
-                            .collect();
+                        let writable = self.readonly_grant(&clone_rc);
                         clone_rc.borrow_mut().set_readonly_clone_writable(writable);
                         let callee = &self.classes[defc].methods[midx].func;
                         let m = self.class_mod(defc);

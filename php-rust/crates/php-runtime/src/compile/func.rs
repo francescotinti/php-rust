@@ -62,7 +62,8 @@ pub(super) fn compile_fndecl(fd: &FnDecl, ctx: &ProgramCtx, is_closure: bool) ->
 /// S-195: a function carrying `#[\Deprecated]` is never a simple call, so every
 /// entry goes through `Vm::enter_callee`, which raises the notice.
 pub(super) fn mark_deprecated(f: &mut Func) {
-    if f.attributes.iter().any(|a| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Deprecated")) {
+    let n = |a: &crate::bytecode::CompiledAttribute, w: &[u8]| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(w);
+    if f.attributes.iter().any(|a| n(a, b"Deprecated") || n(a, b"NoDiscard")) {
         (f.simple_call, f.hints_only) = (false, false);
     }
 }

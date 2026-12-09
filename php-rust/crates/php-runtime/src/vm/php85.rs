@@ -1,0 +1,111 @@
+//! S-195 p.75 — PHP 8.5 at run time: `clone($o, [...])` and `#[\NoDiscard]`.
+
+use super::*;
+
+impl<'m> Vm<'m> {
+    /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the
+    /// scope of the call; a readonly property may be written once more, as inside `__clone`.
+    pub(super) fn ho_clone_with(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let mut it = args.into_iter();
+        let obj = it.next().unwrap_or(Zval::Null).deref_clone();
+        let with = it.next().unwrap_or(Zval::Null).deref_clone();
+        let Zval::Array(with) = with else {
+            return Err(PhpError::TypeError(format!("clone(): Argument #2 ($withProperties) must be of type array, {} given", with.type_name_for_error())));
+        };
+        let Zval::Object(o) = &obj else { return Ok(obj) };
+        let top = self.frames.len() - 1;
+        let cid = o.borrow().class_id as usize;
+        let grant = self.readonly_grant(o);
+        o.borrow_mut().set_readonly_clone_writable(grant);
+        let mut res = Ok(());
+        for (k, v) in with.iter() {
+            let name: Rc<[u8]> = match k {
+                Key::Int(i) => i.to_string().into_bytes().into(),
+                Key::Str(s) => s.as_bytes().into(),
+            };
+            if let Some(decl) = prop_readonly_decl(&self.classes, cid, &name) {
+                // (the grant below lifts "already initialised", not the scope a readonly property is written from)
+                let (cur, pi) = (self.frames[top].class, prop_info(&self.classes, cid, &name));
+                let set_vis = pi.and_then(|pi| pi.set_visibility);
+                let seen = pi.is_none_or(|pi| visible_from(&self.classes, cur, pi.visibility, decl));
+                if let Some(e) = readonly_write_error(&self.classes, cur, decl, &name, false, set_vis).filter(|_| seen) {
+                    res = Err(e);
+                    break;
+                }
+            }
+            let ic = crate::bytecode::PropIc::default();
+            let baseline = self.frames.len();
+            res = self.prop_set_entry::<true>(top, obj.clone(), v.deref_clone(), &name, &ic);
+            if res.is_ok() && self.frames.len() > baseline {
+                // (a set hook / `__set` frame: without its return cell the bounded run ends at its `Ret`)
+                self.frames.last_mut().expect("setter frame").ret_cell = None;
+                res = self.drive_to_return(baseline).map(|_| ());
+            }
+            if res.is_err() {
+                break;
+            }
+        }
+        o.borrow_mut().clear_readonly_clone_writable();
+        res.map(|_| obj)
+    }
+
+    /// The readonly properties of a fresh copy, by storage key: each may be written once more (`__clone`, clone with).
+    /// A private property is stored under its mangled key; its declaration is looked up by the bare name.
+    pub(super) fn readonly_grant(&self, o: &Rc<RefCell<Object>>) -> Vec<Box<[u8]>> {
+        let b = o.borrow();
+        let cid = b.class_id as usize;
+        let bare = |n: &[u8]| n.iter().rposition(|&c| c == 0).map_or(n.to_vec(), |i| n[i + 1..].to_vec());
+        b.props.iter().map(|(n, _)| n.to_vec().into_boxed_slice()).filter(|n| prop_readonly_decl(&self.classes, cid, &bare(n)).is_some()).collect()
+    }
+
+    /// Exceptions are uncloneable (`Exception::__clone` is private and final).
+    pub(super) fn is_throwable_obj(&self, o: &Rc<RefCell<Object>>) -> bool {
+        self.throwable_id.is_some_and(|t| self.instance_of(o.borrow().class_id as usize, t))
+    }
+
+    /// `#[\NoDiscard]`: the call is a statement of its own (the next op of the caller drops the value).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn nodiscard_notice(&mut self, func: &'m Func, module: &'m Module, class: Option<ClassId>, line: Line) -> Result<(), PhpError> {
+        let is = |a: &&crate::bytecode::CompiledAttribute| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"NoDiscard");
+        let Some(attr) = func.attributes.iter().find(is) else { return Ok(()) };
+        let dropped = !self.host_weak
+            && self.frames.last().is_some_and(|f| {
+                let op = f.ip.checked_sub(1).and_then(|i| f.func.ops.get(i));
+                let call = op.map(|op| format!("{op:?}")).unwrap_or_default();
+                // (`call_user_func` is a direct call for Zend's compiler; every other builtin USES what its callback returns)
+                let direct = match op {
+                    Some(Op::CallHostBuiltin { name, .. }) => name.eq_ignore_ascii_case(b"call_user_func") || name.eq_ignore_ascii_case(b"call_user_func_array"),
+                    _ => {
+                        let op_name = call.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("");
+                        (op_name.contains("Call") || op_name == "InvokeMethod") && !op_name.starts_with("CallBuiltin") && !op_name.starts_with("CallHost")
+                    }
+                };
+                let next = f.func.ops[f.ip.min(f.func.ops.len())..].iter().find(|o| !matches!(o, Op::DerefTop | Op::SuppressEnd));
+                direct && matches!(next, Some(Op::Pop))
+            });
+        if !dropped {
+            return Ok(());
+        }
+        let baseline = self.frames.len();
+        self.frames.push(Frame::new(&attr.args_thunk, module));
+        let args = self.drive_to_return(baseline)?;
+        let name = String::from_utf8_lossy(&func.name);
+        let mut msg = match class {
+            Some(cid) => format!("The return value of method {}::{}()", String::from_utf8_lossy(&self.classes[cid].name), name),
+            None => format!("The return value of function {name}()"),
+        };
+        msg.push_str(" should either be used or intentionally ignored by casting it as (void)");
+        if let Zval::Array(a) = args.deref_clone() {
+            if let Some(Zval::Str(s)) = a.iter().next().map(|(_, v)| v.deref_clone()) {
+                msg.push_str(", ");
+                msg.push_str(&String::from_utf8_lossy(s.as_bytes()));
+            }
+        }
+        if let Some(s) = php_types::anon_scrub(&msg) {
+            msg = s;
+        }
+        self.flush_diags(line)?;
+        self.raise_diagnostic(512, &msg, line)
+    }
+}

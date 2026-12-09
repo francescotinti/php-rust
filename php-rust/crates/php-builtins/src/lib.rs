@@ -583,6 +583,7 @@ pub fn registry() -> Registry {
     add(b"octdec", math::octdec);
     add(b"bindec", math::bindec);
     add(b"fdiv", math::fdiv);
+    add(b"fpow", math::fpow);
     add(b"pow", math::pow);
     add(b"sqrt", math::sqrt);
     add(b"floor", math::floor);

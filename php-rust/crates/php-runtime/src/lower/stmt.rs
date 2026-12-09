@@ -77,7 +77,7 @@ impl<'f> Lowerer<'f> {
                 StmtKind::ConstDecl(items)
             }
 
-            Statement::Expression(es) => StmtKind::Expr(self.lower_expr(es.expression)?),
+            Statement::Expression(es) => StmtKind::Expr(self.expr_stmt(es.expression)?),
             Statement::Block(block) => StmtKind::Block(self.lower_stmts(block.statements.as_slice())?),
 
             Statement::If(node) => {

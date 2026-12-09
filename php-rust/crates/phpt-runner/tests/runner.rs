@@ -44,10 +44,10 @@ fn expectf_wildcards_match() {
 
 #[test]
 fn unsupported_construct_is_skipped() {
-    // `global $$name` is now supported, so use the `(void)` cast — still out
-    // of scope — as the example.
+    // `(void) expr;` is supported as a statement (S-195 p.75): the cast READ as
+    // a value — a syntax error for Zend — stays the honest example.
     let (st, cat) = status(
-        "--TEST--\nt\n--FILE--\n<?php (void) 1; echo 1;\n--EXPECT--\n1\n",
+        "--TEST--\nt\n--FILE--\n<?php $x = (void) 1; echo 1;\n--EXPECT--\n1\n",
     );
     assert_eq!(st, Status::Skip);
     assert_eq!(cat, "unsupported");

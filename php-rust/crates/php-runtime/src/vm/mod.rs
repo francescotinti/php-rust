@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -14951,6 +14951,7 @@ host_builtins! {
     b"get_class" => vm.ho_get_class(args),
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
+    b"__clone_with" => vm.ho_clone_with(args),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args),

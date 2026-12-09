@@ -335,7 +335,7 @@ impl<'f> Lowerer<'f> {
             // (string name, closure, first-class callable, `[obj, m]`).
             Expression::Pipe(p) => ExprKind::Pipe {
                 input: Box::new(self.lower_expr(p.input)?),
-                callable: Box::new(self.lower_expr(p.callable)?),
+                callable: Box::new({ php85::pipe_rhs(p.callable, line)?; self.lower_expr(p.callable)? }),
             },
 
             // `new ClassName(args)` (step 19, D-19.6). Tier-1 resolves the class
@@ -941,7 +941,7 @@ impl<'f> Lowerer<'f> {
     /// and named/variadic arguments are deferred.
     fn lower_call(&mut self, call: &Call, line: Line) -> Result<ExprKind, LowerError> {
         let fc = match call {
-            Call::Function(fc) => fc,
+            Call::Function(fc) => { if let Some(k) = self.clone_with(fc, line)? { return Ok(k); } fc }
             // `$obj->method(args)` instance call (step 19, D-19.7).
             Call::Method(mc) => {
                 let object = Box::new(self.lower_expr(mc.object)?);

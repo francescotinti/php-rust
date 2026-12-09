@@ -556,3 +556,25 @@ quasi tutti con la scrittura PERSA in silenzio.
   per ogni presa per riferimento sul cammino generico.
 - **Esito G29** (`0970d5efbd95add2`): batteria rc 0; sonde G28→G29 0 morsi (uguali all'oracolo 169.615 → 169.672);
   contro s192 0 morsi; cartelle fuzz 0 morsi di blocco; perdite 0. Matrice `ar.php`: 22 sbagliati → 1 (residuo dichiarato).
+- CI di `7f83dff5` (forma 74): extra 4 (gli stessi), mancanti 162.
+
+### Cura 46 (forma 75) — le forme di PHP 8.5: clone con proprietà, `(void)`, `#[\NoDiscard]`
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (matrice `n1.php`: l'intero file rifiutato per `(void)`).
+- **Radici**: `clone($o, [...])` era «Call to undefined function clone()»: ora la copia la fa l'op di clone e il
+  builtin nascosto `__clone_with` assegna le proprietà DALLO scope della chiamata (hook, `__set`, tipi, visibilità
+  e deprecazione delle dinamiche come un'assegnazione ordinaria), con le readonly riscrivibili una volta; `(void) e;`
+  era «unsupported construct»; `#[\NoDiscard]` non avvertiva (E_USER_WARNING quando la chiamata è un'istruzione a
+  sé, anche `call_user_func`; mai da callback di builtin); la freccia non parentesizzata a destra di `|>` è il Fatal
+  di Zend; `fpow` e `PHP_BUILD_DATE` mancavano. Due difetti vicini trovati lungo la strada: una readonly PRIVATA
+  non si poteva riscrivere dentro `__clone` (la concessione cercava la dichiarazione con la chiave mutilata);
+  `clone` di un'eccezione riusciva (Zend: «Trying to clone an uncloneable object of class X»); il nome di una classe
+  anonima nel messaggio di `#[\Deprecated]` usciva con NUL e percorso.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G29 e contro s192, «uguali all'oracolo» non scende; denti verdi.
+- **Residui dichiarati**: `#[\Deprecated]` sulle costanti di classe; `ReflectionProperty::isPrivateSet/
+  isProtectedSet/isVirtual/hasHooks` (rispondono false); `clone(...)` come callable e `'clone'` come stringa, argomenti
+  nominati di `clone`; i Fatal di compilazione di `#[\NoDiscard]` (costruttore, funzione void); `(void)` fuori da
+  un'istruzione non è errore di sintassi. Costo annotato: nessuno sul cammino caldo (le funzioni con l'attributo
+  escono dalla chiamata semplice, come `#[\Deprecated]`).
+- **Esito G30** (`6c2b75e0b38958d9`): batteria rc 0 (due denti del runner .phpt usavano `(void) 1;` come esempio di
+  costrutto non supportato: ora usano `$x = (void) 1;`); sonde G29→G30 0 morsi (169.679 → 169.762); contro s192
+  0 morsi; cartelle fuzz 0 morsi di blocco; perdite 0.

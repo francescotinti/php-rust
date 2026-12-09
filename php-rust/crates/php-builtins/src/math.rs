@@ -311,6 +311,13 @@ pub fn fdiv(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Double(a / b))
 }
 
+/// fpow($num, $exponent) (PHP 8.5): IEEE-754 power — `fpow(0, -1)` is INF, never an error or a deprecation.
+pub fn fpow(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let a = fdiv_arg(args, 0, 1, "num")?;
+    let b = fdiv_arg(args, 1, 2, "exponent")?;
+    Ok(Zval::Double(a.powf(b)))
+}
+
 /// `fdiv` coerces each argument to float (its parameters are typed `float`).
 fn fdiv_arg(args: &[Zval], idx: usize, n: usize, pname: &str) -> Result<f64, PhpError> {
     let v = args.get(idx).ok_or_else(|| {

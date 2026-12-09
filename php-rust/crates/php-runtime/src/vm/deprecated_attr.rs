@@ -49,6 +49,9 @@ impl<'m> Vm<'m> {
             msg.push_str(", ");
             msg.push_str(&t);
         }
+        if let Some(s) = php_types::anon_scrub(&msg) {
+            msg = s;
+        }
         self.flush_diags(line)?;
         self.raise_diagnostic(16384, &msg, line)
     }

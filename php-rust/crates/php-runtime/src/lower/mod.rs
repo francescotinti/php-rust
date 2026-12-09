@@ -37,7 +37,7 @@ mod stmt;
 mod class;
 mod curl_consts;
 mod ret_self; mod dollar_brace; mod named_spread;
-mod anon_name;
+mod anon_name; mod php85;
 mod expr;
 
 /// Why a script could not be lowered to HIR.
@@ -2321,6 +2321,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         // Platform identity (macOS oracle, matching `DIRECTORY_SEPARATOR`).
         b"PHP_OS" => str_lit(b"Darwin"),
         b"PHP_OS_FAMILY" => str_lit(b"Darwin"),
+        b"PHP_BUILD_DATE" => str_lit(b"Jun  3 2026 00:00:00"),
         b"DIRECTORY_SEPARATOR" => str_lit(b"/"),
         b"PATH_SEPARATOR" => str_lit(b":"),
         // Global DATE_* format constants (ext/date mirrors of the

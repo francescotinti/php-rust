@@ -1647,7 +1647,7 @@ impl<'m> Vm<'m> {
         // and "thrown in" reports the definition line. By-reference and variadic
         // slots are left untouched; an omitted (`Undef`) optional argument is
         // coerced later, when the default prologue fills it.
-        if !frame.func.attributes.is_empty() && frame.ext().is_none_or(|e| e.named_hole.is_none()) { self.deprecated_notice(frame.func, frame.module, frame.class, call_line)?; } // S-195: `#[\Deprecated]`, raised in the caller before the callee exists
+        if !frame.func.attributes.is_empty() && frame.ext().is_none_or(|e| e.named_hole.is_none()) { self.deprecated_notice(frame.func, frame.module, frame.class, call_line)?; self.nodiscard_notice(frame.func, frame.module, frame.class, call_line)?; } // S-195: `#[\Deprecated]`, raised in the caller before the callee exists
         self.frames.push(frame);
         let top = self.frames.len() - 1;
         let func = self.frames[top].func;
