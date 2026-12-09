@@ -1046,7 +1046,7 @@ impl<'f> Lowerer<'f> {
         // The tail embeds the *unit* (like PHP's `file:line$handle`): a bare
         // per-unit counter collides across `include`d units in the link table
         // (two units' `class@anonymous\x00` resolved to whichever linked first).
-        let mut nm = b"class@anonymous\0".to_vec();
+        let mut nm = super::anon_name::prefix(self, anon, line);
         nm.extend_from_slice(&self.prog_name);
         nm.extend_from_slice(format!(":{line}${n}").as_bytes());
         let name: Box<[u8]> = nm.into();

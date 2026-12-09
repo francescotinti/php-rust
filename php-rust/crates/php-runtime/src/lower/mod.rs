@@ -37,6 +37,7 @@ mod stmt;
 mod class;
 mod curl_consts;
 mod ret_self; mod dollar_brace; mod named_spread;
+mod anon_name;
 mod expr;
 
 /// Why a script could not be lowered to HIR.

@@ -530,7 +530,7 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
                 out.extend_from_slice(b"(object) array(\n");
             } else {
                 out.push(b'\\');
-                out.extend_from_slice(class_display_name(obj.class_name.as_bytes()));
+                out.extend_from_slice(obj.class_name.as_bytes()); // (the whole name, NUL and tail included, like Zend)
                 out.extend_from_slice(b"::__set_state(array(\n");
             }
             // All properties are exported by value, with no visibility markers

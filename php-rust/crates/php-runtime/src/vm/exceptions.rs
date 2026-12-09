@@ -660,6 +660,8 @@ impl<'m> Vm<'m> {
         message: &str,
         loc: Option<(Vec<u8>, u32)>,
     ) -> Result<Zval, PhpError> {
+        let scrubbed = php_types::anon_scrub(message);
+        let message = scrubbed.as_deref().unwrap_or(message);
         let value = self.alloc_object(cid)?;
         // The line of the op that faulted (`ip-1` in the faulting frame), the
         // module's file, and the current stack trace — mirroring

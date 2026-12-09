@@ -1,0 +1,34 @@
+<?php
+set_error_handler(function($n,$s,$f,$l){ echo "[", str_replace("\0", '~', $s), "]"; return true; });
+function t($l,$f){ echo "#$l "; try { $r = $f(); echo str_replace("\0", '~', preg_replace('~/[^ :]*/~', '', is_string($r) ? $r : json_encode($r))), "\n"; } catch(Throwable $e){ echo get_class($e),':',str_replace("\0", '~', preg_replace('~/[^ :]*/~', '', preg_replace('/, called.*/','',$e->getMessage()))),"\n"; } }
+t(1, function(){ $c=new class { }; return $c->nope; });
+t(2, function(){ $c=new class { public readonly int $r; function __construct(){ $this->r = 1; } }; $c->r = 2; });
+t(3, function(){ $c=new class { private $p = 1; }; return $c->p; });
+t(4, function(){ $c=new class { public int $p; }; return $c->p; });
+t(5, function(){ $c=new class { }; return (string)$c; });
+t(6, function(){ $c=new class { }; return $c::sm(); });
+t(7, function(){ $c=new class { }; return $c::$sp; });
+t(8, function(){ $c=new class { }; return serialize($c); });
+t(9, function(){ $c=new class { function m(){ return __CLASS__ . '|' . __METHOD__ . '|' . __FUNCTION__; } }; return $c->m(); });
+t(10, function(){ $c=new class { function m(){ return (function(){ return __FUNCTION__; })(); } }; return $c->m(); });
+t(11, function(){ $c=new class { function m(){ throw new Exception('x'); } }; try { $c->m(); } catch (Exception $e) { return $e->getTraceAsString(); } });
+t(12, function(){ $c=new class { }; return (new ReflectionClass($c))->getName() . '|' . (new ReflectionClass($c))->getShortName() . '|' . var_export((new ReflectionClass($c))->isAnonymous(), true); });
+t(13, function(){ $c=new class { }; return $c + 1; });
+t(14, function(){ $c=new class { }; return [$c == 1, (int)$c]; });
+t(15, function(){ $c=new class { }; return $c[0]; });
+t(16, function(){ $c=new class { }; foreach ($c as $k => $v) {} return clone $c instanceof stdClass; });
+t(17, function(){ $c=new class { function m(int ...$x){} }; $c->m(...['a' => 'q']); });
+t(18, function(){ $c=new class { function m($a){} }; $c->m(b: 1); });
+t(19, function(){ $c=new class { function __get($n){ return $this->$n; } }; return $c->zz; });
+t(21, function(){ $c=new class extends ArrayObject { }; return get_class($c) . '|' . get_parent_class($c); });
+t(22, function(){ $c=new class { protected function pm(){} }; $c->pm(); });
+t(23, function(){ $c=new class { }; return var_export($c, true) . print_r($c, true); });
+t(24, function(){ $c=new class { const C = 1; }; return $c::C . constant(get_class($c).'::C'); });
+t(25, function(){ $c=new class { public $a; }; $c->a->b = 1; });
+t(26, function(){ $c=new class { function m(): static { return new stdClass; } }; return $c->m(); });
+t(27, function(){ $c=new class { function m(self $o){} }; $c->m(new stdClass); });
+t(28, function(){ $c=new class { }; $f = function(stdClass $o){}; $f($c); });
+t(29, function(){ $c=new class { public int $p = 0; }; $c->p = $c; });
+t(30, function(){ $c=new class { }; return $c(); });
+t(31, function(){ $c=new class { }; unset($c->q); $c->q[] = 1; return is_callable([$c, 'x']) ; });
+t(32, function(){ $c=new class { static function s(){ return static::class . '|' . self::class . '|' . get_called_class(); } }; return $c::s(); });

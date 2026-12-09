@@ -123,3 +123,35 @@ impl PhpError {
 }
 
 pub type Diags = Vec<Diag>;
+
+/// S-195 p.73 — an anonymous class is NAMED `class@anonymous\0<file>:<line>$<handle>` (`get_class`, `::class`), but
+/// every engine message prints it through a C string, which stops at the NUL: "class@anonymous". `None`: nothing
+/// to cut. What follows the mangled tail in the message stays.
+pub fn anon_scrub(msg: &str) -> Option<String> {
+    const TAG: &str = "@anonymous\0";
+    if !msg.contains(TAG) {
+        return None;
+    }
+    let (mut out, mut rest) = (String::with_capacity(msg.len()), msg);
+    while let Some(at) = rest.find(TAG) {
+        let keep = at + TAG.len() - 1; // up to the NUL
+        out.push_str(&rest[..keep]);
+        let tail = &rest[keep..];
+        let b = tail.as_bytes();
+        // the tail ends with `:<line>$<handle>`
+        let (mut end, mut i) = (tail.len(), 0);
+        while let Some(p) = b[i..].iter().position(|c| *c == b'$') {
+            let d = i + p;
+            let digits = b[..d].iter().rev().take_while(|c| c.is_ascii_digit()).count();
+            let handle = b[d + 1..].iter().take_while(|c| c.is_ascii_hexdigit()).count();
+            if digits > 0 && d > digits && b[d - digits - 1] == b':' && handle > 0 {
+                end = d + 1 + handle;
+                break;
+            }
+            i = d + 1;
+        }
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    Some(out)
+}

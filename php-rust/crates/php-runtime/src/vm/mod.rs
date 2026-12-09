@@ -5640,7 +5640,7 @@ impl<'m> Vm<'m> {
             const DIAG_SOFT: Line = 1 << 31;
             debug_assert!(idx < self.diags.len());
             self.diags_rendered += 1;
-            self.raise_diagnostic_alone(errno, &message, at)?;
+            self.raise_diagnostic_alone(errno, php_types::anon_scrub(&message).as_deref().unwrap_or(&message), at)?;
         }
         // Marks for consumed diags are dead — drop them (the vec stays tiny:
         // only line-known sites stamp, and only until the next flush).
@@ -5696,7 +5696,7 @@ impl<'m> Vm<'m> {
                 Diag::Notice(m) => (8, m),
                 Diag::Deprecated(m) => (8192, m),
             };
-            self.raise_diagnostic(errno, &message, line)?;
+            self.raise_diagnostic(errno, php_types::anon_scrub(&message).as_deref().unwrap_or(&message), line)?;
         }
         Ok(())
     }
@@ -13627,7 +13627,7 @@ impl<'m> Vm<'m> {
                 s.extend_from_slice(format!("({line}): ").as_bytes());
             }
             if let Some(c) = class {
-                s.extend_from_slice(c);
+                s.extend_from_slice(c.split(|b| *b == 0).next().unwrap_or(c)); // (an anonymous class: up to the NUL)
                 s.extend_from_slice(if is_static { b"::" } else { b"->" });
             }
             // PHP renders each frame's call arguments inline (`f(42, 'x')`),

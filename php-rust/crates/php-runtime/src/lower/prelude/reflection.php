@@ -162,7 +162,7 @@ class ReflectionClass implements Reflector {
     public function getStartLine() { $l = __reflect_class_loc($this->name); return $l[0] === false ? false : $l[1]; }
     public function getEndLine() { $l = __reflect_class_loc($this->name); return $l[0] === false ? false : $l[2]; }
     // phpr mangles anonymous classes exactly like PHP: `class@anonymous\0N`.
-    public function isAnonymous() { return strpos($this->name, 'class@anonymous') === 0; }
+    public function isAnonymous() { return strpos($this->name, "@anonymous\0") !== false; }
     public function getName() { return $this->name; }
     // Indent every non-empty line of a stringable child (a nested Method block) by
     // $n spaces for the export format.

@@ -519,3 +519,21 @@ Scritto PRIMA delle cifre (09/12). Trovata dalla matrice propria (REGOLE §7) pa
   test di tag in più sui confronti generici, una scrittura TLS per `isset`/`empty` di campo sul cammino generico.
 - Esito pin G27 `a88798607f49c69f`: batteria rc 0; sonde 2045, 0 morsi contro s192 e 0 contro G26 (uguali
   all'oracolo 169.419 → 169.493); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 53 cartelle; perdite 0.
+- CI di `d6acd8c0` (forma 72): extra 4 (gli stessi quattro nomi saltati→falliti già dichiarati), mancanti 147.
+
+### Cura 44 (forma 73) — il nome delle classi anonime
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin.
+- **Radici**: (1) ogni messaggio del motore (errori, avvisi, traccia) stampava il nome intero
+  `class@anonymous\0<file>:<riga>$<n>`: Zend lo passa per una stringa C e si ferma al NUL («class@anonymous»); in
+  un TypeError di argomento è l'intero nome del chiamato a fermarsi lì (`class@anonymous(): Argument #1`, senza
+  `::m`). Cura: `php_types::anon_scrub` sui tre imbuti (diagnostiche del motore, throwable sintetizzati, stringa
+  della traccia). (2) Il nome comincia col genitore o con la prima interfaccia (`ArrayObject@anonymous`, `N\I@anonymous`).
+  (3) `serialize` di un'istanza lancia Exception «Serialization of 'class@anonymous' is not allowed».
+  (4) `var_export` scrive il nome intero.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G27 e contro s192, «uguali all'oracolo» non scende; tre denti verdi.
+- **Residui dichiarati**: il numero dopo `$` (contatore globale delle chiavi di dichiarazione a run-time di Zend,
+  esadecimale) non è riproducibile: phpr usa un contatore per unità; un messaggio UTENTE che contiene
+  `get_class($anon)` passato a `trigger_error` non viene toccato (giusto), ma un avviso del motore che cita un
+  testo utente con quel nome sì; `abstract` in una classe anonima (messaggio di compilazione diverso).
+- Esito pin G28 `7f89f3413f7a6f33`: batteria rc 0; sonde 2048, 0 morsi contro s192 e 0 contro G27 (uguali
+  all'oracolo 169.529 → 169.603); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 53 cartelle; perdite 0.

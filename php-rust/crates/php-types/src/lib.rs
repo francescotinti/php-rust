@@ -31,7 +31,7 @@ mod zstr;
 mod zval;
 
 pub use array::{ArrayAppendError, Key, LeafWrite, PhpArray};
-pub use diag::{Diag, Diags, PhpError};
+pub use diag::{anon_scrub, Diag, Diags, PhpError};
 pub use generator::{GenKey, GenState, GenStatus};
 pub use object::{is_opaque_handle_class, mangle_prop_key, prop_display_name, unmangle_prop_key, GcMark, LazyKind, ObjRare, Object, ObjectInfo, PropVis, Props, PropsLayout, WalkMark};
 pub use object::{free_object_id, reset_freed_object_ids, take_freed_object_id};

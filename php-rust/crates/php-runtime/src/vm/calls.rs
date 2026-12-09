@@ -1946,7 +1946,7 @@ impl<'m> Vm<'m> {
         };
         let head = format!(
             "{}(): Argument #{}{} must be of type {}, {} given",
-            self.qualified_callee_name(f),
+            self.qualified_callee_name(f).split('\0').next().unwrap_or_default(), // (Zend prints the whole name as a C string)
             arg_num,
             named,
             hint.display_name(),
