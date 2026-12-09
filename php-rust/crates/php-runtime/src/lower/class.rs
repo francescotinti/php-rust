@@ -553,7 +553,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
-        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&abstract_sigs, &[]], &props, line)?;
+        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], &props, line)?;
         Ok(ClassDecl {
             file: self.unit_file(),
             name: join_ns(&self.cur_namespace, iface.name.value),
@@ -864,7 +864,8 @@ impl<'f> Lowerer<'f> {
             static_props.extend(t_static);
             consts.extend(t_consts);
         }
-        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &props, line)?;
+        self.check_final_props(&name, parent, &props, &static_props, line)?;
+        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &abstract_req, &props, line)?;
         // By-ref property-hook validations (PHP 8.4, `zend_inheritance.c` wording
         // verbatim). 1: a *backed* property (own backing, or backing inherited
         // from an ancestor's plain/backed declaration) whose get hook returns by
@@ -1188,7 +1189,7 @@ impl<'f> Lowerer<'f> {
                 return Err(LowerError::Unsupported { what: "trait with properties used in enum", line });
             }
         }
-        self.check_override(&name, None, &interfaces, [&methods, &[]], &[], line)?;
+        self.check_override(&name, None, &interfaces, [&methods, &[]], &abstract_req, &[], line)?;
         let uses_traits: Vec<Box<[u8]>> = uses
             .iter()
             .flat_map(|u| u.trait_names.iter())
@@ -1309,7 +1310,7 @@ impl<'f> Lowerer<'f> {
                 out.push(PropDecl {
                     doc,
                     name, visibility, set_visibility: set_visibility_of(h.modifiers.iter()),
-                    default, get_hook, set_hook, backed, readonly, hint, abstract_hooks, attributes, reflect_type,
+                    default, get_hook, set_hook, backed, readonly, is_final: prop_final, hint, abstract_hooks, attributes, reflect_type,
                 });
                 return Ok(());
             }
@@ -1327,7 +1328,7 @@ impl<'f> Lowerer<'f> {
                 static_out.push(crate::hir::StaticPropDecl {
                     name,
                     visibility, set_visibility: set_visibility_of(plain.modifiers.iter()),
-                    default,
+                    default, is_final: plain.modifiers.iter().any(|m| m.is_final()),
                 });
             } else {
                 let hint = self.lower_prop_hint(plain.hint.as_ref(), &default);
@@ -1344,7 +1345,7 @@ impl<'f> Lowerer<'f> {
                     get_hook: None,
                     set_hook: None,
                     backed: true,
-                    readonly,
+                    readonly, is_final: plain.modifiers.iter().any(|m| m.is_final()),
                     hint,
                     abstract_hooks: Vec::new(),
                     attributes,
@@ -1687,7 +1688,7 @@ impl<'f> Lowerer<'f> {
                 get_hook: p.get_hook,
                 set_hook: p.set_hook,
                 backed: p.backed,
-                readonly: p.readonly,
+                readonly: p.readonly, is_final: p.is_final,
                 hint,
                 abstract_hooks: Vec::new(),
                 attributes: p.attributes,
@@ -1881,7 +1882,7 @@ impl<'f> Lowerer<'f> {
                     get_hook,
                     set_hook,
                     backed,
-                    readonly: p.modifiers.iter().any(|m| m.is_readonly()),
+                    readonly: p.modifiers.iter().any(|m| m.is_readonly()), is_final: p.modifiers.iter().any(|m| m.is_final()),
                     attributes: attributes.clone(),
                     // The promoted property inherits the parameter's doc block.
                     doc: self.doc_for(p.span().start.offset),

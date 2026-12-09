@@ -20,7 +20,7 @@ abstract class Reflection {
         if ($modifiers & 2048) { $names[] = 'protected(set)'; }
         if ($modifiers & 4096) { $names[] = 'private(set)'; }
         if ($modifiers & 16)  { $names[] = 'static'; }     // IS_STATIC
-        if ($modifiers & 128) { $names[] = 'readonly'; }   // IS_READONLY
+        if ($modifiers & (128 | 65536)) { $names[] = 'readonly'; }   // IS_READONLY (property | class)
         return $names;
     }
 }
@@ -142,6 +142,7 @@ class ReflectionAttribute {
 class ReflectionClass implements Reflector {
     const SKIP_INITIALIZATION_ON_SERIALIZE = 8;
     const SKIP_DESTRUCTOR = 16;
+    const IS_IMPLICIT_ABSTRACT = 16; const IS_EXPLICIT_ABSTRACT = 64; const IS_FINAL = 32; const IS_READONLY = 65536;
     public $name;
     public function __construct($objectOrClass) {
         $this->name = is_object($objectOrClass) ? get_class($objectOrClass) : $objectOrClass;
@@ -325,6 +326,7 @@ class ReflectionClass implements Reflector {
         $m = 0;
         if (!$this->isInterface() && !$this->isTrait() && $this->isAbstract()) { $m |= 64; }
         if ($this->isFinal()) { $m |= 32; }
+        if ($this->isReadOnly()) { $m |= 65536; }
         return $m;
     }
     public function isInstance($object) { return $object instanceof $this->name; }
@@ -1172,7 +1174,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
 class ReflectionProperty implements Reflector {
     public function getDocComment() { return $this->__info['doc'] ?? false; }
     // `private(set)` on a wider property makes it final (8.4).
-    public function isFinal() { return ($this->__info['setVis'] ?? '') === 'private' && $this->__info['visibility'] !== 'private'; }
+    public function isFinal() { return ($this->__info['final'] ?? false) || (($this->__info['setVis'] ?? '') === 'private' && $this->__info['visibility'] !== 'private'); }
     public function isAbstract() { return false; }
     // Asymmetric visibility and hooks (8.4), from `__reflect_prop_details` (ORM's
     // RuntimeReflectionService probes these on each mapped field).
@@ -1217,6 +1219,7 @@ class ReflectionProperty implements Reflector {
     const IS_READONLY = 128;
     const IS_PROTECTED_SET = 2048;
     const IS_PRIVATE_SET = 4096;
+    const IS_FINAL = 32; const IS_ABSTRACT = 64; const IS_VIRTUAL = 512;
     public $name;
     public $class;
     public $__info;
@@ -1302,7 +1305,8 @@ class ReflectionProperty implements Reflector {
     // Asymmetric set-visibility (`protected(set)`) is not modelled, so a readonly
     // property renders without it.
     public function __toString() {
-        $mods = $this->isPublic() ? 'public' : ($this->isProtected() ? 'protected' : 'private');
+        $mods = ($this->isFinal() ? 'final ' : '') . ($this->isPublic() ? 'public' : ($this->isProtected() ? 'protected' : 'private'));
+        if ($this->isProtectedSet()) { $mods .= ' protected(set)'; } elseif ($this->isPrivateSet()) { $mods .= ' private(set)'; }
         if ($this->isStatic()) { $mods .= ' static'; }
         if ($this->isReadOnly()) { $mods .= ' readonly'; }
         $type = '';

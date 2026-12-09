@@ -20290,7 +20290,7 @@ mod tests {
                     parent,
                     interfaces,
                     instantiable,
-                    is_final,
+                    is_final, is_readonly: _,
                     is_abstract,
                     prop_defaults,
                     info: _,

@@ -320,6 +320,8 @@ pub struct StaticPropDecl {
     /// Asymmetric write visibility (`public private(set) static`, PHP 8.5).
     pub set_visibility: Option<Visibility>,
     pub default: Option<Expr>,
+    /// `final static` (8.4): a subclass may not redeclare it.
+    pub is_final: bool,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).
@@ -396,6 +398,8 @@ pub struct PropDecl {
     /// write — or an out-of-scope write — is a fatal `Error`. Also set for every
     /// property of a `readonly class` (8.2) and for promoted `readonly` params.
     pub readonly: bool,
+    /// `final` (8.4; on a promoted parameter 8.5): a subclass may not redeclare the property.
+    pub is_final: bool,
     /// `#[Attr(args)]` attributes declared on the property, retained for
     /// `ReflectionProperty::getAttributes()` (empty for an unattributed property).
     pub attributes: Vec<HirAttribute>,

@@ -670,3 +670,25 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin: trovato dalla matri
 - **Esito G35** (`22581205e5f8e15f`): batteria rc 0; sonde G34→G35 0 morsi (169.932 → 169.992); contro s192 0 morsi;
   cartelle fuzz 0 morsi di blocco; perdite 0. Il primo giro del gate di sviluppo aveva 129 morsi su tre sonde:
   `#[\Override]` su `__toString` (interfaccia implicita `Stringable`) dava un Fatal falso — curato prima del pin.
+- CI di `b7e0f8c9` (forma 80): extra **6** — i 5 noti più `attributes/override/016.phpt`, un pass→fail VERO della forma 80
+  (il metodo astratto di un trait usato è un prototipo valido per `#[\Override]`). Non visto prima del push perché il
+  `phpt-runner` di sviluppo era fermo a una build vecchia (lo script di build costruiva solo `php-cli`): ora lo
+  script costruisce anche il runner. Curato nella forma 81.
+
+### Cura 52 (forma 81) — proprietà `final`, visibilità asimmetrica senza tipo, `override/016`
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (salvo `016`, regresso della forma 80).
+- **Radice**: `final` su una proprietà (dichiarata, statica o promossa) non era conservato: nessun «Cannot override
+  final property P::$a» (anche per `private(set)` su proprietà più larga, che lo implica), `ReflectionProperty::
+  isFinal()` falso; mancavano «Property cannot be both final and private», «Property with asymmetric visibility
+  C::$d must have type», le costanti `ReflectionClass::IS_READONLY/IS_FINAL/…` e `ReflectionProperty::IS_FINAL/…`,
+  il bit 65536 di `ReflectionClass::getModifiers()`, `final`/`protected(set)`/`private(set)` in
+  `ReflectionProperty::__toString()`.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G35 e contro s192, «uguali all'oracolo» non scende; cartella
+  `attributes/override` del corpus 49/49; nessun nome nuovo in asymmetric_visibility, property_hooks, readonly_*, traits.
+- **Residui dichiarati**: genitore dichiarato dopo il figlio (nessun Fatal); hook `final` («Cannot override final
+  property hook»); il Fatal del tipo mancante su un trait esce all'uso e nomina la classe (Zend: alla dichiarazione,
+  nomina il trait), su una statica non esce; riflessione di una statica `final`; `ReflectionProperty::__toString` di
+  statiche (default), hook (`virtual`, `{ get; }`), `iterable`, readonly privata; ordine di `getConstants()` delle
+  classi Reflection; `<iterateable>` in `ReflectionClass::__toString`.
+- **Esito G36** (`bbd3c51679f9f784`): batteria rc 0; sonde G35→G36 0 morsi (169.998 → 170.086); contro s192 0 morsi;
+  cartelle fuzz 0 morsi di blocco; perdite 0; `attributes/override` 49/49.

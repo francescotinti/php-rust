@@ -3,19 +3,71 @@
 //! (`zend_inheritance.c`). Checked on the flattened member list, so a trait's method is judged in the class using it.
 
 use super::*;
-use crate::hir::{ClassId, HirAttribute, MethodDecl, PropDecl, Visibility};
+use crate::hir::{ClassId, HirAttribute, MethodDecl, PropDecl, StaticPropDecl, Visibility};
 
 fn is_override(attrs: &[HirAttribute]) -> bool {
     attrs.iter().any(|a| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Override"))
 }
 
 impl<'f> Lowerer<'f> {
+    /// S-195 p.81 — a `final` property (8.4; `private(set)` on a wider property implies it) may not be redeclared
+    /// in a subclass, as instance or static; `final private` is refused outright. A parent not lowered yet leaves
+    /// the question open.
+    pub(super) fn check_final_props(
+        &self,
+        name: &[u8],
+        parent: Option<ClassId>,
+        props: &[PropDecl],
+        statics: &[StaticPropDecl],
+        line: Line,
+    ) -> Result<(), LowerError> {
+        let fatal = |message: String| Err(LowerError::Fatal { message, line });
+        if props.iter().any(|p| p.is_final && p.visibility == Visibility::Private)
+            || statics.iter().any(|p| p.is_final && p.visibility == Visibility::Private)
+        {
+            return fatal("Property cannot be both final and private".into());
+        }
+        // (8.4: asymmetric visibility needs a declared type.)
+        if let Some(p) = props.iter().find(|p| p.set_visibility.is_some() && p.hint.is_none() && p.reflect_type.is_none()) {
+            return fatal(format!(
+                "Property with asymmetric visibility {}::${} must have type",
+                String::from_utf8_lossy(name),
+                String::from_utf8_lossy(&p.name)
+            ));
+        }
+        let names = || props.iter().map(|p| &p.name).chain(statics.iter().map(|p| &p.name));
+        let mut up = parent;
+        while let Some(c) = up.and_then(|cid| self.classes.get(cid)) {
+            for n in names() {
+                let sealed = c.props.iter().any(|pp| {
+                    &pp.name == n
+                        && pp.visibility != Visibility::Private
+                        && (pp.is_final || pp.set_visibility == Some(Visibility::Private))
+                }) || c.static_props.iter().any(|pp| {
+                    &pp.name == n
+                        && pp.visibility != Visibility::Private
+                        && (pp.is_final || pp.set_visibility == Some(Visibility::Private))
+                });
+                if sealed {
+                    return fatal(format!(
+                        "Cannot override final property {}::${}",
+                        String::from_utf8_lossy(&c.name),
+                        String::from_utf8_lossy(n)
+                    ));
+                }
+            }
+            up = c.parent;
+        }
+        Ok(())
+    }
+
     pub(super) fn check_override(
         &self,
         name: &[u8],
         parent: Option<ClassId>,
         interfaces: &[ClassId],
         methods: [&[MethodDecl]; 2],
+        trait_req: &[Box<[u8]>],
         props: &[PropDecl],
         line: Line,
     ) -> Result<(), LowerError> {
@@ -49,7 +101,10 @@ impl<'f> Lowerer<'f> {
             // A parent's concrete constructor is not a prototype: only an abstract / interface one counts.
             let ctor = m.decl.name.eq_ignore_ascii_case(b"__construct");
             // (`__toString` implements the implicit `Stringable`.)
-            let found = m.decl.name.eq_ignore_ascii_case(b"__toString") || ancestors.iter().any(|&cid| {
+            // An abstract method required by a used trait is a prototype for the class's concrete one.
+            let by_trait = methods[0].iter().any(|c| std::ptr::eq(c, m))
+                && trait_req.iter().any(|r| r.eq_ignore_ascii_case(&m.decl.name));
+            let found = by_trait || m.decl.name.eq_ignore_ascii_case(b"__toString") || ancestors.iter().any(|&cid| {
                 let c = &self.classes[cid];
                 c.abstract_sigs.iter().any(|pm| same(&pm)) || (!ctor && c.methods.iter().any(|pm| same(&pm)))
             });

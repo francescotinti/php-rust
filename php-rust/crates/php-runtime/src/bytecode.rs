@@ -2000,8 +2000,8 @@ pub struct CompiledClass {
     pub interfaces: Vec<ClassId>,
     /// Whether `new` on this class is allowed, and the fatal reason if not.
     pub instantiable: Instantiable,
-    /// `final class` / enum (for `ReflectionClass::isFinal`).
-    pub is_final: bool,
+    /// `final class` / enum (for `ReflectionClass::isFinal`); `readonly class` (`isReadOnly`).
+    pub is_final: bool, pub is_readonly: bool,
     /// `abstract class` / interface (for `ReflectionClass::isAbstract`).
     pub is_abstract: bool,
     /// Effective instance properties, parent-first and flattened (a redeclared
@@ -2164,7 +2164,7 @@ pub struct PropInfo {
     pub declaring_class: ClassId,
     /// `true` iff the most-derived declaration is `readonly` (subsumes
     /// `readonly_props`, with the non-readonly-redeclaration shadow already applied).
-    pub readonly: bool,
+    pub readonly: bool, pub is_final: bool, // (`final` property: ReflectionProperty::isFinal)
     /// Declared type of the most-derived declaration (`None` = untyped; an untyped
     /// redeclaration shadows an inherited type). Subsumes `prop_types`.
     pub type_hint: Option<TypeHint>,

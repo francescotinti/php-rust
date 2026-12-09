@@ -567,13 +567,13 @@ impl<'m> super::Vm<'m> {
     /// for `ReflectionClass::isFinal()`/`isAbstract()`. Empty (both false) if the
     /// class is unknown.
     pub(super) fn ho_reflect_class_modifiers(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let (mut is_final, mut is_abstract) = (false, false);
+        let (mut is_final, mut is_abstract, mut is_readonly) = (false, false, false);
         if let Some(first) = args.first() {
             let raw = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
             let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
             if let Some(&cid) = self.class_index.get(&key) {
                 let cc = self.classes[cid];
-                is_final = cc.is_final;
+                (is_final, is_readonly) = (cc.is_final, cc.is_readonly);
                 // An interface is not reported as abstract by Reflection (only an
                 // abstract *class* is), though it carries `is_abstract` internally.
                 is_abstract = cc.is_abstract && !matches!(cc.instantiable, Instantiable::Interface);
@@ -582,6 +582,7 @@ impl<'m> super::Vm<'m> {
         let mut a = php_types::PhpArray::new();
         a.insert(Key::Str(PhpStr::new(b"final".to_vec())), Zval::Bool(is_final));
         a.insert(Key::Str(PhpStr::new(b"abstract".to_vec())), Zval::Bool(is_abstract));
+        a.insert(Key::Str(PhpStr::new(b"readonly".to_vec())), Zval::Bool(is_readonly));
         Ok(Zval::Array(Rc::new(a)))
     }
     /// `__reflect_new_no_ctor($class)`: allocate an instance of `$class` with its
@@ -884,6 +885,7 @@ impl<'m> super::Vm<'m> {
                 let default = c.prop_defaults.iter().find(|(n, _)| n.as_ref() == prop.as_slice()).map(|(_, k)| k.to_zval());
                 put(&mut a, b"visibility", Zval::Str(PhpStr::new(vis)));
                 put(&mut a, b"readonly", Zval::Bool(readonly));
+                put(&mut a, b"final", Zval::Bool(pi.is_final));
                 put(&mut a, b"static", Zval::Bool(false));
                 put(&mut a, b"declaringClass", Zval::Str(PhpStr::new(decl)));
                 put(&mut a, b"hasDefault", Zval::Bool(!uninit));

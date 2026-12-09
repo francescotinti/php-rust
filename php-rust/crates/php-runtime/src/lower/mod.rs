@@ -1244,7 +1244,7 @@ struct PromotedParam {
     get_hook: Option<FnDecl>,
     set_hook: Option<FnDecl>,
     backed: bool,
-    readonly: bool,
+    readonly: bool, is_final: bool,
     attributes: Vec<crate::hir::HirAttribute>,
     doc: Option<Box<[u8]>>,
 }
