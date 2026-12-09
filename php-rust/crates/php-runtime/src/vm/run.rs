@@ -2904,6 +2904,7 @@ impl<'m> super::Vm<'m> {
                         let val = if cap.by_ref {
                             Zval::Ref(make_cell(&mut self.frames[top].slots[cap.src as usize]))
                         } else {
+                            if cap.warn_line != 0 && matches!(self.frames[top].slots[cap.src as usize], Zval::Undef) { self.capture_undef(top, cap.src as usize, cap.warn_line)?; }
                             read_slot(&self.frames[top].slots[cap.src as usize])
                         };
                         bound.push((cap.dst, val));
@@ -4310,7 +4311,7 @@ impl<'m> super::Vm<'m> {
                         for v in &stack {
                             self.gc_note(v);
                         }
-                        if let Some(t) = &this { self.gc_note_this_val(t); }
+                        if let Some(t) = this { self.gc_note_this_val(&t); } // (released here: the probe below must see it dying)
                         slots.clear();
                         stack.clear();
                         self.frame_pool.put(slots, stack); pr?;

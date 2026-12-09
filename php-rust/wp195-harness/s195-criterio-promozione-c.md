@@ -426,3 +426,12 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
 - Esito pin G21 `2b31ffc501858224`: batteria rc 0; sonde 2026, 0 morsi contro s192 e 0 contro G20 (uguali
   all'oracolo 167.664 → 168.088); fuzz 74 cartelle, 0 morsi di blocco; secondarie 3 (erano 25: rev195ap a zero,
   rev195ao da 3 a 1, rev195ah 2).
+- Cure 35–36 (forma 67) — gli ultimi morsi secondari. Criterio scritto prima delle cifre, uguale a PHP 8.5.7 su:
+  (35) il ricevente TEMPORANEO di un metodo (`(new P)->m()`) muore al ritorno del metodo, prima che il chiamante
+  prosegua, anche quando il corpo ritorna `<temporaneo>->prop` — regresso entrato con la forma 54 (pin G5) e mai
+  visto dal cancello principale: al `Ret` fuso il `$this` era ancora tenuto mentre la sonda di morte girava;
+  (36) `function() use ($u)` con `$u` non definita avvisa «Undefined variable $u» alla riga della variabile nella
+  clausola `use` (una per variabile, nell'ordine), un gestore che lancia arriva al creatore; `use (&$u)` e la
+  cattura automatica di `fn` restano mute. Costo annotato: un test in più per cattura per valore in `MakeClosure`.
+- Esito pin G22 `ddcbb901760b7af4`: batteria rc 0; sonde 2028, 0 morsi contro s192 e 0 contro G21 (uguali
+  all'oracolo 168.100 → 168.117); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle (erano 3).

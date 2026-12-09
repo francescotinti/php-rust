@@ -1929,12 +1929,12 @@ impl<'f> Lowerer<'f> {
 
         // 1. Resolve each `use` variable's slot in the *enclosing* scope (the one
         //    active now), recording whether it is captured by value or reference.
-        let mut use_specs: Vec<(Box<[u8]>, Slot, bool)> = Vec::new();
+        let mut use_specs: Vec<(Box<[u8]>, Slot, bool, Line)> = Vec::new();
         if let Some(use_clause) = &closure.use_clause {
             for u in use_clause.variables.iter() {
                 let name = strip_dollar(u.variable.name);
                 let src = self.slot_for(name);
-                use_specs.push((name.into(), src, u.ampersand.is_some()));
+                use_specs.push((name.into(), src, u.ampersand.is_some(), if u.ampersand.is_some() { 0 } else { self.line_of(u.variable.span) }));
             }
         }
 
@@ -1952,12 +1952,12 @@ impl<'f> Lowerer<'f> {
         let inner = (|| -> Result<LoweredClosure, LowerError> {
             let params = self.lower_params(&closure.parameter_list, line)?;
             let mut captures = Vec::with_capacity(use_specs.len());
-            for (name, src, cap_by_ref) in &use_specs {
+            for (name, src, cap_by_ref, wl) in &use_specs {
                 let dst = self.slot_for(name);
                 captures.push(Capture {
                     src: *src,
                     dst,
-                    by_ref: *cap_by_ref,
+                    by_ref: *cap_by_ref, warn_line: *wl,
                 });
             }
             let body = self.lower_stmts(closure.body.statements.as_slice())?;
@@ -2120,7 +2120,7 @@ impl<'f> Lowerer<'f> {
                 captures.push(Capture {
                     src: *src,
                     dst,
-                    by_ref: false,
+                    by_ref: false, warn_line: 0,
                 });
             }
             // Inside `fn &() => <lvalue>` the body returns a reference to the

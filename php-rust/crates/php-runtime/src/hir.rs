@@ -530,6 +530,9 @@ pub struct Capture {
     /// Slot in the closure's own frame to bind at call time.
     pub dst: Slot,
     pub by_ref: bool,
+    /// The line of a by-value `use ($x)` variable: capturing it while undefined warns there. 0 = silent (a
+    /// by-reference capture creates the variable; an arrow function's automatic capture says nothing).
+    pub warn_line: Line,
 }
 
 /// The four coercible scalar type hints enforced in step 14.

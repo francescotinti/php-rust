@@ -14,6 +14,17 @@ impl<'m> Vm<'m> {
         self.flush_now(top)
     }
 
+    /// `function() use ($u)` with `$u` not set: the warning carries the line of the `use` variable (S-195 p.67).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn capture_undef(&mut self, top: usize, slot: usize, line: Line) -> Result<(), PhpError> {
+        let Some(name) = self.frames[top].func.slot_names.get(slot).filter(|n| !n.is_empty()) else { return Ok(()) };
+        let from = self.diags.len();
+        self.diags.push(Diag::Warning(format!("Undefined variable ${}", String::from_utf8_lossy(name))));
+        self.mark_pending_diag_lines(from, line);
+        self.flush_now(top)
+    }
+
     /// `$GLOBALS['x']` read (alone, or as the read half of a write) while the global is not set.
     #[cold]
     #[inline(never)]
