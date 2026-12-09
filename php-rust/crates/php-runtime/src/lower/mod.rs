@@ -36,7 +36,7 @@ use crate::hir::{
 mod stmt;
 mod class;
 mod curl_consts;
-mod ret_self;
+mod ret_self; mod dollar_brace;
 mod expr;
 
 /// Why a script could not be lowered to HIR.
@@ -226,7 +226,7 @@ fn lower_source_impl(
     let phase_seeded = seed.is_some();
     #[cfg(feature = "mem-census")]
     let phase_t0 = std::time::Instant::now();
-    let arena = Bump::new();
+    let arena = Bump::new(); dollar_brace::reset();
     let file = File::ephemeral(Cow::Owned(name.to_vec()), Cow::Owned(source.to_vec()));
     let program = parse_file(&arena, &file);
     // Lexparse accumulates HERE (every seeded pass, retries included);
@@ -459,7 +459,7 @@ fn lower_source_impl(
         partial_guard.armed = false;
     }
     Ok(Program {
-        body,
+        body: dollar_brace::with_deprecations(body),
         file: name.into(),
         slots: low.globals.slots,
         functions: low.functions,

@@ -49,6 +49,8 @@ pub enum PhpError {
     ArgumentCountError(String),
     DivisionByZeroError(&'static str),
     ArithmeticError(&'static str),
+    /// `match` without a matching arm (a subclass of Error).
+    UnhandledMatchError(String),
     /// A user-`throw`n object unwinding the stack (step 20). Carries the thrown
     /// [`Zval::Object`]; caught by a matching `catch`, otherwise rendered as an
     /// uncaught fatal. The class name / message come from the object itself, so
@@ -83,6 +85,7 @@ impl PhpError {
             PhpError::ArgumentCountError(_) => "ArgumentCountError",
             PhpError::DivisionByZeroError(_) => "DivisionByZeroError",
             PhpError::ArithmeticError(_) => "ArithmeticError",
+            PhpError::UnhandledMatchError(_) => "UnhandledMatchError",
             PhpError::Thrown(_) => "Exception",
             // Not classes: `exit` is a termination signal and a hard fatal is
             // never matched by a `catch` (see `handle_thrown`). The sentinels
@@ -101,6 +104,7 @@ impl PhpError {
             PhpError::ArgumentCountError(m) => m,
             PhpError::DivisionByZeroError(m) => m,
             PhpError::ArithmeticError(m) => m,
+            PhpError::UnhandledMatchError(m) => m,
             PhpError::FatalAt { msg, .. } => msg,
             PhpError::Thrown(_) => "",
             PhpError::Exit(_) => "",

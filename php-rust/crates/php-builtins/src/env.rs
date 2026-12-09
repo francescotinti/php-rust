@@ -276,3 +276,11 @@ pub fn uniqid(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     }
     Ok(Zval::Str(PhpStr::new(out)))
 }
+
+/// Hidden: the first statements of a unit raise what compiling it deprecated (`"${var}"` in a string).
+pub fn __compile_deprecated(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    if let Some(Zval::Str(s)) = args.first() {
+        ctx.diags.push(php_types::Diag::Deprecated(String::from_utf8_lossy(s.as_bytes()).into_owned()));
+    }
+    Ok(Zval::Null)
+}

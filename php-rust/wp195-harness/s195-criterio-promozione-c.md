@@ -456,3 +456,14 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
   generali di `isset` su campo (oggetti con magia). Costo annotato: un test di tag per chiave sui fetch quieti.
 - Esito pin G24 `ef5ebc42ad5d63e9`: batteria rc 0; sonde 2032, 0 morsi contro s192 e 0 contro G23 (uguali
   all'oracolo 168.173 → 168.213); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle.
+- Cure 39–41 (forma 70) — matrice propria su un'area nuova (sintassi e conversioni di base, 40 casi: 5 difetti).
+  Criterio scritto prima delle cifre, uguale a PHP 8.5.7 su: (39) `"${var}"`, `"${var[k]}"`, `"${expr}"` nelle
+  stringhe e negli heredoc (prima: errore di parse) con le due deprecazioni di COMPILAZIONE, una per parte, prima
+  di ogni istruzione dell'unità; (40) `foreach ($a as &$v)` cammina l'array VIVO: un elemento aggiunto durante il
+  ciclo è visitato, uno tolto è saltato (prima veniva ricreato a null); (41) `match` senza braccio lancia
+  UnhandledMatchError (prima Error) e tronca a 15 byte la stringa nel messaggio. Residui dichiarati: array
+  SOSTITUITO o rinumerato durante un foreach per riferimento (Zend riparte); argomenti con nome nelle chiamate
+  dinamiche e misti a `...` nei metodi (cura successiva); `[$a, $b] = 'xy'` (cura successiva). Costo annotato:
+  una ricerca in più per passo del foreach per riferimento.
+- Esito pin G25 `4cbb47cfe94a0a49`: batteria rc 0; sonde 2036, 0 morsi contro s192 e 0 contro G24 (uguali
+  all'oracolo 168.257 → 168.301); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle.

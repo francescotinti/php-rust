@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset; mod foreach_ref; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -18747,7 +18747,7 @@ fn match_case_repr(v: &Zval) -> String {
         Zval::Double(d) => {
             String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned()
         }
-        Zval::Str(s) => format!("'{}'", String::from_utf8_lossy(s.as_bytes())),
+        Zval::Str(s) => format!("'{}{}'", String::from_utf8_lossy(&s.as_bytes()[..s.as_bytes().len().min(15)]), if s.as_bytes().len() > 15 { "..." } else { "" }),
         Zval::Array(_) => "of type array".to_string(),
         Zval::Closure(_) => "of type Closure".to_string(),
         Zval::Object(o) => format!(
@@ -25968,7 +25968,7 @@ mod tests {
         let module = compile_program(&program, &Registry::default()).expect("compile");
         let out = run_module(&module, &Registry::default());
         match out.fatal {
-            Some(PhpError::Error(m)) => assert_eq!(m, "Unhandled match case 5"),
+            Some(PhpError::UnhandledMatchError(m)) => assert_eq!(m, "Unhandled match case 5"),
             other => panic!("expected UnhandledMatchError, got {other:?}"),
         }
         // A class with __toString auto-implements Stringable.

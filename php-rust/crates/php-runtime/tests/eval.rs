@@ -281,7 +281,7 @@ fn match_strict_and_multi_condition() {
 fn match_unhandled_is_fatal() {
     let o = run_source(b"t.php", b"<?php echo match (5) { 1 => 'a' };").expect("lowers");
     match o.fatal {
-        Some(PhpError::Error(m)) => assert_eq!(m, "Unhandled match case 5"),
+        Some(PhpError::UnhandledMatchError(m)) => assert_eq!(m, "Unhandled match case 5"),
         other => panic!("expected UnhandledMatchError, got {other:?}"),
     }
 }

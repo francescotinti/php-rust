@@ -3614,21 +3614,7 @@ impl<'m> super::Vm<'m> {
                         }
                         continue;
                     }
-                    let next = {
-                        let it = self.frames[top].iters.last_mut().expect("IterNextRef without iterator");
-                        let IterState::ByRef { source, keys, pos } = it else {
-                            unreachable!("IterNextRef on a by-value iterator");
-                        };
-                        if *pos >= keys.len() {
-                            None
-                        } else {
-                            let k = keys[*pos].clone();
-                            let src = *source;
-                            *pos += 1;
-                            Some((src, k))
-                        }
-                    };
-                    match next {
+                    match self.byref_step(top) {
                         None => self.frames[top].ip = *end as usize,
                         Some((src, k)) => {
                             let cell = elem_cell(&mut self.frames[top].slots[src as usize], &k);
@@ -6991,7 +6977,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::MatchError(slot) => {
                     let subj = read_slot(&self.frames[top].slots[*slot as usize]);
-                    return Err(PhpError::Error(format!(
+                    return Err(PhpError::UnhandledMatchError(format!(
                         "Unhandled match case {}",
                         match_case_repr(&subj)
                     )));

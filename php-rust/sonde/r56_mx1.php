@@ -1,0 +1,44 @@
+<?php
+set_error_handler(function($n,$s,$f,$l){ echo "[$s@$l]"; return true; });
+function t($l,$f){ echo "#$l "; try { echo json_encode($f()); } catch(Throwable $e){ echo get_class($e),':',$e->getMessage(); } echo "\n"; }
+class P { public $a = [1,2]; public ?P $n = null; public int $i = 0; function m(...$x){ return $x; } static function s(){ return static::class; } }
+t(1, function(){ $s = 'Az'; $s++; $z = 'zz'; $z++; $e = ''; $e++; $n = null; $n--; return [$s,$z,$e,$n]; });
+t(2, function(){ $a = [1,2,3]; [$x, , $y] = $a; [, $q] = [1]; return [$x,$y,$q]; });
+t(3, function(){ $a = ['a'=>1]; ['a'=>$x, 'b'=>$y] = $a; return [$x,$y]; });
+t(4, function(){ [$a, [$b, $c]] = [1, null]; return [$a,$b,$c]; });
+t(5, function(){ [$a, $b] = 'xy'; [$c] = 5; return [$a,$b,$c]; });
+t(6, function(){ $p = null; return [$p?->n?->a, $p?->m(1), isset($p?->n->a)]; });
+t(7, function(){ $p = new P; return [$p->n?->a[0], $p?->a[5] ?? 'd', $p->n->a ?? 'e']; });
+t(8, function(){ $p = new P; $p->i = '5'; $p->i += 1.5; return $p->i; });
+t(9, function(){ $p = new P; $p->i = 'abc'; return $p->i; });
+t(10, function(){ return PHP_INT_MAX + 1 <=> PHP_INT_MAX; });
+t(11, function(){ return [7 <=> '7', 'a' <=> 'b', [1,2] <=> [1,3], null <=> false, 1.5 <=> 1.5]; });
+t(12, function(){ return ['abc' == 0, '1e3' == '1000', 'abc' == 'ABC', null == false, [] == false, '0' == false, '' == null, 0 == '', '1' == '01', 100 == '1e2']; });
+t(13, function(){ return [1 + '1', '1' . 1, '5' * '4', 7 / 2, 7 % -3, -7 % 3, 2 ** -1, 2 ** 63, intdiv(7,2), 7 <=> 7.0]; });
+t(14, function(){ return ['10' + '5.5', '1e2' + 1, '0x1A' + 0, ' 1' + 1, '1 ' + 1, '1x' + 1]; });
+t(15, function(){ return [(int)'12abc', (float)'1.5e3x', (bool)'0', (bool)'0.0', (bool)[], (bool)[0], (string)false, (int)12.9, (int)-12.9, (int)'  12', (array)'a', (int)null]; });
+t(16, function(){ $x = match(true) { default => 1 }; return match(3) { 1,2 => 'a', 3,4 => 'b' }; });
+t(17, function(){ return match(5) { 1 => 'a' }; });
+t(18, function(){ return match('5') { 5 => 'int', '5' => 'str' }; });
+t(19, function(){ $f = fn($x) => fn($y) => $x + $y; return $f(1)(2); });
+t(20, function(){ $a = [3=>'x']; $a[] = 'y'; $a['5'] = 'z'; $a[] = 'w'; $a[-10] = 'n'; $a[] = 'm'; return $a; });
+t(21, function(){ $a = [-5 => 'a']; $a[] = 'b'; return $a; });
+t(22, function(){ $a = [true => 'a', 1.7 => 'b', '1' => 'c', null => 'd', '' => 'e', '01' => 'f']; return $a; });
+t(23, function(){ return [...[1,2], ...['a'=>3], ...[4]]; });
+t(24, function(){ $p = new P; return $p->m(...[1,2], ...['k'=>3]); });
+t(25, function(){ $p = new P; return $p->m(1, ...['a'=>2], b: 3); });
+t(26, function(){ return [str_repeat('ab', 2) . 1 + 2]; });
+t(27, function(){ $i = 5; $s = "v: {$i}th $i[0] {$i}"; return $s; });
+t(28, function(){ $a = ['k'=>['n'=>1]]; $o = new P; return "$a[k] {$a['k']['n']} $o->i {$o->a[1]} $o->a[0]"; });
+t(29, function(){ $x = 1; $y = &$x; $z = $y; $z++; $y++; return [$x,$y,$z]; });
+t(30, function(){ $a = [1,2,3]; foreach ($a as $k => &$v) { $v *= 2; } unset($v); foreach ($a as $v) {} return $a; });
+t(31, function(){ $a = [1,2,3]; foreach ($a as &$v) {} foreach ($a as $v) {} return $a; });
+t(32, function(){ $a = [1,2,3]; foreach ($a as $k => $v) { if ($k == 0) { $a[] = 4; } } return $a; });
+t(33, function(){ $a = [1,2,3]; foreach ($a as $k => &$v) { if ($k == 0) { $a[] = 4; } $v++; } return $a; });
+t(34, function(){ static $n = 0; $n++; $f = function() { static $n = 10; return ++$n; }; return [$n, $f(), $f()]; });
+t(35, function(){ return [P::s(), (new class extends P {})::s() === P::class, P::class, (new P)::class]; });
+t(36, function(){ $x = ['a' => ['b' => 1]]; $y = $x; $y['a']['b'] = 2; $r = &$x['a']; $z = $x; $z['a']['b'] = 3; return [$x, $y, $z]; });
+t(37, function(){ $s = 'abc'; $s[1] = 'X'; $s[5] = 'Y'; $s[-1] = 'Z'; return $s; });
+t(38, function(){ $s = 'abc'; return [$s[0], $s[-1], $s[3] ?? 'd', $s['1'], $s[1.7]]; });
+t(39, function(){ $s = 'abc'; return [$s['x']]; });
+t(40, function(){ return [0.1 + 0.2 == 0.3, round(2.5), round(-2.5), round(1.955, 2), floor(-0.5), 1e100, 0.1 + 0.2, 1/3, -0.0, 1e15, 1e21, 123456789012345678]; });

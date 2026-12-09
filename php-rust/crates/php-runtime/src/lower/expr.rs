@@ -626,8 +626,8 @@ impl<'f> Lowerer<'f> {
                     // Double-quoted strings process `\"` -> `"`.
                     kind: ExprKind::Str(unescape_double_quoted(l.value, true).into()),
                 },
-                StringPart::Expression(e) => self.lower_expr(e)?,
-                StringPart::BracedExpression(b) => self.lower_expr(b.expression)?,
+                StringPart::Expression(_) => self.lower_part(part)?,
+                StringPart::BracedExpression(b) => self.lower_braced(b)?,
             };
             acc = Expr {
                 line,
@@ -662,7 +662,7 @@ impl<'f> Lowerer<'f> {
         // its trailing newline once the full body is known.
         enum Seg<'a> {
             Lit(Vec<u8>),
-            Dyn(&'a Expression<'a>),
+            Dyn(&'a StringPart<'a>),
         }
         let mut segs: Vec<Seg> = Vec::new();
         let mut at_line_start = true;
@@ -675,13 +675,13 @@ impl<'f> Lowerer<'f> {
                     last_lit = Some(segs.len());
                     segs.push(Seg::Lit(bytes));
                 }
-                StringPart::Expression(e) => {
+                StringPart::Expression(_) => {
                     at_line_start = false;
-                    segs.push(Seg::Dyn(e));
+                    segs.push(Seg::Dyn(part));
                 }
-                StringPart::BracedExpression(b) => {
+                StringPart::BracedExpression(_) => {
                     at_line_start = false;
-                    segs.push(Seg::Dyn(b.expression));
+                    segs.push(Seg::Dyn(part));
                 }
             }
         }
@@ -709,7 +709,7 @@ impl<'f> Lowerer<'f> {
                     };
                     Expr { line, kind: ExprKind::Str(value.into()) }
                 }
-                Seg::Dyn(e) => self.lower_expr(e)?,
+                Seg::Dyn(p) => self.lower_part(p)?,
             };
             acc = Expr {
                 line,
