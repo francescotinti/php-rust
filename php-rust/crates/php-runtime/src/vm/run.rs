@@ -2667,7 +2667,7 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.push(v);
                         continue;
                     }
-                    self.frames[top].stack.push(read_dim_nullable(&base, &key));
+                    let v = self.read_dim_is(&base, &key); self.frames[top].stack.push(v);
                 }
                 Op::AssignPath { base, nkeys, append } => {
                     if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top) { continue; } // S-194 P2
@@ -4289,7 +4289,7 @@ impl<'m> super::Vm<'m> {
                     // Frame (`drop(frame)` dopo gli svuotamenti): qui la nota è
                     // `gc_note_this` (stesso braccio, stesso ordine) e il rilascio
                     // è il `truncate`.
-                    if self.diags_rendered < self.diags.len() && self.frames[top].func.is_generator { self.gen_ret_diags(top)?; }
+                    if self.diags_rendered < self.diags.len() { self.gen_ret_diags(top)?; }
                     let fused = {
                         let f = &self.frames[top];
                         f.func.ret_shape == 0
@@ -7575,7 +7575,7 @@ impl<'m> super::Vm<'m> {
                     }
                 }
             }
-            let cell = {
+            let nn = super::null_offset::has_null(&keys); let cell = {
                 let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                 if let Some(mut root) = lazy_root {
                     field_cell(&mut root, &steps, &mut keys.into_iter(), fs)?
@@ -7587,7 +7587,7 @@ impl<'m> super::Vm<'m> {
                         field_cell(base_cell, &steps, &mut keys.into_iter(), fs)?
                     }
                 }
-            };
+            }; if nn { self.null_offsets(); }
             // A reference to a *typed* property keeps enforcing its type
             // on writes through the alias (PHP's typed references).
             match &steps[..] {

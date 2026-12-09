@@ -67,9 +67,6 @@ impl<'m> Vm<'m> {
             _ => return Ok(None),
         }
         let n = self.diags.len();
-        if matches!(k, Zval::Null) {
-            self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string()));
-        }
         let Some(kk) = coerce_key_diag(k, &mut self.diags) else {
             self.diags.truncate(n); // not a key: the write funnel raises its error
             return Ok(None);

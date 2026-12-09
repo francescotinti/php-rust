@@ -25,7 +25,6 @@
 //! initialise it. The class facts are proved at the fill; the hit asks the instance what only
 //! it knows ([`Vm::ro_uninit`]: the slot is uninitialised and no clone grant is pending) and
 //! records the initialisation after the typed coercion succeeded ([`Vm::ro_mark_slot`]).
-use super::arrays::coerce_key_silent;
 use super::oop::{resolve_prop_access, PropAccess};
 use super::*;
 
@@ -91,7 +90,9 @@ impl<'m> Vm<'m> {
             FieldBase::Superglobal(i) => self.superglobals.get(i as usize)?,
             FieldBase::This => self.frames[top].this.as_ref()?,
         };
-        self.plain_walk(cell, steps, keys, self.frames[top].class, empty_mode)
+        let out = self.plain_walk(cell, steps, keys, self.frames[top].class, empty_mode);
+        if out.is_none() { super::null_offset::forget(keys); }
+        out
     }
 
     fn plain_walk(&self, cell: &Zval, steps: &[FieldStep], keys: &[Zval], scope: Option<ClassId>, empty_mode: bool) -> Option<bool> {
@@ -133,7 +134,7 @@ impl<'m> Vm<'m> {
             FieldStep::Index => {
                 let (k, krest) = keys.split_first()?;
                 match cell {
-                    Zval::Array(a) => match coerce_key_silent(k).and_then(|key| a.get(&key)) {
+                    Zval::Array(a) => match super::null_offset::key_is(k).and_then(|key| a.get(&key)) {
                         Some(v) => self.plain_walk(v, rest, krest, scope, empty_mode),
                         None => missing,
                     },

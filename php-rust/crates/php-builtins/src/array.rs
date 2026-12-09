@@ -1123,6 +1123,9 @@ pub fn array_key_exists(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
     let key = args.first().ok_or_else(|| {
         PhpError::Error("array_key_exists() expects exactly 2 arguments, 0 given".to_string())
     })?;
+    if matches!(key, Zval::Null) {
+        ctx.diags.push(php_types::Diag::Deprecated("Using null as the key parameter for array_key_exists() is deprecated, use an empty string instead".to_string()));
+    }
     let arr = match args.get(1) {
         Some(Zval::Array(a)) => a,
         Some(other) => {

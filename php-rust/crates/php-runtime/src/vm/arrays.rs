@@ -75,7 +75,7 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
         },
         Some((k, rest)) => match cell {
             Zval::Object(_) => SilentOut::Object(cell.clone(), depth),
-            Zval::Array(a) => match coerce_key_silent(k).and_then(|key| a.get(&key)) {
+            Zval::Array(a) => match super::null_offset::key_is(k).and_then(|key| a.get(&key)) {
                 Some(child) => silent_walk(child, rest, depth + 1, mode),
                 None => SilentOut::Missing,
             },
@@ -901,15 +901,10 @@ pub(super) fn read_slot(cell: &Zval) -> Zval {
     }
 }
 
-/// Coerce an index value to an array [`Key`] without raising diagnostics — the
-/// proof slice reads and writes silently. Mirrors `eval::coerce_key` minus the
-/// deprecation/warning pushes; `None` marks an illegal offset type
-/// (array/object/closure/generator/resource).
-/// [`coerce_key_silent`] plus PHP 8.1's lossy-float offset deprecation:
-/// "Implicit conversion from float %s to int loses precision" fires in every
-/// offset context (write, read, coalesce — oracle-pinned; WP's
-/// `add_action($h, $cb, 9.5)` tests expect it). The isset/unset proof paths
-/// keep the silent funnel (no diags in scope there; residual divergence).
+/// [`coerce_key_silent`] (`None` = an illegal offset type) plus the offset deprecations: PHP 8.1's lossy float
+/// ("Implicit conversion from float %s to int loses precision", every offset context — WP's
+/// `add_action($h, $cb, 9.5)` tests expect it) and PHP 8.5's null offset. The quiet fetches note the null
+/// key through `null_offset::key_is`; unset keeps the silent funnel.
 pub(super) fn coerce_key_diag(v: &Zval, diags: &mut Diags) -> Option<Key> {
     if let Zval::Ref(c) = v {
         // H-72.5: a key can reach the walkers as a Ref, and these run INSIDE
@@ -924,6 +919,7 @@ pub(super) fn coerce_key_diag(v: &Zval, diags: &mut Diags) -> Option<Key> {
             }
         };
     }
+    if matches!(v, Zval::Null | Zval::Undef) { diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string())); }
     if let Zval::Double(d) = v {
         let l = convert::dval_to_lval(*d);
         if !convert::is_long_compatible(*d, l) {
@@ -1121,6 +1117,7 @@ pub(super) fn read_dim_nullable(base: &Zval, key: &Zval) -> Zval {
     match base {
         // Only an integer-valued key is a valid string offset for `isset`; a
         // non-numeric string key (`$s["str"]`) is unset → NULL.
+        Zval::Str(_) if matches!(key, Zval::Null) => read_dim_nullable(base, &Zval::Long(0)), // `isset` casts it
         Zval::Str(s) => match coerce_key_silent(key) {
             Some(Key::Int(_)) => match string_offset(s, key) {
                 Some(byte) => Zval::Str(PhpStr::new(vec![byte])),

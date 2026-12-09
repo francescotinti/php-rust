@@ -80,7 +80,7 @@ mod coroutines;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
-mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -13831,7 +13831,7 @@ impl<'m> Vm<'m> {
         keys: &[Zval],
         empty_mode: bool,
     ) -> Result<Option<bool>, PhpError> {
-        if let Some(r) = self.field_is_plain(base, top, steps, keys, empty_mode) { return Ok(Some(r)); } // S-194 P1
+        if let Some(r) = self.field_is_plain(base, top, steps, keys, empty_mode) { return Ok(Some(self.null_noted(keys, r))); } // S-194 P1
         let cur = self.frames[top].class;
         let base_val = match base {
             FieldBase::Local(s) => self.frames[top].slots.get(s as usize),
@@ -14036,7 +14036,8 @@ impl<'m> Vm<'m> {
         mode: IsMode,
     ) -> Result<DimIsLeaf, PhpError> {
         let first = silent_walk(self.base_cell(base, top), keys, 0, mode);
-        self.is_walk_resume(first, keys, mode)
+        let out = self.is_walk_resume(first, keys, mode);
+        self.null_noted(keys, out)
     }
 
     /// Drive a BP_VAR_IS walk to its verdict, resuming across ArrayAccess
@@ -17969,7 +17970,7 @@ fn field_walk(
         }
         FieldStep::Index => {
             let key = keys.next().expect("ref index key");
-            let Some(k) = coerce_key_silent(&key) else {
+            let Some(k) = null_offset::key_is(&key) else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
             };
             if ensure_array(target).is_err() {

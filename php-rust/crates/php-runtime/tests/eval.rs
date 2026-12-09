@@ -990,10 +990,6 @@ fn rendered_fatal_appended_after_partial_output() {
 }
 
 #[test]
-#[ignore = "VM gap (deferred): emit the null-array-offset deprecation on the write \
-            path (coerce_key_silent → a warning variant threaded with &mut diags) and \
-            stamp it with the write line, not the next flush point's line (per-diag \
-            line tracking). High blast radius for one deprecation message."]
 fn rendered_null_array_offset_deprecation() {
     // Using null as an array offset is deprecated (PHP 8.1+); the key resolves to
     // the empty string, so the write still lands and is read back.

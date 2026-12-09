@@ -76,8 +76,20 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn gen_ret_diags(&mut self, top: usize) -> Result<(), PhpError> {
-        if self.in_error_handler || self.frames[top].gen_id().is_none() {
+        if self.in_error_handler {
             return Ok(());
+        }
+        if self.frames[top].gen_id().is_none() {
+            // A plain function: what the operand of the `return` left pending (a call into internal PHP code that
+            // delivers nothing itself) arose HERE, not at the caller's line. `return $plainVar` is left as it was.
+            use crate::bytecode::Op;
+            let (f, at) = (self.frames[top].func, self.frames[top].ip);
+            let ret = if matches!(f.ops.get(at), Some(Op::Ret)) { at } else { at.saturating_sub(1) };
+            if ret == 0 || matches!(f.ops.get(ret - 1), Some(Op::LoadVar { .. } | Op::LoadSlot(_))) || &f.file[..] == b"prelude" {
+                return Ok(());
+            }
+            let line = f.lines.get(ret).copied().unwrap_or(0);
+            return self.flush_diags(line);
         }
         let line = self.cur_line(top);
         let r = self.flush_diags(line);

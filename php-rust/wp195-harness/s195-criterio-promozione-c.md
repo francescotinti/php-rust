@@ -445,3 +445,14 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
   un azzeramento per ogni scrittura con indice variabile e lato destro non banale.
 - Esito pin G23 `b8aa158056869f54`: batteria rc 0; sonde 2031, 0 morsi contro s192 e 0 contro G22 (uguali
   all'oracolo 168.133 → 168.170); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle.
+- Cura 38 (forma 69) — la deprecazione 8.5 «Using null as an array offset is deprecated, use an empty string instead»
+  (dente `rendered_null_array_offset_deprecation` ignorato da tempo: riacceso). Criterio scritto prima delle cifre,
+  uguale a PHP 8.5.7 su: `null` (o variabile non definita) come indice di un ARRAY in lettura, scrittura, `[]`
+  annidato, `isset`, `empty`, `??`, `??=` (due volte), riferimento `&$a[$n]`, `list`, chiave di letterale,
+  bersaglio di `foreach`, proprietà e statiche; mai su contenitore null o stringa (`$s[null] ?? d` legge l'offset 0);
+  `array_key_exists(null, …)` col suo messaggio; ciò che una chiamata a codice PHP interno lascia pendente è
+  consegnato al `return` che l'ha fatta, alla sua riga (non alla riga del chiamante). Residui dichiarati:
+  `$arrayObject[null] ?? d` avvisa tre volte invece di due; `unset` su prefisso ArrayAccess a più chiavi; i cammini
+  generali di `isset` su campo (oggetti con magia). Costo annotato: un test di tag per chiave sui fetch quieti.
+- Esito pin G24 `ef5ebc42ad5d63e9`: batteria rc 0; sonde 2032, 0 morsi contro s192 e 0 contro G23 (uguali
+  all'oracolo 168.173 → 168.213); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle.
