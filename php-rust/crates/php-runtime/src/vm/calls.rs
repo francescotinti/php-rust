@@ -1688,7 +1688,7 @@ impl<'m> Vm<'m> {
                     Ok(mut c) if by_ref => {
                         if let Zval::Ref(cell) = &self.frames[top].slots[i] {
                             // S-195: the strict union widening (int to float) is for values passed by copy; through a reference the argument is refused, as before the cure.
-                            if strict && matches!(c, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) && matches!(&*cell.borrow(), Zval::Long(_)) {
+                            if strict && matches!(c, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) && matches!(&*cell.borrow(), Zval::Long(_)) && !self.ref_is_callers_own(top, cell) {
                                 return Err(self.byref_widen_error(func, i, &hint, "int", call_line)); // the condition of `undo_ref_widen`
                             }
                             // S-195 p.64: a reference some typed property holds is never converted (Zend: "We cannot have conversions for typed refs").

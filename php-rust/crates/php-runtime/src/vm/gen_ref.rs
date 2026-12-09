@@ -71,6 +71,13 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// S-195 p.71: the referent of a by-reference argument is a variable of the calling frame and nothing else holds it
+    /// (the caller's slot and the callee's): no typed property can be behind it, so the strict int-to-float widening of a
+    /// union goes through, as in Zend. Any other holder keeps the refusal (declared debt: shared typed cells).
+    pub(super) fn ref_is_callers_own(&self, top: usize, cell: &Rc<RefCell<Zval>>) -> bool {
+        top > 0 && Rc::strong_count(cell) == 2 && self.frames[top - 1].slots.iter().any(|s| matches!(s, Zval::Ref(c) if Rc::ptr_eq(c, cell)))
+    }
+
     /// What `return $plainVar` raised in a generator is delivered in its frame, while it still runs; a handler that
     /// throws reaches the resumer — never a `try` or `finally` of the generator (Zend leaves without looking).
     #[cold]

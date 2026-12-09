@@ -21,6 +21,15 @@ fn note(line: Line, msg: &'static str) {
     NOTES.with(|n| n.borrow_mut().push((line, msg)));
 }
 
+/// Zend raises nothing for the arguments of `assert()`: the notes taken since `mark` are dropped.
+pub(super) fn mark() -> usize {
+    NOTES.with(|n| n.borrow().len())
+}
+
+pub(super) fn back_to(mark: usize) {
+    NOTES.with(|n| n.borrow_mut().truncate(mark));
+}
+
 /// A lowering starts: nothing of a pass that failed is carried over.
 pub(super) fn reset() {
     NOTES.with(|n| n.borrow_mut().clear());
@@ -46,16 +55,29 @@ pub(super) fn with_deprecations(mut body: Vec<Stmt>) -> Vec<Stmt> {
 }
 
 impl<'f> Lowerer<'f> {
-    pub(super) fn lower_part(&mut self, part: &StringPart) -> Result<Expr, LowerError> {
+    /// `prev`: the part before this one. Zend dates the deprecation of a `${…}` that follows literal text at the
+    /// line where that text STARTS (the scanner counts the text's newlines late).
+    pub(super) fn lower_part(&mut self, part: &StringPart, prev: Option<&StringPart>) -> Result<Expr, LowerError> {
+        let text = match prev { Some(StringPart::Literal(l)) => Some(self.line_of(l.span)), _ => None };
         match part {
             // (the parser hands `${…}` over as an indirect variable)
             StringPart::Expression(Expression::Variable(Variable::Indirect(v))) => {
                 let line = self.line_of(v.span());
-                if let Some(x) = self.dollar_var(v.expression, line)? {
-                    return Ok(x);
+                // `${name}` / `${name[` exactly: anything else (a space, a newline) is an expression, where a
+                // bare name is a CONSTANT naming the variable.
+                let src = &self.file.contents[v.span().start.offset as usize..];
+                let label = src.get(2..).map_or(0, |s| s.iter().take_while(|b| b.is_ascii_alphanumeric() || **b == b'_' || **b >= 0x80).count());
+                if label > 0 && matches!(src.get(2 + label), Some(b'}' | b'[')) {
+                    if let Some(x) = self.dollar_var(v.expression, line, text.unwrap_or(line))? {
+                        return Ok(x);
+                    }
                 }
-                note(line, EXPR);
-                Ok(Expr { line, kind: ExprKind::VarDyn(Box::new(self.lower_expr(v.expression)?)) })
+                note(text.unwrap_or_else(|| self.line_of(v.expression.span())), EXPR);
+                let name = match v.expression {
+                    Expression::Identifier(id) => Expr { line, kind: ExprKind::Const { name: id.value().into(), fallback: None } },
+                    e => self.lower_expr(e)?,
+                };
+                Ok(Expr { line, kind: ExprKind::VarDyn(Box::new(name)) })
             }
             StringPart::Expression(e) => self.lower_expr(e),
             StringPart::BracedExpression(b) => self.lower_braced(b),
@@ -66,7 +88,7 @@ impl<'f> Lowerer<'f> {
     /// `{$expr}` — or, when the part opens with `${`, one of the three deprecated forms.
     pub(super) fn lower_braced(&mut self, b: &BracedExpressionStringPart) -> Result<Expr, LowerError> {
         let line = self.line_of(b.left_brace);
-        if let Some(x) = self.dollar_var(b.expression, line)? {
+        if let Some(x) = self.dollar_var(b.expression, line, line)? {
             return Ok(x);
         }
         let (src, at) = (&self.file.contents[..], b.left_brace.start.offset as usize);
@@ -78,7 +100,7 @@ impl<'f> Lowerer<'f> {
     }
 
     /// `${name}` / `${name[k]}`: only there is a bare identifier an interpolated expression.
-    fn dollar_var(&mut self, e: &Expression, line: Line) -> Result<Option<Expr>, LowerError> {
+    fn dollar_var(&mut self, e: &Expression, line: Line, at: Line) -> Result<Option<Expr>, LowerError> {
         let kind = match e {
             Expression::Identifier(id) => ExprKind::Var(self.slot_for(id.value())),
             Expression::ArrayAccess(aa) if matches!(aa.array, Expression::Identifier(_)) => {
@@ -88,7 +110,7 @@ impl<'f> Lowerer<'f> {
             }
             _ => return Ok(None),
         };
-        note(line, VAR);
+        note(at, VAR);
         Ok(Some(Expr { line, kind }))
     }
 }

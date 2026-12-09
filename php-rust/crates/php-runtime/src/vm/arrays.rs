@@ -1090,13 +1090,13 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
 }
 
 /// [`read_dim_warn`] for a `list()` element read ([`crate::bytecode::Op::FetchDimList`]):
-/// the undefined-key Warning stays, but a scalar base is SILENT — Zend's list
-/// path raises no offset-on-scalar warning (`list($a) = null` is quiet).
-pub(super) fn read_dim_warn_list(base: &Zval, key: &Zval, diags: &mut Diags) -> Zval {
+/// the undefined-key Warning stays; `list($a) = null` is quiet; any other
+/// non-array warns "Cannot use <type> as array" (PHP 8.5, `vm/list_scalar`).
+pub(super) fn read_dim_warn_list(base: &Zval, key: &Zval, diags: &mut Diags) -> Result<Zval, PhpError> {
     match base {
-        Zval::Array(_) => read_dim_warn(base, key, diags).unwrap_or(Zval::Null),
+        Zval::Array(_) => Ok(read_dim_warn(base, key, diags).unwrap_or(Zval::Null)),
         Zval::Ref(rc) => read_dim_warn_list(&rc.borrow(), key, diags),
-        _ => read_dim(base, key),
+        _ => super::list_scalar::fetch(base, diags),
     }
 }
 

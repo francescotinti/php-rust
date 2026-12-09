@@ -467,3 +467,28 @@ fuori dal conto) e ora girano; due erano peggioramenti veri.
   una ricerca in più per passo del foreach per riferimento.
 - Esito pin G25 `4cbb47cfe94a0a49`: batteria rc 0; sonde 2036, 0 morsi contro s192 e 0 contro G24 (uguali
   all'oracolo 168.257 → 168.301); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 52 cartelle.
+
+### Cura 42 (forma 71) — nomi sulle chiamate dinamiche, `[$a] = scalare`, `${ expr }`, allargamento stretto sul proprio riferimento
+Scritto PRIMA delle cifre (09/12).
+- **Radici**: (1) `$f(n: $v)`, `$obj(n: $v)`, `(expr)(n: $v)` erano «unsupported construct» (l'intero file non partiva);
+  il nome viaggia ora come `...['n' => $v]`, che il legatore di run-time già conosce; metodo con `...` e nomi insieme
+  usa il vettore di argomenti con chiavi stringa. (2) `[$a, $b] = <scalare>`: avviso «Cannot use <tipo> as array»
+  (PHP 8.5), null muto, oggetto non ArrayAccess lancia. (3) Tre nomi nuovi fra i falliti del corpus dopo la forma 70
+  (`26ba3f85`, extra 3): `flexible-heredoc-complex-test4` — `${\n FOO\n }` è la forma `${expr}` (FOO è una
+  COSTANTE che nomina la variabile; la forma `${var}` vale solo col nome attaccato a `${` e seguito da `}` o `[`), e
+  la deprecazione porta la riga dove COMINCIA il testo letterale che la precede (Zend conta tardi gli a-capo del
+  testo); `expect_015`/`expect_020` — Zend non deprecia nulla dentro gli argomenti di `assert()`. (4) In modo
+  stretto `float|string &$x` su una variabile intera PROPRIA del chiamante (nessun altro detentore della cella)
+  allarga a float come l'oracle (prima: TypeError falso, coperto dall'«unsupported» di (1) in `w15_byref_strict`).
+- **Criterio**: batteria rc 0; cancello sonde 0 morsi contro G25 e contro s192, «uguali all'oracolo» non scende;
+  i cinque denti nuovi verdi; `flexible-heredoc-complex-test4` torna a passare (zero pass→fail).
+- **Residui dichiarati**: `expect_015`/`expect_020` NON erano «passa» prima della forma 70: erano saltati
+  («unsupported `${`»); ora girano e falliscono per un vuoto vecchio (il messaggio di `assert` riporta il sorgente,
+  Zend ristampa l'AST: `{$var}[]`, `global` spezzato, …). Non è un pass→fail, ma sono due NOMI nuovi nella lista
+  dei falliti: l'emenda del corpus li dovrà aggiungere — decisione da portare all'utente. Parametro per riferimento
+  raggiunto da un nome su chiamata dinamica (non scrive nel chiamante, due avvisi in più); messaggio per
+  posizionale dopo un nome su chiamata dinamica; `call_user_func(…, ...[1], b: 3)` e funzione indefinita con nomi;
+  allargamento stretto attraverso celle condivise con proprietà tipizzate (resta il rifiuto di s192); nome della
+  classe anonima nei messaggi (`class@anonymous\0percorso`: Zend tronca al NUL) — famiglia successiva.
+- Esito pin G26 `4629742306dbe3d8`: batteria rc 0; sonde 2041, 0 morsi contro s192 e 0 contro G25 (uguali
+  all'oracolo 168.335 → 169.388); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 53 cartelle; perdite 0.

@@ -2625,7 +2625,7 @@ impl<'m> super::Vm<'m> {
                         self.enter_object_method(recv, b"offsetGet", vec![key], RetMode::Stack)?;
                         continue;
                     }
-                    let v = read_dim_warn_list(&base, &key, &mut self.diags);
+                    let v = read_dim_warn_list(&base, &key, &mut self.diags)?;
                     self.frames[top].stack.push(v);
                 }
                 Op::CoalesceFetchDim => {

@@ -1719,9 +1719,10 @@ impl<'a> super::FnCompiler<'a> {
         let has_spread = args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_)));
         if !named.is_empty() {
             if has_spread {
-                return Err(CompileError::Unsupported(
-                    "method call mixing argument unpacking and named arguments".into(),
-                ));
+                // (names ride the run-time args array as its string keys, like `$obj->$m(...)`)
+                self.build_args_array_named(args, named)?;
+                self.emit(Op::MethodCallArgs { method: method.into(), deref });
+                return Ok(());
             }
             // Positional values first, then each named value (its label rides in the
             // op); the run-time binder maps names against the callee's params.

@@ -618,7 +618,7 @@ impl<'f> Lowerer<'f> {
         cs: &CompositeString,
         line: Line,
     ) -> Result<ExprKind, LowerError> {
-        let mut acc = Expr { line, kind: ExprKind::Str(Default::default()) };
+        let (mut acc, mut prev) = (Expr { line, kind: ExprKind::Str(Default::default()) }, None);
         for part in cs.parts().iter() {
             let piece = match part {
                 StringPart::Literal(l) => Expr {
@@ -626,9 +626,9 @@ impl<'f> Lowerer<'f> {
                     // Double-quoted strings process `\"` -> `"`.
                     kind: ExprKind::Str(unescape_double_quoted(l.value, true).into()),
                 },
-                StringPart::Expression(_) => self.lower_part(part)?,
-                StringPart::BracedExpression(b) => self.lower_braced(b)?,
+                _ => self.lower_part(part, prev)?,
             };
+            if !matches!(part, StringPart::Literal(l) if l.value.is_empty() || matches!(prev, Some(StringPart::Literal(_)))) { prev = Some(part); } // (the START of a run of text; the parser leaves an empty literal before `${`)
             acc = Expr {
                 line,
                 kind: ExprKind::Binary(BinOp::Concat, Box::new(acc), Box::new(piece)),
@@ -662,11 +662,11 @@ impl<'f> Lowerer<'f> {
         // its trailing newline once the full body is known.
         enum Seg<'a> {
             Lit(Vec<u8>),
-            Dyn(&'a StringPart<'a>),
+            Dyn(&'a StringPart<'a>, Option<&'a StringPart<'a>>), // (the part before it places its deprecation)
         }
         let mut segs: Vec<Seg> = Vec::new();
         let mut at_line_start = true;
-        let mut last_lit: Option<usize> = None;
+        let (mut last_lit, mut prev): (Option<usize>, Option<&StringPart>) = (None, None);
         for part in doc.parts.iter() {
             match part {
                 StringPart::Literal(l) => {
@@ -675,15 +675,12 @@ impl<'f> Lowerer<'f> {
                     last_lit = Some(segs.len());
                     segs.push(Seg::Lit(bytes));
                 }
-                StringPart::Expression(_) => {
+                _ => {
                     at_line_start = false;
-                    segs.push(Seg::Dyn(part));
-                }
-                StringPart::BracedExpression(_) => {
-                    at_line_start = false;
-                    segs.push(Seg::Dyn(part));
+                    segs.push(Seg::Dyn(part, prev));
                 }
             }
+            if !matches!(part, StringPart::Literal(l) if l.value.is_empty() || matches!(prev, Some(StringPart::Literal(_)))) { prev = Some(part); } // (the START of a run of text; the parser leaves an empty literal before `${`)
         }
         // Drop the single trailing newline (the separator before the marker).
         if let Some(idx) = last_lit {
@@ -709,7 +706,7 @@ impl<'f> Lowerer<'f> {
                     };
                     Expr { line, kind: ExprKind::Str(value.into()) }
                 }
-                Seg::Dyn(p) => self.lower_part(p)?,
+                Seg::Dyn(p, prev) => self.lower_part(p, prev)?,
             };
             acc = Expr {
                 line,
@@ -1004,7 +1001,7 @@ impl<'f> Lowerer<'f> {
                 return Ok(ExprKind::CallDynamic { callee, args });
             }
         };
-        let (mut args, named) = self.lower_args(&fc.argument_list, line)?;
+        let nm = dollar_brace::mark(); let (mut args, named) = self.lower_args(&fc.argument_list, line)?; if fallback.as_deref().unwrap_or(&name).eq_ignore_ascii_case(b"assert") { dollar_brace::back_to(nm); }
         // `assert($expr)`: PHP's compiler injects the assertion's source text as the
         // description, so an uncaught AssertionError reads "assert(<expr source>)".
         // Mirror that when the caller passed no explicit description. Inside a
@@ -1275,11 +1272,11 @@ impl<'f> Lowerer<'f> {
                     }
                     args.push(self.lower_expr(p.value)?);
                 }
-                Argument::Named(_) => {
-                    return Err(LowerError::Unsupported {
-                        what: "named argument on a dynamic call",
-                        line,
-                    })
+                Argument::Named(n) => {
+                    // Bound at run time, like `...['name' => value]` (lower/named_spread).
+                    saw_spread = true;
+                    let v = self.lower_expr(n.value)?;
+                    args.push(named_spread::named_as_spread(n.name.value, v, line));
                 }
             }
         }
