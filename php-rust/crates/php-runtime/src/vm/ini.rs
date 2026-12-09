@@ -115,6 +115,7 @@ impl IniTable {
         // enforces the limit either way, so accepting the write is the
         // faithful observable state.
         add("memory_limit", "128M", INI_ALL, true, false);
+        add("max_memory_limit", "-1", INI_SYSTEM, false, false); // (8.5)
         // Zend's CLI SAPI hardwires 0 / -1; `phpr -S` swaps in the php.ini
         // web values (30 / 60) at request init, see the web_request block in
         // vm/mod.rs. Both report-only: phpr has no execution/input clock.

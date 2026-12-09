@@ -2341,6 +2341,8 @@ impl<'a> super::FnCompiler<'a> {
                 // case whose value did not const-fold is not materialisable and
                 // falls through to the evaluator.
                 None => match self.enum_case_index(cid, name) {
+                    // (a case carrying attributes — `#[\Deprecated]` — is fetched by name, where the notice is raised)
+                    Some(case) if !self.ctx.classes[cid].enum_cases[case as usize].attributes.is_empty() => { self.push_class_value(class)?; self.emit(Op::ClassConstFromValue { name: name.into() }); }
                     Some(case) => {
                         self.emit(Op::EnumCase { class: cid, case });
                     }

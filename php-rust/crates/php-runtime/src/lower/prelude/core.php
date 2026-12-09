@@ -48,6 +48,9 @@ function hash_final($context, $binary = false) {
     return hash($context->__algo, $context->__buf, $binary);
 }
 function hash_copy($context) { return clone $context; }
+// PHP 8.5: `clone` is also a function (callable by name, first-class, named arguments). `clone` is not an
+// identifier to the parser: declared under a placeholder name, renamed when hoisted (lower/stmt.rs).
+function __clone_fn(object $object, array $withProperties = []) { return clone($object, $withProperties); }
 function hash_file($algo, $filename, $binary = false) {
     $d = @file_get_contents($filename);
     if ($d === false) { return false; }

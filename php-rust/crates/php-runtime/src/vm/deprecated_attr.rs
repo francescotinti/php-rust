@@ -8,8 +8,8 @@
 //! A class constant carrying the attribute (PHP 8.3) raises where it is READ
 //! ([`Vm::const_deprecated`], S-195 p.76).
 //!
-//! BUG(port): deprecated enum cases are not covered; a deprecated
-//! `__call`/`__callStatic` names the magic method.
+//! An enum case carrying it raises where the case is fetched by name ([`Vm::enum_case_deprecated`], p.82).
+//! BUG(port): a deprecated `__call`/`__callStatic` names the magic method.
 
 use super::*;
 
@@ -42,6 +42,41 @@ impl<'m> Vm<'m> {
             Some(c) if !c.attributes.is_empty() => self.const_deprecated_slow(decl, idx, top),
             _ => Ok(()),
         }
+    }
+
+    /// Enum case `ci` of `class` is being fetched in frame `top`.
+    #[inline]
+    pub(super) fn enum_case_deprecated(&mut self, class: ClassId, ci: usize, top: usize) -> Result<(), PhpError> {
+        match self.classes[class].enum_cases.get(ci) {
+            Some(c) if !c.attributes.is_empty() => self.enum_case_deprecated_slow(class, ci, top),
+            _ => Ok(()),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn enum_case_deprecated_slow(&mut self, decl: ClassId, ci: usize, top: usize) -> Result<(), PhpError> {
+        let class: &'m crate::bytecode::CompiledClass = self.classes[decl];
+        let c = &class.enum_cases[ci];
+        let Some(attr) = c.attributes.iter().find(is_deprecated) else { return Ok(()) };
+        // (as for a constant: a constant expression — a thunk of no file — reports only the first time it runs;
+        // the key is disjoint from the constants' by the high index)
+        let (reader, ip) = (self.frames[top].func, self.frames[top].ip);
+        if reader.file.as_ref() == b"prelude" || (reader.file.is_empty() && !self.const_dep_seen.insert((reader as *const Func as usize + ip, decl, usize::MAX - ci))) {
+            return Ok(());
+        }
+        let line = self.cur_line(top);
+        self.flush_diags(line)?;
+        let baseline = self.frames.len();
+        let mut frame = Frame::new(&attr.args_thunk, self.class_mod(decl));
+        frame.class = Some(decl);
+        frame.static_class = Some(decl);
+        self.frames.push(frame);
+        let args = self.drive_to_return(baseline)?;
+        let mut msg = format!("Enum case {}::{} is deprecated", String::from_utf8_lossy(&class.name), String::from_utf8_lossy(&c.name));
+        finish(&mut msg, &args);
+        self.flush_diags(line)?;
+        self.raise_diagnostic(16384, &msg, line)
     }
 
     /// `const NAME = …;` just ran in frame `top`: remember it when the declaration carries `#[\Deprecated]` (8.5).

@@ -1885,7 +1885,7 @@ impl<'m> super::Vm<'m> {
         }
         // `constant("Enum::Case")` materialises the case singleton.
         if let Some((cid, ci)) = self.enum_case_ref(&cname) {
-            return Ok(Zval::Object(self.enum_case(cid, ci as u32)));
+            self.enum_case_deprecated(cid, ci, self.frames.len().saturating_sub(1))?; return Ok(Zval::Object(self.enum_case(cid, ci as u32)));
         }
         Err(PhpError::Error(format!(
             "Undefined constant \"{}\"",

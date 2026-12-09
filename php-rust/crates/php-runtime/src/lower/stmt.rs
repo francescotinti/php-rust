@@ -503,7 +503,10 @@ impl<'f> Lowerer<'f> {
     /// table. A duplicate name is a redeclaration (PHP fatal), reported as an
     /// unsupported construct so the phpt-runner skips it rather than crashing.
     pub(super) fn hoist_function(&mut self, func: &Function) -> Result<(), LowerError> {
-        let decl = self.lower_function(func)?;
+        let mut decl = self.lower_function(func)?;
+        if decl.name.as_ref() == b"__clone_fn" {
+            decl.name = b"clone"[..].into(); // (the prelude's `clone` function, PHP 8.5)
+        }
         let key = decl.name.to_ascii_lowercase();
         if self.fn_index.contains_key(&key) {
             return Err(LowerError::Unsupported {

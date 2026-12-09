@@ -1141,10 +1141,8 @@ impl<'f> Lowerer<'f> {
                             (b.name.value, Some(self.lower_expr(b.value)?))
                         }
                     };
-                    enum_cases.push(crate::hir::EnumCaseDecl {
-                        name: case_name.into(),
-                        value,
-                    });
+                    let attributes = self.lower_attributes(&c.attribute_lists, line)?;
+                    enum_cases.push(crate::hir::EnumCaseDecl { name: case_name.into(), value, attributes });
                 }
                 ClassLikeMember::Method(m) if matches!(m.body, MethodBody::Abstract(_)) => {
                     abstract_req.push(m.name.value.into())

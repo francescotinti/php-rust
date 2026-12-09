@@ -321,6 +321,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         .map(|c| CompiledEnumCase {
             name: c.name.clone(),
             value: c.value.as_ref().and_then(|e| const_eval_in_class(e, cid, ctx, 0)),
+            attributes: compile_attrs(&c.attributes, ctx, Some(cid)),
         })
         .collect();
 

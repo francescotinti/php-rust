@@ -6100,7 +6100,7 @@ impl<'m> super::Vm<'m> {
                         let v = self.run_value_thunk(thunk, Some(decl))?;
                         self.frames[top].stack.push(v);
                     } else if let Some(ci) = self.enum_case_idx(cid, &name) {
-                        let case = self.enum_case(cid, ci as u32);
+                        self.enum_case_deprecated(cid, ci, top)?; let case = self.enum_case(cid, ci as u32);
                         self.frames[top].stack.push(Zval::Object(case));
                     } else {
                         return Err(PhpError::Error(format!(
@@ -6144,7 +6144,7 @@ impl<'m> super::Vm<'m> {
                             .iter()
                             .position(|c| c.name.as_ref() == name.as_ref())
                         {
-                            let obj = self.enum_case(start, ci as u32);
+                            self.enum_case_deprecated(start, ci, top)?; let obj = self.enum_case(start, ci as u32);
                             self.frames[top].stack.push(Zval::Object(obj));
                             continue;
                         }
@@ -6198,7 +6198,7 @@ impl<'m> super::Vm<'m> {
                                 .iter()
                                 .position(|c| c.name.as_ref() == name.as_ref())
                             {
-                                let obj = self.enum_case(cid, ci as u32);
+                                self.enum_case_deprecated(cid, ci, top)?; let obj = self.enum_case(cid, ci as u32);
                                 self.frames[top].stack.push(Zval::Object(obj));
                                 continue;
                             }

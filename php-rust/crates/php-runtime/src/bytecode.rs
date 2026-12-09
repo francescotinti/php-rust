@@ -1967,7 +1967,7 @@ pub struct CompiledAttribute {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledEnumCase {
     pub name: Box<[u8]>,
-    pub value: Option<Const>,
+    pub value: Option<Const>, pub attributes: Vec<CompiledAttribute>, // (`#[\Deprecated] case`: `Vm::enum_case_deprecated`)
 }
 
 /// Compile-time class metadata, in the same index space as

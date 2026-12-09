@@ -309,6 +309,8 @@ pub struct EnumCaseDecl {
     /// Backing value expression for a backed enum (`None` for a pure case).
     /// Evaluated once when the case singleton is first materialised.
     pub value: Option<Expr>,
+    /// `#[\Deprecated] case X;` (8.3): read where the case is fetched.
+    pub attributes: Vec<HirAttribute>,
 }
 
 /// One `static $p = default;` declaration (step 19-4, D-19.14).

@@ -692,3 +692,20 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (salvo `016`, regres
   classi Reflection; `<iterateable>` in `ReflectionClass::__toString`.
 - **Esito G36** (`bbd3c51679f9f784`): batteria rc 0; sonde G35→G36 0 morsi (169.998 → 170.086); contro s192 0 morsi;
   cartelle fuzz 0 morsi di blocco; perdite 0; `attributes/override` 49/49.
+- CI di `787303dc` (forma 81): extra 5 (i noti; `override/016` rientrato), mancanti 180.
+
+### Cura 53 (forma 82) — `clone` come funzione, casi enum `#[\Deprecated]`, ini `max_memory_limit`
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin (matrice propria 8.3–8.5).
+- **Radice**: (a) `clone(...)`, `'clone'` come callable, `clone(object: …, withProperties: …)`, `function_exists('clone')`,
+  `ReflectionFunction('clone')` → «Call to undefined function clone()»: ora una funzione del prelude, dichiarata con un
+  nome segnaposto e rinominata all'hoisting; (b) un caso enum con `#[\Deprecated]` non dava «Enum case E::X is
+  deprecated»: il caso con attributi è letto per nome (non con l'op diretta) e l'avviso esce lì, anche da
+  `constant()`, `E::{$n}`, `$c::X`, `self::X`; (c) `ini_get('max_memory_limit')` dava false.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G36 e contro s192, «uguali all'oracolo» non scende; dente verde.
+- **Costo annotato**: un caso enum CON attributi passa dalla lettura per nome invece dell'op diretta (solo quei casi).
+- **Residui dichiarati**: `Closure::getCurrent()` (il frame non porta la closure); `ReflectionEnumUnitCase::
+  isDeprecated()`/`getAttributes()` sui casi; una costante di classe che vale un caso deprecato avvisa alla sua prima
+  lettura (Zend: quando valuta tutte le costanti, al primo accesso statico della classe); `clone` risulta funzione
+  utente (`isInternal()` falso); un `__clone_fn` dell'utente verrebbe rinominato.
+- **Esito G37** (`bb64ee4e486a9427`): batteria rc 0; sonde G36→G37 0 morsi (170.107 → 170.145); contro s192 0 morsi;
+  cartelle fuzz 0 morsi di blocco; perdite 0; nessun nome nuovo del corpus in enum, attributes, clone, closures, constants.
