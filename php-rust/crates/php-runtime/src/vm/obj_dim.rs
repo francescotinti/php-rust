@@ -14,6 +14,20 @@ pub(super) fn note(v: &Zval) {
 
 pub(super) fn clear() {
     HIT.with(|h| *h.borrow_mut() = None);
+    AT.with(|h| *h.borrow_mut() = None);
+}
+
+thread_local! {
+    static AT: RefCell<Option<(Zval, Zval, usize)>> = const { RefCell::new(None) };
+}
+
+/// The by-reference walk met `v` at step `i`, asked for `key` (S-195 p.74, `vm/aa_ref`).
+pub(super) fn note_ref(v: &Zval, key: &Zval, i: usize) {
+    AT.with(|h| *h.borrow_mut() = Some((v.clone(), key.clone(), i)));
+}
+
+pub(super) fn take_ref() -> Option<(Zval, Zval, usize)> {
+    AT.with(|h| h.borrow_mut().take())
 }
 
 impl<'m> Vm<'m> {

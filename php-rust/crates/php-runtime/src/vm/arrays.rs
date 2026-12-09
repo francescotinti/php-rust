@@ -1354,16 +1354,8 @@ impl<'m> Vm<'m> {
                     result = new;
                 }
                 super::PathAa::IncDec { obj, key, inc, pre } => {
-                    let old = self
-                        .call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?
-                        .deref_clone();
-                    let mut new = old.clone();
-                    if inc {
-                        super::ops::increment(&mut new, &mut self.diags)?;
-                    } else {
-                        super::ops::decrement(&mut new, &mut self.diags)?;
-                    }
-                    self.call_method_sync(obj, b"offsetSet", vec![key, new.clone()])?;
+                    // S-195 p.74: Zend steps what `offsetGet` hands out — `offsetSet` is never called.
+                    let (old, new) = self.aa_incdec(obj, key, inc)?;
                     result = if pre { new } else { old };
                 }
                 super::PathAa::Descend { obj, key, rest, last } => {
@@ -1374,9 +1366,8 @@ impl<'m> Vm<'m> {
                             })
                         })
                         .unwrap_or_default();
-                    let mut val =
-                        self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let mut val = self.aa_fetch_w(obj, key)?; // (a reference when the object hands out the element)
+                    if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
                         // Writing through a by-value offsetGet result mutates a
                         // temporary — PHP's notice, and no write happens.
                         self.diags.push(Diag::Notice(format!(
@@ -2084,8 +2075,8 @@ impl<'m> Vm<'m> {
                             })
                         })
                         .unwrap_or_default();
-                    let mut val = self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let mut val = self.aa_fetch_w(obj, key)?;
+                    if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
                         // Writing through a by-value offsetGet result mutates a
                         // temporary — PHP's notice, and no write happens.
                         self.diags.push(Diag::Notice(format!(
@@ -2141,9 +2132,8 @@ impl<'m> Vm<'m> {
                             })
                         })
                         .unwrap_or_default();
-                    let mut val =
-                        self.call_method_sync(obj, b"offsetGet", vec![key])?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
+                    let mut val = self.aa_fetch_w(obj, key)?; // (a reference when the object hands out the element)
+                    if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
                         // Unsetting through a by-value offsetGet result would
                         // mutate a temporary — Zend's notice, nothing removed.
                         self.diags.push(Diag::Notice(format!(

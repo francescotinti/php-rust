@@ -81,7 +81,8 @@ mod dom;
 pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
-mod obj_dim; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod obj_dim;
+mod aa_ref; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -17973,7 +17974,7 @@ fn field_walk(
         FieldStep::Index => {
             let key = keys.next().expect("ref index key");
             if matches!(target, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
-                obj_dim::note(target); // (the caller throws unless it is ArrayAccess)
+                obj_dim::note_ref(target, &key, i); // (the caller fetches from an ArrayAccess, else throws)
             }
             let Some(k) = null_offset::key_is(&key) else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
@@ -18715,6 +18716,10 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
             Zval::Null | Zval::Undef => Zval::Array(Rc::new(PhpArray::new())),
             Zval::Object(o) => {
                 let ob = o.borrow();
+                // S-195 p.74: ArrayObject / ArrayIterator cast to the array they wrap, not to their properties.
+                if let Some(Zval::Array(s)) = ob.props.get(b"\0ArrayObject\0__storage").or_else(|| ob.props.get(b"\0ArrayIterator\0__storage")).map(|v| v.deref_clone()) {
+                    return Zval::Array(s);
+                }
                 let mut arr = PhpArray::new();
                 for (key, val) in ob.props.iter() {
                     // An uninitialized typed property is absent from the cast.

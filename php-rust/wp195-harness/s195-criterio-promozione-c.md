@@ -537,3 +537,22 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin.
   testo utente con quel nome sì; `abstract` in una classe anonima (messaggio di compilazione diverso).
 - Esito pin G28 `7f89f3413f7a6f33`: batteria rc 0; sonde 2048, 0 morsi contro s192 e 0 contro G27 (uguali
   all'oracolo 169.529 → 169.603); fuzz 74 cartelle, 0 morsi di blocco; secondarie 0 su 53 cartelle; perdite 0.
+- CI di `b3ceda31` (forma 73): extra 4 (gli stessi), mancanti 159.
+
+### Cura 45 (forma 74) — la presa in scrittura attraverso un oggetto ArrayAccess
+Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin: 22 casi su 28 della matrice `ar.php` sbagliati su G28,
+quasi tutti con la scrittura PERSA in silenzio.
+- **Radice**: `$x = &$aa['k']`, `f($aa['k'])` con parametro per riferimento, `foreach (… as $aa['k'])`,
+  `$aa['k']['j'] = v`, `unset($aa['k']['j'])`, `$aa['k']++`, `sort($aa['k'])`: il cammino per riferimento si fermava
+  all'oggetto e consegnava una cella staccata; la scrittura annidata e l'incremento chiamavano `offsetGet` per
+  valore. Zend chiede `offsetGet` (read_dimension in scrittura): ciò che una `function &offsetGet` restituisce È
+  l'elemento; un risultato per valore è un temporaneo sotto il Notice «Indirect modification of overloaded element
+  of X has no effect»; `$aa[k]++` NON chiama `offsetSet`. ArrayObject e ArrayIterator consegnano direttamente la
+  loro casella (metodo nascosto del prelude `__offsetRef`, solo se `offsetGet` non è ridefinito dall'utente) e
+  `(array)` li converte nell'array che avvolgono.
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G28 e contro s192, «uguali all'oracolo» non scende; tre denti verdi.
+- **Residui dichiarati**: `$x = &$arrayObject[]` (manca il Notice); `$arrayObject['nuovo']++` senza l'avviso
+  «Undefined array key»; la deprecazione di ArrayObject costruito su un oggetto. Costo annotato: una scrittura TLS
+  per ogni presa per riferimento sul cammino generico.
+- **Esito G29** (`0970d5efbd95add2`): batteria rc 0; sonde G28→G29 0 morsi (uguali all'oracolo 169.615 → 169.672);
+  contro s192 0 morsi; cartelle fuzz 0 morsi di blocco; perdite 0. Matrice `ar.php`: 22 sbagliati → 1 (residuo dichiarato).

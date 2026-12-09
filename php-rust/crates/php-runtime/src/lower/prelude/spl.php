@@ -629,6 +629,7 @@ class ArrayIterator implements Iterator, ArrayAccess, Countable {
     public function next() { $this->__pos++; }
     public function offsetExists($key) { return isset($this->__storage[$key]); }
     public function offsetGet($key) { return $this->__storage[$key] ?? null; }
+    public function &__offsetRef($key) { if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
     public function offsetSet($key, $value) {
         if ($key === null) { $this->__storage[] = $value; }
         else { $this->__storage[$key] = $value; }
@@ -659,6 +660,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     public function getIterator() { return new ArrayIterator($this->__storage); }
     public function offsetExists($key) { return isset($this->__storage[$key]); }
     public function offsetGet($key) { return $this->__storage[$key] ?? null; }
+    public function &__offsetRef($key) { if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
     public function offsetSet($key, $value) {
         if ($key === null) { $this->__storage[] = $value; }
         else { $this->__storage[$key] = $value; }

@@ -7565,19 +7565,19 @@ impl<'m> super::Vm<'m> {
                     }
                 }
             }
-            let nn = super::null_offset::has_null(&keys); super::obj_dim::clear(); let cell = {
+            let nn = super::null_offset::has_null(&keys); super::obj_dim::clear(); let mut kit = keys.into_iter(); let cell = {
                 let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                 if let Some(mut root) = lazy_root {
-                    field_cell(&mut root, &steps, &mut keys.into_iter(), fs)?
+                    field_cell(&mut root, &steps, &mut kit, fs)?
                 } else {
                     let base_cell = field_base_mut(&mut self.frames, &mut self.superglobals, top, base)?;
                     if steps.is_empty() {
                         make_cell(base_cell)
                     } else {
-                        field_cell(base_cell, &steps, &mut keys.into_iter(), fs)?
+                        field_cell(base_cell, &steps, &mut kit, fs)?
                     }
                 }
-            }; if nn { self.null_offsets(); } self.obj_dim_check()?;
+            }; if nn { self.null_offsets(); } let cell = self.aa_ref_resume(top, &steps, kit, cell)?;
             // A reference to a *typed* property keeps enforcing its type
             // on writes through the alias (PHP's typed references).
             match &steps[..] {
