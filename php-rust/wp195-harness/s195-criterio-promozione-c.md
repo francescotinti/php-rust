@@ -765,3 +765,28 @@ Preesistente su ogni pin.
 - **Esito G39** `9e77ce1a7becb5bb`: batteria rc 0 (75 binari); sonde contro G38 0 morsi (170.281 → 170.533 uguali
   all'oracolo); contro s192 0 morsi (98.952 → 170.533); blocchi 0, leaks 0. Criterio soddisfatto. Gate di sviluppo
   intermedi: 38 morsi (prima stesura), 94, 8, 2, 0.
+
+### Cura 56 — forma 85: `assert()` stampa le istruzioni; `[&$a] = <non riferibile>` è un Fatal di compilazione
+- **Radici.** (a) Lo stampatore dell'AST copriva solo le espressioni: una chiusura col corpo ricadeva sul testo
+  sorgente (`assert/expect_015`, `expect_020`, `cast_to_void_ast`). Ora `lower/ast_export_stmt.rs` porta
+  `zend_ast_export_stmt`: liste appiattite, corpi sempre fra graffe, `global`/`static`/`unset`/`echo` un'istruzione
+  per elemento, `public` implicito dei membri, classi, funzioni, `try`, `switch`, `declare`, sintassi alternativa;
+  stringa a backtick; `"${'x'}"`. (b) **Regresso della forma 84 preso dalla CI** (`list/list_reference_011`, non
+  visto dalle sonde): `[&$f] = FOO` legava a una copia in silenzio, e con l'Error dei riferimenti dentro uno
+  scalare lanciava a run time; Zend rifiuta in compilazione («Cannot assign reference to non referenceable
+  value», `lower/list_ref.rs`).
+- **Criterio (scritto prima delle cifre).** 17 denti `p85_*` uguali all'oracolo; i tre test del corpus e
+  `list_reference_011` passano; cancello sonde contro G39 a 0 morsi con «equal to oracle» che non scende; batteria
+  verde; alla CI extra del corpus da 6 a 2 (`gh20435_2`, `trampoline_closure_named_arguments`), zero pass→fail.
+- **Costo.** Nessuno a run time (solo lowering di `assert` e di un pattern con `&`).
+- **Residui dichiarati** (nuovi, da curare): classe anonima e heredoc dentro `assert` (ricadono sul sorgente);
+  `[&$f] = g()` senza la Notice «Attempting to set reference to non referenceable value»; `[&$f] = K::$s` non
+  riscrive la proprietà statica; `foreach (... as [&$x])` non supportato; backtick senza la deprecazione 8.5;
+  `declare(...): ... enddeclare;` non supportato; classe con metodo astratto dichiarata dentro una funzione mai
+  chiamata dà il Fatal in compilazione (Zend solo alla dichiarazione).
+- **Piano dei residui della forma 84** (dentro la fase «prima corretto»): forma 90 riferimenti e argomenti sparsi
+  senza nomi; 91 passo di proprietà su scalare e deprecazione su `false`; 92 `float|string &$a` stretto con
+  riferimento condiviso; 93 errore di compilazione muto in `eval`, `(void)` in espressione; 94
+  `#[\SensitiveParameter]` nella traccia di una chiamata per nome.
+- **Esito G40** `64ce1ba758720f87`: batteria rc 0 (76 binari); sonde contro G39 0 morsi (170.567 → 170.712 uguali
+  all'oracolo); contro s192 0 morsi (98.977 → 170.712); blocchi 0, leaks 0. Corpus: si legge alla CI.

@@ -2,8 +2,8 @@
 //! (`zend_ast_export`, Zend/zend_ast.c): spacing normalised, parentheses re-derived from operator priority,
 //! `array()` / `list()` as `[]`, literals re-quoted, `and` / `or` as `&&` / `||`.
 //!
-//! Expressions only so far: a node this printer does not cover (a closure body, an anonymous class, a heredoc)
-//! makes the whole export `None` and the caller keeps the source text (BUG(port): statements).
+//! Expressions here, statements in `ast_export_stmt`: a node not covered (an anonymous class, a heredoc)
+//! makes the whole export `None` and the caller keeps the source text.
 
 use mago_syntax::ast::{
     Access, Argument, ArgumentList, ArrayElement, ArrowFunction, AssignmentOperator, AttributeList, BinaryOperator,
@@ -11,6 +11,9 @@ use mago_syntax::ast::{
     FunctionLikeParameterList, Hint, Literal, MagicConstant, MatchArm, Modifier, PartialApplication, PartialArgument,
     PartialArgumentList, StringPart, UnaryPostfixOperator, UnaryPrefixOperator, Variable, Yield,
 };
+
+#[path = "ast_export_stmt.rs"]
+mod stmt;
 
 type R = Option<()>;
 
@@ -424,7 +427,17 @@ impl<'s> Exporter<'s> {
         for part in parts {
             let item = match part {
                 StringPart::Literal(l) => {
-                    let v = super::unescape_double_quoted(l.value, quote == b'"');
+                    let mut v = super::unescape_double_quoted(l.value, quote == b'"');
+                    if quote == b'`' {
+                        // (the one escape of its own a backtick string has)
+                        let mut i = 0;
+                        while i + 1 < v.len() {
+                            if v[i] == b'\\' && v[i + 1] == b'`' {
+                                v.remove(i);
+                            }
+                            i += 1;
+                        }
+                    }
                     if v.is_empty() {
                         continue;
                     }
@@ -481,9 +494,14 @@ impl<'s> Exporter<'s> {
                 }
                 Enc::Dyn(e) => {
                     let e = *e;
-                    self.s("{$");
+                    // (a variable named by a literal is a plain variable to Zend: braces only if the text goes on)
+                    let bare = matches!(strip(e), Expression::Literal(Literal::String(_)))
+                        && !matches!(items.get(i + 1), Some(Enc::Lit(next)) if next.first().is_some_and(|&c| c == b'[' || valid_var_char(c)));
+                    self.s(if bare { "$" } else { "{$" });
                     self.var(e, indent)?;
-                    self.s("}");
+                    if !bare {
+                        self.s("}");
+                    }
                 }
                 Enc::Expr(e, simple) => {
                     let (e, simple) = (*e, *simple);
@@ -724,6 +742,11 @@ impl<'s> Exporter<'s> {
                 self.encaps(b'"', i.parts.iter(), indent)?;
                 self.s("\"");
             }
+            Expression::CompositeString(CompositeString::ShellExecute(x)) => {
+                self.s("`");
+                self.encaps(b'`', x.parts.iter(), indent)?;
+                self.s("`");
+            }
             Expression::CompositeString(_) => return None,
             Expression::Match(m) => {
                 self.s("match (");
@@ -907,7 +930,8 @@ impl<'s> Exporter<'s> {
                 }
             }
             Expression::ArrowFunction(f) => return self.arrow(f, false, indent),
-            // (a closure body and an anonymous class need the statement printer; `Expression` is non-exhaustive)
+            Expression::Closure(c) => self.closure(c, indent)?,
+            // (an anonymous class is not covered; `Expression` is non-exhaustive)
             _ => return None,
         }
         Some(())

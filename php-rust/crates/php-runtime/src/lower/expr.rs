@@ -1794,6 +1794,9 @@ impl<'f> Lowerer<'f> {
         // it when `rhs` is an lvalue (a non-place rhs — e.g. `[&$v] = f()` — aliases
         // the value copy instead, with no writeback).
         let src_place = if elements.clone().any(elem_has_ref) {
+            if !super::list_ref::referenceable(rhs) {
+                return Err(LowerError::Fatal { message: "Cannot assign reference to non referenceable value".into(), line });
+            }
             self.lower_place(rhs, line).ok()
         } else {
             None
