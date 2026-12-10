@@ -508,8 +508,12 @@ impl<'m> Vm<'m> {
         }
         let value = args.into_iter().next().map(decay_arg).unwrap_or(Zval::Null);
         let parked = self.frames.split_off(fb);
+        // The internal functions the fiber is inside of leave the trace with it.
+        let own = self.native_calls.iter().position(|m| m.depth > fb).unwrap_or(self.native_calls.len());
+        let marks = self.native_calls.split_off(own);
         let st = self.fibers.get_mut(&id).expect("running fiber state");
         st.parked = parked;
+        st.marks = marks;
         st.pinned = Some(fb);
         st.out = Some(Ok(RunExit::Suspended { value }));
         let held = (self.widen_off, self.host_weak, self.zpp_off);
@@ -595,6 +599,7 @@ impl<'m> Vm<'m> {
                 cb: 0,
                 inject: None,
                 closing: false,
+                marks: Vec::new(),
                 suppress: (0, Vec::new(), Vec::new()),
             },
         );
@@ -631,6 +636,7 @@ impl<'m> Vm<'m> {
         let st = self.fibers.get_mut(&id).expect("fiber state");
         let value = if throw { st.inject = Some(PhpError::Thrown(value)); Zval::Null } else { value };
         let parked = std::mem::take(&mut st.parked);
+        let marks = std::mem::take(&mut st.marks);
         let pinned = st.pinned.take();
         st.status = FiberStatus::Running;
         // A fiber parked under native frames comes back at the SAME frame indices (those frames hold them): for
@@ -643,6 +649,11 @@ impl<'m> Vm<'m> {
             self.frames.push(filler);
         }
         self.frames.extend(parked);
+        // The `Fiber->resume()` in flight called the fiber's first frame, wherever that came back.
+        if let Some(m) = self.native_calls.last_mut().filter(|m| m.depth == depth) {
+            m.depth = baseline;
+        }
+        self.native_calls.extend(marks);
         // The suspended `Fiber::suspend(...)` call evaluates to the resume value.
         self.frames.last_mut().expect("restored fiber frame").stack.push(value);
         let result = self.drive_fiber(id, obj, baseline, depth.min(baseline));

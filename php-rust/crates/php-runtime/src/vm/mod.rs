@@ -76,7 +76,7 @@ pub mod liveness;
 // forma di parità.
 #[cfg(feature = "sonda-price")]
 mod sondaprice;
-mod coroutines;
+mod coroutines; mod native_trace;
 mod dom;
 pub mod cli_stream;
 mod exceptions;
@@ -207,7 +207,7 @@ struct FiberState<'m> {
     ret: Zval,
     /// The native stack the fiber runs on (`php-fiber`), and one leg's hand-over: the frame depth, then how it ended.
     /// `pinned`: parked under native frames, which hold frame INDICES — the segment comes back at this depth.
-    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>, pinned: Option<usize>, susp: Option<php_fiber::Suspender<Vm<'m>>>, cb: u32, inject: Option<PhpError>, closing: bool,
+    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>, pinned: Option<usize>, susp: Option<php_fiber::Suspender<Vm<'m>>>, cb: u32, inject: Option<PhpError>, closing: bool, marks: Vec<native_trace::NativeCall>,
     /// The fiber's own `@` suppression state (depth, diag marks, saved
     /// error_reporting levels), parked at suspend: error suppression is
     /// per-execution-context in PHP, so the caller's `@$fiber->start()` must
@@ -779,7 +779,7 @@ pub fn vm_new<'m>(
         closure_statics: HashMap::default(),
         magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(),
         typed_refs: Vec::new(),
-        widen_stash: None, widen_off: false,
+        widen_stash: None, widen_off: false, native_calls: Vec::new(),
         created: Default::default(),
         teardown_weaks: Vec::new(),
         destructed: HashSet::default(),
@@ -3337,7 +3337,7 @@ pub struct Vm<'m> {
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
     gc_flight: (usize, usize), // buffer length and frame index at the last destructor launch (`gc_flight_holds`)
-    zpp_off: bool, host_weak: bool, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
+    zpp_off: bool, host_weak: bool, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
     /// `gc_collect_cycles`): a candidate the sweep popped that was not
@@ -8044,10 +8044,10 @@ impl<'m> Vm<'m> {
                 let inner = r.borrow().deref_clone();
                 self.json_normalize(inner, partial, visiting)
             }
+            // S-195 p.96: a closure or a generator is an object with no public property, `{}` (it was a failed encode).
+            Zval::Closure(_) | Zval::Generator(_) => self.class_index.get(&b"stdclass"[..]).copied().map_or(Ok(Zval::Null), |c| self.alloc_object(c)),
             Zval::Object(_) => {
-                // A lazy object initializes before being encoded (PHP 8.4); a
-                // proxy forwards to its real instance. After realize the result is
-                // non-lazy, so the re-normalize does not recurse here again.
+                // A lazy object initializes before being encoded (PHP 8.4); a proxy forwards to its real instance: non-lazy after realize.
                 if deref_object(&v).is_some_and(|o| o.borrow().lazy.is_some()) {
                     let real = self.realize_full(&v)?;
                     return self.json_normalize(real, partial, visiting);
@@ -10478,8 +10478,9 @@ impl<'m> Vm<'m> {
     fn collect_backtrace_opt(&self, limit: usize, ignore_args: bool) -> Vec<BtFrame> {
         let top = self.frames.len() - 1;
         let mut out = Vec::new();
-        for i in (1..=top).rev() {
-            if limit != 0 && out.len() == limit {
+        for i in (0..=top).rev() {
+            self.native_frames(i, top, limit, ignore_args, &mut out); // S-195 p.96: the internal functions frame `i` is running
+            if i == 0 || (limit != 0 && out.len() == limit) {
                 break;
             }
             let Some(ci) = self.trace_caller(i) else { continue };
@@ -10517,7 +10518,7 @@ impl<'m> Vm<'m> {
                 line: self.cur_line(ci),
                 class,
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
-                is_static: f.class.is_some() && f.this.is_none(),
+                is_static: f.class.is_some() && f.this.is_none(), internal: self.native_site(i),
                 object,
                 args: if ignore_args { Default::default() } else { self.frame_args_named(i) },
                 is_eval: f.eval_origin().is_some(),
@@ -10547,9 +10548,6 @@ impl<'m> Vm<'m> {
             Zval::Array(Rc::new(PhpArray::new())),
         ))))
     }
-
-
-
 
 
 
@@ -13594,7 +13592,8 @@ impl<'m> Vm<'m> {
         let mut s: Vec<u8> = Vec::new();
         let n = self.frames.len();
         let mut i = 0usize;
-        for k in (1..n).rev() {
+        for k in (0..n).rev() {
+            self.native_trace(k, &mut i, &mut s, &mut arr); if k == 0 { break; } // S-195 p.96
             let Some(ck) = self.trace_caller(k) else { continue };
             let frame = &self.frames[k];
             let line = self.cur_line(ck) as i64;
@@ -13631,7 +13630,8 @@ impl<'m> Vm<'m> {
             let is_static = frame.this.is_none();
 
             s.extend_from_slice(format!("#{i} ").as_bytes());
-            if callsite_prelude || (k == 1 && self.final_flush) { // after the script: the engine is the caller
+            let internal = callsite_prelude || self.native_site(k);
+            if internal || (k == 1 && self.final_flush) { // after the script: the engine is the caller
                 s.extend_from_slice(b"[internal function]: ");
             } else {
                 s.extend_from_slice(file);
@@ -13657,7 +13657,7 @@ impl<'m> Vm<'m> {
             s.extend_from_slice(b")\n");
 
             let mut fr = PhpArray::new();
-            if !callsite_prelude {
+            if !internal {
                 fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file.to_vec())));
                 fr.insert(Key::from_bytes(b"line"), Zval::Long(line));
             }
@@ -15434,7 +15434,7 @@ struct BtFrame {
     file: php_types::ZStr,
     line: Line,
     class: Option<php_types::ZStr>,
-    is_static: bool,
+    is_static: bool, internal: bool, // (`internal`: entered by an internal function, no call site)
     object: Option<Zval>,
     args: trace_names::BtArgs,
     /// True for an `eval()` unit's frame: rendered with no `args` in the array form.

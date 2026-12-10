@@ -10,6 +10,12 @@ use php_types::{Key, PhpArray, Zval};
 pub(super) struct BtArgs(Vec<Zval>, Vec<Option<Key>>);
 
 impl BtArgs {
+    /// Positional arguments only (an internal function's).
+    pub(super) fn plain(args: Vec<Zval>) -> BtArgs {
+        let names = vec![None; args.len()];
+        BtArgs(args, names)
+    }
+
     /// `1, bar: 'x'`.
     pub(super) fn joined(&self) -> String {
         let one = |(v, name): (&Zval, &Option<Key>)| match name {

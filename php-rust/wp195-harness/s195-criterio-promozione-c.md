@@ -1130,3 +1130,46 @@ Preesistente su ogni pin.
   principale non distrugge subito l'oggetto (anche con una classe qualunque: il distruttore arriva dopo);
   `method_exists($fiber, 'start')` è falso (metodi nativi fuori dal prelude); `usort($q = [...], ...)` è rifiutato
   in compilazione invece che a run-time; `$gen->send()` senza argomenti non dà `ArgumentCountError`.
+
+### Cura 65 — le funzioni interne nelle tracce (forma 96): mappa PRIMA della cura (10/12)
+
+- **Difetto (preesistente, generale).** In Zend ogni funzione interna in corso è un frame: compare nella traccia
+  col suo nome e i suoi argomenti, e il frame utente che essa chiama ha per sito `[internal function]`. phpr
+  rende così solo le classi del prelude; per i builtin nativi (`array_map`, `usort`, `class_exists`→autoload,
+  `Generator->next()`, `Fiber->start()/resume()/throw()`, `Fiber::suspend()`) il frame manca e il chiamato
+  mostra il file del chiamante. Manca anche il frame del builtin che lancia di suo (`array_chunk(Array, 0)`).
+  Misura: 136 test Zend hanno una riga di quella forma nell'atteso, 77 sono fra i falliti (tetto della forma).
+- **Fonte (zend_fetch_debug_backtrace).** File/riga di un frame = quelli del frame precedente se è codice utente,
+  altrimenti assenti; un frame interno porta `function`, `class`/`type` se metodo, `args`. Senza frame:
+  le funzioni frameless (`strlen`…: frame aggiunto solo se gli argomenti sono ancora vivi) e
+  `call_user_func[_array]` (compilate in chiamata diretta: oracolo = nessun frame, già uguale).
+- **Disegno.** Un registro `native_calls` di marche {profondità dei frame, nome, classe, argomenti}: spinta
+  quando un nativo può rientrare nel PHP, tolta al ritorno. I due costruttori (`capture_trace`,
+  `collect_backtrace_opt`) le intercalano: marca a profondità k ⇒ il frame k ha sito `[internal function]` e
+  subito dopo viene il frame della marca, col sito del frame k-1. Marca a profondità = cima ⇒ è il builtin che
+  lancia.
+- **Punti toccati.** (1) le op dei builtin host (`CallHostBuiltin`, `…Ref`, `…Out`, spread): involucro in un file
+  nuovo, a saldo di righe in `run.rs`; (2) `generator_method` e `fiber_method`/`Fiber::suspend`; (3) l'errore
+  lanciato da un builtin di registro: marca solo sul ramo d'errore (zero costo sul ramo felice); (4) autoload da
+  builtin; (5) i due costruttori di tracce + `trace_caller`; (6) fiber: le marche sopra la base si parcheggiano
+  col segmento (solo i fiber fermi sotto frame nativi ne hanno).
+- **Impatti attesi.** Ogni atteso con una traccia che passa da un builtin host cambia (denti e sonde esistenti:
+  morsi nominali da dichiarare uno per uno contro l'oracolo); `debug_backtrace()` guadagna elementi (conta e
+  indici); `Exception::getTrace()` idem. Costo: clonare gli argomenti a ogni chiamata host (≤4 incrementi di
+  conteggio): da misurare in istruzioni e annotare (fase 2).
+- **Criterio (prima dei numeri).** Sonde nuove uguali all'oracolo sulle sei famiglie; corpus: 0 nuovi falliti;
+  cancello: 0 morsi non dichiarati, ogni riga cambiata uguale all'oracolo; batteria verde.
+- **Esito dello stadio 1 (10/12, pin G55 `965482298430601b`).** Marche attorno ai builtin host (quattro punti di
+  `run.rs`), ai metodi di `Generator` e di `Fiber`; i due costruttori le intercalano; le marche di un fiber fermo
+  sotto frame nativi si parcheggiano col segmento. Radice vicina curata nello stesso passo, perché la sonda
+  `r18z_trace_args` la scopriva: `json_encode` di una closure o di un generatore dava `false` (PHP: `{}`).
+  Corpus locale 3.169 → **3.198** (+29), 0 nuovi falliti. Batteria 90 gruppi verdi, 20 denti nuovi
+  (`native_trace`), sonde `r83_native_trace_0..19`. Cancello contro G53: 175.538 → 176.110 righe uguali
+  all'oracolo, **2 morsi nominali** (`r31g_invokable` righe 28–29: sbagliate prima — riga vuota — e dopo — `{}` —
+  perché `'nofunc'(...)` e `Closure::fromCallable('nofunc')` creano la closure invece di lanciare: radice
+  preesistente, cura 66 qui sotto). Contro s192: gli stessi 2, blocchi 0, perdite 0.
+- **Restano per gli stadi successivi:** il frame del builtin che lancia di suo (`array_chunk(Array, 0)`,
+  `strpos()` senza argomenti), la marca di `Fiber::suspend`, i tre punti host non ancora avvolti (`_out`,
+  `_scanf`, `calls`), `$gen->send()` senza argomenti, `array_walk($a = [1], …)` rifiutato in compilazione.
+  Costo del clone degli argomenti: da misurare in fase 2.
+

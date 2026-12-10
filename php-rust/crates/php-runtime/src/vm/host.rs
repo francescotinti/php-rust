@@ -4414,7 +4414,7 @@ impl<'m> super::Vm<'m> {
             let mut outer = PhpArray::new();
             for (n, bt) in frames.into_iter().enumerate() {
                 let mut e = PhpArray::new();
-                if n + 1 != engine { e.insert(k.k_file.clone(), Zval::Str(bt.file)); e.insert(k.k_line.clone(), Zval::Long(bt.line as i64)); }
+                if n + 1 != engine && !bt.internal { e.insert(k.k_file.clone(), Zval::Str(bt.file)); e.insert(k.k_line.clone(), Zval::Long(bt.line as i64)); }
                 e.insert(k.k_function.clone(), Zval::Str(bt.function));
                 if let Some(cls) = bt.class {
                     e.insert(k.k_class.clone(), Zval::Str(cls));
@@ -4452,7 +4452,7 @@ impl<'m> super::Vm<'m> {
                 None => String::from_utf8_lossy(bt.function.as_bytes()).into_owned(),
             };
             let argstr = bt.args.joined();
-            let site = if self.final_flush && n + 1 == frames.len() { "[internal function]".to_string() } else { format!("{file}({})", bt.line) };
+            let site = if bt.internal || (self.final_flush && n + 1 == frames.len()) { "[internal function]".to_string() } else { format!("{file}({})", bt.line) };
             s.push_str(&format!("#{n} {site}: {callee}({argstr})\n"));
         }
         // Flush pending diagnostics first so the trace lands in output order, then
