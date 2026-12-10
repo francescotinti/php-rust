@@ -488,7 +488,10 @@ final class FiberError extends Error { public function __construct() { throw new
 class Fiber {
     private $callable;
     public function __construct($callable) { $this->callable = $callable; }
+    // BUG(port): Zend closes a dying fiber in the object's dtor handler; here it is a destructor, visible to reflection.
+    public function __destruct() { __fiber_close($this); }
 }
+final class __FiberExit {}
 final class WeakReference {
     // `__h` is an internal weak handle (see __weak_create/__weak_get): it does
     // NOT keep the referent alive, so get() returns the object while a strong

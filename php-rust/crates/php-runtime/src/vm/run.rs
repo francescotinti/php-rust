@@ -5904,7 +5904,7 @@ impl<'m> super::Vm<'m> {
                                 None => return Err(self.fiber_error("Cannot suspend outside of a fiber")),
                             };
                             // A nested drive (generator, callback, destructor) sits between the fiber and this frame: its own native stack parks it.
-                            if fb != baseline { self.fiber_suspend_native(id, fb, top, args)?; continue; }
+                            if fb != baseline || self.fiber_closing(id) { self.fiber_suspend_native(id, fb, top, args)?; continue; }
                             // Decay a reference pushed by a dynamic call (SEND_VAR_EX);
                             // a deferred place argument reads by value (native callee).
                             if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {

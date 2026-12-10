@@ -1117,3 +1117,16 @@ Preesistente su ogni pin.
   un fiber sospeso che muore va ripreso con un'uscita che esegue i `finally` e salta i `catch`
   (`zend_fiber_object_destroy`); aggancio = i punti in cui muore un oggetto con distruttore (sweep, cicli,
   shutdown). (d) *Costruttore due volte*: messaggio facile, ma il test passa solo con (b).
+- **Passo 4c (10/12), pin G53 `0d30e958dd78a1fe`: chiusura forzata.** Mappa prima della cura: i punti in cui
+  muore un oggetto con distruttore sono quattro (sweep, cascata, cicli, shutdown) e NON si toccano; il `Fiber`
+  del prelude riceve un distruttore che chiama `__fiber_close`: il fiber sospeso è ripreso un'ultima volta con un
+  oggetto d'uscita di classe nascosta non-`Throwable` (`__FiberExit`, il graceful exit di Zend): i `finally`
+  girano, nessun `catch` lo prende, non diventa `previous` di ciò che un `finally` lancia; sospendere di nuovo
+  è `FiberError` «Cannot suspend in a force-closed fiber». Divergenza annotata (`BUG(port)`): il distruttore è
+  visibile alla reflection. 14 denti uguali all'oracolo. Corpus locale 3.169/1.096: 0 nuovi falliti, 10 passano
+  in più (9 `fibers/`, `generators/gh15275-002`). Sonde G52→G53 a 0 morsi; contro s192 0 morsi, blocchi 0,
+  perdite 0. CI di 4a (`8d57dc35`): extra 1 (ratificato), mancanti 272.
+- **Radici trovate dalle sonde di 4c, NON dei fiber (in coda, una forma ciascuna):** `unset($a[k])` al livello
+  principale non distrugge subito l'oggetto (anche con una classe qualunque: il distruttore arriva dopo);
+  `method_exists($fiber, 'start')` è falso (metodi nativi fuori dal prelude); `usort($q = [...], ...)` è rifiutato
+  in compilazione invece che a run-time; `$gen->send()` senza argomenti non dà `ArgumentCountError`.

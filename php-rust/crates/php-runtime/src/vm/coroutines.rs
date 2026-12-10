@@ -497,6 +497,9 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn fiber_suspend_native(&mut self, id: u32, fb: usize, top: usize, mut args: Vec<Zval>) -> Result<(), PhpError> {
+        if self.fiber_closing(id) {
+            return Err(self.fiber_error("Cannot suspend in a force-closed fiber"));
+        }
         let Some(susp) = self.fibers.get(&id).and_then(|st| st.susp) else {
             return Err(self.fiber_error("Cannot switch fibers in current execution context"));
         };
@@ -513,6 +516,36 @@ impl<'m> Vm<'m> {
         susp.suspend(self);
         (self.widen_off, self.host_weak, self.zpp_off) = held;
         self.fibers.get_mut(&id).and_then(|st| st.inject.take()).map_or(Ok(()), Err)
+    }
+
+    /// Whether fiber `id` is being force-closed: it may not suspend again (Zend's ZEND_FIBER_FLAG_DESTROYED).
+    pub(super) fn fiber_closing(&self, id: u32) -> bool {
+        self.fibers.get(&id).is_some_and(|st| st.closing)
+    }
+
+    /// The object a force-closed fiber is resumed with (Zend's graceful exit): of a class that is no `Throwable`.
+    pub(super) fn is_fiber_exit(&self, v: &Zval) -> bool {
+        matches!(v, Zval::Object(o) if self.classes[o.borrow().class_id as usize].name.eq_ignore_ascii_case(b"__FiberExit"))
+    }
+
+    /// `__fiber_close($fiber)` (internal, the body of the prelude's `Fiber::__destruct`): a fiber that dies suspended
+    /// is resumed one last time with an exit no `catch` takes, so that its `finally` blocks run (Zend's
+    /// zend_fiber_object_destroy). What a `finally` throws meanwhile is the outcome, as from a destructor.
+    pub(super) fn ho_fiber_close(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let obj = args.into_iter().next().unwrap_or(Zval::Null).deref_clone();
+        let Zval::Object(o) = &obj else { return Ok(Zval::Null) };
+        let id = o.borrow().id;
+        let Some(cid) = self.class_index.get(&b"__fiberexit"[..]).copied() else { return Ok(Zval::Null) };
+        if self.fiber_status(id) != Some(FiberStatus::Suspended) {
+            return Ok(Zval::Null);
+        }
+        let exit = self.alloc_object(cid)?;
+        self.fibers.get_mut(&id).expect("fiber state").closing = true;
+        match self.fiber_resume(&obj, vec![exit], true) {
+            Err(PhpError::Thrown(t)) if self.is_fiber_exit(&t) => Ok(Zval::Null),
+            Err(e) => Err(e),
+            Ok(_) => Ok(Zval::Null),
+        }
     }
 
     /// The frame a trace shows as the caller of frame `i`; `None` when `i` is an inert filler under a pinned fiber.
@@ -561,6 +594,7 @@ impl<'m> Vm<'m> {
                 susp: None,
                 cb: 0,
                 inject: None,
+                closing: false,
                 suppress: (0, Vec::new(), Vec::new()),
             },
         );

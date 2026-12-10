@@ -207,7 +207,7 @@ struct FiberState<'m> {
     ret: Zval,
     /// The native stack the fiber runs on (`php-fiber`), and one leg's hand-over: the frame depth, then how it ended.
     /// `pinned`: parked under native frames, which hold frame INDICES — the segment comes back at this depth.
-    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>, pinned: Option<usize>, susp: Option<php_fiber::Suspender<Vm<'m>>>, cb: u32, inject: Option<PhpError>,
+    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>, pinned: Option<usize>, susp: Option<php_fiber::Suspender<Vm<'m>>>, cb: u32, inject: Option<PhpError>, closing: bool,
     /// The fiber's own `@` suppression state (depth, diag marks, saved
     /// error_reporting levels), parked at suspend: error suppression is
     /// per-execution-context in PHP, so the caller's `@$fiber->start()` must
@@ -14961,7 +14961,7 @@ host_builtins! {
     b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
-    b"__weak_get" => vm.ho_weak_get(args),
+    b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args),
     b"__reflect_static_prop_get" => vm.ho_reflect_static_prop_get(args),
     b"__reflect_static_props" => vm.ho_reflect_static_props(args),
     b"__reflect_static_vars" => vm.ho_reflect_static_vars(args),

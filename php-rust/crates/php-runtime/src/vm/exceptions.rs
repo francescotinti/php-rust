@@ -228,7 +228,7 @@ impl<'m> Vm<'m> {
             let at = f.ip.saturating_sub(1);
             let returned = f.ext().and_then(|e| e.parked.as_deref()).is_some_and(|p| p.transfers.iter().any(|t| t.0 > tag && matches!(t.1, super::Transfer::Return(_))));
             let inside = || f.func.ops.iter().position(|o| matches!(o, Op::EndFinally { start, .. } if *start == tag)).is_some_and(|end| (tag as usize..=end).contains(&at));
-            let (Zval::Object(n), Zval::Object(o), false) = (new, &old, returned && !inside()) else {
+            let (Zval::Object(n), Zval::Object(o), false) = (new, &old, (returned && !inside()) || self.is_fiber_exit(&old)) else {
                 self.gc_note_dying(&old);
                 continue;
             };
