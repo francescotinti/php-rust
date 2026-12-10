@@ -1104,3 +1104,16 @@ Preesistente su ogni pin.
   `gh19306`, `gh19326`), crash e timeout gli stessi per nome; sonde G50→G51 a **0 morsi** (+50 righe uguali
   all'oracolo); contro s192 **0 morsi** (il morso nominale `k03_aa_strict` è chiuso), blocchi a 0, perdite 0.
   Residuo al passo 4: un fiber mai ripreso non esegue i `finally` alla distruzione.
+- **Passo 4a (10/12), pin G52 `243bc0a5bdbd7553`: `Fiber::throw()`.** L'eccezione nasce al `Fiber::suspend()`
+  su cui il fiber è fermo, sia alla sua profondità sia sotto frame nativi; l'argomento è giudicato prima dello
+  stato (ordine di Zend). 12 denti uguali all'oracolo. Corpus locale 3.159/1.106: 0 nuovi falliti, 3 passano
+  in più (`fibers/catch`, `catch-then-suspend`, `throw`). Sonde G51→G52 a 0 morsi (+37 righe uguali
+  all'oracolo); contro s192 0 morsi, blocchi 0, perdite 0. CI del passo 3 (`df53d7d8`): extra 1 (ratificato),
+  mancanti 269.
+- **Mappa dei residui dei fiber (analisi 10/12), una radice per forma.** (b) *Funzioni interne nelle tracce*:
+  phpr non mette MAI in traccia una funzione interna (`array_map(...)`, `Generator->next()`, `Fiber->start()`,
+  la riga `[internal function]`): divergenza generale e preesistente, non dei fiber; è la più numerosa fra i 60
+  `fibers/` rimasti e tocca ogni test con una traccia che passa da un builtin. Forma a sé. (c) *Chiusura forzata*:
+  un fiber sospeso che muore va ripreso con un'uscita che esegue i `finally` e salta i `catch`
+  (`zend_fiber_object_destroy`); aggancio = i punti in cui muore un oggetto con distruttore (sweep, cicli,
+  shutdown). (d) *Costruttore due volte*: messaggio facile, ma il test passa solo con (b).

@@ -207,7 +207,7 @@ struct FiberState<'m> {
     ret: Zval,
     /// The native stack the fiber runs on (`php-fiber`), and one leg's hand-over: the frame depth, then how it ended.
     /// `pinned`: parked under native frames, which hold frame INDICES — the segment comes back at this depth.
-    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>, pinned: Option<usize>, susp: Option<php_fiber::Suspender<Vm<'m>>>, cb: u32,
+    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>, pinned: Option<usize>, susp: Option<php_fiber::Suspender<Vm<'m>>>, cb: u32, inject: Option<PhpError>,
     /// The fiber's own `@` suppression state (depth, diag marks, saved
     /// error_reporting levels), parked at suspend: error suppression is
     /// per-execution-context in PHP, so the caller's `@$fiber->start()` must

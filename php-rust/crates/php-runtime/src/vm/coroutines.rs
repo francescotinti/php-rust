@@ -467,8 +467,10 @@ impl<'m> Vm<'m> {
         }
         loop {
             let Some(baseline) = vm.fibers.get(&id).map(|st| st.leg) else { return };
+            // `Fiber::throw()`: the exception is raised at the `Fiber::suspend()` the fiber is parked on.
+            let mut inject = vm.fibers.get_mut(&id).and_then(|st| st.inject.take());
             let outcome = loop {
-                match vm.run_loop(baseline) {
+                match inject.take().map_or_else(|| vm.run_loop(baseline), Err) {
                     Ok(exit) => break Ok(exit),
                     Err(e) => match vm.unwind(e, baseline) {
                         None => continue,
@@ -510,7 +512,7 @@ impl<'m> Vm<'m> {
         let held = (self.widen_off, self.host_weak, self.zpp_off);
         susp.suspend(self);
         (self.widen_off, self.host_weak, self.zpp_off) = held;
-        Ok(())
+        self.fibers.get_mut(&id).and_then(|st| st.inject.take()).map_or(Ok(()), Err)
     }
 
     /// The frame a trace shows as the caller of frame `i`; `None` when `i` is an inert filler under a pinned fiber.
@@ -558,6 +560,7 @@ impl<'m> Vm<'m> {
                 pinned: None,
                 susp: None,
                 cb: 0,
+                inject: None,
                 suppress: (0, Vec::new(), Vec::new()),
             },
         );
@@ -582,7 +585,7 @@ impl<'m> Vm<'m> {
 
     /// `$fiber->resume($value)` (GEN-4): restore the parked segment, deliver
     /// `$value` as the suspended `Fiber::suspend`'s result, and run on.
-    pub(super) fn fiber_resume(&mut self, obj: &Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
+    pub(super) fn fiber_resume(&mut self, obj: &Zval, args: Vec<Zval>, throw: bool) -> Result<Zval, PhpError> {
         let id = match obj {
             Zval::Object(o) => o.borrow().id,
             _ => unreachable!("fiber_resume on a non-object"),
@@ -592,6 +595,7 @@ impl<'m> Vm<'m> {
         }
         let value = args.into_iter().next().unwrap_or(Zval::Null);
         let st = self.fibers.get_mut(&id).expect("fiber state");
+        let value = if throw { st.inject = Some(PhpError::Thrown(value)); Zval::Null } else { value };
         let parked = std::mem::take(&mut st.parked);
         let pinned = st.pinned.take();
         st.status = FiberStatus::Running;
@@ -629,7 +633,7 @@ impl<'m> Vm<'m> {
         };
         match method.to_ascii_lowercase().as_slice() {
             b"start" => self.fiber_start(obj, args),
-            b"resume" => self.fiber_resume(obj, args),
+            b"resume" => self.fiber_resume(obj, args, false),
             b"getreturn" => match self.fiber_status(id) {
                 Some(FiberStatus::Terminated) => Ok(self.fibers.get(&id).map_or(Zval::Null, |st| st.ret.clone())),
                 None => Err(self.fiber_error("Cannot get fiber return value: The fiber has not been started")),
@@ -643,9 +647,17 @@ impl<'m> Vm<'m> {
             b"isterminated" => {
                 Ok(Zval::Bool(self.fiber_status(id) == Some(FiberStatus::Terminated)))
             }
-            b"throw" => Err(PhpError::Error(
-                "VM: Fiber::throw() is not yet supported".to_string(),
-            )),
+            b"throw" => {
+                // The argument is judged before the fiber's state, as Zend parses before it looks.
+                match args.first() {
+                    None => return Err(PhpError::ArgumentCountError("Fiber::throw() expects exactly 1 argument, 0 given".to_string())),
+                    Some(exc) if !self.object_implements(exc, b"throwable") => {
+                        return Err(PhpError::TypeError(format!("Fiber::throw(): Argument #1 ($exception) must be of type Throwable, {} given", exc.type_name_for_error())))
+                    }
+                    Some(_) => {}
+                }
+                self.fiber_resume(obj, args, true)
+            }
             other => Err(PhpError::Error(format!(
                 "Call to undefined method Fiber::{}()",
                 String::from_utf8_lossy(other)
