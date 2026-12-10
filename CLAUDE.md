@@ -23,7 +23,7 @@ Reimplementazione moderna di PHP 8.5 in Rust, guidata dal comportamento osservab
 
 ## Struttura
 
-- `php-rust/` — workspace Cargo (sei crate in `crates/`, mappa in AGENTS.md); harness per
+- `php-rust/` — workspace Cargo (sette crate in `crates/`, mappa in AGENTS.md); harness per
   sessione in `php-rust/wp<N>-harness/`, verbali in `php-rust/sessions/`
 - `diary/` — 00-reconnaissance … 04-divergences, metrics, NEXT-*.md (backlog per area)
 

@@ -1,0 +1,10 @@
+[package]
+name = "php-fiber"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Stackful coroutines (context switch between native stacks). RULEBOOK §1 "Fiber stacks":
+# this crate is its only user in the workspace.
+corosensei = "0.3"

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/php-types",
+    "crates/php-fiber",
     "crates/php-runtime",
     "crates/php-builtins",
     "crates/php-cli",
@@ -17,6 +18,8 @@ authors = ["php-rust-experiment"]
 
 [workspace.dependencies]
 php-types = { path = "crates/php-types" }
+# Native stack switch for Fibers: the only non-FFI `unsafe` of the workspace (RULEBOOK §0, owner decision 2026-12-10).
+php-fiber = { path = "crates/php-fiber" }
 php-runtime = { path = "crates/php-runtime" }
 php-builtins = { path = "crates/php-builtins" }
 # Developer logging: the `log` facade is used across the runtime; `log4rs` is the

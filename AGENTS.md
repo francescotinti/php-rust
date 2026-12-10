@@ -31,11 +31,11 @@ non li hanno prodotti.
 
 ## Layout
 
-Workspace Cargo in `php-rust/` (eseguire lì cargo e script). Sei crate sotto
+Workspace Cargo in `php-rust/` (eseguire lì cargo e script). Sette crate sotto
 `php-rust/crates/`: `php-types` (Zval 16 byte, stringhe byte, array, oggetti),
 `php-builtins`, `php-runtime` (lower/HIR/compile/bytecode/vm, GC, OOP),
 `php-cli` (`phpr`), `php-server` (Axum dietro feature `axum-server`),
-`phpt-runner`. Pipeline unica: mago → AST → HIR → bytecode → VM.
+`phpt-runner`, `php-fiber` (stack nativo per fiber, unico `unsafe` non-FFI). Pipeline unica: mago → AST → HIR → bytecode → VM.
 Harness per sessione in `php-rust/wp<N>-harness/` (criteri PRIMA, verdetti
 `.out`, copie dichiarate con manifest); output di run MAI nel repo (`.gitignore`
 per cartella di output al primo commit dell'harness).

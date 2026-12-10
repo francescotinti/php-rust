@@ -1039,3 +1039,49 @@ Preesistente su ogni pin.
   nominale** (`k03_aa_strict` riga 18: prima panico, ora `FiberError`; entrambe diverse dall'oracolo — è il
   limite dei fiber, che la forma successiva cura con lo stack proprio). Contro s192: stesso unico morso, blocchi
   tutti a 0, perdite 0. Criterio rispettato salvo le due deroghe dichiarate e ratificate.
+- **CI `20fffbf9` (10/12, 16:33).** Extra 1, mancanti 248 nei due modi: l'extra è `lazy_objects/gh20657-002`
+  (atteso e ratificato), nessun altro pass→fail; 9 test in più passano rispetto a `298b6bc4`.
+- **Fiber con stack proprio: analisi (10/12), nessun codice scritto.** Delibera dell'utente: crate nuovo sì,
+  `unsafe` no. Esito: con zero `unsafe` nel codice di phpr non è fattibile. `corosensei` 0.3.4 ha API sicura ma
+  un solo tipo d'ingresso fisso per coroutine (nessun prestito nuovo a ogni ripresa) e chiede `'static`: i frame
+  nativi sospesi del fiber terrebbero un `&mut Vm` mentre lo stack principale usa la stessa VM, cosa che Rust
+  sicuro non esprime; la via dei thread è chiusa perché i valori sono `Rc` (non `Send`). Scelta rimessa all'utente.
+
+## Cura 64 — forma 93: i fiber con stack proprio (delibera dell'utente 10/12: «1», `unsafe` minimo e confinato)
+
+- **Radice.** phpr guida codice PHP annidato da codice nativo (generatore ripreso da `foreach`, callback di
+  `array_map`/`usort`, metodo magico, distruttore). Un `Fiber::suspend()` raggiunto da lì ha frame nativi fra sé
+  e l'ingresso del fiber: parcheggiare i frame della VM non basta, serve cambiare stack nativo — quello che fa
+  Zend (uno stack C per fiber). Oggi: `FiberError` (limite dichiarato alla cura 63).
+- **Analisi fatta PRIMA del codice (Vexp/lettura del C, Serena sui simboli).**
+  - Zend blocca il cambio solo in tre posti: funzioni di tick, gestori di segnale pcntl, dopo lo shutdown.
+    Ovunque altrove (callback, generatori, distruttori, metodi magici) il fiber sospende davvero.
+  - Zend alla distruzione di un fiber sospeso lo riprende con un'uscita «graceful» (girano i `finally`).
+  - Nella VM il fiber oggi è un segmento di frame `frames[baseline..]` parcheggiato in `FiberState.parked`;
+    lo toccano: `coroutines.rs` (drive/start/resume/metodi), `run.rs` (suspend, getCurrent), `mod.rs` (stato,
+    reset di richiesta, scansione), `host_reflect.rs` (ReflectionFiber), `calls.rs` (`drive_to_return`).
+  - Vincolo trovato: le guide annidate tengono indici ASSOLUTI di frame nei locali nativi (`baseline`, `top`);
+    un fiber sospeso da profondità nativa va quindi ripreso con i suoi frame agli STESSI indici.
+  - Stato per-contesto da salvare al cambio oltre ai frame: soppressione `@` (già fatto), profondità delle
+    guide annidate `cb_log.0`, pila `fiber_stack`.
+  - `corosensei` 0.3.4: API sicura ma ingresso di tipo fisso e `'static` ⇒ il prestito della VM passa come
+    indirizzo: è l'`unsafe` minimo, tre blocchi, tutti nel crate nuovo.
+- **Piano a passi, ognuno con la sua verifica e il suo commit.**
+  1. Crate `php-fiber` (questo passo): API sicura `Stack::new/resume`, `Suspender::suspend`; uso fuori dal proprio
+     stack rifiutato con panico, mai comportamento indefinito. Verifica: i test del crate; binari invariati.
+  2. La VM fa girare OGNI fiber sul suo stack, senza cambiare nulla di osservabile: la sospensione «piatta»
+     (nessun frame nativo in mezzo) resta quella di oggi. Verifica: batteria, corpus, sonde a 0 morsi.
+  3. Sospensione da profondità nativa: cambio di stack vero, frame ripristinati agli stessi indici, stato
+     per-contesto salvato. Verifica: i 15 test `fibers/*` che oggi danno `FiberError`, la sonda `k03_aa_strict`,
+     denti nuovi sulle quattro guide annidate uguali all'oracolo.
+  4. Residui del fiber: `Fiber::throw`, costruttore, callable non-closure, uscita «graceful» alla distruzione.
+- **Emenda al rulebook** (firmata dall'utente il 10/12): eccezione alla politica `unsafe` e riga «Fiber stacks».
+- **Esito del passo 1.** 8 test del crate verdi (profondità nativa, intreccio, fiber dentro fiber, handle
+  usato fuori stack rifiutato ×2, panico che risale e contabilità che si riprende, stack parcheggiato
+  distrutto con i suoi frame srotolati).
+  Batteria verde (86 gruppi); il pin ricostruito ha lo STESSO hash di G48 (`b2a4e41f19959ea6`): il crate non è
+  ancora collegato a nessun binario, quindi sonde e corpus non possono essere cambiati e non si rigirano.
+- **Avvertenza registrata (10/12).** L'`unsafe` del crate è di poche righe ma presta l'intera VM: mentre un fiber
+  è sospeso i suoi frame nativi tengono un riferimento alla VM che lo stack principale intanto usa. La
+  correttezza poggia sul contratto scritto nei commenti SAFETY, non sul compilatore; i test del crate provano il
+  cambio di stack, non l'uso con la VM vera (passi 2 e 3).

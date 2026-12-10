@@ -31,6 +31,11 @@
   PhpArray / Props). Owner decision, re-confirmed twice against measured
   proposals (NaN-boxing WP-32, SSO union WP-38). Do not re-propose without
   an explicit change of course. FFI `unsafe` is confined to ext bindings.
+  One declared exception (owner decision 2026-12-10, S-195): the native stack
+  switch of Fibers lives in the dedicated crate `php-fiber`, the only
+  non-FFI `unsafe` of the workspace — every block carries its SAFETY
+  contract, the crate's public API is safe, and nothing outside it may grow
+  an `unsafe` for this purpose. The value core stays at zero.
 - **The oracle is the executable spec**: brew PHP 8.5.7 CLI with
   `opcache.enable_cli=Off` (JIT off) — interpreter-vs-interpreter symmetry.
   Probe FIRST (`-d log_errors=0`, byte-diff stdout+stderr), read the C
@@ -52,6 +57,7 @@
 | DB / network | pure-Rust crates where the contract is a wire protocol (`mysql`, `rusqlite`, `ureq`+`rustls`) | functional-parity tier |
 | System C libs | FFI to the system dylib when the oracle uses the same one (zlib, libgd+libwebp+libjpeg, libxslt, libtidy, libmagic model) | byte-parity for free |
 | Async runtime | NONE | PHP has none; SAPI model mirrored |
+| Fiber stacks | `corosensei` (stackful coroutines), used ONLY through `crates/php-fiber` | a Fiber suspends from any native depth, as Zend gives each fiber its own C stack (owner decision 2026-12-10) |
 | Third-party default | no new crate without a rule here naming it | style museum otherwise |
 
 ## 2. Constructs with no equivalent — one canonical mapping each
