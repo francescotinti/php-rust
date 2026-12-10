@@ -4,7 +4,7 @@
 //! $this, member and class modifiers, the rules of zend_begin_method_decl,
 //! break/continue outside a loop, yield outside a function, return against the
 //! declared return type, write contexts (calls, nullsafe chains, temporaries,
-//! list() patterns, isset). Messages and their order follow zend_compile.c; an
+//! list() patterns, isset), self/parent/static where the scope is known. Messages and their order follow zend_compile.c; an
 //! error the Zend PARSER throws (modifier lists) wins over a compile one.
 
 use mago_span::HasSpan;
@@ -24,6 +24,12 @@ struct Scope<'ast, 'arena> {
     loops: u64,
     ret: Option<&'ast Hint<'arena>>,
     body: Option<Node<'ast, 'arena>>,
+    /// Inside a closure or arrow function (it can be rebound: no known scope).
+    closure: bool,
+    /// The current class-like has a parent class.
+    parent: bool,
+    /// Inside a constant expression (constant, default value, enum case).
+    constexpr: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -39,7 +45,8 @@ const SPECIAL: [&[u8]; 24] = [
 const BUILTIN: &str = "Cannot use result of built-in function in write context";
 
 struct Checker<'ast, 'arena> {
-    /// Start offsets of the [] / list() expressions that are assignment patterns.
+    /// Start offsets of nodes judged where they were met: the [] / list()
+    /// expressions that are assignment patterns, the parent of a hook call.
     lists: Vec<u32>,
     s: Scope<'ast, 'arena>,
     parse: Option<(String, u32)>,
@@ -208,6 +215,24 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 ArrayElement::Value(v) => self.target(v.value),
                 _ => {}
             }
+        }
+    }
+
+    /// zend_ensure_valid_class_fetch_type, where zend_is_scope_known().
+    fn class_ref(&mut self, which: &str, off: u32) {
+        let known = !self.s.closure && match self.s.class { None => self.s.in_fn, Some((kind, _)) => kind != Kind::Trait };
+        if known && self.s.class.is_none() {
+            self.fail(format!("Cannot use \"{which}\" when no class scope is active"), off);
+        } else if known && which == "parent" && !self.s.parent {
+            self.fail("Cannot use \"parent\" when current class scope has no parent".into(), off);
+        }
+    }
+
+    /// '\self' and friends: a reserved name cannot be fully qualified.
+    fn qualified(&mut self, id: &Identifier<'arena>) {
+        let Identifier::FullyQualified(q) = id else { return };
+        if [&b"\\self"[..], b"\\parent", b"\\static"].iter().any(|r| q.value.eq_ignore_ascii_case(r)) {
+            self.fail(format!("'{}' is an invalid class name", lossy(q.value)), q.span.start.offset);
         }
     }
 
@@ -403,6 +428,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         self.s.loops = 0;
         self.s.ret = ret.map(|r| &r.hint);
         self.s.body = Some(body);
+        self.s.constexpr = false;
     }
 
     fn walk(&mut self, node: Node<'ast, 'arena>) {
@@ -417,26 +443,31 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 if let Some(i) = &c.implements { self.named(i.types.iter(), "interface"); }
                 let kind = if c.modifiers.iter().any(|m| matches!(m, Modifier::Abstract(_))) { Kind::Abstract } else { Kind::Class };
                 self.s.class = Some((kind, c.name.value));
+                self.s.parent = c.extends.is_some();
             }
             Node::AnonymousClass(c) => {
                 self.class_mods(c.modifiers.iter(), true);
                 if let Some(e) = &c.extends { self.named(e.types.iter(), "class"); }
                 if let Some(i) = &c.implements { self.named(i.types.iter(), "interface"); }
                 self.s.class = Some((Kind::Anon, b"class@anonymous"));
+                self.s.parent = c.extends.is_some();
             }
             Node::Interface(i) => {
                 self.declared(&i.name, "an interface name");
                 if let Some(e) = &i.extends { self.named(e.types.iter(), "interface"); }
                 self.s.class = Some((Kind::Interface, i.name.value));
+                self.s.parent = false;
             }
             Node::Trait(t) => {
                 self.declared(&t.name, "a trait name");
                 self.s.class = Some((Kind::Trait, t.name.value));
+                self.s.parent = false;
             }
             Node::Enum(e) => {
                 self.declared(&e.name, "an enum name");
                 if let Some(i) = &e.implements { self.named(i.types.iter(), "interface"); }
                 self.s.class = Some((Kind::Enum, e.name.value));
+                self.s.parent = false;
             }
             Node::TraitUse(t) => self.named(t.trait_names.iter(), "trait"),
             // mago reads a lone modifier keyword after 'as' as the alias name.
@@ -450,14 +481,20 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 self.member_mods(m.modifiers.iter(), Target::Method);
                 self.method(m);
                 self.enter(m.return_type_hint.as_ref(), Node::MethodBody(&m.body));
+                self.s.closure = false;
             }
             Node::Function(f) => {
                 self.s.class = None;
                 self.enter(f.return_type_hint.as_ref(), Node::Block(&f.body));
+                self.s.closure = false;
             }
-            Node::Closure(c) => self.enter(c.return_type_hint.as_ref(), Node::Block(&c.body)),
+            Node::Closure(c) => {
+                self.enter(c.return_type_hint.as_ref(), Node::Block(&c.body));
+                self.s.closure = true;
+            }
             Node::ArrowFunction(a) => {
                 self.enter(a.return_type_hint.as_ref(), Node::Expression(a.expression));
+                self.s.closure = true;
                 // GH-7900: a never arrow function is checked at run time, not here.
                 if !matches!(a.return_type_hint.as_ref().map(|r| &r.hint), Some(Hint::Never(_))) {
                     self.returns(Some(a.expression), a.expression.span().start.offset);
@@ -525,7 +562,55 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 self.s.loops += 1;
             }
             Node::While(_) | Node::DoWhile(_) | Node::For(_) | Node::Switch(_) => self.s.loops += 1,
-            Node::TryCatchClause(c) if c.variable.as_ref().is_some_and(|v| v.name == b"$this") => self.fail("Cannot re-assign $this".into(), off),
+            Node::TryCatchClause(c) => {
+                fn reserved(h: &Hint<'_>) -> bool {
+                    match h {
+                        Hint::Self_(_) | Hint::Static(_) | Hint::Parent(_) => true,
+                        Hint::Union(u) => reserved(u.left) || reserved(u.right),
+                        _ => false,
+                    }
+                }
+                if reserved(&c.hint) { self.fail("Bad class name in the catch statement".into(), off); }
+                if c.variable.as_ref().is_some_and(|v| v.name == b"$this") { self.fail("Cannot re-assign $this".into(), off); }
+            }
+            // In a constant expression Zend resolves only '::class' while compiling.
+            Node::Expression(Expression::Self_(_)) | Node::Hint(Hint::Self_(_)) if !self.s.constexpr => self.class_ref("self", off),
+            Node::Expression(Expression::Static(_)) | Node::Hint(Hint::Static(_)) if !self.s.constexpr => self.class_ref("static", off),
+            Node::Expression(Expression::Parent(_)) | Node::Hint(Hint::Parent(_)) if !self.s.constexpr && !self.lists.contains(&off) => self.class_ref("parent", off),
+            // parent::$prop::get() is a parent hook call: its own errors come first (lowering).
+            Node::Expression(Expression::Call(Call::StaticMethod(c))) => {
+                if let Expression::Access(Access::StaticProperty(p)) = c.class {
+                    if matches!(p.class, Expression::Parent(_)) { self.lists.push(p.class.span().start.offset); }
+                }
+            }
+            Node::Hint(Hint::Identifier(id)) => self.qualified(id),
+            Node::Instantiation(i) => { if let Expression::Identifier(id) = i.class { self.qualified(id); } }
+            Node::ClassLikeConstantItem(_) | Node::PropertyConcreteItem(_) | Node::FunctionLikeParameterDefaultValue(_) | Node::ConstantItem(_) | Node::EnumCaseBackedItem(_) | Node::Attribute(_) => self.s.constexpr = true,
+            Node::Expression(Expression::Access(Access::ClassConstant(c))) if self.s.constexpr => {
+                let name = matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(b"class"));
+                match c.class {
+                    Expression::Static(_) if name => {
+                        self.class_ref("static", off);
+                        self.fail("static::class cannot be used for compile-time class name resolution".into(), off);
+                    }
+                    Expression::Static(_) => self.fail("\"static::\" is not allowed in compile-time constants".into(), off),
+                    Expression::Self_(_) if name => self.class_ref("self", off),
+                    Expression::Parent(_) if name => self.class_ref("parent", off),
+                    _ => {}
+                }
+            }
+            Node::Use(u) => {
+                if let UseItems::Sequence(seq) = &u.items {
+                    for item in seq.items.iter() {
+                        let full = item.name.value();
+                        let full = full.strip_prefix(b"\\").unwrap_or(full);
+                        let alias = item.alias.as_ref().map_or_else(|| full.rsplit(|b| *b == b'\\').next().unwrap_or(full), |a| a.identifier.value);
+                        if RESERVED.iter().any(|r| alias.eq_ignore_ascii_case(r)) {
+                            self.fail(format!("Cannot use {} as {} because '{}' is a special class name", lossy(full), lossy(alias), lossy(alias)), off);
+                        }
+                    }
+                }
+            }
             Node::Global(g) => {
                 if g.variables.iter().any(|v| matches!(v, Variable::Direct(d) if d.name == b"$this")) {
                     self.fail("Cannot use $this as global variable".into(), off);
@@ -563,7 +648,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
-    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None };
+    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false };
     let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None };
     c.walk(Node::Program(program));
     c.parse.or(c.compile)

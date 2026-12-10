@@ -900,3 +900,36 @@ Preesistente su ogni pin.
   `bug75426`, `builtin_in_write_context_error1`, `assign_coalesce_009`, `gh11108`, `gh10695_1`,
   `parent_get_rw`); sonde contro G43 0 morsi (173.265 → 173.544 uguali all'oracolo); contro s192 0 morsi
   (99.800 → 173.544); blocchi 0, leaks 0. Corpus ufficiale: si legge alla CI.
+- **CI `d7c2678b`**: extra del corpus 0, mancanti 233 (erano 197 prima della forma 88), zero pass→fail. Criteri
+  delle Cure 59 e 60 soddisfatti.
+
+### Cura 61 — forma 90: `self`, `parent`, `static` dove lo scope è noto
+- **Radice.** Zend rifiuta in compilazione `self`/`parent`/`static` quando lo scope è noto e non li ammette
+  (`zend_ensure_valid_class_fetch_type` con `zend_is_scope_known`): dentro una funzione libera («Cannot use "self"
+  when no class scope is active»), `parent` in una classe senza genitore («…when current class scope has no
+  parent»). Lo scope NON è noto nel codice di file/eval, in una closure o freccia (si può rilegare), in un trait.
+  In un'espressione costante (costanti, default, casi di enum, argomenti di attributo) Zend risolve in
+  compilazione solo `::class`; lì `static::class` e `static::X` hanno i loro due messaggi. In più: `catch (self
+  $e)` («Bad class name in the catch statement»), `\self` come tipo o in `new` («'\self' is an invalid class
+  name»), `use A as self` / `use A\int` («…is a special class name»). phpr li eseguiva o falliva tardi con un
+  messaggio suo («VM compile: unsupported `parent` without a parent class»).
+- **Criterio (scritto prima delle cifre del pin).** I denti `p90_*` uguali all'oracolo, compresi i validi
+  (closure rilegate, trait, enum, interfacce, classi anonime, default con `self::X` in funzione libera); corpus
+  locale contro la CI `d7c2678b`: 0 test nuovi che falliscono; sonde contro G44 a 0 morsi con «equal to oracle»
+  che non scende; batteria verde; alla CI extra 0, zero pass→fail.
+- **Costo.** Nella stessa visita (tre bit di scope in più).
+- **Residui dichiarati**: le espressioni costanti non valide («Constant expression contains invalid operations»,
+  «New expressions are not supported in this context», «(expression)::class cannot be used in constant
+  expressions», «Dynamic class names are not allowed…») — forma 91; `self::class`/`new self` nel codice di file
+  (Error a run time in Zend, qui «unsupported»); `echo \self::class` stampa `self`; `"a"::class` e
+  `[1]::class`; `eval("return self::class;")` dentro un metodo non vede la classe (preesistente).
+- **Emenda in corso d'opera.** Due cose trovate dalle sonde di prova e dal corpus locale prima del pin: in
+  un'espressione costante Zend non controlla `self::X` né `new parent` (solo `::class`), quindi lì il
+  controllo tace; `parent::$prop::get()` è una chiamata al hook del genitore con errori suoi che vengono
+  prima («Must not use parent::$foo::get() …»): il `parent` di quella forma si lascia al lowering.
+- **Esito G45** `e84a1ad3e489bbf2`: batteria rc 0 (81 binari, 103 denti `p90_*`); matrice 102 su 137 uguali
+  all'oracolo (da 27 su 99), il resto sono i residui sopra; corpus locale contro la CI `d7c2678b`: 0 test nuovi
+  che falliscono, 3 in più che passano (`class_name_as_scalar_error_002`,
+  `constant_expressions_static_class_name_error`, `bug43332_2`) e 20 passati da saltati a verdi (3.090 → 3.110);
+  sonde contro G44 0 morsi (173.719 → 173.973 uguali all'oracolo); contro s192 0 morsi (99.971 → 173.973);
+  blocchi 0, leaks 0. Corpus ufficiale: si legge alla CI.
