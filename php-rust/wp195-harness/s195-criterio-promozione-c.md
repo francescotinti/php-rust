@@ -933,3 +933,38 @@ Preesistente su ogni pin.
   `constant_expressions_static_class_name_error`, `bug43332_2`) e 20 passati da saltati a verdi (3.090 → 3.110);
   sonde contro G44 0 morsi (173.719 → 173.973 uguali all'oracolo); contro s192 0 morsi (99.971 → 173.973);
   blocchi 0, leaks 0. Corpus ufficiale: si legge alla CI.
+- **CI `57272c80`**: extra del corpus 0, mancanti 236, zero pass→fail. Criterio della Cura 61 soddisfatto.
+
+### Cura 62 — forma 91: le espressioni costanti non valide
+- **Radice.** Zend giudica in compilazione ogni espressione costante (`zend_compile_const_expr`): costanti di
+  classe e globali, default di proprietà e parametri, valori dei casi di enum, argomenti degli attributi. Fuori
+  dall'elenco dei nodi ammessi è «Constant expression contains invalid operations» (variabili, chiamate,
+  `isset`, stringhe interpolate, `match`, `fn`, `instanceof`, …); poi i messaggi propri: `new` e `(object)`
+  dove il valore non può cambiare a ogni valutazione, closure non statiche o con `use`, classe anonima o
+  dinamica in `new`, spacchettamento degli argomenti, `(expression)::class`, nome di classe dinamico,
+  funzione/metodo dinamico in `f(...)`. phpr accettava il file e falliva (o no) solo all'uso.
+- **Prudenza dichiarata.** Zend prima piega (`zend_eval_const_expr`): il ramo tagliato da una condizione
+  costante non viene mai giudicato (`1 ? 2 : $x` è valido). Da qui la piega si riconosce solo sui letterali:
+  quando la condizione non è un letterale il ramo si lascia stare (falso negativo, mai falso positivo). Le
+  proprietà con hook restano al lowering (hanno errori loro che vengono prima).
+- **Riga.** Zend riporta la riga della dichiarazione (primo nome dell'istruzione `const`/proprietà, nome del
+  parametro o del caso, parola `function`/`class` per gli attributi), non dell'operando.
+- **Criterio (scritto prima delle cifre del pin).** I denti `p91_*` uguali all'oracolo, compresa la matrice
+  dei validi (ogni forma ammessa, in ogni contesto) e le forme a più righe; corpus locale contro la CI
+  `57272c80`: 0 test nuovi che falliscono; sonde contro G45 a 0 morsi con «equal to oracle» che non scende;
+  batteria verde; alla CI extra 0, zero pass→fail.
+- **Costo.** Una discesa in più sulle sole espressioni costanti, in compilazione.
+- **Residui dichiarati**: ramo non valido dietro una condizione non letterale (`B ? $x : 1`, `B && $x`,
+  `B ?? $x`); default non valido di una proprietà con hook; riga dell'attributo di un caso di enum o di una
+  freccia; `new A(...)` in una costante; `case B = self::A->value + 1` in un enum («unsupported construct»,
+  preesistente); `self::class` nel default di una closure di file dice «Cannot access» invece di «Cannot use».
+- **Emenda in corso d'opera.** Un dente della forma 90 ha preso un falso positivo prima del pin: `("R2")::X`
+  è valido (Zend piega la posizione della classe a stringa). Una posizione di classe fra parentesi che può
+  piegarsi (letterale, costante, costante di classe) si lascia stare; residuo: `new (B)` con `B` costante
+  utente nel default di un parametro (Zend lì non sostituisce e lo rifiuta).
+- **Esito G46** `7222e72db41a88e1`: batteria rc 0 (82 binari, 195 denti `p91_*`); matrice 195 su 207 uguali
+  all'oracolo (35 su 151 prima della cura), il resto sono i residui sopra; forme a più righe 18 su 20; corpus
+  locale contro la CI `57272c80`: 0 test nuovi che falliscono, 3 in più che passano
+  (`class_on_expression_in_constant_expression`, `constant_expressions_dynamic_class_name_error`, `gh7771_3`)
+  e 14 da saltati a verdi (3.110 → 3.127); sonde contro G45 0 morsi (174.273 → 174.978 uguali all'oracolo);
+  contro s192 0 morsi (100.236 → 174.978); blocchi 0, leaks 0. Corpus ufficiale: si legge alla CI.

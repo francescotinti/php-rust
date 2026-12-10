@@ -4,7 +4,7 @@
 //! $this, member and class modifiers, the rules of zend_begin_method_decl,
 //! break/continue outside a loop, yield outside a function, return against the
 //! declared return type, write contexts (calls, nullsafe chains, temporaries,
-//! list() patterns, isset), self/parent/static where the scope is known. Messages and their order follow zend_compile.c; an
+//! list() patterns, isset), self/parent/static where the scope is known, constant expressions. Messages and their order follow zend_compile.c; an
 //! error the Zend PARSER throws (modifier lists) wins over a compile one.
 
 use mago_span::HasSpan;
@@ -30,6 +30,8 @@ struct Scope<'ast, 'arena> {
     parent: bool,
     /// Inside a constant expression (constant, default value, enum case).
     constexpr: bool,
+    /// Where Zend reports the constant expressions of the current declaration.
+    decl: u32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -110,6 +112,21 @@ fn truth(e: &Expression<'_>) -> Option<bool> {
         Expression::Literal(Literal::Float(f)) => Some(f.value.0 != 0.0),
         Expression::Literal(Literal::String(s)) => s.value.map(|v| !v.is_empty() && v != b"0"),
         _ => None,
+    }
+}
+
+/// What Zend may fold to a string before it looks at a class position.
+fn foldable(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::Parenthesized(p) => foldable(p.expression),
+        e => matches!(e, Expression::Literal(_) | Expression::ConstantAccess(_) | Expression::MagicConstant(_) | Expression::Access(Access::ClassConstant(_))),
+    }
+}
+
+fn is_null(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::Parenthesized(p) => is_null(p.expression),
+        e => matches!(e, Expression::Literal(Literal::Null(_))),
     }
 }
 
@@ -233,6 +250,159 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         let Identifier::FullyQualified(q) = id else { return };
         if [&b"\\self"[..], b"\\parent", b"\\static"].iter().any(|r| q.value.eq_ignore_ascii_case(r)) {
             self.fail(format!("'{}' is an invalid class name", lossy(q.value)), q.span.start.offset);
+        }
+    }
+
+    /// self, parent and static before '::' in a constant expression.
+    fn const_class(&mut self, c: &ClassConstantAccess<'arena>, off: u32) {
+        let name = matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(b"class"));
+        match c.class {
+            Expression::Static(_) if name => {
+                self.class_ref("static", off);
+                self.fail("static::class cannot be used for compile-time class name resolution".into(), off);
+            }
+            Expression::Static(_) => self.fail("\"static::\" is not allowed in compile-time constants".into(), off),
+            Expression::Self_(_) if name => self.class_ref("self", off),
+            Expression::Parent(_) if name => self.class_ref("parent", off),
+            _ => {}
+        }
+    }
+
+    /// zend_compile_const_expr_args, then the arguments themselves.
+    fn cargs(&mut self, args: &ArgumentList<'arena>, unpack: &str, off: u32) {
+        let mut named = false;
+        for a in args.arguments.iter() {
+            match a {
+                Argument::Positional(p) if p.ellipsis.is_some() => return self.fail(unpack.into(), off),
+                Argument::Positional(_) if named => return self.fail("Cannot use positional argument after named argument".into(), off),
+                Argument::Named(_) => named = true,
+                Argument::Positional(_) => {}
+            }
+        }
+        for a in args.arguments.iter() {
+            match a {
+                Argument::Positional(p) => self.cexpr(p.value, true, off),
+                Argument::Named(n) => self.cexpr(n.value, true, off),
+            }
+        }
+    }
+
+    /// zend_compile_const_expr: what a constant expression may hold. `dynamic` is
+    /// Zend's allow_dynamic (parameter defaults, global constants, attributes);
+    /// `off` is where Zend reports from, the declaration and not the operand.
+    /// Zend folds first, so an operand a constant condition cuts off is never
+    /// judged; where the fold cannot be told from here the operand is left alone.
+    fn cexpr(&mut self, e: &Expression<'arena>, dynamic: bool, off: u32) {
+        const INVALID: &str = "Constant expression contains invalid operations";
+        const DYN_CLASS: &str = "Cannot use dynamic class name in constant expression";
+        const STATIC: &str = "\"static\" is not allowed in compile-time constants";
+        match e {
+            Expression::Literal(_) | Expression::ConstantAccess(_) | Expression::MagicConstant(_) | Expression::Identifier(_) => {}
+            Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_) | Expression::Error(_) | Expression::List(_) => {}
+            Expression::Parenthesized(p) => self.cexpr(p.expression, dynamic, off),
+            Expression::Binary(b) => {
+                if matches!(b.operator, BinaryOperator::Instanceof(_)) { return self.fail(INVALID.into(), off); }
+                self.cexpr(b.lhs, dynamic, off);
+                let seen = match b.operator {
+                    BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => truth(b.lhs) == Some(true),
+                    BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => truth(b.lhs) == Some(false),
+                    BinaryOperator::NullCoalesce(_) => is_null(b.lhs),
+                    _ => true,
+                };
+                if seen { self.cexpr(b.rhs, dynamic, off); }
+            }
+            Expression::UnaryPrefix(u) => {
+                match u.operator {
+                    UnaryPrefixOperator::ErrorControl(_) | UnaryPrefixOperator::Reference(_) | UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_) => return self.fail(INVALID.into(), off),
+                    UnaryPrefixOperator::ObjectCast(..) if !dynamic => return self.fail("Object casts are not supported in this context".into(), off),
+                    _ => {}
+                }
+                self.cexpr(u.operand, dynamic, off);
+            }
+            Expression::CompositeString(c) => {
+                let parts = match c {
+                    CompositeString::ShellExecute(_) => return self.fail(INVALID.into(), off),
+                    CompositeString::Interpolated(i) => &i.parts,
+                    CompositeString::Document(d) => &d.parts,
+                };
+                if parts.iter().any(|p| !matches!(p, StringPart::Literal(_))) { self.fail(INVALID.into(), off); }
+            }
+            Expression::Conditional(c) => {
+                self.cexpr(c.condition, dynamic, off);
+                match truth(c.condition) {
+                    Some(true) => { if let Some(then) = c.then { self.cexpr(then, dynamic, off); } }
+                    Some(false) => self.cexpr(c.r#else, dynamic, off),
+                    None => {}
+                }
+            }
+            Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. }) => {
+                for el in elements.iter() {
+                    match el {
+                        ArrayElement::KeyValue(kv) => { self.cexpr(kv.value, dynamic, off); self.cexpr(kv.key, dynamic, off); }
+                        ArrayElement::Value(v) => self.cexpr(v.value, dynamic, off),
+                        ArrayElement::Variadic(v) => self.cexpr(v.value, dynamic, off),
+                        ArrayElement::Missing(_) => {}
+                    }
+                }
+            }
+            Expression::ArrayAccess(a) => { self.cexpr(a.array, dynamic, off); self.cexpr(a.index, dynamic, off); }
+            Expression::ArrayAppend(a) => self.cexpr(a.array, dynamic, off),
+            Expression::Access(Access::ClassConstant(c)) => {
+                self.const_class(c, off);
+                if !matches!(c.class, Expression::Identifier(_) | Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)) && !foldable(c.class) {
+                    let name = matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(b"class"));
+                    return self.fail(if name { "(expression)::class cannot be used in constant expressions" } else { "Dynamic class names are not allowed in compile-time class constant references" }.into(), off);
+                }
+                if let ClassLikeConstantSelector::Expression(x) = &c.constant { self.cexpr(x.expression, dynamic, off); }
+            }
+            Expression::Access(Access::Property(PropertyAccess { object, property, .. }) | Access::NullSafeProperty(NullSafePropertyAccess { object, property, .. })) => {
+                self.cexpr(object, dynamic, off);
+                match property {
+                    ClassLikeMemberSelector::Variable(_) => self.fail(INVALID.into(), off),
+                    ClassLikeMemberSelector::Expression(x) => self.cexpr(x.expression, dynamic, off),
+                    _ => {}
+                }
+            }
+            Expression::Instantiation(_) | Expression::AnonymousClass(_) if !dynamic => self.fail("New expressions are not supported in this context".into(), off),
+            Expression::AnonymousClass(_) => self.fail("Cannot use anonymous class in constant expression".into(), off),
+            Expression::Instantiation(i) => {
+                match i.class {
+                    Expression::Identifier(_) | Expression::Self_(_) | Expression::Parent(_) => {}
+                    Expression::Static(_) => return self.fail(STATIC.into(), off),
+                    Expression::AnonymousClass(_) => return self.fail("Cannot use anonymous class in constant expression".into(), off),
+                    c if foldable(c) => {}
+                    _ => return self.fail(DYN_CLASS.into(), off),
+                }
+                if let Some(args) = &i.argument_list { self.cargs(args, "Argument unpacking in constant expressions is not supported", off); }
+            }
+            Expression::Closure(c) => {
+                if c.r#static.is_none() {
+                    self.fail("Closures in constant expressions must be static".into(), off);
+                } else if c.use_clause.is_some() {
+                    self.fail("Cannot use(...) variables in constant expression".into(), off);
+                }
+            }
+            Expression::PartialApplication(p) => {
+                fn fcc(list: &PartialArgumentList<'_>) -> bool {
+                    list.arguments.len() == 1 && list.arguments.iter().all(|a| matches!(a, PartialArgument::VariadicPlaceholder(_)))
+                }
+                match p {
+                    PartialApplication::Method(_) => self.fail(INVALID.into(), off),
+                    PartialApplication::Function(f) if fcc(&f.argument_list) => {
+                        if !matches!(f.function, Expression::Identifier(_)) { self.fail("Cannot use dynamic function name in constant expression".into(), off); }
+                    }
+                    PartialApplication::StaticMethod(m) if fcc(&m.argument_list) => match m.class {
+                        Expression::Identifier(_) | Expression::Self_(_) | Expression::Parent(_) => {
+                            if !matches!(m.method, ClassLikeMemberSelector::Identifier(_)) { self.fail("Cannot use dynamic method name in constant expression".into(), off); }
+                        }
+                        Expression::Static(_) => self.fail(STATIC.into(), off),
+                        c if foldable(c) => {}
+                        _ => self.fail(DYN_CLASS.into(), off),
+                    },
+                    _ => {}
+                }
+            }
+            _ => self.fail(INVALID.into(), off),
         }
     }
 
@@ -444,6 +614,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 let kind = if c.modifiers.iter().any(|m| matches!(m, Modifier::Abstract(_))) { Kind::Abstract } else { Kind::Class };
                 self.s.class = Some((kind, c.name.value));
                 self.s.parent = c.extends.is_some();
+                self.s.decl = c.class.span.start.offset;
             }
             Node::AnonymousClass(c) => {
                 self.class_mods(c.modifiers.iter(), true);
@@ -482,15 +653,18 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 self.method(m);
                 self.enter(m.return_type_hint.as_ref(), Node::MethodBody(&m.body));
                 self.s.closure = false;
+                self.s.decl = m.function.span.start.offset;
             }
             Node::Function(f) => {
                 self.s.class = None;
                 self.enter(f.return_type_hint.as_ref(), Node::Block(&f.body));
                 self.s.closure = false;
+                self.s.decl = f.function.span.start.offset;
             }
             Node::Closure(c) => {
                 self.enter(c.return_type_hint.as_ref(), Node::Block(&c.body));
                 self.s.closure = true;
+                self.s.decl = c.function.span.start.offset;
             }
             Node::ArrowFunction(a) => {
                 self.enter(a.return_type_hint.as_ref(), Node::Expression(a.expression));
@@ -502,6 +676,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             }
             Node::FunctionLikeParameter(p) => {
                 self.member_mods(p.modifiers.iter(), Target::Cpp);
+                self.s.decl = p.variable.span.start.offset;
                 if p.variable.name == b"$this" { self.fail("Cannot use $this as parameter".into(), off); }
             }
             Node::PlainProperty(p) => {
@@ -509,9 +684,15 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 if p.modifiers.iter().any(|m| matches!(m, Modifier::Abstract(_))) {
                     self.fail("Only hooked properties may be declared abstract".into(), off);
                 }
+                self.s.decl = p.items.iter().next().map_or(off, |i| i.span().start.offset);
+                // A hooked property has errors of its own that come first: left to the lowering.
+                for item in p.items.iter() { if let PropertyItem::Concrete(c) = item { self.cexpr(c.value, false, self.s.decl); } }
             }
             Node::HookedProperty(p) => self.member_mods(p.modifiers.iter(), Target::Property),
-            Node::ClassLikeConstant(c) => self.member_mods(c.modifiers.iter(), Target::Constant),
+            Node::ClassLikeConstant(c) => {
+                self.member_mods(c.modifiers.iter(), Target::Constant);
+                self.s.decl = c.items.iter().next().map_or(off, |i| i.name.span.start.offset);
+            }
             Node::Assignment(a) if matches!(a.operator, AssignmentOperator::Assign(_)) => {
                 self.target(a.lhs);
                 match a.rhs {
@@ -585,20 +766,18 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             }
             Node::Hint(Hint::Identifier(id)) => self.qualified(id),
             Node::Instantiation(i) => { if let Expression::Identifier(id) = i.class { self.qualified(id); } }
-            Node::ClassLikeConstantItem(_) | Node::PropertyConcreteItem(_) | Node::FunctionLikeParameterDefaultValue(_) | Node::ConstantItem(_) | Node::EnumCaseBackedItem(_) | Node::Attribute(_) => self.s.constexpr = true,
-            Node::Expression(Expression::Access(Access::ClassConstant(c))) if self.s.constexpr => {
-                let name = matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(b"class"));
-                match c.class {
-                    Expression::Static(_) if name => {
-                        self.class_ref("static", off);
-                        self.fail("static::class cannot be used for compile-time class name resolution".into(), off);
-                    }
-                    Expression::Static(_) => self.fail("\"static::\" is not allowed in compile-time constants".into(), off),
-                    Expression::Self_(_) if name => self.class_ref("self", off),
-                    Expression::Parent(_) if name => self.class_ref("parent", off),
-                    _ => {}
-                }
+            Node::PropertyConcreteItem(_) => self.s.constexpr = true,
+            Node::Constant(c) => self.s.decl = c.items.iter().next().map_or(off, |i| i.name.span.start.offset),
+            Node::ClassLikeConstantItem(i) => { self.s.constexpr = true; self.cexpr(i.value, false, self.s.decl); }
+            Node::EnumCaseBackedItem(i) => { self.s.constexpr = true; self.cexpr(i.value, false, i.name.span.start.offset); }
+            Node::FunctionLikeParameterDefaultValue(d) => { self.s.constexpr = true; self.cexpr(d.value, true, self.s.decl); }
+            Node::ConstantItem(i) => { self.s.constexpr = true; self.cexpr(i.value, true, self.s.decl); }
+            Node::Attribute(a) => {
+                self.s.constexpr = true;
+                let at = self.s.decl.max(off);
+                if let Some(args) = &a.argument_list { self.cargs(args, "Cannot use unpacking in attribute argument list", at); }
             }
+            Node::Expression(Expression::Access(Access::ClassConstant(c))) if self.s.constexpr => self.const_class(c, off),
             Node::Use(u) => {
                 if let UseItems::Sequence(seq) = &u.items {
                     for item in seq.items.iter() {
@@ -648,7 +827,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
-    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false };
+    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0 };
     let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None };
     c.walk(Node::Program(program));
     c.parse.or(c.compile)
