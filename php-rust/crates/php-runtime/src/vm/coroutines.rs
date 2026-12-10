@@ -372,15 +372,7 @@ impl<'m> Vm<'m> {
                 self.error_level &= 4437;
             }
         }
-        let outcome = loop {
-            match self.run_loop(baseline) {
-                Ok(exit) => break Ok(exit),
-                Err(e) => match self.unwind(e, baseline) {
-                    None => continue,
-                    Some(e) => break Err(e),
-                },
-            }
-        };
+        let outcome = self.fiber_leg(id, baseline);
         self.fiber_stack.pop();
         // Park the fiber's suppression state (survives a suspend inside `@`)
         // and restore the caller's — including the caller's silence mask on
@@ -435,6 +427,54 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// One leg of fiber `id` — from `baseline` until it suspends, returns or throws — run on the fiber's OWN
+    /// native stack (S-195 p.93, `php-fiber`): the native frames of a nested drive belong to the fiber, not to
+    /// whoever resumed it.
+    fn fiber_leg(&mut self, id: u32, baseline: usize) -> Result<RunExit, PhpError> {
+        let Some(st) = self.fibers.get_mut(&id) else { return Ok(RunExit::Returned(Zval::Null)) };
+        st.leg = baseline;
+        let mut stack = match st.stack.take() {
+            Some(stack) => stack,
+            None => match php_fiber::Stack::new(Self::fiber_entry, u64::from(id)) {
+                Ok(stack) => stack,
+                Err(e) => return Err(PhpError::Error(format!("Fiber stack allocation failed: {e}"))),
+            },
+        };
+        let status = stack.resume(self);
+        let Some(st) = self.fibers.get_mut(&id) else { return Ok(RunExit::Returned(Zval::Null)) };
+        if status == php_fiber::Status::Suspended {
+            st.stack = Some(stack);
+        }
+        st.out.take().unwrap_or(Ok(RunExit::Returned(Zval::Null)))
+    }
+
+    /// The first frame of a fiber's native stack: one leg per resume. A suspend with no native frame in between
+    /// comes back here as `RunExit::Suspended` and parks at this level, so the next leg may run at another depth.
+    fn fiber_entry(vm: &mut Vm<'m>, susp: php_fiber::Suspender<Vm<'m>>, id: u64) {
+        let id = id as u32;
+        loop {
+            let Some(baseline) = vm.fibers.get(&id).map(|st| st.leg) else { return };
+            let outcome = loop {
+                match vm.run_loop(baseline) {
+                    Ok(exit) => break Ok(exit),
+                    Err(e) => match vm.unwind(e, baseline) {
+                        None => continue,
+                        Some(e) => break Err(e),
+                    },
+                }
+            };
+            let parked = matches!(outcome, Ok(RunExit::Suspended { .. }));
+            match vm.fibers.get_mut(&id) {
+                Some(st) => st.out = Some(outcome),
+                None => return,
+            }
+            if !parked {
+                return;
+            }
+            susp.suspend(vm);
+        }
+    }
+
     /// `$fiber->start(...$args)` (GEN-4): invoke the fiber's callable as a fresh
     /// frame and run it to the first suspend or to completion.
     pub(super) fn fiber_start(&mut self, obj: &Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
@@ -458,6 +498,9 @@ impl<'m> Vm<'m> {
                 status: FiberStatus::Running,
                 parked: Vec::new(),
                 ret: Zval::Null,
+                stack: None,
+                leg: 0,
+                out: None,
                 suppress: (0, Vec::new(), Vec::new()),
             },
         );

@@ -61,6 +61,7 @@ census-time = []
 
 [dependencies]
 php-types.workspace = true
+php-fiber.workspace = true
 rustc-hash.workspace = true
 log.workspace = true
 log4rs.workspace = true

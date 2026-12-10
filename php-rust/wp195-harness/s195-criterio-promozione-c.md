@@ -1085,3 +1085,10 @@ Preesistente su ogni pin.
   è sospeso i suoi frame nativi tengono un riferimento alla VM che lo stack principale intanto usa. La
   correttezza poggia sul contratto scritto nei commenti SAFETY, non sul compilatore; i test del crate provano il
   cambio di stack, non l'uso con la VM vera (passi 2 e 3).
+- **Esito del passo 2 (10/12), pin G50 `3b71696034dbbb4a`.** Ogni fiber gira sul suo stack nativo; la
+  sospensione senza frame nativi in mezzo resta quella di prima (torna all'ingresso del fiber e parcheggia lì).
+  Niente di osservabile cambia: batteria verde (86 gruppi), dente LOC verde; corpus locale 3.135/1.130, identico
+  per nome al passo precedente (0 nuovi falliti, 0 nuovi passati); `fibers/` 23 passano e 79 falliscono come
+  prima, 0 crash; sonde G48→G50 a **0 morsi** e righe uguali all'oracolo invariate (175.337); contro s192 lo
+  stesso unico morso nominale dichiarato (`k03_aa_strict`), blocchi a 0, perdite 0. CI del passo 1
+  (`deb3c300`): extra 1 (quello ratificato), mancanti 248.

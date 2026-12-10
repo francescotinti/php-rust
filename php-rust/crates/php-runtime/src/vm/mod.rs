@@ -199,15 +199,14 @@ enum FiberStatus {
     Terminated,
 }
 
-/// A fiber's runtime state (GEN-4), keyed by its object handle id in
-/// [`Vm::fibers`]. `parked` holds the suspended frame *segment* (everything the
-/// fiber pushed, innermost last) while it is `Suspended` — unlike a generator
-/// (one frame), a fiber suspends its whole call stack, since `Fiber::suspend`
-/// can be called from any depth.
+/// A fiber's runtime state (GEN-4), keyed by its object handle id in [`Vm::fibers`]. `parked` holds the suspended
+/// frame *segment* (everything the fiber pushed, innermost last) while it is `Suspended`.
 struct FiberState<'m> {
     status: FiberStatus,
     parked: Vec<Frame<'m>>,
     ret: Zval,
+    /// The native stack the fiber runs on (`php-fiber`), and one leg's hand-over: the frame depth, then how it ended.
+    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>,
     /// The fiber's own `@` suppression state (depth, diag marks, saved
     /// error_reporting levels), parked at suspend: error suppression is
     /// per-execution-context in PHP, so the caller's `@$fiber->start()` must
