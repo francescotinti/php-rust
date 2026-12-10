@@ -491,11 +491,11 @@ impl<'f> Lowerer<'f> {
 
     /// Resolve a list of interface names (`implements`/interface `extends`) to
     /// their class ids (step 19-5). Unknown interfaces are out of scope.
-    fn resolve_interfaces(&self, names: &[Box<[u8]>], line: Line) -> Result<Vec<usize>, LowerError> {
+    fn resolve_interfaces(&self, names: &[Box<[u8]>], own: &[u8], line: Line) -> Result<Vec<usize>, LowerError> {
         let mut out = Vec::new();
         for n in names {
             let key = n.to_ascii_lowercase();
-            match self.class_index.get(&key) {
+            match self.class_index.get(&key).filter(|_| !key.eq_ignore_ascii_case(own)) {
                 Some(&i) => {
                     self.note_seed_super(&key, i);
                     out.push(i);
@@ -520,7 +520,7 @@ impl<'f> Lowerer<'f> {
         let interfaces = match &iface.extends {
             Some(ext) => {
                 let names: Vec<Box<[u8]>> = ext.types.iter().map(|id| self.resolve_class(id)).collect();
-                self.resolve_interfaces(&names, line)?
+                self.resolve_interfaces(&names, &join_ns(&self.cur_namespace, iface.name.value), line)?
             }
             None => Vec::new(),
         };
@@ -751,7 +751,7 @@ impl<'f> Lowerer<'f> {
             Some(ext) => {
                 let pname = parent_name(self, ext, line)?;
                 let pkey = pname.to_ascii_lowercase();
-                match self.class_index.get(&pkey) {
+                match self.class_index.get(&pkey).filter(|_| !pkey.eq_ignore_ascii_case(&name)) {
                     Some(&i) => {
                         self.note_seed_super(&pkey, i);
                         Some(i)
@@ -797,7 +797,7 @@ impl<'f> Lowerer<'f> {
         let interfaces = match implements {
             Some(imp) => {
                 let names: Vec<Box<[u8]>> = imp.types.iter().map(|id| self.resolve_class(id)).collect();
-                self.resolve_interfaces(&names, line)?
+                self.resolve_interfaces(&names, &name, line)?
             }
             None => Vec::new(),
         };
@@ -1124,7 +1124,7 @@ impl<'f> Lowerer<'f> {
         if let Some(imp) = &en.implements {
             iface_names.extend(imp.types.iter().map(|id| self.resolve_class(id)));
         }
-        let interfaces = self.resolve_interfaces(&iface_names, line)?;
+        let interfaces = self.resolve_interfaces(&iface_names, &name, line)?;
 
         let mut consts = Vec::new();
         let mut methods = Vec::new();

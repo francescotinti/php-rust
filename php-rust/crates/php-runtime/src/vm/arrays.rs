@@ -1153,7 +1153,7 @@ pub(super) fn string_offset_write(
         Zval::Long(i) => i,
         Zval::Double(d) => {
             diags.push(Diag::Warning("String offset cast occurred".to_string()));
-            d as i64
+            convert::dval_to_lval(d)
         }
         Zval::Bool(b) => {
             diags.push(Diag::Warning("String offset cast occurred".to_string()));

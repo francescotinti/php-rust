@@ -758,6 +758,8 @@ pub fn vm_new<'m>(
         in_error_handler: false,
         handler_floor: 0,
         final_flush: false,
+        late_exit: None,
+        bridged: false,
         suppress_depth: 0,
         suppress_marks: Vec::new(),
         silence_saved: Vec::new(),
@@ -2060,9 +2062,7 @@ pub fn run_module_with_hir<'m>(
     // shutdown-fns → ob_end_all → dtor-walk → break
     // (Output buffer handlers must run with a live VM, before destructors.)
     vm.run_shutdown_functions();
-    // Flush any output buffers BEFORE destructors — so handlers run with a live VM.
-    // MOVED HERE from after destructors (was incorrectly after finalize_filtered_streams).
-    vm.flush_all_output_buffers();
+    vm.flush_all_output_buffers(); // BEFORE destructors — so handlers run with a live VM
     // End-of-script destructors (LIFO over the objects still tracked), run after
     // `main` returns — or after a fatal, on a cleared stack (OOP-3d). Their output
     // flows through `emit_str`, so it lands in `rendered` after the fatal block.
@@ -2111,7 +2111,7 @@ pub fn run_module_with_hir<'m>(
             diags: std::mem::take(&mut vm.diags),
             fatal,
             return_value,
-            exit_code,
+            exit_code: vm.late_exit.or(exit_code),
             headers: std::mem::take(&mut vm.response_headers),
             response_code: vm.response_code,
             response_reason: std::mem::take(&mut vm.response_reason),
@@ -2126,7 +2126,7 @@ pub fn run_module_with_hir<'m>(
         diags: vm.diags,
         fatal,
         return_value,
-        exit_code,
+        exit_code: vm.late_exit.or(exit_code),
         headers: vm.response_headers,
         response_code: vm.response_code,
         response_reason: vm.response_reason,
@@ -3222,6 +3222,8 @@ pub struct Vm<'m> {
     /// user error handler. Load-bearing guard in [`Vm::raise_diagnostic`].
     /// WP-77.6.5.2.3: Made pub for worker-pool integration (php-server).
     pub final_flush: bool,
+    pub(super) bridged: bool, // an include/eval aliased global slots into shared cells: a cell is no longer proof of a PHP reference
+    pub late_exit: Option<u8>, // the exit code decided after the script: `exit` or an uncaught Fatal in a shutdown function or destructor
     /// `@` error-suppression nesting depth (step 48). The silencing itself
     /// happens through `error_level` (Zend's BEGIN_SILENCE masks
     /// EG(error_reporting) with E_FATAL_ERRORS = 4437); the depth only tracks
@@ -6617,6 +6619,7 @@ impl<'m> Vm<'m> {
             // detached fresh cell would leave `global $x` / `$GLOBALS` in a
             // deeper include reading NULL (wp-admin/menu.php builds `$menu`,
             // wp-admin/includes/menu.php does `global $menu` and uksort()s it).
+            self.bridged = true;
             let global_scope = {
                 let mut root = caller;
                 while root != 0 {
@@ -11605,7 +11608,7 @@ impl<'m> Vm<'m> {
         frame.this = this;
         frame.class = Some(defc);
         frame.static_class = Some(static_class);
-        self.frames.push(frame);
+        self.push_bound(frame);
     }
 
     /// undefined-method error. Shared by `Op::MethodCall`.
@@ -14209,7 +14212,7 @@ impl<'m> Vm<'m> {
         frame.this = this;
         frame.class = Some(defc);
         frame.static_class = Some(static_class);
-        self.frames.push(frame);
+        self.push_bound(frame);
     }
 
     /// Push a magic property-accessor frame (`__get`/`__set`/`__isset`/`__unset`),
@@ -17701,15 +17704,11 @@ fn ref_base_mut<'f>(
 /// Mirrors `eval::make_cell` (the step-11d reference machinery, D-R3 / D-12.4).
 fn make_cell(cell: &mut Zval) -> Rc<RefCell<Zval>> {
     if let Zval::Ref(rc) = cell {
-        // H-69.2 (WP-69, KH69-2 onorato): a cell already under a live `&mut`
-        // guard is mid-write on this very statement — a reference CYCLE
-        // (`$a[0] = &$a; $b = &$a[0];`, fixture h69-cycle) routes
-        // `elem_cell`'s walk back to its own base while the parent RefMut is
-        // still held, and the naked borrow_mut here PANICKED. The defining
-        // promotion is observably moot for that cell: the guard holder is
-        // actively manipulating its value and a cycle's base is never an
-        // undefined name — try_borrow_mut skips exactly that case, keeping
-        // Undef→Null on every reachable cell (KS-P67.2 intact).
+        // H-69.2 (WP-69, KH69-2 onorato): a cell already under a live `&mut` guard is mid-write on this very
+        // statement — a reference CYCLE (`$a[0] = &$a; $b = &$a[0];`, fixture h69-cycle) routes `elem_cell`'s walk
+        // back to its own base while the parent RefMut is still held, and the naked borrow_mut here PANICKED. The
+        // defining promotion is moot for that cell (the guard holder is manipulating its value, a cycle's base is
+        // never an undefined name): try_borrow_mut skips exactly that case (KS-P67.2 intact).
         match rc.try_borrow_mut() {
             Ok(mut inner) => {
                 if matches!(&*inner, Zval::Undef) {

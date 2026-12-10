@@ -4389,13 +4389,8 @@ impl<'m> super::Vm<'m> {
         }
     }
     pub(super) fn ho_debug_backtrace(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
-        // PHP 8.5: debug_backtrace(int $options = DEBUG_BACKTRACE_PROVIDE_OBJECT,
-        // int $limit = 0). BT1 (S-149): prima options/limit erano IGNORATI —
-        // pila intera con tutti gli args clonati a ogni chiamata (275,0M
-        // alloc = 81,9% del tag hostcall sulla suite ORM, census tranche-4;
-        // forma dominante Doctrine: IGNORE_ARGS + limit=2). Un argomento di
-        // specie inattesa ricade sul default (cammino pieno, mai TypeError
-        // nuovo da questa leva).
+        // PHP 8.5: debug_backtrace(int $options = DEBUG_BACKTRACE_PROVIDE_OBJECT, int $limit = 0). BT1 (S-149): options/limit
+        // onorati (forma dominante Doctrine: IGNORE_ARGS + limit=2); un argomento di specie inattesa ricade sul default.
         const PROVIDE_OBJECT: i64 = 1;
         const IGNORE_ARGS: i64 = 2;
         let long_at = |i: usize| -> Option<i64> {
@@ -4410,15 +4405,16 @@ impl<'m> super::Vm<'m> {
         let provide_object = options & PROVIDE_OBJECT != 0;
         let ignore_args = options & IGNORE_ARGS != 0;
         let frames = self.collect_backtrace_opt(limit, ignore_args);
+        // After the script the engine calls the outermost frame (shutdown function, destructor): it has no call site.
+        let engine = if self.final_flush && (limit == 0 || frames.len() < limit) { frames.len() } else { 0 };
         // L-BT2 (S-153): chiavi e ZStr di `type` dal pool statico per-thread
         // (zero alloc/hash per insert); i campi stringa del BtFrame sono ZStr
         // e si MUOVONO in Zval::Str senza ricopiare il blocco.
         BT_STATICS.with(|k| {
             let mut outer = PhpArray::new();
-            for bt in frames {
+            for (n, bt) in frames.into_iter().enumerate() {
                 let mut e = PhpArray::new();
-                e.insert(k.k_file.clone(), Zval::Str(bt.file));
-                e.insert(k.k_line.clone(), Zval::Long(bt.line as i64));
+                if n + 1 != engine { e.insert(k.k_file.clone(), Zval::Str(bt.file)); e.insert(k.k_line.clone(), Zval::Long(bt.line as i64)); }
                 e.insert(k.k_function.clone(), Zval::Str(bt.function));
                 if let Some(cls) = bt.class {
                     e.insert(k.k_class.clone(), Zval::Str(cls));
@@ -4456,7 +4452,8 @@ impl<'m> super::Vm<'m> {
                 None => String::from_utf8_lossy(bt.function.as_bytes()).into_owned(),
             };
             let argstr = bt.args.joined();
-            s.push_str(&format!("#{n} {file}({}): {callee}({argstr})\n", bt.line));
+            let site = if self.final_flush && n + 1 == frames.len() { "[internal function]".to_string() } else { format!("{file}({})", bt.line) };
+            s.push_str(&format!("#{n} {site}: {callee}({argstr})\n"));
         }
         // Flush pending diagnostics first so the trace lands in output order, then
         // append to both streams (this is ordinary output, like an echo).

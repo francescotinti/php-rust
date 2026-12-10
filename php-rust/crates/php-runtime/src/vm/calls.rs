@@ -23,8 +23,12 @@ pub(super) fn builtin_ref_call(
         stringify,
     };
     if let Zval::Ref(rc) = cell {
-        let mut guard = rc.borrow_mut();
-        f(&mut guard, rest, &mut ctx)
+        // The value leaves its cell for the call: an element that is a reference to the same variable
+        // (`$a[] =& $a; sort($a)`) is read while the builtin works, and the cell must not be held.
+        let mut v = std::mem::replace(&mut *rc.borrow_mut(), Zval::Null);
+        let r = f(&mut v, rest, &mut ctx);
+        *rc.borrow_mut() = v;
+        r
     } else {
         f(cell, rest, &mut ctx)
     }

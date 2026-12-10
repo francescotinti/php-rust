@@ -4247,10 +4247,7 @@ impl<'m> super::Vm<'m> {
                         std::collections::HashMap::new()
                     };
                     let mut produced = Vec::new();
-                    let result = {
-                        let mut leaf = cell.borrow_mut();
-                        builtin_ref_call(f.0, &mut leaf, &rest, &mut produced, &mut self.diags, &stringify)
-                    };
+                    let result = builtin_ref_call(f.0, &mut Zval::Ref(cell), &rest, &mut produced, &mut self.diags, &stringify); // (the cell is not held)
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
                     if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
                     let result = result?;
@@ -5902,14 +5899,13 @@ impl<'m> super::Vm<'m> {
                     // dispatch (GEN-4), handled before normal method resolution.
                     if self.fiber_class_id == Some(start) {
                         if method.eq_ignore_ascii_case(b"suspend") {
-                            let (id, baseline) = match self.fiber_stack.last() {
+                            let (id, fb) = match self.fiber_stack.last() {
                                 Some(c) => (c.id, c.baseline),
-                                None => {
-                                    return Err(PhpError::Error(
-                                        "Cannot suspend outside of a fiber".to_string(),
-                                    ))
-                                }
+                                None => return Err(self.fiber_error("Cannot suspend outside of a fiber")),
                             };
+                            // A nested drive (generator, callback, destructor) sits on the native stack between the fiber
+                            // and this frame: there is no switching from here (Zend's zend_fiber_switch_blocked).
+                            if fb != baseline { return Err(self.fiber_error("Cannot switch fibers in current execution context")); }
                             // Decay a reference pushed by a dynamic call (SEND_VAR_EX);
                             // a deferred place argument reads by value (native callee).
                             if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
@@ -5917,7 +5913,7 @@ impl<'m> super::Vm<'m> {
                             }
                             let value = args.into_iter().next().map(decay_arg).unwrap_or(Zval::Null);
                             // Park the whole fiber segment; it is restored by resume.
-                            let parked = self.frames.split_off(baseline);
+                            let parked = self.frames.split_off(fb);
                             self.fibers.get_mut(&id).expect("running fiber state").parked = parked;
                             return Ok(RunExit::Suspended { value });
                         }

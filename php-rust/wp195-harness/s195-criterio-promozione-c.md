@@ -968,3 +968,74 @@ Preesistente su ogni pin.
   (`class_on_expression_in_constant_expression`, `constant_expressions_dynamic_class_name_error`, `gh7771_3`)
   e 14 da saltati a verdi (3.110 → 3.127); sonde contro G45 0 morsi (174.273 → 174.978 uguali all'oracolo);
   contro s192 0 morsi (100.236 → 174.978); blocchi 0, leaks 0. Corpus ufficiale: si legge alla CI.
+- **CI `298b6bc4`**: extra del corpus 0, mancanti 239, zero pass→fail. Criterio della Cura 62 soddisfatto.
+
+### Cura 63 — forma 92: `Fiber::suspend` dentro una guida annidata mandava phpr in panico
+- **Radice.** I fiber di phpr vivono sullo stack di frame della VM: `Fiber::suspend` parcheggia i frame dal
+  fondo del fiber. Quando fra il fiber e la sospensione c'è una guida annidata sullo stack nativo (il corpo di un
+  generatore ripreso da `current()`/`foreach`, una callback di `array_map`/`usort`, un distruttore lanciato
+  dal GC) i frame venivano parcheggiati lo stesso e la guida annidata si trovava senza frame: panico
+  (`calls.rs` «a synchronously driven callee does not yield/suspend», `exceptions.rs` indice fuori dai
+  limiti). 15 test del corpus e forme comuni nel codice vero (loop a eventi) finivano in crash.
+- **Cura (minima, dichiarata).** La sospensione da una guida annidata solleva `FiberError` «Cannot switch
+  fibers in current execution context», l'errore che Zend stesso usa quando il cambio è bloccato: niente più
+  panico, eccezione catturabile. In più: la classe `FiberError` (mancava; non istanziabile da codice utente)
+  e i quattro errori del fiber con la classe giusta (suspend fuori da un fiber, start ripetuto, resume di un
+  fiber non sospeso, `getReturn` prima dell'avvio o del ritorno).
+- **Limite che resta, da decidere con l'utente.** Zend sospende davvero in quei punti perché ogni fiber ha il
+  suo stack nativo. Qui servirebbe lo stesso (stack proprio per fiber): è un cambio d'architettura che tocca il
+  rulebook (nessun crate nuovo senza regola, politica `unsafe`), quindi NON deciso in sessione. Fino ad allora
+  quei programmi ricevono un errore onesto invece del comportamento di PHP.
+- **Criterio (scritto prima delle cifre del pin).** Nessun test del corpus in crash per questa radice (15 → 0);
+  denti `p92_*` uguali all'oracolo per classe e messaggi, più i denti «niente panico» sulle quattro guide
+  annidate; corpus locale contro la CI `298b6bc4`: 0 test nuovi che falliscono; sonde contro G46 a 0 morsi;
+  batteria verde; alla CI extra 0, zero pass→fail.
+- **Costo.** Un confronto in più in `Fiber::suspend` (non è un percorso caldo).
+- **Residui dichiarati**: il comportamento vero della sospensione annidata (sopra); `Fiber::throw`, costruttore
+  di `Fiber`, callable non-closure, `getReturn` dopo un'eccezione; il frame `Fiber::suspend()` nella traccia;
+  lo stack overflow di `lazy_objects/gh20873` (riferimento a una proprietà sovraccarica: forma successiva).
+- **Estensione della forma (10/12, scritta prima delle cifre del pin): gli altri crash del corpus.** Cinque
+  radici diverse, stessa regola («phpr non muore»):
+  1. *Distruttori di fine script senza globali.* Il frame globale veniva tolto prima dei distruttori: `global $x`
+     e `$GLOBALS` leggevano il vuoto (valore sbagliato in silenzio) e una scrittura mandava in panico. Ora il
+     frame globale resta sotto ogni distruttore, come in Zend. Con questo: l'errore che esce da un distruttore
+     a fine script è riportato (gestore delle eccezioni, altrimenti Fatal e stop del giro; `exit` ferma il giro),
+     il codice d'uscita deciso dopo lo script (`exit`/Fatal in una funzione di shutdown o in un distruttore) arriva
+     al processo, e `debug_backtrace`/`debug_print_backtrace` segnano `[internal function]` il frame chiamato dal motore.
+  2. *`__call`/`__callStatic` scritti con `yield`*: panico «Yield outside a generator frame»; ora rendono il Generator.
+  3. *Classe/interfaccia/enum che nomina sé stessa come supertipo*: stack overflow o ciclo infinito; ora
+     «Class/Interface "X" not found» come Zend.
+  4. *Builtin per riferimento su un array che contiene un riferimento a sé stesso* (`$a[] =& $a; sort($a)`):
+     doppio prestito della cella; ora il valore esce dalla cella per la durata della chiamata.
+  5. *Offset di stringa da float fuori scala* (`$s[1e100] = "x"`): overflow di capacità; ora la conversione di Zend.
+- **Criterio dell'estensione.** Test del corpus in crash: 6 → 1 (resta `lazy_objects/gh20873`, forma successiva);
+  denti `p92_no_crash_*` (45) uguali all'oracolo per uscita E codice d'uscita; gli stessi cancelli della forma.
+- **Residui dell'estensione**: ordine dei distruttori quando un globale è legato da `global` in una funzione
+  (preesistente); i buffer di output svuotati prima dei distruttori anziché dopo (preesistente, scelta S-73);
+  cicli di eredità a più classi (`A extends B, B extends C, C extends A`: ancora un ciclo infinito in compilazione);
+  `strlen()` senza argomenti dà `Error` anziché `ArgumentCountError`; offset interi enormi (limite di memoria).
+- **Emenda al criterio dell'estensione (10/12, prima delle cifre del pin): un pass→fail dichiarato.** Il corpus
+  locale mostra un test che passava e ora fallisce, `lazy_objects/gh20657-002`. Passava per due torti che si
+  annullavano: (a) phpr non lancia il GC dei cicli a 10.001 radici come Zend (soglia 50.000, scelta dichiarata in
+  `GC_CYCLE_THRESHOLD` proprio per questo test), quindi il distruttore di `D` gira a fine script e non a metà
+  ciclo; (b) a fine script il distruttore non vedeva i globali, chiamava un metodo su null e l'errore veniva
+  inghiottito in silenzio. Curato (b), l'errore esce — ed è l'uscita che darebbe Zend stesso se il suo GC non
+  fosse partito. Non si ritira la cura per tenere verde un test che passava per caso: il test entra nei falliti
+  per la radice (a), che è una forma a sé (momento del GC automatico). **Da ratificare dall'utente** all'emenda del
+  corpus: fino ad allora il cancello CI segnerà 1 extra atteso con questo nome, e nessun altro.
+  Nello stesso giro: in un programma a unità sola un globale legato per riferimento (`global $x` eseguito, `&$x`)
+  non viene più rilasciato nel primo passo dei distruttori, come in Zend (IS_REFERENCE): `gh10168/assign_prop` e
+  `assign_untyped_prop` restano verdi per la ragione giusta. Con un include di mezzo l'ambiguità resta (residuo).
+- **Ratifica dell'utente (10/12).** «Spingi con il fallito dichiarato»: `lazy_objects/gh20657-002` entra nei falliti
+  per la radice del momento del GC automatico; l'extra atteso alla CI è quello e nessun altro. Nella stessa
+  delibera: i fiber con stack proprio si fanno (crate nuovo, emenda al rulebook firmata) e il metodo cambia —
+  analisi con Vexp e Serena e mappa degli impatti PRIMA di ogni intervento, una radice per forma.
+- **Mappa degli impatti fatta a posteriori (Serena, simboli toccati).** Ha trovato un sito non curato: il terzo
+  chiamante dei builtin per riferimento (`sort($a[0])`, `sort($o->l)` su un posto che contiene un riferimento a sé)
+  andava ancora in panico. Curato come gli altri due; denti `p92_no_crash_45..49`. Pin rifatto (G48).
+- **Esito (10/12), pin G48 `b2a4e41f19959ea6`.** Batteria verde (84 gruppi, 0 falliti); dente LOC verde. Corpus
+  locale: 3.135 passano, 1.130 falliscono; contro la CI `298b6bc4` 9 test nuovi che passano e 1 che ora fallisce
+  (`lazy_objects/gh20657-002`, ratificato sopra). Sonde G46→G48: uguali all'oracolo 175.137 → 175.337, **1 morso
+  nominale** (`k03_aa_strict` riga 18: prima panico, ora `FiberError`; entrambe diverse dall'oracolo — è il
+  limite dei fiber, che la forma successiva cura con lo stack proprio). Contro s192: stesso unico morso, blocchi
+  tutti a 0, perdite 0. Criterio rispettato salvo le due deroghe dichiarate e ratificate.

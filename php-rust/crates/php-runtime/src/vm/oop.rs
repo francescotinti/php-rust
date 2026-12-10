@@ -1119,12 +1119,16 @@ impl<'m> Vm<'m> {
             // (PHP). An uncaught throw is Zend's shutdown-time fatal: reported
             // (or handed to the exception handler), the remaining ones skipped.
             match self.call_callable(cb, args) {
-                Err(PhpError::Exit(_)) => break,
+                Err(PhpError::Exit(code)) => {
+                    self.late_exit = Some(code);
+                    break;
+                }
                 Err(e) if self.handle_uncaught_exception(&e) => {}
                 Err(e) => {
                     let line = self.fatal_line;
                     let _ = self.flush_diags(line);
                     self.render_fatal(&e, line);
+                    self.late_exit = Some(255);
                     break;
                 }
                 Ok(_) => {}
@@ -1144,15 +1148,21 @@ impl<'m> Vm<'m> {
         // store-walk (Zend's IS_INDIRECT niche — not modelled).
         // After a normal end the global frame was parked by `Ret`
         // (`retired_main`); after a fatal it is still `frames[0]`.
-        let mut gframe = if !self.frames.is_empty() {
-            Some(self.frames.swap_remove(0))
-        } else {
-            self.retired_main.take()
-        };
-        if let Some(gf) = gframe.as_mut() {
+        // S-195 p.92: the global frame STAYS at the bottom through every destructor
+        // (Zend tears the symbol table down after them): `global $x` / `$GLOBALS`
+        // in a `__destruct` read and write the real globals, not the destructor's
+        // own frame (which was a silent wrong read, or a panic on a write).
+        self.frames.truncate(1);
+        if self.frames.is_empty() {
+            match self.retired_main.take() {
+                Some(f) => self.frames.push(f),
+                None => self.frames.push(Frame::new(&self.module.main, self.module)),
+            }
+        }
+        {
             loop {
                 let mut changed = false;
-                for idx in (0..gf.slots.len()).rev() {
+                for idx in (0..self.frames[0].slots.len()).rev() {
                     // OBS-1 (INV-RECV-1, tavola emendata S-103): absolute
                     // strong_count observer — mid-arm the in-flight receiver
                     // handle keeps the count above this threshold.
@@ -1161,7 +1171,7 @@ impl<'m> Vm<'m> {
                         let extra = usize::from(rc.borrow().gc.buffered());
                         Rc::strong_count(rc) == 2 + extra
                     };
-                    let releasable = match &gf.slots[idx] {
+                    let releasable = match &self.frames[0].slots[idx] {
                         Zval::Object(rc) => last_user_ref(rc),
                         // OBS-2 (INV-RECV-1): a Closure is an object in
                         // Zend's symbol table: a slot holding its only
@@ -1174,7 +1184,10 @@ impl<'m> Vm<'m> {
                         // (cross-unit slot bridging) — Zend's symbol table
                         // holds them as plain objects, so a cell whose only
                         // holder is this slot releases like one.
-                        Zval::Ref(cell) if Rc::strong_count(cell) == 1 => {
+                        // S-195 p.92: only where an include bridged the scopes. In a single unit a cell IS a
+                        // PHP reference (`global $x` ran, `&$x`), which Zend's pass skips (IS_REFERENCE is not
+                        // IS_OBJECT): the object waits for the store walk, its globals still standing.
+                        Zval::Ref(cell) if self.bridged && Rc::strong_count(cell) == 1 => {
                             // BORROW-OK: shared read on the cell (no walk).
                             match &*cell.borrow() {
                                 Zval::Object(rc) => last_user_ref(rc),
@@ -1185,10 +1198,12 @@ impl<'m> Vm<'m> {
                         _ => false,
                     };
                     if releasable {
-                        let v = std::mem::replace(&mut gf.slots[idx], Zval::Undef);
+                        let v = std::mem::replace(&mut self.frames[0].slots[idx], Zval::Undef);
                         self.gc_note(&v);
                         drop(v);
-                        let _ = self.gc_sweep_impl(None, true);
+                        if self.gc_sweep_impl(None, true).is_err_and(|e| self.dtor_error(e)) {
+                            return;
+                        }
                         changed = true;
                     }
                 }
@@ -1197,8 +1212,6 @@ impl<'m> Vm<'m> {
                 }
             }
         }
-        drop(gframe);
-        self.frames.clear();
         // S-72.4 (WP-72, Stogov dal sorgente 8.5.7): Zend's
         // `shutdown_destructors` walks the object store in CREATION order
         // (cyclic objects included) and keeps walking entries the destructors
@@ -1217,12 +1230,37 @@ impl<'m> Vm<'m> {
             // weaks captured BEFORE the drop (S-72.4 — without this the
             // break found an empty store and the memory half was a no-op).
             self.teardown_weaks.extend(survivors.values().map(Rc::downgrade));
-            self.dtor_walk_round(survivors);
+            if self.dtor_walk_round(survivors) {
+                return;
+            }
         }
+        self.frames.clear();
+    }
+
+    /// An error leaving a destructor after the script has no frame to land in. The exception handler takes
+    /// it and the walk goes on; without one Zend reports the uncaught Fatal and bails out — the objects
+    /// still standing are never destructed — and `exit` ends the walk the same way, in silence. Returns
+    /// whether the walk is over.
+    #[cold]
+    fn dtor_error(&mut self, e: PhpError) -> bool {
+        self.frames.truncate(1);
+        match e {
+            PhpError::Exit(code) => self.late_exit = Some(code),
+            e if self.handle_uncaught_exception(&e) => return false,
+            e => {
+                let line = self.fatal_line;
+                let _ = self.flush_diags(line);
+                self.render_fatal(&e, line);
+                self.late_exit = Some(255);
+            }
+        }
+        self.created.clear();
+        self.frames.clear();
+        true
     }
 
     /// One store-order destructor round over a snapshot of the object store.
-    fn dtor_walk_round(&mut self, survivors: php_types::idmap::IdMap<Rc<RefCell<Object>>>) {
+    fn dtor_walk_round(&mut self, survivors: php_types::idmap::IdMap<Rc<RefCell<Object>>>) -> bool {
         for (_, o) in survivors.iter() {
             let (cid, id) = {
                 let b = o.borrow();
@@ -1247,20 +1285,15 @@ impl<'m> Vm<'m> {
                 frame.this = Some(Zval::Object(Rc::clone(o)));
                 frame.class = Some(defc);
                 frame.static_class = Some(cid);
+                let base = self.frames.len();
                 self.frames.push(frame);
-                // S-73.1: Catch exception thrown in destructor and abort walk
-                match self.run() {
-                    Err(PhpError::Thrown(_)) => {
-                        // Exception in destructor: abort remaining dtor walk (return early)
-                        return;
-                    }
-                    Err(_) => {
-                        // Other errors: continue walk (destructors run even on errors)
-                    }
-                    Ok(_) => {}
+                // S-73.1: an error leaving the destructor may end the walk (see `dtor_error`).
+                if self.drive_to_return(base).is_err_and(|e| self.dtor_error(e)) {
+                    return true;
                 }
             }
         }
+        false
     }
 
     /// S-72.4 (WP-72) — the "free wholesale" half of Zend's request shutdown:

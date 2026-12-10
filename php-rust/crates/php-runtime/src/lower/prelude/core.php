@@ -484,6 +484,7 @@ class UnhandledMatchError extends Error {}
 class AssertionError extends Error {}
 class CompileError extends Error {}
 class ParseError extends CompileError {}
+final class FiberError extends Error { public function __construct() { throw new \Error('The "FiberError" class is reserved for internal use and cannot be manually instantiated'); } }
 class Fiber {
     private $callable;
     public function __construct($callable) { $this->callable = $callable; }

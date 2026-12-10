@@ -244,6 +244,29 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// Push a frame whose arguments are bound already, or hand its `Generator` to the caller when the function
+    /// is one (a `__call` written with `yield`).
+    pub(super) fn push_bound(&mut self, frame: Frame<'m>) {
+        match self.frames.len().checked_sub(1) {
+            Some(caller) if frame.func.is_generator => {
+                let gen = self.make_generator(frame);
+                self.frames[caller].stack.push(gen);
+            }
+            _ => self.frames.push(frame),
+        }
+    }
+
+    /// A `FiberError` carrying `msg` (an engine `Error` if the prelude has none).
+    pub(super) fn fiber_error(&mut self, msg: &str) -> PhpError {
+        match self.class_index.get(&b"fibererror"[..]).copied() {
+            Some(cid) => match self.synthesize_throwable(cid, msg) {
+                Ok(obj) => PhpError::Thrown(obj),
+                Err(e) => e,
+            },
+            None => PhpError::Error(msg.to_string()),
+        }
+    }
+
     /// Dispatch a built-in `Generator` method (GEN), returning the value to leave
     /// on the caller's stack. Mirrors `eval::generator_method`.
     pub(super) fn generator_method(
@@ -420,9 +443,7 @@ impl<'m> Vm<'m> {
             _ => unreachable!("fiber_start on a non-object"),
         };
         if self.fiber_status(id).is_some() {
-            return Err(PhpError::Error(
-                "Cannot start a fiber that has already been started".to_string(),
-            ));
+            return Err(self.fiber_error("Cannot start a fiber that has already been started"));
         }
         let callable = match obj {
             Zval::Object(o) => {
@@ -467,9 +488,7 @@ impl<'m> Vm<'m> {
             _ => unreachable!("fiber_resume on a non-object"),
         };
         if self.fiber_status(id) != Some(FiberStatus::Suspended) {
-            return Err(PhpError::Error(
-                "Cannot resume a fiber that is not suspended".to_string(),
-            ));
+            return Err(self.fiber_error("Cannot resume a fiber that is not suspended"));
         }
         let value = args.into_iter().next().unwrap_or(Zval::Null);
         let parked = std::mem::take(&mut self.fibers.get_mut(&id).expect("fiber state").parked);
@@ -497,11 +516,10 @@ impl<'m> Vm<'m> {
         match method.to_ascii_lowercase().as_slice() {
             b"start" => self.fiber_start(obj, args),
             b"resume" => self.fiber_resume(obj, args),
-            b"getreturn" => match self.fibers.get(&id) {
-                Some(st) if st.status == FiberStatus::Terminated => Ok(st.ret.clone()),
-                _ => Err(PhpError::Error(
-                    "Cannot get fiber return value: The fiber has not returned".to_string(),
-                )),
+            b"getreturn" => match self.fiber_status(id) {
+                Some(FiberStatus::Terminated) => Ok(self.fibers.get(&id).map_or(Zval::Null, |st| st.ret.clone())),
+                None => Err(self.fiber_error("Cannot get fiber return value: The fiber has not been started")),
+                Some(_) => Err(self.fiber_error("Cannot get fiber return value: The fiber has not returned")),
             },
             b"isstarted" => Ok(Zval::Bool(self.fiber_status(id).is_some())),
             b"issuspended" => {
