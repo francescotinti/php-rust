@@ -1030,7 +1030,7 @@ impl<'a> super::FnCompiler<'a> {
                     return self.call(name, fallback, &combined, &[]);
                 }
             }
-            return self.builtin_named_at_run_time(bname, args, named); // S-195 (compile/named_builtin)
+            return self.builtin_named_at_run_time(name, fallback, args, named); // S-195 (compile/named_builtin)
         }
         // Host builtins with a by-reference *output* parameter (`preg_match`'s
         // `&$matches` at index 2): checked BEFORE the plain host table because a
@@ -1682,7 +1682,7 @@ impl<'a> super::FnCompiler<'a> {
         for a in args {
             match &a.kind {
                 ExprKind::Spread(src) => {
-                    self.expr(src)?;
+                    if !self.named_arg_spread(src)? { self.expr(src)?; } // (p.84, compile/named_builtin)
                     self.emit(Op::ArgsSpread);
                 }
                 // A plain-variable component rides as a REFERENCE (SEND_VAR_EX,
@@ -1726,10 +1726,7 @@ impl<'a> super::FnCompiler<'a> {
             }
             // Positional values first, then each named value (its label rides in the
             // op); the run-time binder maps names against the callee's params.
-            self.push_value_args(args)?;
-            for (_, expr) in named {
-                self.expr(expr)?;
-            }
+            self.push_named_site_args(args, named)?; // (p.84, compile/named_builtin)
             self.emit(Op::MethodCallNamed {
                 method: method.into(),
                 positional: args.len() as u32,
@@ -2053,29 +2050,6 @@ impl<'a> super::FnCompiler<'a> {
             // descriptors (SEND_VAR_EX); the `InvokeCtor` binder resolves them.
             self.push_dyn_args(args)?;
             self.emit(Op::InvokeCtor { argc: args.len() as u32 });
-        }
-        Ok(())
-    }
-
-    /// [`Self::build_args_array`] plus trailing **named** arguments, inserted with
-    /// their parameter name as string key (the encoding `Op::InvokeCtorArgs`
-    /// decodes back into a named binding — see `split_args_from_array_value`).
-    pub(super) fn build_args_array_named(&mut self, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
-        self.build_args_array(args)?;
-        for (i, (name, e)) in named.iter().enumerate() {
-            // S-195: a name given twice keeps its own entry (the array would silently keep one value): the key carries the
-            // sentinel `calls::DUP_NAME` and its index, `split_args_from_array_value` reads the name back and the binder
-            // raises "overwrites".
-            let key = if named[..i].iter().any(|(n, _)| n == name) { [&name[..], super::DUP_NAME, i.to_string().as_bytes()].concat().into_boxed_slice() } else { name.clone() };
-            let k = self.konst(Const::Str(php_types::PhpStr::new(key)));
-            // S-195: after an unpacking the array may already hold the name: it enters as a one-name unpacking, which
-            // marks the repeat the same way (`calls::spread_name`).
-            let after_spread = args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_)));
-            if after_spread { self.emit(Op::ArrayInit); }
-            self.emit(Op::PushConst(k));
-            self.expr(e)?;
-            self.emit(Op::ArrayInsert);
-            if after_spread { self.emit(Op::ArgsSpread); }
         }
         Ok(())
     }

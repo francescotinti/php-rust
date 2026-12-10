@@ -7,7 +7,7 @@
 //! named calls already use. With no string key every entry point falls back to
 //! the positional path it replaced, unchanged.
 
-use super::calls::{args_from_array_value, build_named_frame, dup_named, pos_after_named, DUP_NAME, HOLE_AT_CALL, HOLE_GAP, POS_AFTER_NAMED, POS_ORDER};
+use super::calls::{args_from_array_value, dup_named, pos_after_named, DUP_NAME, HOLE_AT_CALL, HOLE_GAP, POS_AFTER_NAMED, POS_ORDER};
 use super::*;
 
 /// Named arguments in source order.
@@ -38,9 +38,9 @@ fn split_spread_named(v: Zval) -> (Vec<Zval>, Named) {
             let (mut pos, mut named) = (Vec::new(), Vec::new());
             for (k, v) in a.iter() {
                 match k {
-                    Key::Int(_) if named.is_empty() => pos.push(v.deref_clone()),
-                    Key::Int(_) => named.push((POS_AFTER_NAMED.into(), v.deref_clone())),
-                    Key::Str(s) => named.push((cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v.deref_clone())),
+                    Key::Int(_) if named.is_empty() => pos.push(v.clone()),
+                    Key::Int(_) => named.push((POS_AFTER_NAMED.into(), v.clone())),
+                    Key::Str(s) => named.push((cut_dup(s.as_bytes()).to_vec().into_boxed_slice(), v.clone())),
                 }
             }
             (pos, named)
@@ -69,8 +69,8 @@ impl<'m> Vm<'m> {
         if self.prelude_unknown_name(&callee, &named) {
             // A function written in PHP inside the prelude does not always carry PHP's parameter
             // names: a name it lacks is not refused, the values go in array order (as before S-195).
+            let (mut args, named) = self.settled(args, named)?;
             magic_named_check(&named)?;
-            let mut args = args;
             args.extend(named.into_iter().map(|(_, v)| v));
             return self.invoke_value(callee, args);
         }
@@ -83,7 +83,7 @@ impl<'m> Vm<'m> {
                         return Err(PhpError::Error("closure is not callable in this context".to_string()));
                     };
                     let qn = String::from_utf8_lossy(&f.name).into_owned();
-                    let mut frame = build_named_frame(f, m, &qn, args, named)?;
+                    let mut frame = self.named_frame(f, m, &qn, args, named)?;
                     frame.ext_mut().closure_id = Some(cl.id);
                     for (slot, val) in &cl.captures {
                         frame.slots[*slot as usize] = val.clone();
@@ -267,7 +267,7 @@ impl<'m> Vm<'m> {
 
     /// A function name with named arguments: a user function binds by name; a
     /// builtin whose parameter names are known is reordered to positional.
-    fn invoke_fn_named(&mut self, written: &[u8], mut args: Vec<Zval>, named: Named) -> Result<(), PhpError> {
+    fn invoke_fn_named(&mut self, written: &[u8], args: Vec<Zval>, named: Named) -> Result<(), PhpError> {
         let name = written.strip_prefix(b"\\").unwrap_or(written);
         let user = match self.module.find_fn_ci(name) {
             Some(idx) => Some((self.module, idx)),
@@ -276,12 +276,13 @@ impl<'m> Vm<'m> {
         if let Some((fmod, idx)) = user {
             let f = &fmod.functions[idx];
             let qn = String::from_utf8_lossy(&f.name).into_owned();
-            let frame = build_named_frame(f, fmod, &qn, args, named)?;
+            let frame = self.named_frame(f, fmod, &qn, args, named)?;
             return self.enter_callee(frame);
         }
         // BUG(port): a builtin the stub table cannot lay out (by-reference or variadic
         // parameters, a gap whose default the table does not carry) still receives
         // the named values in array order, unchecked.
+        let (mut args, named) = self.settled(args, named)?;
         magic_named_check(&named)?; // S-195: a builtin too refuses a name given twice and a misplaced positional
         match self.named_layout(name, &args, &named)? {
             Some(laid) => args = laid,
@@ -411,7 +412,7 @@ impl<'m> Vm<'m> {
         if let Some((defc, midx)) = (via.1 == 0).then(|| resolve_method_runtime(&self.classes, via.0, method).or_else(|| resolve_method_runtime(&self.classes, cid, method))).flatten() {
             let f = &self.classes[defc].methods[midx].func;
             let qn = format!("{}::{}", String::from_utf8_lossy(&self.classes[defc].name), String::from_utf8_lossy(method));
-            let mut frame = build_named_frame(f, self.class_mod(defc), &qn, args, named)?;
+            let mut frame = self.named_frame(f, self.class_mod(defc), &qn, args, named)?;
             frame.this = this;
             frame.class = Some(defc);
             frame.static_class = Some(cid);
@@ -420,6 +421,7 @@ impl<'m> Vm<'m> {
         let magic: &[u8] = if this.is_some() { b"__call" } else { b"__callStatic" };
         match resolve_method_runtime(&self.classes, if via.1 > 0 { via.0 } else { cid }, magic) {
             Some((defc, midx)) => {
+                let (args, named) = self.settled(args, named)?;
                 magic_named_check(&named)?;
                 if let (2, Some((n, _))) = (via.1, named.first()) {
                     return Err(PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(n))));
@@ -591,7 +593,8 @@ impl<'m> Vm<'m> {
     /// and refused in argument order as [`build_named_frame`] would; a surplus positional is counted and refused.
     #[cold]
     #[inline(never)]
-    pub(super) fn enum_from_named(&self, cid: usize, try_from: bool, args: Vec<Zval>, named: Named) -> Result<Option<Zval>, PhpError> {
+    pub(super) fn enum_from_named(&mut self, cid: usize, try_from: bool, args: Vec<Zval>, named: Named) -> Result<Option<Zval>, PhpError> {
+        let (args, named) = self.settled(args, named)?;
         let (mut val, mut given) = (None, args.len());
         if let Some(a) = args.into_iter().next() { val = Some(a); }
         for (n, v) in named {

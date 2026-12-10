@@ -732,3 +732,36 @@ Scritto PRIMA delle cifre (09/12). Preesistente su ogni pin. Nato dall'istruttor
   `include`) non compila («unsupported builtin call with named arguments»; in `eval` muore in silenzio) → forma 84.
 - **Esito G38** `cb23b8f2691e3424`: batteria rc 0; sonde contro G37 0 morsi (170.166 → 170.242 uguali all'oracolo);
   contro s192 0 morsi (98.923 → 170.242); blocchi 0, leaks 0. Criterio soddisfatto.
+- CI di `41596bc3` (forma 83): extra 5 (i noti), mancanti 189.
+
+### Cura 55 (forma 84) — argomenti nominati fra unità; `&$x` raggiunto per nome a run time; riferimento dentro uno scalare
+Scritto PRIMA delle cifre (09/12), riscritto il 10/12 dopo il primo gate di sviluppo (38 morsi: la prima stesura
+mandava la variabile sempre come riferimento e perdeva «Undefined variable», già coperto dalle sonde r14p/r40/r57).
+Preesistente su ogni pin.
+- **Radice (a)**: `f(b: 5)` verso una funzione NON hoistata nell'unità (definita da `eval`, `include`, dichiarazione
+  condizionale, o inesistente) non compilava («builtin call with named arguments»; in `eval` moriva in silenzio).
+  Ora il nome che non è un builtin si risolve alla chiamata (`CallValueArgs` / `CallNsFallbackArgs`).
+- **Radice (b)**: su ogni chiamata legata per NOME a run time (`$f(x: $v)`, `$obj->m(a: $v)`, `$obj->m($v, b: 1)`,
+  `new $c(z: $v)`) un parametro `&$x` riceveva una COPIA. Ora variabile e luogo viaggiano come luogo differito
+  (`Zval::ArgPlace`, lo stesso delle chiamate dinamiche posizionali) e si sistemano nel legatore quando il chiamato
+  è noto (`vm/named_place`): per riferimento lo aliasa, per valore lo legge e avvisa, sulla riga della chiamata.
+  Un luogo con passi resta differito solo se niente dopo di lui nella lista può parlare o agire (ordine degli avvisi).
+- **Radice (c)**, scoperta dai morsi di r15y: un riferimento preso DENTRO uno scalare (`f($x[0])` verso `&$a` con
+  `$x = 1`, `$r = &$s[1]` su stringa, `$x[]` per riferimento) passava in silenzio con una cella staccata; Zend
+  lancia «Cannot use a scalar value as an array» / «Cannot create references to/from string offsets» /
+  «[] operator not supported for strings» (`vm/scalar_ref`, 23 casi uguali all'oracolo).
+- **Criterio**: batteria rc 0; sonde 0 morsi contro G38 e contro s192, «uguali all'oracolo» non scende; 15 denti.
+- **Costo annotato**: `settle_named` prima di ogni `build_named_frame` (una scansione degli argomenti).
+- **Residui dichiarati**: `$f($v, ...$r)` SENZA nomi verso `&$x` resta copia (ripristinata la dereferenza: il
+  riferimento condiviso vi incontra il difetto seguente); `float|string &$a` in modo stretto che riceve un
+  riferimento CONDIVISO con un intero dà TypeError invece di allargare a float (preesistente anche su `f($w)`
+  diretto) → forma a sé; luogo posizionale dentro una chiamata con spread (`$f($a['k'], ...$r)`); luogo differito
+  seguito da un argomento che agisce: letto per valore; `...['x' => &$v]` scritto dall'utente è trattato come nome;
+  `$f(...$b)` non riscrive l'elemento di `$b`, niente avviso sul Traversable; builtin per riferimento chiamato
+  dinamicamente con spread o nomi (`sort`: «out of slice»; `preg_match(subject:…)` dinamico: «undefined
+  function»); `#[\SensitiveParameter]` non mascherato nella traccia di una chiamata con nomi; errore di
+  compilazione dentro `eval` silenzioso; riferimento dentro `false`: manca «Automatic conversion of false to
+  array is deprecated»; passo di proprietà su scalare per riferimento (`f($x->p)` con `$x = true`): niente Error.
+- **Esito G39** `9e77ce1a7becb5bb`: batteria rc 0 (75 binari); sonde contro G38 0 morsi (170.281 → 170.533 uguali
+  all'oracolo); contro s192 0 morsi (98.952 → 170.533); blocchi 0, leaks 0. Criterio soddisfatto. Gate di sviluppo
+  intermedi: 38 morsi (prima stesura), 94, 8, 2, 0.

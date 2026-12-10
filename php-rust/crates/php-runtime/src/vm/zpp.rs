@@ -97,6 +97,11 @@ fn spec(name: &[u8]) -> Option<Spec> {
     Some(s)
 }
 
+/// Whether the stub table knows `name`.
+pub(crate) fn has_spec(name: &[u8]) -> bool {
+    spec(&name.to_ascii_lowercase()).is_some()
+}
+
 /// Whether a call to the builtin `name` with named arguments can be laid out at run time ([`Vm::named_layout`]).
 /// Not `assert` (compiled with the text of its call) nor a call that names a by-reference parameter.
 pub(crate) fn can_layout(name: &[u8], named: &[&[u8]]) -> bool {
@@ -249,6 +254,7 @@ impl<'m> Vm<'m> {
 
     /// [`Self::named_layout`] for a spread written at the call: Zend refuses what it cannot lay out.
     pub(super) fn spread_named_layout(&mut self, name: &[u8], args: Vec<Zval>, named: Vec<(Box<[u8]>, Zval)>) -> Result<Vec<Zval>, PhpError> {
+        let (args, named) = self.settled(args, named)?;
         super::named_call::magic_named_check(&named)?;
         match self.named_layout(name, &args, &named)? {
             Some(laid) => Ok(laid),

@@ -2518,7 +2518,7 @@ impl<'m> super::Vm<'m> {
                     // Collect the (int-key → append, string-key → insert) pairs to merge. A generator is driven to completion (its keys are re-yielded verbatim).
                     let (args, mut named_here) = (matches!(op, Op::ArgsSpread), false); // S-195: call arguments refuse a positional after a named one of the SAME unpacking
                     let pairs: Vec<(Key, Zval)> = match src.deref_clone() {
-                        Zval::Array(s) => s.iter().map(|(k, v)| (k.clone(), v.deref_clone())).collect(),
+                        Zval::Array(s) => s.iter().map(|(k, v)| (k.clone(), if args { v.clone() } else { v.deref_clone() })).collect(), // (p.84: a call argument keeps its reference)
                         Zval::Generator(rc) => {
                             let mut out = Vec::new();
                             self.gen_rewind(&rc)?;
@@ -3796,7 +3796,7 @@ impl<'m> super::Vm<'m> {
                         frame
                     } else {
                         let qn = String::from_utf8_lossy(&callee.name).into_owned();
-                        build_named_frame(callee, m, &qn, args, named)?
+                        self.named_frame(callee, m, &qn, args, named)?
                     };
                     self.enter_callee(frame)?;
                 }
@@ -3811,7 +3811,7 @@ impl<'m> super::Vm<'m> {
                     let m = self.frames[top].module;
                     let callee = &m.functions[*func as usize];
                     let qn = String::from_utf8_lossy(&callee.name).into_owned();
-                    let frame = build_named_frame(callee, m, &qn, pos, named)?;
+                    let frame = self.named_frame(callee, m, &qn, pos, named)?;
                     self.enter_callee(frame)?;
                 }
                 Op::CallSpread { func, spreads, names } => {
@@ -3857,7 +3857,7 @@ impl<'m> super::Vm<'m> {
                     let m = self.frames[top].module;
                     let callee = &m.functions[*func as usize];
                     let qn = String::from_utf8_lossy(&callee.name).into_owned();
-                    let frame = build_named_frame(callee, m, &qn, positional, named)?;
+                    let frame = self.named_frame(callee, m, &qn, positional, named)?;
                     self.enter_callee(frame)?;
                 }
                 Op::CallBuiltin { name, argc, f, fl } => {
@@ -6292,7 +6292,7 @@ impl<'m> super::Vm<'m> {
                                     "{}::__construct",
                                     String::from_utf8_lossy(&self.classes[defc].name)
                                 );
-                                build_named_frame(callee, self.class_mod(defc), &qn, args, named)?
+                                self.named_frame(callee, self.class_mod(defc), &qn, args, named)?
                             };
                             frame.this = Some(this);
                             frame.class = Some(defc);

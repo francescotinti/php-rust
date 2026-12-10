@@ -1,0 +1,2 @@
+<?php
+class K { function m(&$a, $b = 0) { $a = "m$b"; } function bv($a, $b = 0) { $a[] = 1; return count($a); } static function s(&$a, $b = 0) { $a = "s$b"; } function __construct(&$z = null, $y = 0) { $z = "c$y"; } function self1() { $this->m($q, b: 8); self::s($r, b: 9); static::s(b: 10, a: $t); return [$q, $r, $t]; } } $k = new K; $k->m($p1, b: 1); K::s($p2, b: 2); new K($p3, y: 3); $arr = [1]; var_dump($k->bv($arr, b: 1), $k->bv(b: 1, a: $arr), count($arr)); var_dump($p1, $p2, $p3, $k->self1()); $k?->m(b: 4, a: $p4); var_dump($p4);

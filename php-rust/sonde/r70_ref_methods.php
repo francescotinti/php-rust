@@ -1,0 +1,2 @@
+<?php
+class K { function m(&$a, $b = 0) { $a = "m$b"; } static function s(&$a, $b = 0) { $a = "s$b"; } function __construct(&$z = null, $y = 0) { $z = "c$y"; } } $k = new K; $k->m(b: 1, a: $v1); $n = 'm'; $k->$n(b: 2, a: $v2); K::s(b: 3, a: $v3); $cn = 'K'; $cn::s(b: 4, a: $v4); new K(y: 5, z: $v5); new $cn(y: 6, z: $v6); call_user_func_array([$k, 'm'], ['b' => 7, 'a' => &$v7]); var_dump($v1, $v2, $v3, $v4, $v5, $v6, $v7);

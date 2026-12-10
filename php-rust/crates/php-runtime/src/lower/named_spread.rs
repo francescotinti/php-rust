@@ -7,6 +7,8 @@ use crate::hir::{ArrayElem, Expr, ExprKind, Line};
 
 pub(super) fn named_as_spread(name: &[u8], value: Expr, line: Line) -> Expr {
     let key = Some(Expr { line, kind: ExprKind::Str(name.into()) });
-    let one = Expr { line, kind: ExprKind::Array(vec![ArrayElem { key, value, by_ref: false }]) };
+    // (p.84) `by_ref` marks the entry as a named argument: the compiler sends its value as a dynamic argument, so a
+    // by-reference parameter of the callee writes through (compile/named_builtin, `named_arg_spread`)
+    let one = Expr { line, kind: ExprKind::Array(vec![ArrayElem { key, value, by_ref: true }]) };
     Expr { line, kind: ExprKind::Spread(Box::new(one)) }
 }

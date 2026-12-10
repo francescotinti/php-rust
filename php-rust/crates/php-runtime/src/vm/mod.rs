@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::can_layout; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -12046,7 +12046,7 @@ impl<'m> Vm<'m> {
                         String::from_utf8_lossy(&self.classes[defc].name),
                         String::from_utf8_lossy(method)
                     );
-                    build_named_frame(callee, self.class_mod(defc), &qn, args, named)?
+                    self.named_frame(callee, self.class_mod(defc), &qn, args, named)?
                 };
                 frame.this = this;
                 frame.class = Some(defc);
@@ -12065,7 +12065,7 @@ impl<'m> Vm<'m> {
                     });
                 // `__call`/`__callStatic($name, $args)` gets a value array — decay references pushed by a dynamic
                 // call (SEND_VAR_EX); named values ride string-keyed alongside.
-                if !named.is_empty() && (via_call.is_some() || resolve_method_runtime(&self.classes, start, b"__callStatic").is_some()) { named_call::magic_named_check(&named)?; }
+                let (args, named) = self.settled(args, named)?; if !named.is_empty() && (via_call.is_some() || resolve_method_runtime(&self.classes, start, b"__callStatic").is_some()) { named_call::magic_named_check(&named)?; }
                 if let Some((tv, oc, cdefc, cmidx)) = via_call {
                     self.push_magic_call_named(cdefc, cmidx, Some(tv), oc, method, decay_args(args), named);
                 } else if let Some((cdefc, cmidx)) =
@@ -17970,7 +17970,7 @@ fn field_walk(
             // `&$a[]` (Session A): append a fresh element and reference it. Append
             // is always the final step (the compiler enforces it).
             if ensure_array(target).is_err() {
-                return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
+                return scalar_ref::refuse(target, true);
             }
             let Zval::Array(rc) = target else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
@@ -17990,7 +17990,7 @@ fn field_walk(
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
             };
             if ensure_array(target).is_err() {
-                return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
+                return scalar_ref::refuse(target, false);
             }
             let Zval::Array(rc) = target else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));

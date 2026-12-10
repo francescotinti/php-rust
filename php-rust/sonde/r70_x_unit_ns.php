@@ -1,0 +1,2 @@
+<?php
+file_put_contents(sys_get_temp_dir().'/p84inc.php', '<?php namespace N; function f(int $a, $b = "d", ...$rest) { return \\json_encode([$a, $b, $rest]); }'); include sys_get_temp_dir().'/p84inc.php'; echo \N\f(b: 1, a: 2), "\n"; echo \N\f(1, x: 5, y: 6), "\n"; try { echo \N\f(b: 1); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } try { echo \N\f(1, zz: 3, a: 2); } catch (Error $e) { echo $e->getMessage(), "\n"; } try { echo \N\f(a: 'x'); } catch (Error $e) { echo get_class($e), "\n"; }

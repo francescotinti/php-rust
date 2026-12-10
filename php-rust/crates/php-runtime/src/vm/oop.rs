@@ -1462,7 +1462,7 @@ impl<'m> Vm<'m> {
                 // PHPUnit test invoked with named data-provider args used to
                 // get the entry script's module here and die on MakeClosure.
                 let mut frame =
-                    build_named_frame(callee, self.class_mod(defc), &qn, positional, named)?;
+                    self.named_frame(callee, self.class_mod(defc), &qn, positional, named)?;
                 // Value-context copy of a `&m()` return (WP-53, ex-`DerefTop`).
                 if deref && callee.by_ref && !callee.is_generator {
                     frame.flags.set(FrameFlags::RET_DEREF, true);
@@ -1476,7 +1476,7 @@ impl<'m> Vm<'m> {
                 Some((cdefc, cmidx)) => {
                     let cf = &self.classes[cdefc].methods[cmidx].func;
                     let set_deref = deref && cf.by_ref && !cf.is_generator;
-                    named_call::magic_named_check(&named)?;
+                    let (positional, named) = self.settled(positional, named)?; named_call::magic_named_check(&named)?;
                     self.push_magic_call_named(cdefc, cmidx, Some(this), cid, method, positional, named);
                     if set_deref {
                         self.frames
