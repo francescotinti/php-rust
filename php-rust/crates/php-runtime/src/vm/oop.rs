@@ -1116,9 +1116,18 @@ impl<'m> Vm<'m> {
         }
         for (cb, args) in std::mem::take(&mut self.shutdown_fns) {
             // `exit`/`die` in a shutdown callback aborts the remaining callbacks
-            // (PHP). Other throws are swallowed (a separate fatal is not modelled).
-            if let Err(PhpError::Exit(_)) = self.call_callable(cb, args) {
-                break;
+            // (PHP). An uncaught throw is Zend's shutdown-time fatal: reported
+            // (or handed to the exception handler), the remaining ones skipped.
+            match self.call_callable(cb, args) {
+                Err(PhpError::Exit(_)) => break,
+                Err(e) if self.handle_uncaught_exception(&e) => {}
+                Err(e) => {
+                    let line = self.fatal_line;
+                    let _ = self.flush_diags(line);
+                    self.render_fatal(&e, line);
+                    break;
+                }
+                Ok(_) => {}
             }
         }
         self.frames.truncate(1);

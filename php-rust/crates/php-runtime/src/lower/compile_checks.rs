@@ -3,7 +3,8 @@
 //! One walk over the mago AST, before lowering: reserved class names, writes to
 //! $this, member and class modifiers, the rules of zend_begin_method_decl,
 //! break/continue outside a loop, yield outside a function, return against the
-//! declared return type. Messages and their order follow zend_compile.c; an
+//! declared return type, write contexts (calls, nullsafe chains, temporaries,
+//! list() patterns, isset). Messages and their order follow zend_compile.c; an
 //! error the Zend PARSER throws (modifier lists) wins over a compile one.
 
 use mago_span::HasSpan;
@@ -25,7 +26,21 @@ struct Scope<'ast, 'arena> {
     body: Option<Node<'ast, 'arena>>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Mode { Write, Ref, Unset }
+
+/// Calls zend_try_compile_special_func always compiles inline: no IS_VAR result.
+const SPECIAL: [&[u8]; 24] = [
+    b"strlen", b"is_null", b"is_bool", b"is_long", b"is_int", b"is_integer", b"is_float", b"is_double",
+    b"is_string", b"is_array", b"is_object", b"is_resource", b"is_scalar", b"boolval", b"intval",
+    b"floatval", b"doubleval", b"strval", b"gettype", b"func_num_args", b"func_get_args", b"get_called_class",
+    b"count", b"sizeof",
+];
+const BUILTIN: &str = "Cannot use result of built-in function in write context";
+
 struct Checker<'ast, 'arena> {
+    /// Start offsets of the [] / list() expressions that are assignment patterns.
+    lists: Vec<u32>,
     s: Scope<'ast, 'arena>,
     parse: Option<(String, u32)>,
     compile: Option<(String, u32)>,
@@ -196,6 +211,115 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         }
     }
 
+    fn special(&self, f: &FunctionCall<'arena>) -> bool {
+        let name = match f.function {
+            Expression::Identifier(Identifier::Local(l)) if self.s.ns.is_empty() => l.value,
+            Expression::Identifier(Identifier::FullyQualified(q)) => &q.value[1..],
+            _ => return false,
+        };
+        SPECIAL.iter().any(|s| name.eq_ignore_ascii_case(s))
+    }
+
+    /// zend_ensure_writable_variable and the write fetch of the chain under 'e'.
+    fn writable(&mut self, e: &Expression<'arena>, mode: Mode) {
+        let off = e.span().start.offset;
+        match e {
+            Expression::Call(Call::Function(_)) | Expression::Pipe(_) if mode != Mode::Ref => return self.fail("Can't use function return value in write context".into(), off),
+            Expression::Call(_) if mode != Mode::Ref => return self.fail("Can't use method return value in write context".into(), off),
+            Expression::Call(Call::Function(f)) if self.special(f) => return self.fail(BUILTIN.into(), off),
+            Expression::ArrayAppend(_) if mode == Mode::Unset => return self.fail("Cannot use [] for unsetting".into(), off),
+            _ => {}
+        }
+        let (mut cur, mut past_call) = (e, false);
+        loop {
+            cur = match cur {
+                Expression::ArrayAccess(a) => a.array,
+                Expression::ArrayAppend(a) => a.array,
+                Expression::Access(Access::Property(p)) => p.object,
+                Expression::Parenthesized(p) => p.expression,
+                Expression::Access(Access::NullSafeProperty(_)) | Expression::Call(Call::NullSafeMethod(_)) => {
+                    let msg = if mode == Mode::Ref { "Cannot take reference of a nullsafe chain" } else { "Can't use nullsafe operator in write context" };
+                    return self.fail(msg.into(), off);
+                }
+                Expression::Call(Call::Function(f)) if !past_call && self.special(f) => return self.fail(BUILTIN.into(), off),
+                // (a clone at the first level is mago's reading of 'clone $a = …')
+                Expression::Clone(_) if !past_call && !std::ptr::eq(cur, e) => return self.fail(BUILTIN.into(), off),
+                Expression::Call(Call::Method(m)) => { past_call = true; m.object }
+                Expression::Variable(_) | Expression::Call(_) | Expression::Access(Access::StaticProperty(_)) => return,
+                _ if past_call || std::ptr::eq(cur, e) => return,
+                _ => return self.fail("Cannot use temporary expression in write context".into(), off),
+            };
+        }
+    }
+
+    /// zend_can_write_to_variable.
+    fn can_write(e: &Expression<'arena>) -> bool {
+        let mut cur = e;
+        loop {
+            cur = match cur {
+                Expression::ArrayAccess(a) => a.array,
+                Expression::ArrayAppend(a) => a.array,
+                Expression::Access(Access::Property(p)) => p.object,
+                Expression::Variable(_) | Expression::Access(Access::StaticProperty(_)) | Expression::Pipe(_) => return true,
+                Expression::Call(c) => return !matches!(c, Call::NullSafeMethod(_)),
+                _ => return false,
+            };
+        }
+    }
+
+    /// zend_compile_list_expr: a [] / list() assignment pattern.
+    fn pattern<'m>(&mut self, els: impl Iterator<Item = &'m ArrayElement<'arena>> + std::clone::Clone, list_kw: bool, off: u32) where 'arena: 'm {
+        self.lists.push(off);
+        let keyed = els.clone().find(|e| !matches!(e, ArrayElement::Missing(_))).is_some_and(|e| matches!(e, ArrayElement::KeyValue(_)));
+        let mut has = false;
+        for el in els {
+            let var = match el {
+                ArrayElement::Missing(_) if keyed => return self.fail("Cannot use empty array entries in keyed array assignment".into(), off),
+                ArrayElement::Missing(_) => continue,
+                ArrayElement::Variadic(v) => return self.fail("Spread operator is not supported in assignments".into(), v.ellipsis.start.offset),
+                ArrayElement::KeyValue(kv) if keyed => kv.value,
+                ArrayElement::Value(v) if !keyed => v.value,
+                _ => return self.fail("Cannot mix keyed and unkeyed array entries in assignments".into(), el.span().start.offset),
+            };
+            has = true;
+            let var = match var {
+                Expression::UnaryPrefix(u) if matches!(u.operator, UnaryPrefixOperator::Reference(_)) => u.operand,
+                other => other,
+            };
+            let at = var.span().start.offset;
+            match var {
+                Expression::LegacyArray(_) => return self.fail("Cannot assign to array(), use [] instead".into(), at),
+                Expression::Array(_) if list_kw => return self.fail("Cannot mix [] and list()".into(), at),
+                Expression::List(_) if !list_kw => return self.fail("Cannot mix [] and list()".into(), at),
+                Expression::Array(a) => self.pattern(a.elements.iter(), false, at),
+                Expression::List(l) => self.pattern(l.elements.iter(), true, at),
+                _ if !Self::can_write(var) => return self.fail("Assignments can only happen to writable values".into(), at),
+                _ => self.writable(var, Mode::Write),
+            }
+        }
+        if !has { self.fail("Cannot use empty list".into(), off); }
+    }
+
+    /// An assignment or foreach target that is not a reference.
+    fn assigned(&mut self, e: &Expression<'arena>) {
+        match e {
+            Expression::Array(a) => self.pattern(a.elements.iter(), false, e.span().start.offset),
+            Expression::List(l) => self.pattern(l.elements.iter(), true, e.span().start.offset),
+            _ => self.writable(e, Mode::Write),
+        }
+    }
+
+    /// An array literal that is not a pattern: no holes (the line is the one of
+    /// the element before the hole, as Zend reports it).
+    fn holes<'m>(&mut self, els: impl Iterator<Item = &'m ArrayElement<'arena>>, off: u32) where 'arena: 'm {
+        if self.lists.contains(&off) { return; }
+        let mut at = off;
+        for el in els {
+            if matches!(el, ArrayElement::Missing(_)) { return self.fail("Cannot use empty array elements in arrays".into(), at); }
+            at = el.span().start.offset;
+        }
+    }
+
     fn class_name(&self, kind: Kind, name: &[u8]) -> String {
         if kind == Kind::Anon || self.s.ns.is_empty() {
             lossy(name).into_owned()
@@ -334,7 +458,10 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Node::Closure(c) => self.enter(c.return_type_hint.as_ref(), Node::Block(&c.body)),
             Node::ArrowFunction(a) => {
                 self.enter(a.return_type_hint.as_ref(), Node::Expression(a.expression));
-                self.returns(Some(a.expression), a.expression.span().start.offset);
+                // GH-7900: a never arrow function is checked at run time, not here.
+                if !matches!(a.return_type_hint.as_ref().map(|r| &r.hint), Some(Hint::Never(_))) {
+                    self.returns(Some(a.expression), a.expression.span().start.offset);
+                }
             }
             Node::FunctionLikeParameter(p) => {
                 self.member_mods(p.modifiers.iter(), Target::Cpp);
@@ -348,12 +475,53 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             }
             Node::HookedProperty(p) => self.member_mods(p.modifiers.iter(), Target::Property),
             Node::ClassLikeConstant(c) => self.member_mods(c.modifiers.iter(), Target::Constant),
-            Node::Assignment(a) if matches!(a.operator, AssignmentOperator::Assign(_)) => self.target(a.lhs),
-            Node::Foreach(f) => {
-                match &f.target {
-                    ForeachTarget::Value(v) => self.target(v.value),
-                    ForeachTarget::KeyValue(kv) => { self.target(kv.value); self.target(kv.key); }
+            Node::Assignment(a) if matches!(a.operator, AssignmentOperator::Assign(_)) => {
+                self.target(a.lhs);
+                match a.rhs {
+                    Expression::UnaryPrefix(u) if matches!(u.operator, UnaryPrefixOperator::Reference(_)) => {
+                        self.writable(a.lhs, Mode::Write);
+                        self.writable(u.operand, Mode::Ref);
+                    }
+                    _ => self.assigned(a.lhs),
                 }
+            }
+            Node::Assignment(a) => {
+                if matches!((&a.operator, a.lhs), (AssignmentOperator::Coalesce(_), Expression::ArrayAppend(_))) {
+                    self.fail("Cannot use [] for reading".into(), off);
+                }
+                self.writable(a.lhs, Mode::Write);
+            }
+            Node::UnaryPrefix(u) if matches!(u.operator, UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_)) => self.writable(u.operand, Mode::Write),
+            Node::UnaryPostfix(u) => self.writable(u.operand, Mode::Write),
+            Node::Construct(Construct::Isset(i)) => {
+                for v in i.values.iter() {
+                    match v {
+                        Expression::ArrayAppend(_) => self.fail("Cannot use [] for reading".into(), off),
+                        Expression::Variable(_) | Expression::ArrayAccess(_) => {}
+                        Expression::Access(a) if !matches!(a, Access::ClassConstant(_)) => {}
+                        _ => self.fail("Cannot use isset() on the result of an expression (you can use \"null !== expression\" instead)".into(), off),
+                    }
+                }
+            }
+            Node::Construct(Construct::Empty(e)) if matches!(e.value, Expression::ArrayAppend(_)) => self.fail("Cannot use [] for reading".into(), off),
+            Node::Array(a) => self.holes(a.elements.iter(), off),
+            Node::LegacyArray(a) => self.holes(a.elements.iter(), off),
+            Node::Foreach(f) => {
+                let (value, key) = match &f.target {
+                    ForeachTarget::Value(v) => (v.value, None),
+                    ForeachTarget::KeyValue(kv) => (kv.value, Some(kv.key)),
+                };
+                match key {
+                    Some(Expression::UnaryPrefix(u)) if matches!(u.operator, UnaryPrefixOperator::Reference(_)) => self.fail("Key element cannot be a reference".into(), off),
+                    Some(Expression::Array(_) | Expression::List(_)) => self.fail("Cannot use list as key element".into(), off),
+                    _ => {}
+                }
+                self.target(value);
+                match value {
+                    Expression::UnaryPrefix(u) if matches!(u.operator, UnaryPrefixOperator::Reference(_)) => self.writable(u.operand, Mode::Write),
+                    _ => self.assigned(value),
+                }
+                if let Some(k) = key { self.target(k); self.writable(k, Mode::Write); }
                 self.s.loops += 1;
             }
             Node::While(_) | Node::DoWhile(_) | Node::For(_) | Node::Switch(_) => self.s.loops += 1,
@@ -365,7 +533,10 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             }
             Node::StaticAbstractItem(i) if i.variable.name == b"$this" => self.fail("Cannot use $this as static variable".into(), off),
             Node::StaticConcreteItem(i) if i.variable.name == b"$this" => self.fail("Cannot use $this as static variable".into(), off),
-            Node::Unset(u) if u.values.iter().any(|e| is_this(e)) => self.fail("Cannot unset $this".into(), off),
+            Node::Unset(u) => {
+                if u.values.iter().any(|e| is_this(e)) { self.fail("Cannot unset $this".into(), off); }
+                for v in u.values.iter() { self.writable(v, Mode::Unset); }
+            }
             Node::ClosureUseClauseVariable(v) if v.variable.name == b"$this" => self.fail("Cannot use $this as lexical variable".into(), off),
             Node::Break(b) => self.jump("break", b.level, off),
             Node::Continue(c) => self.jump("continue", c.level, off),
@@ -393,7 +564,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
     let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None };
-    let mut c = Checker { s, parse: None, compile: None };
+    let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None };
     c.walk(Node::Program(program));
     c.parse.or(c.compile)
 }

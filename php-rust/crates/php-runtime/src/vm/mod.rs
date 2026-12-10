@@ -13629,7 +13629,7 @@ impl<'m> Vm<'m> {
             let is_static = frame.this.is_none();
 
             s.extend_from_slice(format!("#{i} ").as_bytes());
-            if callsite_prelude {
+            if callsite_prelude || (k == 1 && self.final_flush) { // after the script: the engine is the caller
                 s.extend_from_slice(b"[internal function]: ");
             } else {
                 s.extend_from_slice(file);

@@ -863,3 +863,40 @@ Preesistente su ogni pin.
   all'oracolo (da 4 su 97), il resto sono i residui sopra; 28 dei 63 test del corpus passano; sonde contro G42
   0 morsi (172.411 → 172.868 uguali all'oracolo); contro s192 0 morsi (99.406 → 172.868); blocchi 0, leaks 0.
   Corpus: si legge alla CI.
+- **CI `ad7d4152`**: mancanti da 197 a 227 (+30 test che ora passano), ma **extra 2 = due pass→fail**:
+  `arrow_functions/gh7900` (`fn(): never => …` in Zend non è errore di compilazione: si controlla a run time) e
+  `gh8841` (ora che `eval` dà il Fatal vero, il test arriva alla funzione di shutdown che lancia: phpr
+  inghiottiva l'errore). Criterio della Cura 59 NON soddisfatto sul punto «zero pass→fail»: si cura nella 60.
+
+### Cura 60 — forma 89: i contesti di scrittura; l'errore non catturato in una funzione di shutdown
+- **Radici.** (a) I due regressi della 59: la freccia `never` esce dal controllo; un throw non catturato in
+  una funzione di shutdown ora è il Fatal «Uncaught …» di Zend (o va al gestore di eccezioni) e ferma le
+  funzioni di shutdown rimanenti; il suo frame, chiamato dal motore a script finito, si stampa
+  `[internal function]`. (b) Stessa passata di `compile_checks`: scrivere sul risultato di una chiamata
+  («Can't use function/method return value in write context»), su una catena nullsafe, su un temporaneo
+  (`(new X)->p = 1`), sul risultato di un builtin compilato in linea (`strlen("x")[0] = 1`, `clone`); i
+  pattern `list()`/`[]` (vuoto, spread, chiavi miste, `[]` e `list()` mescolati, bersaglio non scrivibile);
+  `isset()` su un'espressione; `[]` in lettura dentro `isset`/`empty`/`??=`; `unset($a[])`; il buco in un
+  array letterale con la riga dell'elemento che lo precede.
+- **Criterio (scritto prima delle cifre del pin).** I denti `p89_*` uguali all'oracolo, casi validi compresi
+  (scritture su proprietà, statiche, ritorni per riferimento, pattern annidati); `gh7900` e `gh8841` tornano a
+  passare; la matrice della forma 88 non cambia; sonde contro G43 a 0 morsi con «equal to oracle» che non
+  scende; batteria verde; alla CI extra del corpus 0, zero pass→fail.
+- **Costo.** Nella stessa visita della 59 (qualche confronto in più sui nodi di assegnazione).
+- **Residui dichiarati**: `f($a[][0])` è Fatal di compilazione qui, in Zend decide il run time; `$a[]++` e
+  `$a[] .= "x"` (validi in Zend) restano «unsupported construct»; `isset($g?->h)` «unsupported construct»;
+  `foreach (… as r()[1])` su ritorno per riferimento non scrive; i casi che in Zend sono errore di sintassi
+  (`1 = 2`, `unset(1)`); `self`/`parent`/`static` fuori da una classe e `static::class` in costante
+  (forma successiva); un throw in un distruttore a script finito è ancora inghiottito; un throw dal gestore di
+  eccezioni non sostituisce l'eccezione originale; il frame di un callback di `ob_start` manca dalla traccia.
+- **Emenda in corso d'opera.** Prima del pin il corpus Zend è stato fatto girare in locale col runner di sviluppo
+  (`phpt-runner --list-fails --isolate`, 6,7 minuti) e confrontato con la lista della CI `ad7d4152`: tre regressi
+  della 89 presi prima del push e curati — `list(y|>y) = y` (il pipe è una chiamata: «function return value»),
+  `foreach (… as list($k) => …)` («Cannot use list as key element» viene prima), `clone $a = …` (mago legge il
+  `clone` come bersaglio: al primo livello si ignora).
+- **Esito G44** `3760be2c9c6dc90f`: batteria rc 0 (80 binari, 123 denti `p89_*`, i 160 `p88_*` invariati);
+  matrice dei contesti di scrittura 110 su 143 uguali all'oracolo (da 37 su 101), il resto sono i residui sopra;
+  corpus locale contro la CI `ad7d4152`: 0 test nuovi che falliscono, 8 in più che passano (`gh7900`, `gh8841`,
+  `bug75426`, `builtin_in_write_context_error1`, `assign_coalesce_009`, `gh11108`, `gh10695_1`,
+  `parent_get_rw`); sonde contro G43 0 morsi (173.265 → 173.544 uguali all'oracolo); contro s192 0 morsi
+  (99.800 → 173.544); blocchi 0, leaks 0. Corpus ufficiale: si legge alla CI.
