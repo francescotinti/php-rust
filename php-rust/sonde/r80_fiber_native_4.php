@@ -1,0 +1,2 @@
+<?php
+class M { function __get($n) { return Fiber::suspend("get:$n"); } function __set($n, $v) { Fiber::suspend("set:$n"); } function __toString() { return (string) Fiber::suspend("str"); } function __call($n, $a) { return Fiber::suspend("call:$n"); } } $f = new Fiber(function () { $m = new M; $a = $m->x; $m->y = 1; $s = "<$m>"; $c = $m->foo(); return [$a, $s, $c]; }); $v = $f->start(); $i = 0; while (!$f->isTerminated()) { echo $v, "\n"; $v = $f->resume("r" . ++$i); } var_dump($f->getReturn());

@@ -206,7 +206,8 @@ struct FiberState<'m> {
     parked: Vec<Frame<'m>>,
     ret: Zval,
     /// The native stack the fiber runs on (`php-fiber`), and one leg's hand-over: the frame depth, then how it ended.
-    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>,
+    /// `pinned`: parked under native frames, which hold frame INDICES — the segment comes back at this depth.
+    stack: Option<php_fiber::Stack<Vm<'m>>>, leg: usize, out: Option<Result<RunExit, PhpError>>, pinned: Option<usize>, susp: Option<php_fiber::Suspender<Vm<'m>>>, cb: u32,
     /// The fiber's own `@` suppression state (depth, diag marks, saved
     /// error_reporting levels), parked at suspend: error suppression is
     /// per-execution-context in PHP, so the caller's `@$fiber->start()` must
@@ -219,7 +220,7 @@ struct FiberState<'m> {
 /// knows how much of the stack to park); `obj` backs `Fiber::getCurrent()`.
 struct FiberContext {
     id: u32,
-    baseline: usize,
+    baseline: usize, pad: usize, // (frames `pad..baseline` are inert fillers under a pinned segment)
     obj: Zval,
 }
 
@@ -10481,6 +10482,7 @@ impl<'m> Vm<'m> {
             if limit != 0 && out.len() == limit {
                 break;
             }
+            let Some(ci) = self.trace_caller(i) else { continue };
             let f = &self.frames[i];
             // An `eval()` unit's frame renders as `eval`; an anonymous frame as
             // `{closure}`; otherwise its own name.
@@ -10494,7 +10496,7 @@ impl<'m> Vm<'m> {
             // The call was made from the *caller* frame (i-1): its file, unless that
             // caller is itself an eval unit, in which case PHP names it
             // `<file>(<line>) : eval()'d code`.
-            let caller = &self.frames[i - 1];
+            let caller = &self.frames[ci];
             let file = match caller.eval_origin() {
                 Some((ofile, oline)) => {
                     let mut s = ofile.to_vec();
@@ -10512,7 +10514,7 @@ impl<'m> Vm<'m> {
             out.push(BtFrame {
                 function,
                 file,
-                line: self.cur_line(i - 1),
+                line: self.cur_line(ci),
                 class,
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(),
@@ -10523,8 +10525,6 @@ impl<'m> Vm<'m> {
         }
         out
     }
-
-
 
     /// Wrap a freshly opened stream in a `Zval::Resource` with the next id (mirrors
     /// `eval::alloc_resource`). The whole `fread`/`fwrite`/`fclose`/… family is in
@@ -10547,7 +10547,6 @@ impl<'m> Vm<'m> {
             Zval::Array(Rc::new(PhpArray::new())),
         ))))
     }
-
 
 
 
@@ -13596,14 +13595,15 @@ impl<'m> Vm<'m> {
         let n = self.frames.len();
         let mut i = 0usize;
         for k in (1..n).rev() {
+            let Some(ck) = self.trace_caller(k) else { continue };
             let frame = &self.frames[k];
-            let line = self.cur_line(k - 1) as i64;
+            let line = self.cur_line(ck) as i64;
             // The file/line are the *call site* in the caller (frame `k-1`): the
             // file is the caller function's defining file, so a callee invoked
             // across an include/autoload boundary still attributes to the right
             // file (the frame's module is the caller's, not the callee's). An empty
             // file (synthetic stub) falls back to the entry module.
-            let caller_file = &self.frames[k - 1].func.file;
+            let caller_file = &self.frames[ck].func.file;
             let file: &[u8] = if caller_file.is_empty() {
                 &self.module.file
             } else {

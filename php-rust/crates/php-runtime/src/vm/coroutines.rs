@@ -349,8 +349,8 @@ impl<'m> Vm<'m> {
     /// returns, or it throws (GEN-4). Shared by `start`/`resume`. Returns the
     /// value to hand back to the caller (the `Fiber::suspend` value, or NULL on
     /// termination); an exception that escapes the fiber propagates to the caller.
-    pub(super) fn drive_fiber(&mut self, id: u32, obj: &Zval, baseline: usize) -> Result<Zval, PhpError> {
-        self.fiber_stack.push(FiberContext { id, baseline, obj: obj.clone() });
+    pub(super) fn drive_fiber(&mut self, id: u32, obj: &Zval, baseline: usize, pad: usize) -> Result<Zval, PhpError> {
+        self.fiber_stack.push(FiberContext { id, baseline, pad, obj: obj.clone() });
         // `@` is per-execution-context: park the caller's suppression state and
         // run the fiber body under its OWN (restored from its last suspend), so
         // `@$fiber->start()` does not silence diagnostics inside the fiber.
@@ -433,6 +433,9 @@ impl<'m> Vm<'m> {
     fn fiber_leg(&mut self, id: u32, baseline: usize) -> Result<RunExit, PhpError> {
         let Some(st) = self.fibers.get_mut(&id) else { return Ok(RunExit::Returned(Zval::Null)) };
         st.leg = baseline;
+        // The nested drives parked with the fiber count again while it runs, and not while it is parked.
+        let cb_base = self.cb_log.0;
+        self.cb_log.0 += std::mem::take(&mut st.cb);
         let mut stack = match st.stack.take() {
             Some(stack) => stack,
             None => match php_fiber::Stack::new(Self::fiber_entry, u64::from(id)) {
@@ -440,10 +443,16 @@ impl<'m> Vm<'m> {
                 Err(e) => return Err(PhpError::Error(format!("Fiber stack allocation failed: {e}"))),
             },
         };
+        // Flags a nested drive holds up while it runs belong to the context that raised them.
+        let held = (std::mem::take(&mut self.widen_off), std::mem::take(&mut self.host_weak), std::mem::take(&mut self.zpp_off));
         let status = stack.resume(self);
+        (self.widen_off, self.host_weak, self.zpp_off) = held;
+        let nested = self.cb_log.0.saturating_sub(cb_base);
+        self.cb_log.0 = cb_base;
         let Some(st) = self.fibers.get_mut(&id) else { return Ok(RunExit::Returned(Zval::Null)) };
         if status == php_fiber::Status::Suspended {
             st.stack = Some(stack);
+            st.cb = if st.pinned.is_some() { nested } else { 0 };
         }
         st.out.take().unwrap_or(Ok(RunExit::Returned(Zval::Null)))
     }
@@ -452,6 +461,10 @@ impl<'m> Vm<'m> {
     /// comes back here as `RunExit::Suspended` and parks at this level, so the next leg may run at another depth.
     fn fiber_entry(vm: &mut Vm<'m>, susp: php_fiber::Suspender<Vm<'m>>, id: u64) {
         let id = id as u32;
+        match vm.fibers.get_mut(&id) {
+            Some(st) => st.susp = Some(susp),
+            None => return,
+        }
         loop {
             let Some(baseline) = vm.fibers.get(&id).map(|st| st.leg) else { return };
             let outcome = loop {
@@ -473,6 +486,47 @@ impl<'m> Vm<'m> {
             }
             susp.suspend(vm);
         }
+    }
+
+    /// `Fiber::suspend()` reached through a nested drive (a generator body, a builtin's callback, a magic method,
+    /// a destructor): native frames sit between this frame and the fiber's entry, so the fiber's own native stack
+    /// is parked with them — what Zend does everywhere but in tick functions and signal handlers. Returns when the
+    /// fiber is resumed: its frames are back at the same indices and the resume value is on this frame's stack.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fiber_suspend_native(&mut self, id: u32, fb: usize, top: usize, mut args: Vec<Zval>) -> Result<(), PhpError> {
+        let Some(susp) = self.fibers.get(&id).and_then(|st| st.susp) else {
+            return Err(self.fiber_error("Cannot switch fibers in current execution context"));
+        };
+        if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
+            self.materialize_arg_places(top, &mut args, None)?;
+        }
+        let value = args.into_iter().next().map(decay_arg).unwrap_or(Zval::Null);
+        let parked = self.frames.split_off(fb);
+        let st = self.fibers.get_mut(&id).expect("running fiber state");
+        st.parked = parked;
+        st.pinned = Some(fb);
+        st.out = Some(Ok(RunExit::Suspended { value }));
+        let held = (self.widen_off, self.host_weak, self.zpp_off);
+        susp.suspend(self);
+        (self.widen_off, self.host_weak, self.zpp_off) = held;
+        Ok(())
+    }
+
+    /// The frame a trace shows as the caller of frame `i`; `None` when `i` is an inert filler under a pinned fiber.
+    pub(super) fn trace_caller(&self, i: usize) -> Option<usize> {
+        if self.fiber_stack.is_empty() {
+            return Some(i - 1);
+        }
+        let filler = |j: usize| self.fiber_stack.iter().any(|c| (c.pad..c.baseline).contains(&j));
+        if filler(i) {
+            return None;
+        }
+        let mut j = i - 1;
+        while j > 0 && filler(j) {
+            j -= 1;
+        }
+        Some(j)
     }
 
     /// `$fiber->start(...$args)` (GEN-4): invoke the fiber's callable as a fresh
@@ -501,6 +555,9 @@ impl<'m> Vm<'m> {
                 stack: None,
                 leg: 0,
                 out: None,
+                pinned: None,
+                susp: None,
+                cb: 0,
                 suppress: (0, Vec::new(), Vec::new()),
             },
         );
@@ -520,7 +577,7 @@ impl<'m> Vm<'m> {
                     .to_string(),
             ));
         }
-        self.drive_fiber(id, obj, baseline)
+        self.drive_fiber(id, obj, baseline, baseline)
     }
 
     /// `$fiber->resume($value)` (GEN-4): restore the parked segment, deliver
@@ -534,13 +591,27 @@ impl<'m> Vm<'m> {
             return Err(self.fiber_error("Cannot resume a fiber that is not suspended"));
         }
         let value = args.into_iter().next().unwrap_or(Zval::Null);
-        let parked = std::mem::take(&mut self.fibers.get_mut(&id).expect("fiber state").parked);
-        let baseline = self.frames.len();
+        let st = self.fibers.get_mut(&id).expect("fiber state");
+        let parked = std::mem::take(&mut st.parked);
+        let pinned = st.pinned.take();
+        st.status = FiberStatus::Running;
+        // A fiber parked under native frames comes back at the SAME frame indices (those frames hold them): for
+        // the leg, the resumer's frames above that depth step aside, or inert frames fill the gap below it.
+        let depth = self.frames.len();
+        let baseline = pinned.unwrap_or(depth);
+        let aside = if depth > baseline { self.frames.split_off(baseline) } else { Vec::new() };
+        while self.frames.len() < baseline {
+            let filler = Frame::new(&self.module.main, self.module);
+            self.frames.push(filler);
+        }
         self.frames.extend(parked);
         // The suspended `Fiber::suspend(...)` call evaluates to the resume value.
         self.frames.last_mut().expect("restored fiber frame").stack.push(value);
-        self.fibers.get_mut(&id).expect("fiber state").status = FiberStatus::Running;
-        self.drive_fiber(id, obj, baseline)
+        let result = self.drive_fiber(id, obj, baseline, depth.min(baseline));
+        debug_assert_eq!(self.frames.len(), baseline, "a fiber leg leaves the stack at its baseline");
+        self.frames.truncate(depth.min(baseline));
+        self.frames.extend(aside);
+        result
     }
 
     /// Dispatch a `Fiber` instance method (GEN-4), returning the value to leave on

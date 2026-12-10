@@ -1092,3 +1092,15 @@ Preesistente su ogni pin.
   prima, 0 crash; sonde G48→G50 a **0 morsi** e righe uguali all'oracolo invariate (175.337); contro s192 lo
   stesso unico morso nominale dichiarato (`k03_aa_strict`), blocchi a 0, perdite 0. CI del passo 1
   (`deb3c300`): extra 1 (quello ratificato), mancanti 248.
+- **Esito del passo 3 (10/12), pin G51 `820f2649fe754001`.** `Fiber::suspend` da profondità nativa (corpo di
+  generatore, callback di builtin, metodo magico, distruttore) parcheggia lo stack nativo del fiber; alla ripresa
+  i frame tornano agli STESSI indici (i frame del chiamante sopra quella profondità si fanno da parte, sotto si
+  riempie con frame inerti che le tracce saltano). Stato per-contesto salvato al cambio: conteggio delle guide
+  annidate (`cb_log.0`) e i flag tenuti alzati attorno a una guida (`widen_off`, `host_weak`, `zpp_off`); il
+  primo era la causa di una riga diversa nella sonda `k03`, trovata con le sonde prima del pin.
+  `gc_collecting` e `in_error_handler` restano globali (in Zend il gestore è globale; un GC rientrante su un
+  fiber fermo in un distruttore sarebbe insicuro). Verifica: batteria verde (87 gruppi, 16 denti nuovi uguali
+  all'oracolo); corpus locale 3.156/1.109, **0 nuovi falliti, 21 passano in più** (16 `fibers/`, 3 `generators/`,
+  `gh19306`, `gh19326`), crash e timeout gli stessi per nome; sonde G50→G51 a **0 morsi** (+50 righe uguali
+  all'oracolo); contro s192 **0 morsi** (il morso nominale `k03_aa_strict` è chiuso), blocchi a 0, perdite 0.
+  Residuo al passo 4: un fiber mai ripreso non esegue i `finally` alla distruzione.

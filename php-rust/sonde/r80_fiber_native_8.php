@@ -1,0 +1,2 @@
+<?php
+$inner = new Fiber(function () { return array_map(fn($x) => Fiber::suspend("i$x"), [1, 2]); }); $outer = new Fiber(function () use ($inner) { $v = $inner->start(); while (!$inner->isTerminated()) { $v = $inner->resume(Fiber::suspend("o:$v")); } return $inner->getReturn(); }); $v = $outer->start(); while (!$outer->isTerminated()) { echo $v, "\n"; $v = $outer->resume(strtoupper($v)); } echo implode(",", $outer->getReturn()), "\n";

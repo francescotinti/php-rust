@@ -1,0 +1,2 @@
+<?php
+$fs = []; for ($i = 0; $i < 5; $i++) { $fs[$i] = new Fiber(function () use ($i) { $s = 0; foreach ((function () use ($i) { for ($k = 0; $k < 3; $k++) { yield Fiber::suspend("$i.$k"); } })() as $v) { $s += $v; } return $s; }); } $live = []; foreach ($fs as $i => $f) { echo $f->start(), " "; $live[$i] = $f; } $r = 0; while ($live) { foreach ($live as $i => $f) { $o = $f->resume(++$r); if ($f->isTerminated()) { echo "[$i=", $f->getReturn(), "] "; unset($live[$i]); } else { echo $o, " "; } } } echo "\n";
