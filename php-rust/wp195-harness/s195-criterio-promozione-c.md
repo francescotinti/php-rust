@@ -828,3 +828,38 @@ Preesistente su ogni pin.
   è `#3` in Zend, `#1` in phpr: i temporanei muoiono prima); `Closure [ <internal> public method x ]`.
 - **Esito G42** `befef62b8d66e083`: batteria rc 0 (78 binari); sonde contro G41 0 morsi (172.184 → 172.195 uguali
   all'oracolo); contro s192 0 morsi (99.196 → 172.195); blocchi 0, leaks 0. Corpus: si legge alla CI.
+
+- **CI `6798a119`**: extra del corpus da 1 a 0, mancanti 197, zero pass→fail. Criterio della Cura 58 soddisfatto.
+
+### Cura 59 — forma 88: i Fatal di compilazione che Zend dà prima di eseguire
+- **Radice.** phpr non aveva un controllo di compilazione: un sorgente che Zend rifiuta (`class A extends self`,
+  `$this = 1`, `break` fuori da un ciclo, `yield` fuori da una funzione, `return;` con tipo di ritorno, metodo
+  astratto in classe non astratta, modificatori doppi o incompatibili…) veniva eseguito lo stesso, oppure dava un
+  errore diverso a run time. Matrice di partenza: 93 casi su 97 diversi dall'oracolo. Ora
+  `lower/compile_checks.rs` fa una passata sull'AST prima del lowering e rende il primo Fatal nell'ordine di
+  Zend (quelli che Zend lancia dal parser — liste di modificatori — vincono e non portano traccia). In più
+  `eval` e `include` non inghiottono più un Fatal di compilazione dell'unità caricata (`vm/unit_fatal.rs`:
+  prima `eval` rendeva `false` in silenzio e `include` dava «Failed to compile»).
+- **Criterio (scritto prima delle cifre).** I denti `p88_*` uguali all'oracolo (casi rifiutati E casi validi
+  che non devono mordere); dei 63 test del corpus che attendono un Fatal di compilazione ne passano almeno 28
+  (da 0 di questa famiglia); sonde contro G42 a 0 morsi con «equal to oracle» che non scende; batteria verde;
+  alla CI extra del corpus 0, zero pass→fail.
+- **Costo.** Una visita in più dell'AST per ogni unità lowerata (non per le ri-lowerate differite). Si annota,
+  si recupera in fase 2.
+- **Residui dichiarati**: `class static {}` è un errore di sintassi in Zend (qui Fatal «reserved»);
+  `$this .= 1`, `$this++` («unsupported construct» invece dell'Error a run time); «Generator return type must
+  be a supertype of Generator»; il Warning «"continue" targeting switch»; `break (1)` con parentesi
+  («non-constant level», preesistente); `const abstract X`; una concatenazione di 3.000 termini esaurisce lo
+  stack (preesistente, anche su G42); la riga di un `eval(` su più righe (Zend conta la riga di chiusura);
+  un errore del parser dentro `eval` è un `CompileError` catturabile in Zend, qui un Fatal; nel file di un
+  frame `eval` `getFile()` dà `eval()'d code` senza il prefisso `F(n) : ` e il frame si chiama `()` invece di
+  `eval()`. Le altre famiglie dei 63 (contesto di scrittura, `::class` illegale, messaggi del linking di
+  classe, namespace, espressioni costanti) restano per le forme successive.
+- **Emenda in corso d'opera.** Il primo cancello sul binario di sviluppo ha morso 21 righe (`r71_class`,
+  `r71_labels_blocks`): Zend non compila il lato destro di un `0 && …` / `1 || …` costante
+  (`zend_compile_short_circuiting`), quindi lì non dà Fatal; il controllo ora salta quel lato. Il dente vecchio
+  `break_continue_levels` usava un sorgente che Zend rifiuta (`break 2` sotto un solo ciclo): corretto a due cicli.
+- **Esito G43** `b050ccdc9f0d4de5`: batteria rc 0 (79 binari, 160 denti `p88_*`); matrice 155 su 168 uguali
+  all'oracolo (da 4 su 97), il resto sono i residui sopra; 28 dei 63 test del corpus passano; sonde contro G42
+  0 morsi (172.411 → 172.868 uguali all'oracolo); contro s192 0 morsi (99.406 → 172.868); blocchi 0, leaks 0.
+  Corpus: si legge alla CI.

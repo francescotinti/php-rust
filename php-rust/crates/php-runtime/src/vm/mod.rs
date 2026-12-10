@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -388,24 +388,25 @@ pub fn run_source(name: &[u8], source: &[u8]) -> Result<VmOutcome, VmRunError> {
 /// "Uncaught" prefix or "thrown in" tail.
 pub fn compile_fatal_outcome(file: &[u8], message: &str, line: Line) -> VmOutcome {
     let file_s = String::from_utf8_lossy(file);
+    // A leading \x01 marks an error Zend's parser throws: it carries no trace.
+    let (message, trace) = match message.strip_prefix('\u{1}') { Some(m) => (m, ""), None => (message, "Stack trace:\n#0 {main}\n") };
     // Under the web SAPI the fatal renders in html_errors form and feeds the
     // host's stderr log (the response still carries the X-Powered-By header).
     if php_types::sapi::web_request().is_some() {
         let rendered = format!(
-            "<br />\n<b>Fatal error</b>:  {message} in <b>{file_s}</b> on line <b>{line}</b><br />\nStack trace:\n#0 {{main}}\n"
+            "<br />\n<b>Fatal error</b>:  {message} in <b>{file_s}</b> on line <b>{line}</b><br />\n{trace}"
         );
         return VmOutcome {
             rendered: rendered.into_bytes(),
             fatal: Some(PhpError::Error(message.to_string())),
             headers: vec![b"X-Powered-By: PHP/8.5.7".to_vec()],
             error_log: vec![
-                format!("PHP Fatal error:  {message} in {file_s} on line {line}\nStack trace:\n#0 {{main}}").into_bytes(),
+                format!("PHP Fatal error:  {message} in {file_s} on line {line}\n{trace}").trim_end().as_bytes().to_vec(),
             ],
             ..VmOutcome::default()
         };
     }
-    let rendered =
-        format!("\nFatal error: {message} in {file_s} on line {line}\nStack trace:\n#0 {{main}}\n");
+    let rendered = format!("\nFatal error: {message} in {file_s} on line {line}\n{trace}");
     VmOutcome {
         rendered: rendered.into_bytes(),
         fatal: Some(PhpError::Error(message.to_string())),
@@ -2553,7 +2554,6 @@ pub(super) fn census_ctx_hook(out: &mut String) {
         let _ = write!(out, ";{name}@{file}:{line}");
     }
 }
-
 
 
 /// One activation record: the function being run, its instruction pointer, its
@@ -6214,7 +6214,7 @@ impl<'m> Vm<'m> {
         let mut eval_pure = true;
         let program = match self.lower_unit(b"eval()'d code", src, &mut eval_pure)? {
             Ok(p) => p,
-            Err(_) => return Ok(Zval::Bool(false)),
+            Err(crate::LowerError::Fatal { message, line }) => return Err(self.eval_lower_fatal(message, line)), Err(_) => return Ok(Zval::Bool(false)),
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
@@ -7388,7 +7388,7 @@ impl<'m> Vm<'m> {
         #[cfg(feature = "mem-census")]
         let nested_lc_ns = census_nested_lc_pop();
         let program = match lowered? {
-            Ok(p) => p,
+            Ok(p) => p, Err(crate::LowerError::Fatal { message, line }) => return Err(self.unit_lower_fatal(&key, message, line)),
             Err(e) => {
                 log::warn!(target: "phpr::include", "lower failed for {}: {:?}", String::from_utf8_lossy(&key), e);
                 return self.include_compile_failed(&key, mode);

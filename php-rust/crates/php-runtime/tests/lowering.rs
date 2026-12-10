@@ -212,9 +212,13 @@ fn break_continue_levels() {
         StmtKind::Block(inner) => inner[0].kind.clone(),
         other => other.clone(),
     };
-    let p = lower("<?php while (1) { break 2; } while (1) { continue; }");
+    // Two loops deep: Zend refuses 'break 2' under a single loop at compile time.
+    let p = lower("<?php while (1) while (1) { break 2; } while (1) { continue; }");
     match &p.body[0].kind {
-        StmtKind::While { body, .. } => assert_eq!(inner(body), StmtKind::Break(2)),
+        StmtKind::While { body, .. } => match &body[0].kind {
+            StmtKind::While { body, .. } => assert_eq!(inner(body), StmtKind::Break(2)),
+            other => panic!("got {other:?}"),
+        },
         other => panic!("got {other:?}"),
     }
     match &p.body[1].kind {
