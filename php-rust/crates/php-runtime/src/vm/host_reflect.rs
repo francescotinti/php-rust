@@ -315,7 +315,7 @@ impl<'m> super::Vm<'m> {
                     if self.find_method_reflect(cid, b"__call").is_some()
                         || self.find_method_reflect(cid, b"__callStatic").is_some()
                     {
-                        return Ok(Zval::Array(Rc::new(magic_trampoline_descriptor(&mname))));
+                        return Ok(Zval::Array(Rc::new(magic_trampoline_descriptor(&mname, cl.fn_idx != 2))));
                     }
                     return Ok(Zval::Bool(false));
                 };
@@ -1735,15 +1735,45 @@ impl<'m> super::Vm<'m> {
 
 /// The descriptor of a magic-trampoline closure (`Closure::fromCallable` on a
 /// `__call`/`__callStatic`-served name): Zend reports the bare requested name,
-/// zero parameters and no source location (internal-like function).
-fn magic_trampoline_descriptor(name: &[u8]) -> php_types::PhpArray {
+/// the one variadic `mixed ...$arguments` of the trampoline and no source location (internal-like function).
+fn magic_trampoline_descriptor(name: &[u8], variadic: bool) -> php_types::PhpArray {
     let mut d = php_types::PhpArray::new();
     let mut put = |k: &[u8], v: Zval| {
         d.insert(Key::Str(PhpStr::new(k.to_vec())), v);
     };
     put(b"name", Zval::Str(PhpStr::new(name.to_vec())));
     put(b"returnType", Zval::Bool(false));
-    put(b"params", Zval::Array(Rc::new(php_types::PhpArray::new())));
+    let arr = |items: &[(&[u8], Zval)]| {
+        let mut a = php_types::PhpArray::new();
+        for (k, v) in items {
+            a.insert(Key::Str(PhpStr::new(k.to_vec())), v.clone());
+        }
+        Zval::Array(Rc::new(a))
+    };
+    let s = |b: &[u8]| Zval::Str(PhpStr::new(b.to_vec()));
+    let (t, f) = (Zval::Bool(true), Zval::Bool(false));
+    let mixed = arr(&[(b"name", s(b"mixed")), (b"builtin", t.clone()), (b"nullable", t.clone())]);
+    let param = arr(&[
+        (b"name", s(b"arguments")),
+        (b"position", Zval::Long(0)),
+        (b"optional", t.clone()),
+        (b"variadic", t),
+        (b"byref", f.clone()),
+        (b"type", mixed),
+        (b"hasDefault", f.clone()),
+        (b"default", Zval::Null),
+        (b"defaultError", f.clone()),
+        (b"defaultConstant", f.clone()),
+        (b"promoted", f),
+        (b"declClass", s(b"")),
+        (b"declFunc", s(name)),
+    ]);
+    // (only the `f(...)` syntax shows the variadic: `Closure::fromCallable` reports no parameter)
+    let mut params = php_types::PhpArray::new();
+    if variadic {
+        let _ = params.append(param);
+    }
+    put(b"params", Zval::Array(Rc::new(params)));
     put(b"doc", Zval::Bool(false));
     put(b"isGenerator", Zval::Bool(false));
     put(b"byRef", Zval::Bool(false));

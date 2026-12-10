@@ -790,3 +790,23 @@ Preesistente su ogni pin.
   `#[\SensitiveParameter]` nella traccia di una chiamata per nome.
 - **Esito G40** `64ce1ba758720f87`: batteria rc 0 (76 binari); sonde contro G39 0 morsi (170.567 → 170.712 uguali
   all'oracolo); contro s192 0 morsi (98.977 → 170.712); blocchi 0, leaks 0. Corpus: si legge alla CI.
+- **CI `59432ecd`**: extra del corpus da 6 a 2 (`gh20435_2`, `trampoline_closure_named_arguments`), mancanti 196,
+  zero pass→fail. Criterio della Cura 56 soddisfatto.
+
+### Cura 57 — forma 86: i nomi nella traccia di una variadica; i parametri di un trampolino
+- **Radici.** (a) Un argomento con nome raccolto da `...$args` perdeva il nome nella traccia: `f(1, 'x')` invece
+  di `f(1, bar: 'x')`, e in `getTrace()[i]['args']` / `debug_backtrace()` chiave numerica invece del nome
+  (`vm/trace_names.rs`: `BtArgs`, usato dalle tre uscite). (b) La chiusura fatta con `T::m(...)` / `$o->m(...)`
+  su un ricevitore magico rifletteva zero parametri: Zend mostra `mixed ...$arguments`
+  (`Closure::fromCallable` invece zero: distinto dal marchio `fn_idx`).
+- **Criterio (scritto prima delle cifre).** 7 denti `p86_*` uguali all'oracolo; `function_arguments/gh20435_2`
+  passa; sonde contro G40 a 0 morsi con «equal to oracle» che non scende; batteria verde; alla CI extra del corpus
+  da 2 a 1, zero pass→fail.
+- **Costo.** Solo alla cattura di una traccia (un vettore di nomi in più).
+- **Residui dichiarati**: `trampoline_closure_named_arguments` resta fuori per `var_dump` di un oggetto
+  Reflection, che mostra le proprietà interne `__*` del prelude (forma 89, insieme a
+  `Closure [ <internal> public method x ]`); `call_user_func('h', q: 7)` non compila («builtin call with named
+  arguments») e il suo frame `[internal function]` (forma 90); `usort($a = [1], 'h')` è un errore di
+  compilazione invece dell'Error a run time (forma 87).
+- **Esito G41** `f76b86307e213f54`: batteria rc 0 (77 binari); sonde contro G40 0 morsi (170.791 → 171.998 uguali
+  all'oracolo: +1.207 righe di tracce); contro s192 0 morsi (99.018 → 171.998); blocchi 0, leaks 0.

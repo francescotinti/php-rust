@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -10515,7 +10515,7 @@ impl<'m> Vm<'m> {
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(),
                 object,
-                args: if ignore_args { Vec::new() } else { self.current_frame_args(i, true) },
+                args: if ignore_args { Default::default() } else { self.frame_args_named(i) },
                 is_eval: f.eval_origin().is_some(),
             });
         }
@@ -13641,7 +13641,7 @@ impl<'m> Vm<'m> {
             }
             // PHP renders each frame's call arguments inline (`f(42, 'x')`),
             // scalars literal and strings quoted/truncated (`format_bt_arg`).
-            let frame_args = self.current_frame_args(k, true);
+            let frame_args = self.frame_args_named(k);
             // An include/require unit frame renders as its construct keyword
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {
@@ -13650,8 +13650,7 @@ impl<'m> Vm<'m> {
             };
             s.extend_from_slice(fname);
             s.push(b'(');
-            let joined =
-                frame_args.iter().map(format_bt_arg).collect::<Vec<_>>().join(", ");
+            let joined = frame_args.joined();
             s.extend_from_slice(joined.as_bytes());
             s.extend_from_slice(b")\n");
 
@@ -13669,10 +13668,7 @@ impl<'m> Vm<'m> {
                 let ty: &[u8] = if is_static { b"::" } else { b"->" };
                 fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(ty.to_vec())));
             }
-            let mut argsarr = PhpArray::new();
-            for a in frame_args {
-                let _ = argsarr.append(a);
-            }
+            let argsarr = frame_args.into_array();
             fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(argsarr)));
             let _ = arr.append(Zval::Array(Rc::new(fr)));
             i += 1;
@@ -15438,7 +15434,7 @@ struct BtFrame {
     class: Option<php_types::ZStr>,
     is_static: bool,
     object: Option<Zval>,
-    args: Vec<Zval>,
+    args: trace_names::BtArgs,
     /// True for an `eval()` unit's frame: rendered with no `args` in the array form.
     is_eval: bool,
 }

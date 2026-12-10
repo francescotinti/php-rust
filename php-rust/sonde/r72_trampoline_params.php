@@ -1,0 +1,2 @@
+<?php
+class T { public function __call($n, $a) { var_dump($n, $a); } public static function __callStatic($n, $a) { var_dump($n, $a); } } $r = new ReflectionFunction(T::fail(...)); $p = $r->getParameters()[0]; var_dump(count($r->getParameters()), $p->isVariadic(), $p->getType()->getName(), $p->getPosition(), $p->isOptional(), $p->allowsNull(), $p->isPassedByReference(), $p->isDefaultValueAvailable(), $r->getNumberOfParameters(), $r->getNumberOfRequiredParameters(), $r->getName(), $r->isVariadic(), $p->name, (string)$p);

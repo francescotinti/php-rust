@@ -4433,10 +4433,7 @@ impl<'m> super::Vm<'m> {
                 // PHP's `eval` frame carries no `args` entry; IGNORE_ARGS omette
                 // la chiave per intero (semantica 8.5.7).
                 if !bt.is_eval && !ignore_args {
-                    let mut argsarr = PhpArray::new();
-                    for a in bt.args {
-                        let _ = argsarr.append(a);
-                    }
+                    let argsarr = bt.args.into_array();
                     e.insert(k.k_args.clone(), Zval::Array(Rc::new(argsarr)));
                 }
                 let _ = outer.append(Zval::Array(Rc::new(e)));
@@ -4458,12 +4455,7 @@ impl<'m> super::Vm<'m> {
                 ),
                 None => String::from_utf8_lossy(bt.function.as_bytes()).into_owned(),
             };
-            let argstr = bt
-                .args
-                .iter()
-                .map(format_bt_arg)
-                .collect::<Vec<_>>()
-                .join(", ");
+            let argstr = bt.args.joined();
             s.push_str(&format!("#{n} {file}({}): {callee}({argstr})\n", bt.line));
         }
         // Flush pending diagnostics first so the trace lands in output order, then
