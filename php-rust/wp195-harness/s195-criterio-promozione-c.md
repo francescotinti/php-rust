@@ -810,3 +810,21 @@ Preesistente su ogni pin.
   compilazione invece dell'Error a run time (forma 87).
 - **Esito G41** `f76b86307e213f54`: batteria rc 0 (77 binari); sonde contro G40 0 morsi (170.791 → 171.998 uguali
   all'oracolo: +1.207 righe di tracce); contro s192 0 morsi (99.018 → 171.998); blocchi 0, leaks 0.
+- **CI `3438382b`**: extra del corpus da 2 a 1 (`trampoline_closure_named_arguments`), mancanti 197, zero
+  pass→fail. Criterio della Cura 57 soddisfatto.
+
+### Cura 58 — forma 87: i dump di un oggetto Reflection non mostrano lo stato del prelude
+- **Radice.** Le classi Reflection vivono nel prelude PHP e tengono ciò che riflettono in proprietà `__…`
+  (`ReflectionReference` in `id`): `var_dump`, `print_r` e `var_export` le mostravano
+  (`object(ReflectionParameter)#4 (13)` invece di `(1)`). Ora `reflection_hidden` in `php-builtins/src/var.rs`
+  le toglie dalle tre uscite, come già `pdo_hidden_prop` per PDO.
+- **Criterio (scritto prima delle cifre).** I denti `p87_*` uguali all'oracolo;
+  `magic_methods/trampoline_closure_named_arguments` passa; sonde contro G41 a 0 morsi con «equal to oracle» che
+  non scende; batteria verde; alla CI extra del corpus da 1 a 0, zero pass→fail.
+- **Costo.** Un confronto di prefisso sul nome della classe per ogni proprietà stampata da un dump.
+- **Residui dichiarati**: `(array)`, `get_object_vars`, `json_encode` e `foreach` su un oggetto Reflection
+  mostrano ancora le proprietà interne; una sottoclasse utente di una classe Reflection le mostra nei dump; il
+  numero d'oggetto dopo una catena di temporanei (`(new ReflectionFunction('f'))->getParameters()[0]->getType()`
+  è `#3` in Zend, `#1` in phpr: i temporanei muoiono prima); `Closure [ <internal> public method x ]`.
+- **Esito G42** `befef62b8d66e083`: batteria rc 0 (78 binari); sonde contro G41 0 morsi (172.184 → 172.195 uguali
+  all'oracolo); contro s192 0 morsi (99.196 → 172.195); blocchi 0, leaks 0. Corpus: si legge alla CI.

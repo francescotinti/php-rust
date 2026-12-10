@@ -23,6 +23,12 @@ pub(crate) fn pdo_hidden_prop(key: &[u8]) -> bool {
         || key.starts_with(b"\0PDOStatement\0__")
         || key.starts_with(b"\0PDORow\0__")
 }
+/// ext/reflection's classes are C structs too: the prelude keeps what they reflect in `__…` properties (and
+/// `ReflectionReference` in `id`), which no dump shows — Zend prints only `name` / `class` (S-195 p.87).
+pub(crate) fn reflection_hidden(class: &[u8], key: &[u8]) -> bool {
+    let bare = key.rsplit(|&c| c == 0).next().unwrap_or(key);
+    class.starts_with(b"Reflection") && (bare.starts_with(b"__") || (class == b"ReflectionReference" && bare == b"id"))
+}
 /// Whether a reference element points back into a container currently being
 /// dumped — the case Zend prints as a bare `*RECURSION*` (no `&` prefix:
 /// var.c emits it via PUTS, bypassing the COMMON reference marker).
@@ -348,11 +354,11 @@ pub(crate) fn dump(
             let count = obj
                 .props
                 .iter()
-                .filter(|(k, v)| !matches!(v, Zval::Undef) && !pdo_hidden_prop(k))
+                .filter(|(k, v)| !matches!(v, Zval::Undef) && !pdo_hidden_prop(k) && !reflection_hidden(obj.class_name.as_bytes(), k))
                 .count();
             out.extend_from_slice(format!(")#{} ({}) {{\n", obj.id, count).as_bytes());
             for (k, val) in obj.props.iter() {
-                if pdo_hidden_prop(k) {
+                if pdo_hidden_prop(k) || reflection_hidden(obj.class_name.as_bytes(), k) {
                     continue;
                 }
                 let (disp, vis) = php_types::unmangle_prop_key(k, &obj.info);
@@ -538,6 +544,9 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
             // An opaque handle class (GdImage) exports none at all.
             if !php_types::is_opaque_handle_class(obj.class_name.as_bytes()) {
                 for (k, val) in obj.props.iter() {
+                    if reflection_hidden(obj.class_name.as_bytes(), k) {
+                        continue;
+                    }
                     let (disp, _) = php_types::unmangle_prop_key(k, &obj.info);
                     spaces(out, level + 2);
                     export_str(out, disp);
@@ -720,7 +729,7 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
                 out.push(b'\n');
             }
             for (k, val) in obj.props.iter().filter(|_| dbg.is_none()) {
-                if pdo_hidden_prop(k) || opaque {
+                if pdo_hidden_prop(k) || opaque || reflection_hidden(obj.class_name.as_bytes(), k) {
                     continue;
                 }
                 let (disp, vis) = php_types::unmangle_prop_key(k, &obj.info);
