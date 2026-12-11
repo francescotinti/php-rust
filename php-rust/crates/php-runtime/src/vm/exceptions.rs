@@ -434,9 +434,11 @@ impl<'m> Vm<'m> {
         // is absent or can't be instantiated, the original error propagates.
         // `Exit`, a hard fatal, and a thrown non-object stay uncatchable.
         let obj = match &e {
-            PhpError::Thrown(v) if matches!(v, Zval::Object(_)) => v.clone(),
+            PhpError::Thrown(v) if matches!(v, Zval::Object(_)) => self.premade_only(v),
             PhpError::Exit(_) | PhpError::FatalAt { .. } | PhpError::Thrown(_) => return Some(e),
-            engine => {
+            // S-195 p.96: the Throwable of an engine error is made ONCE, where it is raised — by the internal function that
+            // failed, or by the unwind of a nested loop, whose stash is taken back here (made again, it lost those frames).
+            engine => if let Some(pre) = self.premade(engine) { pre } else {
                 let name = engine.class_name().to_ascii_lowercase();
                 let msg = engine.message().to_owned();
                 // An argument/return TypeError overrides its file/line with the
@@ -594,6 +596,9 @@ impl<'m> Vm<'m> {
             if !self.gen_dying.is_empty() { let _ = self.gen_reap(); }
             self.sweep_at_landing(Vec::new(), from);
         }
+        // The frame of an eval/include BORROWS the `$this` of the frame that runs it, which stands below and notes it at its
+        // own death: noted here, it was a candidate of an earlier landing and that one's sweep passed it by (S-195 p.96).
+        if dead.bridge_caller().is_some() { dead.this = None; }
         self.gc_note_frame(&mut dead);
         self.recycle_frame(dead);
         // What only the dead frame held is destroyed NOW, frame by frame, as Zend does while it unwinds — before the
@@ -654,6 +659,14 @@ impl<'m> Vm<'m> {
     /// Like [`Self::synthesize_throwable`] but with an explicit `(file, line)`
     /// override for `getFile()`/`getLine()` — used by an argument/return TypeError,
     /// whose throwable reports the callee's *definition* site, not the faulting op.
+    /// Where a Throwable made now is located: the running frame — or, when that is a function of the prelude (it stands
+    /// for an internal one, which has no file), the nearest frame that is not, as Zend does (S-195 p.96).
+    pub(super) fn throwable_site(&self) -> (Vec<u8>, u32) {
+        let mut k = self.frames.len() - 1;
+        while k > 0 && self.frames[k].func.file.as_ref() == b"prelude" { k -= 1; }
+        (self.frame_file(k).to_vec(), self.cur_line(k))
+    }
+
     pub(super) fn synthesize_throwable_at(
         &mut self,
         cid: ClassId,
@@ -669,10 +682,7 @@ impl<'m> Vm<'m> {
         // first two (the definition site of a type error).
         let (file, line) = match loc {
             Some((f, l)) => (f, l),
-            None => {
-                let top = self.frames.len() - 1;
-                (self.frame_file(top).to_vec(), self.cur_line(top))
-            }
+            None => self.throwable_site(),
         };
         let (trace, trace_string) = self.capture_trace();
         if let Zval::Object(o) = &value {

@@ -3,7 +3,7 @@
 //! (`zend_fetch_debug_backtrace`). The VM has no frame for a native call, so each one that may re-enter PHP leaves a
 //! mark here while it runs; the two trace builders interleave the marks with the frames.
 
-use super::{trace_names::BtArgs, BtFrame, Slot, Vm};
+use super::{trace_names::BtArgs, BtFrame, PhpError, Slot, Vm};
 use php_types::{Key, PhpArray, PhpStr, Zval};
 use std::rc::Rc;
 
@@ -54,6 +54,107 @@ impl<'m> Vm<'m> {
         at
     }
 
+    /// Leave a native call. One that throws of its own is a frame of the trace: its engine error becomes the Throwable
+    /// here, while the mark still stands (`unwind` would only make it once the mark is gone).
+    #[inline]
+    pub(super) fn native_leave<T>(&mut self, at: usize, r: Result<T, PhpError>) -> Result<T, PhpError> {
+        let r = match r {
+            Err(e) if self.native_calls.len() > at => Err(self.native_failed(at, e)),
+            r => r,
+        };
+        self.native_calls.truncate(at);
+        r
+    }
+
+    /// The arguments of a host builtin are refused: a frame of the trace like any other failure of its own.
+    pub(super) fn zpp_native(&mut self, top: usize, name: &[u8], args: &mut [Zval]) -> Result<(), PhpError> {
+        match self.zpp(top, name, args) {
+            Err(e) => Err(self.builtin_thrown(name, args, e)),
+            ok => ok,
+        }
+    }
+
+    /// The native call marked at `at` failed. `get_class` with at most one argument is an opcode in Zend: no frame.
+    #[cold]
+    #[inline(never)]
+    fn native_failed(&mut self, at: usize, e: PhpError) -> PhpError {
+        if matches!(&self.native_calls[at], NativeCall { name: NativeName::Host(n), args, .. } if &n[..] == b"get_class" && args.len() <= 1) {
+            return e;
+        }
+        self.native_thrown(e)
+    }
+
+    /// The Throwable of an engine error, made now (the resolution of `unwind`) and left in the stash `unwind` takes it
+    /// from: the error itself travels on unchanged. One already made deeper (under a callback) stays.
+    #[cold]
+    #[inline(never)]
+    fn native_thrown(&mut self, e: PhpError) -> PhpError {
+        if matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) {
+            return e;
+        }
+        self.uncaught_throwable = self.premade(&e).or_else(|| {
+            let loc = e.loc_override().map(|(f, l)| (f.to_vec(), l));
+            let cid = self.class_index.get(e.class_name().to_ascii_lowercase().as_bytes()).copied()?;
+            self.synthesize_throwable_at(cid, &e.message().to_owned(), loc).ok()
+        });
+        e
+    }
+
+    /// The stashed Throwable, if it is the one of engine error `e` (its class, its message); any other is stale — its
+    /// error was dropped on the way — and is forgotten.
+    pub(super) fn premade(&mut self, e: &PhpError) -> Option<Zval> {
+        let pre = self.uncaught_throwable.take()?;
+        let msg = e.message();
+        let msg = php_types::anon_scrub(msg).unwrap_or_else(|| msg.to_owned());
+        let same = match &pre {
+            Zval::Object(o) => {
+                let o = o.borrow();
+                o.class_name.as_bytes().eq_ignore_ascii_case(e.class_name().as_bytes())
+                    && matches!(o.props.get(b"message"), Some(Zval::Str(s)) if s.as_bytes() == msg.as_bytes())
+            }
+            _ => false,
+        };
+        if !same {
+            self.gc_note(&pre);
+        }
+        same.then_some(pre)
+    }
+
+    /// Throwable `v` is in flight: a stash that is not `v` is stale. Returns `v`.
+    pub(super) fn premade_only(&mut self, v: &Zval) -> Zval {
+        if let (Some(Zval::Object(s)), Zval::Object(o)) = (&self.uncaught_throwable, v) {
+            if !Rc::ptr_eq(s, o) {
+                let stale = self.uncaught_throwable.take();
+                stale.iter().for_each(|s| self.gc_note(s));
+            }
+        }
+        v.clone()
+    }
+
+    /// A compiled call of a registry builtin failed. The functions Zend compiles into an opcode of their own
+    /// (`zend_try_compile_special_func_ex`, at that arity) are no call there, hence no frame.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn builtin_failed(&mut self, name: &[u8], args: &[Zval], e: PhpError) -> PhpError {
+        const OPCODES: [(&[u8], usize); 6] = [(b"strlen", 1), (b"count", 1), (b"sizeof", 1), (b"get_class", 1), (b"array_key_exists", 2), (b"strval", 1)];
+        if OPCODES.iter().any(|(n, argc)| *argc == args.len() && name.eq_ignore_ascii_case(n)) {
+            return e;
+        }
+        self.builtin_thrown(name, args, e)
+    }
+
+    /// A registry builtin failed: it has no mark while it runs (it never re-enters PHP), so it gets one for the time
+    /// its error becomes a Throwable.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn builtin_thrown(&mut self, name: &[u8], args: &[Zval], e: PhpError) -> PhpError {
+        let at = self.native_calls.len();
+        self.native_calls.push(NativeCall { depth: self.frames.len(), name: NativeName::Host(Rc::from(name)), args: args.to_vec() });
+        let e = self.native_thrown(e);
+        self.native_calls.truncate(at);
+        e
+    }
+
     /// The frame whose line is the call site of mark `m`; `None` when the caller is the prelude (machinery Zend has
     /// no frame for) or an inert filler.
     fn native_caller(&self, m: &NativeCall) -> Option<usize> {
@@ -66,11 +167,15 @@ impl<'m> Vm<'m> {
         self.native_calls.iter().any(|m| m.depth == k && self.native_caller(m).is_some())
     }
 
-    /// The marks frame `k` is running (innermost first), each with its call-site frame. `skip` leaves out the ones
-    /// at that depth: the running `debug_backtrace()` itself.
-    fn natives_of(&self, k: usize, skip: usize) -> Vec<(&NativeCall, usize)> {
+    /// The marks frame `k` is running (innermost first), each with its call-site frame — `None` when another internal
+    /// function called it (`array_map('strlen', …)`: `[internal function]`). `skip` leaves out the ones at that
+    /// depth: the running `debug_backtrace()` itself.
+    fn natives_of(&self, k: usize, skip: usize) -> Vec<(&NativeCall, Option<usize>)> {
         let marks = self.native_calls.iter().rev().filter(|m| m.depth == k + 1 && m.depth != skip);
-        marks.filter_map(|m| self.native_caller(m).map(|site| (m, site))).collect()
+        let mut shown: Vec<_> = marks.filter_map(|m| self.native_caller(m).map(|site| (m, Some(site)))).collect();
+        let outer = shown.len().saturating_sub(1);
+        shown[..outer].iter_mut().for_each(|s| s.1 = None);
+        shown
     }
 
     /// `debug_backtrace()`: the entries of the internal functions frame `k` is running.
@@ -85,10 +190,10 @@ impl<'m> Vm<'m> {
             };
             out.push(BtFrame {
                 function,
-                file: PhpStr::new(&self.frames[site].module.file[..]),
-                line: self.cur_line(site),
+                file: PhpStr::new(site.map_or(&b""[..], |s| &self.frames[s].module.file[..])),
+                line: site.map_or(0, |s| self.cur_line(s)),
                 class,
-                is_static: false, internal: false,
+                is_static: false, internal: site.is_none(),
                 object: None,
                 args: if ignore_args { Default::default() } else { BtArgs::plain(m.args.clone()) },
                 is_eval: false,
@@ -99,17 +204,23 @@ impl<'m> Vm<'m> {
     /// A Throwable's trace: the lines and the entries of the internal functions frame `k` is running.
     pub(super) fn native_trace(&self, k: usize, i: &mut usize, s: &mut Vec<u8>, arr: &mut PhpArray) {
         for (m, site) in self.natives_of(k, usize::MAX) {
-            let caller_file = &self.frames[site].func.file;
-            let file: &[u8] = if caller_file.is_empty() { &self.module.file } else { caller_file };
-            let line = self.cur_line(site) as i64;
+            let at = site.map(|s| {
+                let caller_file = &self.frames[s].func.file;
+                (if caller_file.is_empty() { &self.module.file[..] } else { &caller_file[..] }, self.cur_line(s) as i64)
+            });
             let args = BtArgs::plain(m.args.clone());
             let (class, function): (Option<&[u8]>, &[u8]) = match &m.name {
                 NativeName::Host(n) => (None, &n[..]),
                 NativeName::Method(c, f) => (Some(c), f),
             };
             s.extend_from_slice(format!("#{i} ").as_bytes());
-            s.extend_from_slice(file);
-            s.extend_from_slice(format!("({line}): ").as_bytes());
+            match at {
+                Some((file, line)) => {
+                    s.extend_from_slice(file);
+                    s.extend_from_slice(format!("({line}): ").as_bytes());
+                }
+                None => s.extend_from_slice(b"[internal function]: "),
+            }
             if let Some(c) = class {
                 s.extend_from_slice(c);
                 s.extend_from_slice(b"->");
@@ -117,8 +228,10 @@ impl<'m> Vm<'m> {
             s.extend_from_slice(function);
             s.extend_from_slice(format!("({})\n", args.joined()).as_bytes());
             let mut fr = PhpArray::new();
-            fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file.to_vec())));
-            fr.insert(Key::from_bytes(b"line"), Zval::Long(line));
+            if let Some((file, line)) = at {
+                fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file.to_vec())));
+                fr.insert(Key::from_bytes(b"line"), Zval::Long(line));
+            }
             fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(function.to_vec())));
             if let Some(c) = class {
                 fr.insert(Key::from_bytes(b"class"), Zval::Str(PhpStr::new(c.to_vec())));

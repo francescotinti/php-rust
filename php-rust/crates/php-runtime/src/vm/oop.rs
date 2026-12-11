@@ -1399,8 +1399,7 @@ impl<'m> Vm<'m> {
             let args = decay_args(args);
             let at = self.native_method(b"Generator", method, &args);
             let result = self.generator_method(gs, method, args);
-            self.native_calls.truncate(at);
-            let result = result?;
+            let result = self.native_leave(at, result)?;
             let result =
                 if deref && matches!(result, Zval::Ref(_)) { result.deref_clone() } else { result };
             self.frames[top].stack.push(result);
@@ -1415,8 +1414,7 @@ impl<'m> Vm<'m> {
                 let args = decay_args(args);
                 let at = self.native_method(b"Fiber", method, &args);
                 let result = self.fiber_method(&this, method, args);
-                self.native_calls.truncate(at);
-                let result = result?;
+                let result = self.native_leave(at, result)?;
                 let result =
                     if deref && matches!(result, Zval::Ref(_)) { result.deref_clone() } else { result };
                 self.frames[top].stack.push(result);

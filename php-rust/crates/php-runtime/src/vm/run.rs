@@ -3956,13 +3956,13 @@ impl<'m> super::Vm<'m> {
                     if !named.is_empty() {
                         args = self.spread_named_layout(&name, args, named)?; // S-195: laid out from the stub table (vm/zpp)
                     }
-                    self.zpp(top, &name, &mut args)?;
+                    self.zpp_native(top, &name, &mut args)?;
                     let result = match f {
                         Some(f) => {
                             let line = self.cur_line(top);
                             self.run_value_builtin(f, &args, line)?
                         }
-                        None => { let at = self.native_enter(name, &args, None); let r = self.dispatch_host_builtin(&name, args); self.native_calls.truncate(at); r? }
+                        None => { let at = self.native_enter(name, &args, None); let r = self.dispatch_host_builtin(&name, args); self.native_leave(at, r)? }
                     };
                     let top = self.frames.len() - 1;
                     self.frames[top].stack.push(result);
@@ -4004,7 +4004,7 @@ impl<'m> super::Vm<'m> {
                             *slot = self.frames[top].stack.pop().expect("host builtin args");
                         }
                         self.flush_diags(line)?;
-                        self.zpp(top, &name, &mut buf[..n])?;
+                        self.zpp_native(top, &name, &mut buf[..n])?;
                         let at = self.native_enter(name, &buf[..n], None);
                         let r = match self.dispatch_host_builtin_slice(&name, &mut buf[..n]) {
                             Some(result) => result,
@@ -4014,11 +4014,11 @@ impl<'m> super::Vm<'m> {
                                 self.dispatch_host_builtin(&name, args)
                             }
                         };
-                        self.native_calls.truncate(at); r?
+                        self.native_leave(at, r)?
                     } else {
                         let mut args = self.pop_keys(top, *argc);
-                        self.flush_diags(line)?; self.zpp(top, &name, &mut args)?;
-                        let at = self.native_enter(name, &args, None); let r = self.dispatch_host_builtin(&name, args); self.native_calls.truncate(at); r?
+                        self.flush_diags(line)?; self.zpp_native(top, &name, &mut args)?;
+                        let at = self.native_enter(name, &args, None); let r = self.dispatch_host_builtin(&name, args); self.native_leave(at, r)?
                     };
                     self.flush_diags(line)?;
                     // `pcntl_async_signals(true)`: host-builtin returns are the
@@ -4037,7 +4037,7 @@ impl<'m> super::Vm<'m> {
                     // array argument lives in `slot` of the caller frame and is
                     // written back in place; the callback may run a nested `run_loop`.
                     let rest = self.pop_keys(top, *argc);
-                    let at = self.native_enter(name, &rest, Some(*slot)); let result = self.dispatch_host_builtin_ref(&name, *slot, rest); self.native_calls.truncate(at); let result = result?;
+                    let at = self.native_enter(name, &rest, Some(*slot)); let result = self.dispatch_host_builtin_ref(&name, *slot, rest); let result = self.native_leave(at, result)?;
                     let top = self.frames.len() - 1;
                     self.frames[top].stack.push(result);
                 }
@@ -4065,7 +4065,7 @@ impl<'m> super::Vm<'m> {
                     // connect Warning renders at the call, not the next statement.
                     let line = self.cur_line(top);
                     self.flush_diags(line)?;
-                    self.zpp(top, &name, &mut args)?;
+                    self.zpp_native(top, &name, &mut args)?;
                     let (result, out_val, out_val2) =
                         self.dispatch_host_builtin_out(&name, args, *out_index as usize)?;
                     self.flush_diags(line)?;

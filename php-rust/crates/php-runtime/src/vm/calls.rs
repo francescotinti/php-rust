@@ -1489,7 +1489,7 @@ impl<'m> Vm<'m> {
             let top = self.frames.len() - 1;
             self.materialize_arg_places(top, &mut args, None)?;
         }
-        self.zpp(self.frames.len() - 1, name, &mut args)?;
+        if let Err(e) = self.zpp(self.frames.len() - 1, name, &mut args) { return Err(self.builtin_thrown(name, &args, e)); }
         match self.registry.get(name) {
             Some(Builtin::Value(f)) => {
                 let f = *f;
@@ -1503,7 +1503,7 @@ impl<'m> Vm<'m> {
                     self.stringify_args = self.compute_stringify(&args, true)?;
                 }
                 let line = self.cur_line(self.frames.len() - 1);
-                let result = self.run_value_builtin(f, &args, line)?;
+                let result = match self.run_value_builtin(f, &args, line) { Ok(r) => r, Err(e) => return Err(self.builtin_thrown(name, &args, e)) };
                 let top = self.frames.len() - 1;
                 self.frames[top].stack.push(result);
                 Ok(())
@@ -1520,7 +1520,8 @@ impl<'m> Vm<'m> {
                 // the namespaced-fallback path. Arguments are by value, exactly as the
                 // compiled `Op::CallHostBuiltin` path passes them.
                 if let Some(canon) = host_builtin_canonical(name) {
-                    let result = self.dispatch_host_builtin(canon, args)?;
+                    let at = self.native_enter(&Rc::from(canon), &args, None); // S-195 p.96: reached by NAME, a frame of the trace all the same
+                    let r = self.dispatch_host_builtin(canon, args); let result = self.native_leave(at, r)?;
                     let top = self.frames.len() - 1;
                     self.frames[top].stack.push(result);
                     return Ok(());

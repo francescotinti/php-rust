@@ -13553,12 +13553,12 @@ impl<'m> Vm<'m> {
         if !self.instance_of(cid, throwable_id) {
             return;
         }
-        let top = self.frames.len() - 1;
-        let line = self.cur_line(top);
         // The throwable's file is the defining file of the function where it was
         // constructed (`new` site), not the entry module — so `getFile()` and the
-        // uncaught "in F:L" report the right file across includes.
-        let file = self.frame_file(top).to_vec();
+        // uncaught "in F:L" report the right file across includes. Born inside a
+        // function of the prelude (it stands for an internal one), it is located
+        // at the nearest frame that is not, as Zend does (S-195 p.96).
+        let (file, line) = self.throwable_site();
         let (trace, trace_string) = self.capture_trace();
         let mut b = o.borrow_mut();
         b.props.set(b"line", Zval::Long(line as i64));

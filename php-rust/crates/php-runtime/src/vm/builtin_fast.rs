@@ -165,8 +165,24 @@ impl<'m> Vm<'m> {
     /// three, the two hand-over maps lent in place (empty by invariant), the
     /// source line computed only if the epilogue needs it. Everything else
     /// goes through `value_builtin_call`, unchanged.
-    #[inline(never)]
+    /// S-195 p.96: a builtin that fails is a frame of its error's trace (`builtin_thrown`, out of line).
+    #[inline(always)]
     pub(super) fn value_builtin_fast(
+        &mut self,
+        top: usize,
+        f: crate::builtin::BuiltinFn,
+        fl: u8,
+        name: &[u8],
+        args: &mut [super::Zval],
+    ) -> Result<super::Zval, super::PhpError> {
+        match self.value_builtin_run(top, f, fl, name, args) {
+            Err(e) => Err(self.builtin_failed(name, args, e)),
+            ok => ok,
+        }
+    }
+
+    #[inline(never)]
+    fn value_builtin_run(
         &mut self,
         top: usize,
         f: crate::builtin::BuiltinFn,

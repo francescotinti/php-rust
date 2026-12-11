@@ -1205,3 +1205,45 @@ Preesistente su ogni pin.
   saltati perché legge «Call to undefined function» come funzione mancante). Batteria 91 gruppi verdi. Cancello
   contro G55: 176.142 → 176.214 righe uguali all'oracolo, **0 morsi**; contro s192: 0 morsi (chiusi i due nominali
   di `r31g`), blocchi 0, perdite 0.
+
+## Cura 65, stadio 2 — il builtin che lancia di suo e l'errore che attraversa un ciclo annidato: mappa PRIMA (11/12)
+
+- **Difetto 1.** `array_chunk([1], 0)`, `strlen()`, `random_int(5, 1)`: in Zend il builtin è il frame #0 della
+  traccia del suo errore; da noi manca (la traccia nasce in `unwind`, quando il builtin non c'è più).
+- **Difetto 2 (più grave, scoperto mappando).** Un errore del motore nato dentro una callback
+  (`array_map(fn() => 1 % 0, …)`) e catturato FUORI dal builtin perde tutti i frame interni: il ciclo annidato lo
+  restituisce come errore grezzo e l'`unwind` esterno ne sintetizza un secondo Throwable dai soli frame esterni.
+  Non catturato era giusto solo grazie allo stash `uncaught_throwable`.
+- **Cura.** (A) `unwind` al pavimento di un ciclo ANNIDATO (`floor > 0`) restituisce `Thrown(obj)`: il
+  Throwable si fa una volta sola, dove l'errore nasce (principio di Zend). Il livello zero resta com'è. (B) Al
+  ritorno di un nativo con marca (`native_leave`) e di un builtin di registro fallito (`builtin_thrown`, fuori
+  linea, marca solo sul ramo d'errore) l'errore del motore diventa Throwable mentre la marca è viva.
+- **Impatti attesi.** Chi, dopo una chiamata annidata, riconosce l'errore dalla VARIANTE (`Err(PhpError::TypeError)`
+  …) non la vede più: la rete è batteria + corpus + cancello; ogni morso si legge contro l'oracolo. Tracce: più
+  frame ovunque un builtin lancia (morsi nominali attesi su sonde e denti con tracce). Costo: un ramo in più sul
+  ritorno dei builtin di registro (il confronto c'era già nel `?`), da misurare in fase 2.
+- **Criterio.** Sonde nuove uguali all'oracolo; corpus 0 nuovi falliti; 0 morsi non dichiarati; batteria verde.
+- **Correzione del disegno durante la cura (11/12).** Restituire `Thrown(obj)` cambiava la VARIANTE dell'errore al
+  livello più alto (`RunOutcome.fatal`), letta da 36 test Rust della batteria (e da chi ospita il motore): contratto
+  da non toccare. Disegno finale: l'errore viaggia invariato; il Throwable fatto sul posto resta nello stash che
+  già esisteva (`uncaught_throwable`) e `unwind` lo riprende se è quello di quell'errore (classe e messaggio),
+  altrimenti lo scarta come stantio. Nessun test modificato, nessun campo nuovo nella VM.
+- **Eccezioni di Zend rispettate.** Le funzioni compilate in un opcode proprio (`zend_try_compile_special_func_ex`:
+  `strlen/1`, `count|sizeof/1`, `get_class/≤1`, `array_key_exists/2`, `strval/1`) non hanno frame quando la
+  chiamata è compilata; chiamate per NOME (`array_map('strlen', …)`) lo hanno, con sito `[internal function]`.
+- **Due radici scoperte dal cancello G57→G58 (126 morsi, pin G58 `0c8f9e9cb45b99a8` SCARTATO), curate nello stesso passo.**
+  (1) Un Throwable nato dentro una funzione del preludio portava file/riga del preludio: era sbagliato da sempre
+  nella forma diretta (`hash_init(1)` → `prelude:19`) e giusto solo per caso sotto un ciclo annidato, dove veniva
+  rifatto più in alto. Ora il sito è il frame non-preludio più vicino (`throwable_site`, usato da
+  `synthesize_throwable_at` e da `stamp_throwable_location`), come Zend per le funzioni interne.
+  (2) Il frame di un `eval`/`include` annotava alla propria morte il `$this` preso in prestito dal frame che lo
+  esegue: l'oggetto diventava candidato di un atterraggio precedente e lo sweep di quello successivo lo saltava
+  (distruttore dopo la prima istruzione del `catch`). Il prestito non si annota più (`kill_unwound`); cura anche
+  il caso `throw` dentro `eval`, sbagliato già su G57.
+- **Esito (11/12).** Pin G59 `0d6a1262e526d1cf`: batteria 92 gruppi verde (nessun test modificato), dente LOC verde,
+  corpus Zend locale 3.202 pass (4 test passano a verde, 0 pass→fail), cancello sonde G57→G59 **0 morsi**, righe
+  uguali all'oracle 176.260 → 177.141 (+881). Denti: `php-cli/tests/native_thrown.rs` (18), sonde `r87_native_thrown_0..17`.
+  Costo non misurato (fase 2): clone degli argomenti nei segni, ramo in più al ritorno dei builtin.
+- **Dichiarato, non curato qui:** il frame di `eval` nella traccia (`eval()` senza classe; nome file composito
+  `… : eval()'d code` in `getFile()`); `call_user_func_array` con nome sconosciuto verso una funzione del preludio
+  (`hash_update`: messaggio «Unknown named parameter» mancante).
