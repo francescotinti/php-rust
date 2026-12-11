@@ -5963,7 +5963,7 @@ impl<'m> super::Vm<'m> {
                     // The implicit hook is an internal function with fixed arity.
                     let expected = if *set { 1usize } else { 0 };
                     if args.len() != expected {
-                        return Err(PhpError::Error(format!(
+                        return Err(PhpError::ArgumentCountError(format!(
                             "{}::${}::{}() expects exactly {} argument{}, {} given",
                             String::from_utf8_lossy(&self.classes[start].name),
                             String::from_utf8_lossy(&prop),

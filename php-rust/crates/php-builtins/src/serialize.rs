@@ -18,7 +18,7 @@ use php_types::{dtoa, Key, PhpError, PhpStr, Zval};
 pub fn serialize(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error("serialize() expects exactly 1 argument, 0 given".into()))?;
+        .ok_or_else(|| PhpError::ArgumentCountError("serialize() expects exactly 1 argument, 0 given".into()))?;
     let mut out = Vec::new();
     let mut sc = SerCtx::default();
     ser_into(&mut out, v, &mut sc)?;

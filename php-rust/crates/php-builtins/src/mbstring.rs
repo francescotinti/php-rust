@@ -13,7 +13,7 @@ use php_types::{convert, PhpArray, PhpError, PhpStr, Zval, ZStr};
 fn arg_str(args: &[Zval], func: &str, ctx: &mut Ctx) -> Result<ZStr, PhpError> {
     let v = args
         .first()
-        .ok_or_else(|| PhpError::Error(format!("{func}() expects at least 1 argument, 0 given")))?;
+        .ok_or_else(|| PhpError::ArgumentCountError(format!("{func}() expects at least 1 argument, 0 given")))?;
     Ok(convert::to_zstr(v, ctx.diags))
 }
 
@@ -111,7 +111,7 @@ fn scalar_len(bytes: &[u8], i: usize) -> usize {
 pub fn mb_strlen(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("mb_strlen() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_strlen() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -172,13 +172,13 @@ fn strict_scalar_len(bytes: &[u8], i: usize) -> usize {
 pub fn mb_substr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("mb_substr() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_substr() expects at least 2 arguments, 0 given".to_string())
         })?,
         ctx.diags,
     );
     let offset = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_substr() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_substr() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -264,7 +264,7 @@ pub fn mb_convert_case(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_convert_case", ctx)?;
     let mode = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_convert_case() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_convert_case() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -349,7 +349,7 @@ pub fn mb_lcfirst(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn mb_str_split(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("mb_str_split() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_str_split() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -433,7 +433,7 @@ fn two_strs(args: &[Zval], func: &str, ctx: &mut Ctx) -> Result<(ZStr, ZStr), Ph
     let hay = arg_str(args, func, ctx)?;
     let needle = convert::to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error(format!("{func}() expects at least 2 arguments, 1 given"))
+            PhpError::ArgumentCountError(format!("{func}() expects at least 2 arguments, 1 given"))
         })?,
         ctx.diags,
     );
@@ -594,7 +594,7 @@ pub fn mb_ord(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn mb_chr(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let cp = convert::to_long_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("mb_chr() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("mb_chr() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -625,7 +625,7 @@ pub fn mb_str_pad(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_str_pad", ctx)?;
     let length = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_str_pad() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_str_pad() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -851,13 +851,13 @@ pub fn mb_strimwidth(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_strimwidth", ctx)?;
     let start = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_strimwidth() expects at least 3 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_strimwidth() expects at least 3 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
     let width = convert::to_long_cast(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("mb_strimwidth() expects at least 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("mb_strimwidth() expects at least 3 arguments, 2 given".to_string())
         })?,
         ctx.diags,
     );
@@ -919,7 +919,7 @@ pub fn mb_strcut(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = arg_str(args, "mb_strcut", ctx)?;
     let start = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_strcut() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_strcut() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
@@ -1286,7 +1286,7 @@ fn build_convmap(args: &[Zval], func: &str) -> Result<Vec<u32>, PhpError> {
             )))
         }
         None => {
-            return Err(PhpError::Error(format!(
+            return Err(PhpError::ArgumentCountError(format!(
                 "{func}() expects at least 2 arguments, {} given",
                 args.len()
             )))
@@ -1815,7 +1815,7 @@ pub fn mb_convert_encoding(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpErro
     let s = arg_str(args, "mb_convert_encoding", ctx)?;
     let to_raw = convert::to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("mb_convert_encoding() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("mb_convert_encoding() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );

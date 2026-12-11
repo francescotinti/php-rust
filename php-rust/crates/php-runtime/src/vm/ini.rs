@@ -790,7 +790,7 @@ impl<'m> Vm<'m> {
                 String::from_utf8_lossy(param),
                 other.type_name_for_error()
             ))),
-            None => Err(PhpError::TypeError(format!(
+            None => Err(PhpError::ArgumentCountError(format!(
                 "{}() expects at least {} argument, 0 given",
                 String::from_utf8_lossy(func),
                 idx + 1

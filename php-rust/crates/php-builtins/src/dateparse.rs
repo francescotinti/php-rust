@@ -694,7 +694,7 @@ fn messages_array(msgs: &[(usize, String)]) -> Zval {
 pub fn date_parse(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, php_types::PhpError> {
     let s = convert::to_zstr(
         args.first().ok_or_else(|| {
-            php_types::PhpError::Error("date_parse() expects exactly 1 argument, 0 given".to_string())
+            php_types::PhpError::ArgumentCountError("date_parse() expects exactly 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );

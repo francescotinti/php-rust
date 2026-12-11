@@ -96,7 +96,7 @@ fn read_f64(input: &[u8], pos: usize, big_endian: bool) -> f64 {
 pub fn pack(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let fmt = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("pack() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("pack() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -385,13 +385,13 @@ pub fn pack(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn unpack(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let fmt = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("unpack() expects at least 2 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("unpack() expects at least 2 arguments, 0 given".to_string())
         })?,
         ctx.diags,
     );
     let data = convert::to_zstr(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("unpack() expects at least 2 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("unpack() expects at least 2 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );

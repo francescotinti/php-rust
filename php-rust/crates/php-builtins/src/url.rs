@@ -452,7 +452,7 @@ pub fn http_build_query(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
             )))
         }
         None => {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "http_build_query() expects at least 1 argument, 0 given".to_string(),
             ))
         }

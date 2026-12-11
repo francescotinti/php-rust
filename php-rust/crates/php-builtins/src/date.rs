@@ -384,7 +384,7 @@ fn now_epoch() -> i64 {
 pub fn date(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let fmt = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("date() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("date() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -400,7 +400,7 @@ pub fn date(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn gmdate(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let fmt = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("gmdate() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("gmdate() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -528,7 +528,7 @@ fn strftime_impl(args: &[Zval], ctx: &mut Ctx, fname: &str) -> Result<Zval, PhpE
     )));
     let fmt = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error(format!("{fname}() expects at least 1 argument, 0 given"))
+            PhpError::ArgumentCountError(format!("{fname}() expects at least 1 argument, 0 given"))
         })?,
         ctx.diags,
     );
@@ -559,7 +559,7 @@ fn strftime_impl(args: &[Zval], ctx: &mut Ctx, fname: &str) -> Result<Zval, PhpE
 pub fn idate(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let fmt = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("idate() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("idate() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );
@@ -681,19 +681,19 @@ pub fn gmmktime(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn checkdate(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let month = convert::to_long_cast(
         args.first().ok_or_else(|| {
-            PhpError::Error("checkdate() expects exactly 3 arguments, 0 given".to_string())
+            PhpError::ArgumentCountError("checkdate() expects exactly 3 arguments, 0 given".to_string())
         })?,
         ctx.diags,
     );
     let day = convert::to_long_cast(
         args.get(1).ok_or_else(|| {
-            PhpError::Error("checkdate() expects exactly 3 arguments, 1 given".to_string())
+            PhpError::ArgumentCountError("checkdate() expects exactly 3 arguments, 1 given".to_string())
         })?,
         ctx.diags,
     );
     let year = convert::to_long_cast(
         args.get(2).ok_or_else(|| {
-            PhpError::Error("checkdate() expects exactly 3 arguments, 2 given".to_string())
+            PhpError::ArgumentCountError("checkdate() expects exactly 3 arguments, 2 given".to_string())
         })?,
         ctx.diags,
     );
@@ -2138,7 +2138,7 @@ pub fn hrtime(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn date_default_timezone_set(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let raw = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error(
+            PhpError::ArgumentCountError(
                 "date_default_timezone_set() expects at least 1 argument, 0 given".to_string(),
             )
         })?,
@@ -2167,7 +2167,7 @@ pub fn date_default_timezone_get(_args: &[Zval], _ctx: &mut Ctx) -> Result<Zval,
 pub fn strtotime(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let raw = convert::to_zstr(
         args.first().ok_or_else(|| {
-            PhpError::Error("strtotime() expects at least 1 argument, 0 given".to_string())
+            PhpError::ArgumentCountError("strtotime() expects at least 1 argument, 0 given".to_string())
         })?,
         ctx.diags,
     );

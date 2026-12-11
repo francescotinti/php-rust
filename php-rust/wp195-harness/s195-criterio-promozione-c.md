@@ -1247,3 +1247,48 @@ Preesistente su ogni pin.
 - **Dichiarato, non curato qui:** il frame di `eval` nella traccia (`eval()` senza classe; nome file composito
   `… : eval()'d code` in `getFile()`); `call_user_func_array` con nome sconosciuto verso una funzione del preludio
   (`hash_update`: messaggio «Unknown named parameter» mancante).
+
+## Cura 69 — l'errore di arità di una funzione interna è un ArgumentCountError — mappa PRIMA (11/12)
+
+- **Sintomo.** `gettype()`, `chr()`, `strpos("a")`, `str_replace()`… lanciano `Error` col messaggio giusto; l'oracle
+  lancia `ArgumentCountError` (29 forme diverse su 37 sondate; `catch (ArgumentCountError)` non le prende).
+- **Radice.** In Zend il conto sbagliato passa sempre da `zend_wrong_parameters_count_error` →
+  `zend_argument_count_error`. Da noi ogni builtin del registro scrive il messaggio a mano e ~200 siti in
+  `php-builtins/src` (più uno in `vm/ini.rs`, che usa `TypeError`) lo avvolgono in `PhpError::Error`.
+- **Cura.** Alla fonte, meccanica: ogni letterale `…() expects (exactly|at least|at most) N argument(s), M given`
+  avvolto in `PhpError::Error`/`TypeError` passa a `PhpError::ArgumentCountError`. Nessuna regola a run-time.
+- **Impatti.** Messaggi invariati; cambia solo la classe (sottoclasse di TypeError → Error: un `catch (Error)`
+  continua a prenderla). I test Rust che leggono la variante per un errore di arità si allineano all'oracle.
+- **Fuori da questa radice (in coda):** testi con conto sbagliato (`intval()`, `round()`: «exactly» invece di
+  «at least»), `sizeof()` che si firma `count()`, `json_encode()`/`usort()` senza argomenti che non lanciano,
+  `get_class(1, 2)`.
+- **Esito cura 69 (11/12).** 110 siti (102 in `php-builtins/src`, 7 in `vm/host.rs`, 1 in `vm/run.rs`; a saldo di
+  righe). Pin G60 `246608c46be0d949`: batteria 93 gruppi verde, corpus Zend locale 3.204 pass (+2:
+  `bug46106`, `function_arguments/argument_count_incorrect_internal`; 0 pass→fail). Denti:
+  `php-cli/tests/arity_class.rs` (7), sonde `r88_arity_class_0..6`. Cancelli G59→G60: sonde 0 morsi (177.153 → 177.261 righe uguali all'oracle, +108), `fin83` rc=0.
+
+## Cura 70 — un parametro `callable` di una funzione interna si convalida all'ingresso — mappa PRIMA (11/12)
+
+- **Sintomo.** `usort($a, "nofn")`, `array_map("nofunc", [1])`, `call_user_func("nofn")`, `array_map(5, [1])`…:
+  l'oracle lancia `TypeError: f(): Argument #N ($callback) must be a valid callback[ or null], <motivo>` PRIMA di
+  fare qualunque cosa; noi lanciamo l'errore della chiamata (`Error: Call to undefined function nofn()`), o nessuno
+  (`set_error_handler("nofn")`, `spl_autoload_register(5)`, `array_map("K::im", …)` che chiama statico un metodo
+  d'istanza). 26 forme su 29 sondate, più 20 motivi su 38.
+- **Radice.** Zend convalida i parametri `callable` nel parsing degli argomenti (`Z_PARAM_FUNC` →
+  `zend_is_callable_ex`, messaggio in `zend_API.c:1068`). Il nostro `zpp` (`vm/zpp.rs`) salta i tipi che non
+  sono scalari/array: «callable … stay with the builtin». La tabella `arginfo.tsv` porta già il tipo (42 funzioni).
+- **Cura.** `parse_param` riconosce `callable`/`?callable`; nel ciclo di `zpp` un parametro così passa da
+  `zpp_callable` (file nuovo `vm/callable_check.rs`): `null` ammesso se nullable; classe nominata autocaricata
+  (come `is_callable`); se `is_value_callable` è falso → TypeError col motivo di Zend (`callable_reason`, testi
+  di `zend_is_callable_at_frame`/`zend_is_callable_check_func`/`_check_class`: funzione non trovata, classe non
+  trovata, metodo mancante, privato/protetto, non statico, astratto, self/parent/static senza scope, forme
+  dell'array, «no array or string given»).
+- **Impatti.** (a) costo: una ricerca in più per callback passata per nome a ogni chiamata — annotato per la fase 2;
+  (b) `zpp` non gira per le chiamate dal preludio: i builtin scritti in PHP nel preludio (`iterator_apply`)
+  restano col messaggio dei parametri utente → forma distinta, in coda; (c) `array_udiff` e famiglia (callback in
+  coda a un variadico, «Argument #3 must be a valid callback») e `ob_start` (Warning, non TypeError) non sono in
+  tabella come `callable` → fuori, in coda; (d) i test Rust che aspettano l'errore della chiamata si allineano
+  all'oracle.
+- **Trovati sondando, fuori da questa radice (in coda):** `array_map("STRLEN", …)` «undefined function» (nome
+  maiuscolo di una funzione-opcode per stringa); `header_register_callback`, `register_tick_function`,
+  `forward_static_call` inesistenti.

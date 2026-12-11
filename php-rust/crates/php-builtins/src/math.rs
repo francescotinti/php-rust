@@ -428,7 +428,7 @@ fn to_int_or_zero(v: &Zval) -> i64 {
 /// abs($num): absolute value. abs(PHP_INT_MIN) overflows to a float.
 pub fn abs(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = args.first().ok_or_else(|| {
-        PhpError::Error("abs() expects exactly 1 argument, 0 given".to_string())
+        PhpError::ArgumentCountError("abs() expects exactly 1 argument, 0 given".to_string())
     })?;
     match as_number(v) {
         Some(Num::Long(n)) => {

@@ -426,7 +426,7 @@ impl<'m> super::Vm<'m> {
     /// `json_last_error()`: the error code of the most recent JSON operation.
     pub(super) fn ho_json_last_error(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         if !args.is_empty() {
-            return Err(PhpError::TypeError(format!(
+            return Err(PhpError::ArgumentCountError(format!(
                 "json_last_error() expects exactly 0 arguments, {} given",
                 args.len()
             )));
@@ -436,7 +436,7 @@ impl<'m> super::Vm<'m> {
     /// `json_last_error_msg()`: the human-readable message for that error code.
     pub(super) fn ho_json_last_error_msg(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         if !args.is_empty() {
-            return Err(PhpError::TypeError(format!(
+            return Err(PhpError::ArgumentCountError(format!(
                 "json_last_error_msg() expects exactly 0 arguments, {} given",
                 args.len()
             )));
@@ -1835,7 +1835,7 @@ impl<'m> super::Vm<'m> {
     /// (The legacy case-insensitive third argument was removed in PHP 8.)
     pub(super) fn ho_define(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(name_arg) = args.first() else {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "define() expects at least 2 arguments, 0 given".to_string(),
             ));
         };
@@ -1864,7 +1864,7 @@ impl<'m> super::Vm<'m> {
     /// constant, else the catchable "Undefined constant" `Error`.
     pub(super) fn ho_constant(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(name_arg) = args.first() else {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "constant() expects exactly 1 argument, 0 given".to_string(),
             ));
         };
@@ -4871,7 +4871,7 @@ impl<'m> super::Vm<'m> {
         use std::os::unix::ffi::OsStrExt;
         use std::process::{Command, Stdio};
         let Some(cmd_arg) = args.first() else {
-            return Err(PhpError::Error(
+            return Err(PhpError::ArgumentCountError(
                 "shell_exec() expects exactly 1 argument, 0 given".to_string(),
             ));
         };
@@ -5381,7 +5381,7 @@ impl<'m> super::Vm<'m> {
     /// raises (`Argument #1 ($command) must not be empty`).
     fn shell_command_arg(&mut self, args: &[Zval], func: &str) -> Result<Vec<u8>, PhpError> {
         let Some(v) = args.first() else {
-            return Err(PhpError::Error(format!(
+            return Err(PhpError::ArgumentCountError(format!(
                 "{func}() expects at least 1 argument, 0 given"
             )));
         };
@@ -7046,7 +7046,7 @@ impl<'m> super::Vm<'m> {
                 }
             }
             [] => {
-                return Err(PhpError::Error(
+                return Err(PhpError::ArgumentCountError(
                     "implode() expects at least 1 argument, 0 given".to_string(),
                 ))
             }
