@@ -324,7 +324,7 @@ impl<'m> Vm<'m> {
 
     /// Why `v` is not callable, in the words of `zend_is_callable_at_frame` and `zend_is_callable_check_func`; `None` for
     /// a form this does not diagnose.
-    fn callable_reason(&self, v: &Zval) -> Option<String> {
+    pub(super) fn callable_reason(&self, v: &Zval) -> Option<String> {
         match v {
             Zval::Str(s) => {
                 let b = s.as_bytes();
@@ -359,6 +359,16 @@ impl<'m> Vm<'m> {
             Zval::Closure(_) | Zval::Generator(_) => None,
             _ => Some("no array or string given".to_string()),
         }
+    }
+
+    /// Why a written-out `Closure::fromCallable($v)` refuses `v` (S-195 cure 76); `None` when it does not, or for a
+    /// form [`Self::callable_reason`] does not diagnose.
+    pub(super) fn from_callable_refusal(&self, v: &Zval) -> Option<PhpError> {
+        let keyed = matches!(v, Zval::Array(a) if a.len() != 2 || (a.get(&Key::Int(0)).is_some() && a.get(&Key::Int(1)).is_some()));
+        if matches!(v, Zval::Closure(_)) || (self.is_value_callable(v) && (keyed || !matches!(v, Zval::Array(_)))) {
+            return None;
+        }
+        self.callable_reason(v).map(|r| PhpError::TypeError(format!("Failed to create closure from callable: {r}")))
     }
 
     /// The class `self`, `parent` or `static` names in the running frame (S-195 cure 74); `None` for any other word,

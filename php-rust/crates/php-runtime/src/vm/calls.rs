@@ -1281,6 +1281,7 @@ impl<'m> Vm<'m> {
                     "Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string(),
                 )
             };
+            if let Some(e) = args.first().filter(|_| explicit).and_then(|v| self.from_callable_refusal(&v.deref_clone())) { return Err(e); }
             match args.into_iter().next().map(|v| v.deref_clone()) {
                 // An existing closure passes through unchanged.
                 Some(Zval::Closure(cl)) => Ok(Zval::Closure(cl)),

@@ -1389,3 +1389,17 @@ Preesistente su ogni pin.
   sonde `r94_scope_word_callable_*`. Pin **G68 `c9fe1978d28f1d1d`**: batteria 99 gruppi verde; corpus 3.234 pass /
   1.031 fail (+10 su G66, 0 pass→fail); cancello sonde G66→G68 0 morsi (177.995 → 178.521).
 - **Cancelli cura 74.** `fin83` su G68 rc=0, 0 morsi di blocco.
+
+## Cura 76 — `Closure::fromCallable` dice perché rifiuta — mappa PRIMA (11/12)
+
+- **Sintomo.** `Closure::fromCallable(true | [] | ["P", 1] | "Nope::m" | "::x" | new stdClass | "self::m" fuori classe)`:
+  phpr lancia `Error: Closure::fromCallable(): Argument #1 ($callback) is not callable`; l'oracle
+  `TypeError: Failed to create closure from callable: <motivo>` (24 forme su 41).
+- **Radice.** Il rifiuto di `fromCallable` ha un testo unico suo; i motivi di Zend sono già in `callable_reason`
+  (cura 70), che qui non è consultato.
+- **Cura.** Per il `fromCallable` scritto (non la sintassi `f(...)`): se il valore non è chiamabile e
+  `callable_reason` ne dà il motivo, quel TypeError; altrimenti tutto come prima.
+- **Fuori (in coda):** metodo astratto; `[C, 'C::m']` e `[obj, 'parent::m']`.
+- **Esito cura 76 (11/12).** Sonde 38/41 (fuori i tre dichiarati). Denti `from_callable_reason.rs` (8), sonde
+  `r95_from_callable_reason_*`. Pin **G69 `97590ca75e1fdc02`**: batteria 100 gruppi verde; corpus 3.235 pass /
+  1.030 fail (+1 su G68, 0 pass→fail); cancello sonde G68→G69 0 morsi (178.569 → 178.652); `fin83` rc=0.
