@@ -1422,3 +1422,20 @@ Preesistente su ogni pin.
   `closure_dump.rs` (11), sonde `r96_closure_dump_*`. Pin **G70 `7d491ddc821a1cb2`**: batteria 101 gruppi verde;
   corpus 3.238 pass / 1.027 fail (+3 su G69, 0 pass→fail); cancello sonde G69→G70 0 morsi (178.932 → 179.086);
   `fin83` rc=0.
+
+## Cura 79 — le `static` del corpo nel dump di una closure — mappa PRIMA (11/12)
+
+- **Sintomo.** `var_dump(function () { static $a = 1; })`, `print_r(uf(...))` con `static $n` in `uf`: manca la voce
+  `static` (o le mancano le variabili del corpo dopo quelle di `use`).
+- **Radice.** I valori vivono nella VM (`closure_statics` per closure, `statics` per funzione): il builtin non li vede.
+- **Cura.** Il pre-calcolo che `var_dump`/`print_r` già fanno per `__debugInfo` (`compute_debug_info`) visita anche
+  le closure: consegna al builtin, sotto l'id della closure, le `static` del corpo (valore corrente o iniziale) e
+  scende in catture e `$this` (un oggetto con `__debugInfo` lì dentro ora è mostrato). `closure_properties` le
+  accoda a quelle di `use`.
+- **Fuori (in coda):** closure di un metodo (`$o->m(...)`) con `static` nel metodo.
+- **Esito cura 79 (11/12).** Una cattura per riferimento si mostra col segno `&` solo finché altri la tengono (dente
+  `c77_closure_dump_4` rosso a metà cura: corretto prima del pin). Sonde 61/72 (fuori: valore iniziale non costante
+  prima della prima corsa, numerazione degli oggetti in una closure invocata subito, `clone` di una closure → cura
+  80). Denti `closure_body_statics.rs` (9), sonde `r97_closure_body_statics_*`. Pin **G71 `bffb08e6fd213542`**:
+  batteria 102 gruppi verde; corpus 3.241 pass / 1.024 fail (+3 su G70, 0 pass→fail); cancello sonde G70→G71 0 morsi
+  (179.453 → 179.509); `fin83` rc=0.

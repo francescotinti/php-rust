@@ -112,7 +112,7 @@ pub(crate) fn dump(
         // A closure dumps as a `Closure` object with its name/file/line (or the
         // wrapped `function`) plus a `parameter` pseudo-property (step 18-7).
         Zval::Closure(c) => {
-            let props = closure_properties(c);
+            let props = closure_properties(c, debug.get(&c.id));
             out.extend_from_slice(
                 format!("object(Closure)#{} ({}) {{\n", c.id, props.len()).as_bytes(),
             );
@@ -415,7 +415,7 @@ pub(crate) fn dump(
 /// (step 18-7, D-18.9): `name`/`file`/`line` for an anonymous/arrow closure or a
 /// single `function` for a first-class callable, then a `parameter` array iff
 /// the closure has any parameters.
-pub(crate) fn closure_properties(c: &Closure) -> Vec<(Vec<u8>, Zval)> {
+pub(crate) fn closure_properties(c: &Closure, body_statics: Option<&Zval>) -> Vec<(Vec<u8>, Zval)> {
     let mut props: Vec<(Vec<u8>, Zval)> = Vec::new();
     match &c.info.kind {
         ClosureRender::Closure { name, file, line } => {
@@ -428,10 +428,17 @@ pub(crate) fn closure_properties(c: &Closure) -> Vec<(Vec<u8>, Zval)> {
         }
     }
     // S-195 cure 77: the captured variables, then the bound object, in Zend's order.
-    if !c.info.uses.is_empty() {
+    // (Cure 79: the `static` variables of the body come from the VM, after the captures.)
+    let body = match body_statics { Some(Zval::Array(a)) => Some(a), _ => None };
+    if !c.info.uses.is_empty() || body.is_some() {
         let mut sarr = PhpArray::new();
         for (name, (_, val)) in c.info.uses.iter().zip(&c.captures) {
-            sarr.insert(Key::from_bytes(name), val.clone());
+            // (A capture by reference nothing else holds any more is shown by its value, as any lone reference is.)
+            let lone = matches!(val, Zval::Ref(cell) if Rc::strong_count(cell) < 2);
+            sarr.insert(Key::from_bytes(name), if lone { val.deref_clone() } else { val.clone() });
+        }
+        for (k, val) in body.iter().flat_map(|a| a.iter()) {
+            sarr.insert(k.clone(), val.clone());
         }
         props.push((b"static".to_vec(), Zval::Array(Rc::new(sarr))));
     }
@@ -674,7 +681,7 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
         // A closure prints as a `Closure Object` with the same pseudo-properties
         // var_dump uses (step 18-7).
         Zval::Closure(c) => {
-            let props = closure_properties(c);
+            let props = closure_properties(c, ctx.debug_info.get(&c.id));
             out.extend_from_slice(b"Closure Object\n");
             spaces(out, indent);
             out.extend_from_slice(b"(\n");

@@ -1073,6 +1073,33 @@ impl<'m> super::Vm<'m> {
         }
         Ok(Zval::Bool(true))
     }
+    /// What a dump of closure `c` needs from the VM (S-195 cure 79): the `static` variables of its body (of the
+    /// function, for the closure of a function name), current value or declared initial one, handed to the builtin
+    /// under the closure's id; its captures and bound object are walked for `__debugInfo` like anything shown.
+    pub(super) fn closure_debug(&self, c: &Closure, stack: &mut Vec<Zval>, map: &mut std::collections::HashMap<u32, Zval>) {
+        stack.extend(c.captures.iter().map(|(_, v)| v.clone()));
+        stack.extend(c.bound_this.clone());
+        let (func, own): (&Func, bool) = match &c.named {
+            None => match self.modules.get(c.module_id).copied().unwrap_or(self.module).closures.get(c.fn_idx) {
+                Some(f) => (f, true),
+                None => return,
+            },
+            Some(n) if !n.as_bytes().windows(2).any(|w| w == b"::") => match self.find_user_function(n.as_bytes()) {
+                Some(f) => (f, false),
+                None => return,
+            },
+            _ => return,
+        };
+        if func.static_vars.is_empty() {
+            return;
+        }
+        let mut arr = php_types::PhpArray::new();
+        for s in func.static_vars.iter() {
+            let cell = if own { self.closure_statics.get(&(c.id, s.id)).cloned() } else { self.statics.get(s.id as usize).and_then(|c| c.clone()) };
+            arr.insert(Key::from_bytes(&s.name), cell.map_or_else(|| static_var_init(&s.init), |c| c.borrow().deref_clone()));
+        }
+        map.insert(c.id, Zval::Array(Rc::new(arr)));
+    }
     /// `__reflect_static_vars($class|null, $function)`: a function's local
     /// `static $v` variables as a `name => value` map — backs
     /// `ReflectionFunctionAbstract::getStaticVariables()`. The current persistent

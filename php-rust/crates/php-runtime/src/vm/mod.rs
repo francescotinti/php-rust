@@ -7727,7 +7727,7 @@ impl<'m> Vm<'m> {
     /// it stays lazy unless the method body touches its own state
     /// (init_trigger_var_dump_debug_info_001/002). Recurses through arrays,
     /// references, the (non-debuggable) object's own slots, and each debug
-    /// result, so nested debuggable objects are rendered too. Cycle-guarded by id.
+    /// result, so nested debuggable objects are rendered too. Cycle-guarded by id. A closure: [`Self::closure_debug`].
     fn compute_debug_info(
         &mut self,
         args: &[Zval],
@@ -7735,9 +7735,8 @@ impl<'m> Vm<'m> {
         let mut map: std::collections::HashMap<u32, Zval> = std::collections::HashMap::new();
         let mut stack: Vec<Zval> = args.to_vec();
         let mut visited: std::collections::HashSet<u32> = std::collections::HashSet::new();
-        // Reference cells and arrays can form cycles without any object in the
-        // loop (`$a[] =& $a`; gc_041 dumps a destructor-resurrected graph):
-        // walk each shared cell/table once, by pointer identity.
+        // Reference cells and arrays can form cycles without any object in the loop (`$a[] =& $a`; gc_041 dumps a
+        // destructor-resurrected graph): walk each shared cell/table once, by pointer identity.
         let mut seen_cells: std::collections::HashSet<usize> = std::collections::HashSet::new();
         while let Some(v) = stack.pop() {
             match &v {
@@ -7753,6 +7752,7 @@ impl<'m> Vm<'m> {
                         }
                     }
                 }
+                Zval::Closure(c) => if visited.insert(c.id) { self.closure_debug(c, &mut stack, &mut map); },
                 Zval::Object(o) => {
                     let (id, cid) = {
                         let b = o.borrow();
