@@ -149,11 +149,11 @@ pub(crate) fn ref_parts(reg: &crate::builtin::Registry, name: &[u8]) -> (Option<
     (f, super::calls::ref_builtin_string_coerces(name))
 }
 
-/// [`ref_parts`] for a call with `rest` arguments after the first: one with more arguments than the builtin takes
+/// [`ref_parts`] for a call with `rest` arguments after the first: one with a count of arguments the builtin refuses
 /// is left unresolved, and the handler raises the count error ([`super::zpp::ref_unresolved`]).
 pub(crate) fn ref_parts_n(reg: &crate::builtin::Registry, name: &[u8], rest: usize) -> (Option<RefPtr>, bool) {
     let (f, sc) = ref_parts(reg, name);
-    (f.filter(|_| !super::zpp::takes_too_many(name, rest + 1)), sc)
+    (f.filter(|_| !super::zpp::takes_wrong_count(name, rest + 1)), sc)
 }
 
 impl<'m> Vm<'m> {
@@ -198,9 +198,7 @@ impl<'m> Vm<'m> {
         args: &mut [super::Zval],
     ) -> Result<super::Zval, super::PhpError> {
         use super::Zval;
-        if !args.is_empty() {
-            self.zpp(top, name, args)?;
-        }
+        self.zpp(top, name, args)?; // (S-195 cure 82: also with no argument — the count is judged there)
         if fl & !(BF_STR_COERCE | BF_COUNT) != 0
             || self.diags_pending()
             || args.iter().any(|a| matches!(a, Zval::Ref(_)) || (fl != 0 && matches!(a, Zval::Object(_))))

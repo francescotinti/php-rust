@@ -1483,3 +1483,22 @@ Preesistente su ogni pin.
   sono opzionali né variadico, altrimenti «at least»; il controllo in linea è O(1) (il primo parametro mancante è
   richiesto). Tre ingressi: `zpp` (anche a zero argomenti), `zpp_rest`, `ref_unresolved`. Le chiamate dal
   prelude restano esenti.
+- **Esito cura 82 (11/12).** Matrice allargata a 239 forme: 234 uguali all'oracle (prima 40/60 sulle prime sessanta).
+  Un builtin col primo argomento per riferimento chiamato senza argomenti non è più un errore di compilazione: il
+  conto lo rifiuta a run-time. `strtr` tiene le sue parole («exactly») anche per i troppo pochi. Fuori (altre forme,
+  annotate): `array_multisort()`, `sscanf("a")` senza «, N given», `func_get_args()` dal globale, `lcg_value`,
+  `spl_classes` mancanti. Denti `arity_few.rs` (20), sonde `r100_arity_few_*`. Pin **G74 `03610b3906856512`**:
+  batteria 105 gruppi verde; corpus 3.244 pass / 1.021 fail (+1, 0 pass→fail); cancello sonde G73→G74 0 morsi
+  (179.760 → 179.891); `fin83` rc=0. Costo da misurare in fase 2: `zpp` anche sulle chiamate senza argomenti.
+
+## Cura 83 — le callback in coda di `array_udiff` e famiglia — mappa PRIMA (11/12)
+
+- **Sintomo.** 70 forme su 120 nelle dieci funzioni (`array_udiff[_assoc|_uassoc]`, `array_uintersect[_assoc|_uassoc]`,
+  `array_diff_ukey|uassoc`, `array_intersect_ukey|uassoc`): una callback non valida dà `Error: Call to undefined
+  function` al primo confronto, o niente (la seconda callback delle `_uassoc`, liste di un solo elemento); l'oracle
+  dà `TypeError: f(): Argument #N must be a valid callback, <motivo>` all'ingresso, e conta «at least 2» (3 con due
+  callback) prima di guardare i tipi.
+- **Radice.** Gli stub dicono `array $array, ...$rest`: la tabella non sa che le ultime una o due voci del variadico
+  sono callback; `zpp` non le giudica.
+- **Cura.** In `zpp`, per quei dieci nomi (prova in linea sul nome, corpo freddo): conto minimo, poi le callback in
+  coda nell'ordine, col motivo di `callable_reason` e senza nome di parametro. Nessun altro builtin è toccato.

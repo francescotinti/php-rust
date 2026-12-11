@@ -150,17 +150,31 @@ fn too_many(name: &[u8], spec: Spec, n: usize) -> Option<PhpError> {
     Some(PhpError::ArgumentCountError(format!("{}() expects {bound} {max} argument{s}, {n} given", String::from_utf8_lossy(name))))
 }
 
-/// Whether `n` arguments are more than the builtin `name` takes: known when the call is compiled.
-pub(super) fn takes_too_many(name: &[u8], n: usize) -> bool {
-    spec(&name.to_ascii_lowercase()).is_some_and(|s| too_many(name, s, n).is_some())
+/// Fewer arguments than the builtin requires (S-195 cure 82), counted on entry like the too many: "exactly" when it
+/// has no optional parameter, else "at least".
+#[cold]
+#[inline(never)]
+fn too_few(name: &[u8], spec: Spec, n: usize) -> Option<PhpError> {
+    let required = spec.iter().filter(|p| p.default.is_none() && !p.variadic).count();
+    if n >= required {
+        return None;
+    }
+    let (bound, s) = (if required == spec.len() || name == b"strtr" { "exactly" } else { "at least" }, if required == 1 { "" } else { "s" });
+    Some(PhpError::ArgumentCountError(format!("{}() expects {bound} {required} argument{s}, {n} given", String::from_utf8_lossy(name))))
+}
+
+/// Whether `n` arguments are a count the builtin `name` refuses: known when the call is compiled.
+pub(super) fn takes_wrong_count(name: &[u8], n: usize) -> bool {
+    spec(&name.to_ascii_lowercase()).is_some_and(|s| too_many(name, s, n).or_else(|| too_few(name, s, n)).is_some())
 }
 
 /// The error of a call to a by-reference-first builtin that was left unresolved when compiled: `rest` arguments after
-/// the first are too many, or there is no such function.
+/// the first are too many or too few, or there is no such function.
 #[cold]
 pub(super) fn ref_unresolved(name: &[u8], rest: u32) -> PhpError {
     let lower = name.to_ascii_lowercase();
-    spec(&lower).and_then(|s| too_many(&lower, s, rest as usize + 1)).unwrap_or_else(|| super::calls::undefined_builtin(name))
+    let n = rest as usize + 1;
+    spec(&lower).and_then(|s| too_many(&lower, s, n).or_else(|| too_few(&lower, s, n))).unwrap_or_else(|| super::calls::undefined_builtin(name))
 }
 
 /// `self`, `parent`, `static`: the class of a callable named relatively to the scope it is given in.
@@ -201,6 +215,8 @@ impl<'m> Vm<'m> {
         }
         if args.len() > spec.len() {
             if let Some(e) = too_many(name, spec, args.len()) { return Err(e); }
+        } else if spec.get(args.len()).is_some_and(|p| p.default.is_none() && !p.variadic) {
+            if let Some(e) = too_few(name, spec, args.len()) { return Err(e); }
         }
         // A callback of a builtin is called the weak way (`host_weak`), whatever its caller's file says.
         let unit_strict = caller.module.strict && !self.host_weak;
@@ -310,7 +326,7 @@ impl<'m> Vm<'m> {
         if &caller.func.file[..] == b"prelude" {
             return Ok(());
         }
-        if let Some(e) = too_many(name, spec, rest.len() + 1) { return Err(e); }
+        if let Some(e) = too_many(name, spec, rest.len() + 1).or_else(|| too_few(name, spec, rest.len() + 1)) { return Err(e); }
         if !first_fits || !arity_fits(spec, rest.len() + 1) {
             return Ok(());
         }

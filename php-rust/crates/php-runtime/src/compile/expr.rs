@@ -1166,9 +1166,8 @@ impl<'a> super::FnCompiler<'a> {
         // variable taken by reference, the rest by value (Session C).
         if let Some(canon) = crate::vm::host_builtin_ref_first(bname) {
             let Some((first, rest)) = args.split_first() else {
-                return Err(CompileError::Unsupported(
-                    "by-reference host builtin called with no arguments".into(),
-                ));
+                self.emit(Op::CallHostBuiltin { name: canon.into(), argc: 0 }); // (S-195 cure 82: refused by count at run time)
+                return Ok(());
             };
             match &first.kind {
                 ExprKind::Var(slot) => {
@@ -1915,9 +1914,8 @@ impl<'a> super::FnCompiler<'a> {
     /// passed by reference via its slot, the rest by value.
     pub(super) fn call_ref_builtin(&mut self, name: &[u8], args: &[Expr]) -> R<()> {
         let Some((first, rest)) = args.split_first() else {
-            return Err(CompileError::Unsupported(
-                "by-reference builtin called with no arguments".into(),
-            ));
+            self.emit(Op::CallHostBuiltin { name: name.to_ascii_lowercase().into(), argc: 0 }); // (S-195 cure 82: refused by count at run time)
+            return Ok(());
         };
         match &first.kind {
             ExprKind::Var(slot) => {
