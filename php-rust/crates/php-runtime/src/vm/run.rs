@@ -2960,15 +2960,10 @@ impl<'m> super::Vm<'m> {
                     // CLO-2: a first-class callable wraps a function *name*. A user function contributes its `[parameter]`
                     // dump; an internal (registry) callable has none.
                     let name = self.fcc_name(&name)?;
-                    let params = self
-                        .module
-                        .functions
-                        .iter()
-                        .find(|f| name_eq_ignore_case(&f.name, &name))
-                        .map(|f| closure_params(f))
-                        .unwrap_or_default();
+                    let user = self.module.functions.iter().find(|f| name_eq_ignore_case(&f.name, &name)).filter(|f| !super::zpp::stub_wins(f));
+                    let (shown, params) = user.map_or_else(|| super::zpp::builtin_closure(name), |f| (f.name.to_vec(), closure_params(f)));
                     let info = Rc::new(ClosureInfo {
-                        kind: ClosureRender::Function(PhpStr::new(name.to_vec())),
+                        kind: ClosureRender::Function(PhpStr::new(shown)),
                         params,
                     });
                     let id = self.next_id();

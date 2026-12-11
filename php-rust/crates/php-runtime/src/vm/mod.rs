@@ -10938,16 +10938,16 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
-    /// Dispatch a by-reference-first host builtin (`usort`, Session C): `slot` is
-    /// the array variable in the current (caller) frame, taken by reference; `rest`
-    /// are the remaining by-value arguments. The canonical name comes from
-    /// [`host_builtin_ref_first`].
+    /// Dispatch a by-reference-first host builtin (`usort`, Session C): `slot` is the array variable in the current
+    /// (caller) frame, taken by reference; `rest` are the remaining by-value arguments (their `callable` ones are
+    /// validated first, S-195 cure 70). The canonical name comes from [`host_builtin_ref_first`].
     fn dispatch_host_builtin_ref(
         &mut self,
         name: &[u8],
         slot: Slot,
         rest: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
+        self.zpp_rest(name, slot, &rest)?;
         match name {
             b"usort" => self.ho_usort(slot, rest),
             b"uasort" => self.ho_uasort(slot, rest),
@@ -11143,7 +11143,7 @@ impl<'m> Vm<'m> {
                         resolve_method_runtime(&self.classes, cid, magic).is_some()
                     }
                 }
-                None => resolve_method_runtime(&self.classes, cid, magic).is_some(),
+                None => resolve_method_runtime(&self.classes, cid, magic).is_some() || self.enum_static(cid, m),
             }
         };
         match v {
@@ -11440,7 +11440,7 @@ impl<'m> Vm<'m> {
             || self
                 .linked_functions
                 .contains_key(LcKey::new(name).as_slice())
-            || self.registry.get(name).is_some()
+            || self.registry.get(LcKey::new(name).as_slice()).is_some() // (S-195 cure 71: in any case)
             || host_builtin_canonical(name).is_some()
             || host_builtin_ref_first(name).is_some()
             // Builtins with by-ref *output* parameters (preg_match's &$matches,
@@ -17417,8 +17417,8 @@ fn relocate_attrs(attrs: &mut [crate::bytecode::CompiledAttribute], remap: &[Cla
 pub(super) fn closure_params(func: &Func) -> Vec<ClosureParam> {
     func.param_names
         .iter()
-        .zip(func.param_required.iter())
-        .map(|(name, &req)| ClosureParam { name: name.clone(), optional: !req })
+        .zip(func.param_required.iter()).enumerate()
+        .map(|(i, (name, &req))| ClosureParam { name: name.clone(), optional: !req, by_ref: func.param_by_ref.get(i).copied().unwrap_or(false) })
         .collect()
 }
 

@@ -1292,3 +1292,59 @@ Preesistente su ogni pin.
 - **Trovati sondando, fuori da questa radice (in coda):** `array_map("STRLEN", …)` «undefined function» (nome
   maiuscolo di una funzione-opcode per stringa); `header_register_callback`, `register_tick_function`,
   `forward_static_call` inesistenti.
+
+## Cura 71 — un builtin chiamato per nome si trova in qualunque maiuscola — mappa PRIMA (11/12)
+
+- **Sintomo.** `array_map("TRIM", …)`, `call_user_func("STRLEN", "ab")`, `$f = "StrLen"; $f("ab")`,
+  `usort($a, "STRCMP")`: «Call to undefined function TRIM()»; `is_callable("TRIM")` e `function_exists("STRLEN")`
+  false. 13 forme su 14 sondate (trovate sondando la cura 70: la convalida all'ingresso le avrebbe rifiutate prima).
+- **Radice.** I nomi di funzione in PHP non distinguono le maiuscole. La chiamata compilata abbassa il nome; la
+  chiamata per nome (`invoke_named`) e `is_name_callable` cercano le funzioni utente senza distinzione ma il
+  registro dei builtin col nome com'è scritto.
+- **Cura.** Due righe: `invoke_named` abbassa il nome dopo le funzioni utente (il messaggio di «undefined function»
+  tiene quello scritto); `is_name_callable` cerca nel registro con la chiave abbassata.
+- **Impatti.** Solo nomi con maiuscole che prima fallivano; nessun cammino caldo (la chiamata compilata non passa di lì).
+
+## Cura 72 — la closure su una funzione interna porta nome canonico e parametri — mappa PRIMA (11/12)
+
+- **Sintomo.** `var_dump(strlen(...))` senza `["parameter"]`; `StrRev(...)` mostra `"StrRev"` (oracle `"strrev"`);
+  `var_dump(function (&$x) {})` mostra `["$x"]` (oracle `["&$x"]`). Emerso dal corpus: con la cura 71
+  `first_class_callable/constexpr/case_insensitive.phpt` non è più «undefined function» (contato skip) e arriva al dump.
+- **Radice.** `ClosureInfo.params` si riempie solo dalle funzioni utente del modulo (`closure_params`), senza il
+  segno di riferimento; per un builtin resta vuoto e il nome è quello scritto.
+- **Cura.** `ClosureParam` prende `by_ref` (un costruttore, un lettore: `var.rs`); per un builtin nome e parametri
+  vengono dalla tabella degli stub (`zpp::builtin_closure`), nei due punti che fanno una closure da un nome
+  (`Op::MakeFcc`, `Closure::fromCallable`).
+- **Fuori (in coda):** `ReflectionFunction` su una closure di builtin; `STRLEN(...) == strlen(...)`.
+- **Esito cure 70–72 (11/12).** Pin G61 `2eac27df4bf7fc2c` SCARTATO (il corpus ha mostrato la radice della cura 72).
+  Trovate dai denti durante la cura 70 e corrette prima del pin: l'argomento #1 si giudica prima della callback
+  (`usort($u, "nofn")` → «Argument #1 ($array) must be of type array»), e il conto degli argomenti prima di
+  entrambi. Pin G62 `ee7d8a60cca16720`: batteria 96 gruppi verde, dente LOC verde, corpus Zend locale 3.221 pass
+  (+17 su G60, 0 pass→fail). Denti: `php-cli/tests/callable_zpp.rs` (13), `builtin_name_case.rs` (3),
+  `builtin_closure.rs` (17); sonde `r89_callable_zpp_*`, `r90_builtin_name_case_*`, `r91_builtin_closure_*`.
+  Matrice dei positivi (63 callback valide in ogni scope): 0 regressioni rispetto a G60.
+- **In coda, trovate sondando:** `self::`/`parent::`/`static::` nei callable-stringa dentro una classe (9 forme,
+  «Class "self" not found»); metodo astratto e `[C, 'parent::m']` come callback; `iterator_apply` (preludio);
+  `array_udiff` e famiglia; `ob_start("nofn")` (Warning + Notice); `var_export` di una closure.
+- **Cancelli (11/12).** G62 e G63 SCARTATI dal cancello sonde contro G60: 44 morsi (`from`/`tryFrom`/`cases` di un enum
+  come callback: non sono voci della tabella dei metodi → `enum_static`; metodo privato dello scope visto da dentro la
+  classe → la visibilità si diagnostica solo dallo scope globale) e 2 morsi (`"P::nope"` da un metodo d'istanza con
+  `__call` → vale come chiamata d'istanza). Pin **G64 `f40ca14ebc27d506`**: batteria 96 gruppi verde; corpus Zend
+  locale 3.221 pass / 1.044 fail (+17 su G60, 0 pass→fail); cancello sonde G60→G64 0 morsi (righe uguali all'oracle
+  177.452 → 177.790); `fin83` rc=0, 0 morsi di blocco. Denti `callable_zpp.rs` saliti a 18.
+
+## Cura 73 — il conto degli argomenti di una funzione interna si verifica contro la firma — mappa PRIMA (11/12)
+
+- **Sintomo.** `strlen("a", 1)`, `trim("a", "b", "c")`, `time(1)`, `usort($a, "strcmp", 3)`: nessun errore; l'oracle
+  lancia `ArgumentCountError: f() expects exactly|at most N argument(s), M given` (36 forme su 40). Sul lato dei
+  pochi: testi sbagliati degli helper (`intval()`, `round()`, `ini_get()`) e builtin che non controllano
+  (`json_encode()`, `array_slice([1])`).
+- **Radice.** Zend conta gli argomenti all'ingresso di ogni funzione interna (`ZEND_PARSE_PARAMETERS_START(min, max)`
+  → `zend_wrong_parameters_count_error`). Da noi ogni builtin conta (o no) per conto suo e nessuno rifiuta il troppo.
+- **Cura.** Un solo punto: `zpp` (e `zpp_rest` per i ref-first) confronta il conto con la firma della tabella
+  degli stub PRIMA di ogni altra convalida, col testo di Zend (`exactly` se min = max, `at least`, `at most`).
+- **Impatti da verificare PRIMA del pin.** (a) cammini che non passano da `zpp`: opcode dedicati (`strlen`,
+  `count`…), `CallBuiltinRef*` (`sort`, `array_pop`), builtin con parametri d'uscita (`preg_match`): elenco per
+  forma con le sonde; (b) builtin che il compilatore chiama con argomenti in più (`assert`, `compact`,
+  `extract`, `func_get_args`…): la tabella non deve morderli; (c) chiamate dal preludio escluse come oggi;
+  (d) parametri `=?` (default che la tabella non porta) contano come facoltativi.

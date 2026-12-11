@@ -430,7 +430,8 @@ pub(crate) fn closure_properties(c: &Closure) -> Vec<(Vec<u8>, Zval)> {
     if !c.info.params.is_empty() {
         let mut parr = PhpArray::new();
         for p in &c.info.params {
-            let mut key = Vec::with_capacity(p.name.len() + 1);
+            let mut key = Vec::with_capacity(p.name.len() + 2);
+            if p.by_ref { key.push(b'&'); }
             key.push(b'$');
             key.extend_from_slice(&p.name);
             let marker = if p.optional { "<optional>" } else { "<required>" };

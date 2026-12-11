@@ -1289,15 +1289,10 @@ impl<'m> Vm<'m> {
                     // A function-name string becomes a named (first-class-callable) closure, like `Op::MakeFcc`.
                     if let Some(e) = self.fcc_missing(b, explicit) { return Err(e); }
                     let id = self.next_id();
-                    let params = self
-                        .module
-                        .functions
-                        .iter()
-                        .find(|f| super::name_eq_ignore_case(&f.name, b))
-                        .map(|f| super::closure_params(f))
-                        .unwrap_or_default();
+                    let user = self.module.functions.iter().find(|f| super::name_eq_ignore_case(&f.name, b)).filter(|f| !super::zpp::stub_wins(f));
+                    let (shown, params) = user.map_or_else(|| super::zpp::builtin_closure(b), |f| (f.name.to_vec(), super::closure_params(f)));
                     let info = Rc::new(ClosureInfo {
-                        kind: ClosureRender::Function(s.clone()),
+                        kind: ClosureRender::Function(PhpStr::new(shown)),
                         params,
                     });
                     Ok(Zval::Closure(Rc::new(Closure {
@@ -1485,6 +1480,9 @@ impl<'m> Vm<'m> {
         }
         // Everything below (registry builtins, host builtins) takes arguments
         // by value: R-fetch any deferred place argument, like a native callee.
+        // (S-195 cure 71: a builtin is found by its name in any case, like a user function.)
+        let lower = LcKey::new(name);
+        let name = lower.as_slice();
         if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
             let top = self.frames.len() - 1;
             self.materialize_arg_places(top, &mut args, None)?;

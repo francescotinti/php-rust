@@ -29,6 +29,8 @@ struct Param {
     by_ref: bool,
     variadic: bool,
     check: Option<Check>,
+    /// A `callable` parameter (`Some(true)`: nullable): validated where the arguments are parsed ([`Vm::zpp_callable`]).
+    callable: Option<bool>,
 }
 
 type Spec = &'static [Param];
@@ -77,7 +79,12 @@ fn parse_param(p: &'static str) -> Option<Param> {
         None => (rest.trim_start_matches("...").trim_start_matches('$'), None),
     };
     let check = if by_ref { None } else { parse_type(ty.trim_start_matches('~')).map(|(hint, zero)| Check { hint, zero, weak: ty.starts_with('~') }) };
-    Some(Param { name, default, by_ref, variadic, check })
+    let callable = match ty {
+        "callable" => Some(false),
+        "?callable" | "callable|null" => Some(true),
+        _ => None,
+    };
+    Some(Param { name, default, by_ref, variadic, check, callable })
 }
 
 /// The parameters of the builtin `name` (lower case), parsed on first use.
@@ -107,6 +114,31 @@ pub(crate) fn has_spec(name: &[u8]) -> bool {
 pub(crate) fn can_layout(name: &[u8], named: &[&[u8]]) -> bool {
     !name.eq_ignore_ascii_case(b"assert")
         && spec(&name.to_ascii_lowercase()).is_some_and(|s| !s.iter().any(|p| p.variadic || (p.by_ref && named.contains(&p.name.as_bytes()))))
+}
+
+/// What a closure made from the function name `name` shows when no user function of the module has it (S-195 cure
+/// 72): for a builtin, its canonical name and the parameters of its stub; else the name as written, no parameters.
+pub(super) fn builtin_closure(name: &[u8]) -> (Vec<u8>, Vec<ClosureParam>) {
+    let lower = name.to_ascii_lowercase();
+    let Some(spec) = spec(&lower) else { return (name.to_vec(), Vec::new()) };
+    let par = |p: &Param| ClosureParam { name: p.name.as_bytes().into(), optional: p.default.is_some() || p.variadic, by_ref: p.by_ref };
+    (lower, spec.iter().map(par).collect())
+}
+
+/// A function of the prelude stands for an internal one: when the stub table has it, its parameters are the stub's.
+pub(super) fn stub_wins(f: &Func) -> bool {
+    f.file.as_ref() == b"prelude" && has_spec(&f.name)
+}
+
+/// Whether `n` arguments are a count the builtin takes: Zend refuses a wrong count before it looks at any argument.
+fn arity_fits(spec: Spec, n: usize) -> bool {
+    let required = spec.iter().filter(|p| p.default.is_none() && !p.variadic).count();
+    n >= required && (n <= spec.len() || spec.last().is_some_and(|p| p.variadic))
+}
+
+/// `self`, `parent`, `static`: the class of a callable named relatively to the scope it is given in.
+fn is_scope_word(class: &[u8]) -> bool {
+    [&b"self"[..], b"parent", b"static"].iter().any(|w| class.eq_ignore_ascii_case(w))
 }
 
 fn exact(k: &HintKind, v: &Zval) -> bool {
@@ -144,6 +176,12 @@ impl<'m> Vm<'m> {
         let unit_strict = caller.module.strict && !self.host_weak;
         for i in 0..args.len() {
             let Some(par) = spec.get(i).or_else(|| spec.last().filter(|p| p.variadic)) else { break };
+            if let Some(nullable) = par.callable {
+                if arity_fits(spec, args.len()) {
+                    self.zpp_callable(name, i, par.name, nullable, &args[i])?;
+                }
+                continue;
+            }
             let Some(p) = &par.check else { continue };
             if i == 1 && matches!(args[0], Zval::Array(_)) && matches!(name, b"implode" | b"join") {
                 continue; // the legacy order `implode($array, $glue)`: the builtin's own message, about argument #1
@@ -195,6 +233,158 @@ impl<'m> Vm<'m> {
             }
         }
         Ok(())
+    }
+
+    /// Zend's `Z_PARAM_FUNC` (S-195, cure 70): a `callable` parameter is refused where the arguments are parsed, with the
+    /// reason `zend_is_callable_ex` gives — not when (and if) the builtin gets to call it. Only the forms
+    /// [`Self::callable_reason`] diagnoses are refused: any other is left to the call, as before.
+    #[inline(never)]
+    fn zpp_callable(&mut self, f: &[u8], i: usize, par: &str, nullable: bool, arg: &Zval) -> Result<(), PhpError> {
+        if matches!(arg, Zval::Closure(_) | Zval::Undef | Zval::ArgPlace(_)) {
+            return Ok(());
+        }
+        let v = arg.deref_clone();
+        if matches!(v, Zval::Closure(_)) || (nullable && matches!(v, Zval::Null)) {
+            return Ok(());
+        }
+        // The class a callable names is autoloaded before the verdict, as `is_callable` does.
+        let class: Option<Vec<u8>> = match &v {
+            Zval::Str(s) => s.as_bytes().windows(2).rposition(|w| w == b"::").map(|at| s.as_bytes()[..at].to_vec()),
+            Zval::Array(a) if a.len() == 2 => match a.get(&Key::Int(0)).map(|z| z.deref_clone()) {
+                Some(Zval::Str(c)) => Some(c.as_bytes().to_vec()),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(c) = class.filter(|c| !c.is_empty() && !is_scope_word(c)) {
+            let _ = self.resolve_class_autoload(&c)?;
+        }
+        // (An array is judged by its members 0 and 1, whatever `is_value_callable` makes of two others.)
+        let keyed = matches!(&v, Zval::Array(a) if a.len() != 2 || (a.get(&Key::Int(0)).is_some() && a.get(&Key::Int(1)).is_some()));
+        if self.is_value_callable(&v) && (keyed || !matches!(v, Zval::Array(_))) {
+            return Ok(());
+        }
+        let Some(reason) = self.callable_reason(&v) else { return Ok(()) };
+        let (f, or_null) = (String::from_utf8_lossy(f), if nullable { " or null" } else { "" });
+        Err(PhpError::TypeError(format!("{f}(): Argument #{} (${par}) must be a valid callback{or_null}, {reason}", i + 1)))
+    }
+
+    /// [`Self::zpp_callable`] for a builtin that takes its first argument by reference (in `slot` of the calling
+    /// frame): `rest` are the others. Arguments are judged in order: a first one the builtin is going to refuse
+    /// (not an array, nor an object) leaves the verdict to it.
+    pub(super) fn zpp_rest(&mut self, name: &[u8], slot: Slot, rest: &[Zval]) -> Result<(), PhpError> {
+        let Some(spec) = spec(name) else { return Ok(()) };
+        let Some(caller) = self.frames.last() else { return Ok(()) };
+        let first_fits = caller.slots.get(slot as usize).is_some_and(|v| matches!(v.deref_clone(), Zval::Array(_) | Zval::Object(_)));
+        if &caller.func.file[..] == b"prelude" || !first_fits || !arity_fits(spec, rest.len() + 1) {
+            return Ok(());
+        }
+        for (i, a) in rest.iter().enumerate() {
+            if let Some((par, nullable)) = spec.get(i + 1).and_then(|p| Some((p, p.callable?))) {
+                self.zpp_callable(name, i + 1, par.name, nullable, a)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Why `v` is not callable, in the words of `zend_is_callable_at_frame` and `zend_is_callable_check_func`; `None` for
+    /// a form this does not diagnose.
+    fn callable_reason(&self, v: &Zval) -> Option<String> {
+        match v {
+            Zval::Str(s) => {
+                let b = s.as_bytes();
+                match b.windows(2).rposition(|w| w == b"::") {
+                    Some(0) => Some("invalid function name".to_string()),
+                    Some(at) => self.callable_class_reason(&b[..at], &b[at + 2..]),
+                    None => Some(format!("function \"{}\" not found or invalid function name", String::from_utf8_lossy(b))),
+                }
+            }
+            Zval::Array(a) => {
+                if a.len() != 2 {
+                    return Some("array callback must have exactly two members".to_string());
+                }
+                let (Some(c), Some(m)) = (a.get(&Key::Int(0)).map(|z| z.deref_clone()), a.get(&Key::Int(1)).map(|z| z.deref_clone())) else {
+                    return Some("array callback has to contain indices 0 and 1".to_string());
+                };
+                if matches!(c, Zval::Closure(_) | Zval::Generator(_)) {
+                    return None; // objects with no class entry here: their methods are not diagnosed
+                }
+                if !matches!(c, Zval::Str(_) | Zval::Object(_)) {
+                    return Some("first array member is not a valid class name or object".to_string());
+                }
+                let Zval::Str(m) = &m else { return Some("second array member is not a valid method".to_string()) };
+                if m.as_bytes().windows(2).any(|w| w == b"::") {
+                    return None; // `[C, 'parent::m']`: the deprecated relative form, left to the call
+                }
+                match &c {
+                    Zval::Str(c) => self.callable_class_reason(c.as_bytes(), m.as_bytes()),
+                    _ => self.callable_method_reason(object_class_id(&c)?, m.as_bytes(), false),
+                }
+            }
+            Zval::Closure(_) | Zval::Generator(_) => None,
+            _ => Some("no array or string given".to_string()),
+        }
+    }
+
+    /// [`Self::callable_reason`] for `Class::method` named by strings.
+    fn callable_class_reason(&self, class: &[u8], method: &[u8]) -> Option<String> {
+        let scope = self.frames.last().and_then(|f| f.class);
+        let cid = if is_scope_word(class) {
+            let word = String::from_utf8_lossy(class).to_ascii_lowercase();
+            let Some(scope) = scope else { return Some(format!("cannot access \"{word}\" when no class scope is active")) };
+            match &word[..] {
+                "parent" => match self.classes[scope].parent {
+                    Some(p) => p,
+                    None => return Some("cannot access \"parent\" when current class scope has no parent".to_string()),
+                },
+                "static" => self.frames.last().and_then(|f| f.static_class).unwrap_or(scope),
+                _ => scope,
+            }
+        } else {
+            let bare = class.strip_prefix(b"\\").unwrap_or(class);
+            match self.class_index.get(&bare.to_ascii_lowercase()[..]).copied() {
+                Some(cid) => cid,
+                // (`Closure`, `Generator`: engine classes with no entry in the class table.)
+                None if [&b"closure"[..], b"generator"].iter().any(|w| bare.eq_ignore_ascii_case(w)) => return None,
+                None => return Some(format!("class \"{}\" not found", String::from_utf8_lossy(bare))),
+            }
+        };
+        self.callable_method_reason(cid, method, true)
+    }
+
+    /// Whether `m` is one of the static methods every enum has without declaring it: `cases`, and for a backed one
+    /// `from`/`tryFrom` (they are no entries of the method table).
+    pub(super) fn enum_static(&self, cid: ClassId, m: &[u8]) -> bool {
+        let cases = &self.classes[cid].enum_cases;
+        let backed = cases.iter().any(|c| c.value.is_some());
+        !cases.is_empty() && (m.eq_ignore_ascii_case(b"cases") || (backed && (m.eq_ignore_ascii_case(b"from") || m.eq_ignore_ascii_case(b"tryFrom"))))
+    }
+
+    /// [`Self::callable_reason`] for method `m` of class `cid`, named through the class (`static_style`) or an object.
+    fn callable_method_reason(&self, cid: ClassId, m: &[u8], static_style: bool) -> Option<String> {
+        let class = String::from_utf8_lossy(&self.classes[cid].name).into_owned();
+        let magic: &[u8] = if static_style { b"__callStatic" } else { b"__call" };
+        // (Named through the class from a method whose `$this` is of that class, the call is an instance call.)
+        let this_fits = self.frames.last().and_then(|f| f.this.as_ref()).and_then(object_class_id).is_some_and(|t| self.instance_of(t, cid));
+        let has_magic = resolve_method_runtime(&self.classes, cid, magic).is_some()
+            || (static_style && this_fits && resolve_method_runtime(&self.classes, cid, b"__call").is_some());
+        let Some((decl, idx)) = resolve_method_runtime(&self.classes, cid, m) else {
+            // (An abstract method has no entry here: its own refusal is not diagnosed.)
+            let known = !has_magic && !self.classes[cid].is_abstract && !self.enum_static(cid, m);
+            return known.then(|| format!("class {class} does not have a method \"{}\"", String::from_utf8_lossy(m)));
+        };
+        let mm = &self.classes[decl].methods[idx];
+        let name = String::from_utf8_lossy(&mm.name);
+        let scope = self.frames.last().and_then(|f| f.class);
+        if static_style && !mm.is_static {
+            return (!this_fits).then(|| format!("non-static method {class}::{name}() cannot be called statically"));
+        }
+        // (From inside a class the private method of the scope may be the one meant: only the global scope is diagnosed.)
+        if scope.is_none() && !method_visible_from(&self.classes, scope, mm.visibility, decl, m) && !has_magic {
+            let vis = if matches!(mm.visibility, Visibility::Private) { "private" } else { "protected" };
+            return Some(format!("cannot access {vis} method {class}::{name}()"));
+        }
+        None
     }
 
     /// The positional layout of a call to the builtin `name` with named arguments; `None` when the table cannot
