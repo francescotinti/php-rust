@@ -1439,3 +1439,29 @@ Preesistente su ogni pin.
   80). Denti `closure_body_statics.rs` (9), sonde `r97_closure_body_statics_*`. Pin **G71 `bffb08e6fd213542`**:
   batteria 102 gruppi verde; corpus 3.241 pass / 1.024 fail (+3 su G70, 0 pass→fail); cancello sonde G70→G71 0 morsi
   (179.453 → 179.509); `fin83` rc=0.
+
+## Cura 80 — `clone` di una closure — mappa PRIMA (11/12)
+
+- **Sintomo.** `$g = clone $f;` con `$f` closure: `TypeError: clone(): Argument #1 ($object) must be of type object,
+  Closure given` (10 forme su 10); l'oracle dà una closure nuova, con le sue `static` copiate al valore corrente.
+  `clone` di un generatore: l'oracle dà `Error: Trying to clone an uncloneable object of class Generator`.
+- **Radice.** `Op::Clone` conosce solo `Zval::Object`; closure e generatore sono valori a parte.
+- **Cura.** Il ramo «non oggetto» di `Op::Clone` esce di linea (`clone_non_object`, freddo): closure → copia con id
+  nuovo, stesse catture (i riferimenti restano condivisi), `static` del corpo copiate; generatore → l'Error di Zend;
+  il resto → il TypeError di prima. Costo zero sul cammino degli oggetti.
+- **Esito cura 80 (11/12).** Sonde 10/10 uguali all'oracle. Denti `closure_clone.rs` (10), sonde
+  `r98_closure_clone_*`. Pin **G72 `b37872bdbcb741dd`**: batteria 103 gruppi verde; corpus 3.243 pass / 1.022 fail
+  (+2 su G71: `closures/closure_024`, `generators/clone`; 0 pass→fail); cancello sonde G71→G72 0 morsi (179.510 →
+  179.574); `fin83` rc=0.
+
+## Cura 81 — la closure chiamata vive quanto la sua chiamata — mappa PRIMA (11/12)
+
+- **Sintomo.** `(function () { var_dump(new stdClass); })();` mostra `#1`, l'oracle `#2` (11 forme su 15: closure
+  invocata subito, freccia, `static`, restituita da funzione, generatore invocato e scartato).
+- **Radice.** Il frame di una closure porta solo l'id (`FrameExt::closure_id`); il valore chiamato muore appena il
+  frame è montato, il suo numero torna libero e il primo oggetto del corpo lo riprende. In Zend la closure è
+  tenuta dal frame e rilasciata dopo i locali.
+- **Cura.** `FrameExt` tiene anche la closure (`Rc`), rilasciata con l'ext cioè dopo slot e pila; `_pad` cede una
+  parola per restare nella stessa classe di allocazione. Tre punti di montaggio: `push_closure_frame`,
+  `push_closure_frame_one`, ramo closure di `invoke_value_named`. Costo: un incremento di contatore per chiamata
+  di closure (si annota, fase 2).

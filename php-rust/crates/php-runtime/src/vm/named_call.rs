@@ -312,6 +312,38 @@ impl<'m> Vm<'m> {
         if self.is_name_callable(full) { Ok(full) } else if self.is_name_callable(global) { Ok(global) } else { self.fcc_missing(full, false).map_or(Ok(full), Err) }
     }
 
+    /// `clone` of a value that is no plain object (S-195 cure 80): a closure is copied — a new handle, the same
+    /// captures (a reference stays shared), the `static` variables of its body at their current value; a generator
+    /// is uncloneable; anything else is not an object.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn clone_non_object(&mut self, src: Zval) -> Result<Zval, PhpError> {
+        match src {
+            Zval::Closure(c) => {
+                let id = self.next_id();
+                let statics: Vec<(u32, Zval)> = self.closure_statics.iter().filter(|((cid, _), _)| *cid == c.id).map(|((_, sid), cell)| (*sid, cell.borrow().deref_clone())).collect();
+                for (sid, v) in statics {
+                    self.closure_statics.insert((id, sid), php_types::zcell(v));
+                }
+                Ok(Zval::Closure(Rc::new(Closure {
+                    fn_idx: c.fn_idx,
+                    captures: c.captures.clone(),
+                    named: c.named.clone(),
+                    bound_this: c.bound_this.clone(),
+                    id,
+                    info: Rc::clone(&c.info),
+                    module_id: c.module_id,
+                    scope: c.scope,
+                    is_static: c.is_static,
+                    lsb: c.lsb,
+                    walk: Default::default(),
+                })))
+            }
+            Zval::Generator(_) => Err(PhpError::Error("Trying to clone an uncloneable object of class Generator".to_string())),
+            other => Err(PhpError::TypeError(format!("clone(): Argument #1 ($object) must be of type object, {} given", other.type_name_for_error()))),
+        }
+    }
+
     /// S-195 p.97: a closure from a function NAME is refused where it is made when no such function exists — the Error
     /// of the `f(...)` syntax, the TypeError of a written-out `fromCallable`.
     pub(super) fn fcc_missing(&self, name: &[u8], explicit: bool) -> Option<PhpError> {

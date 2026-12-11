@@ -4496,10 +4496,10 @@ impl<'m> super::Vm<'m> {
                 Op::Clone => {
                     let src = self.frames[top].stack.pop().expect("Clone operand").deref_clone();
                     let Zval::Object(o) = &src else {
-                        return Err(PhpError::TypeError(format!(
-                            "clone(): Argument #1 ($object) must be of type object, {} given",
-                            src.type_name_for_error()
-                        )));
+                        // S-195 cure 80: a closure clones to a closure; anything else is refused (out of line).
+                        let v = self.clone_non_object(src)?;
+                        self.frames[top].stack.push(v);
+                        if self.diags_rendered < self.diags.len() { self.diag_after_op(top, ip)?; } continue;
                     };
                     // Opaque handle classes (GdImage) are uncloneable, like
                     // their internal PHP counterparts.
