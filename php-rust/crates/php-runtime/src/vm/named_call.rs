@@ -84,7 +84,7 @@ impl<'m> Vm<'m> {
                     };
                     let qn = String::from_utf8_lossy(&f.name).into_owned();
                     let mut frame = self.named_frame(f, m, &qn, args, named)?;
-                    frame.ext_mut().closure_id = Some(cl.id);
+                    (frame.ext_mut().closure_id, frame.ext_mut().closure_hold) = (Some(cl.id), Some(Rc::clone(&cl)));
                     for (slot, val) in &cl.captures {
                         frame.slots[*slot as usize] = val.clone();
                     }

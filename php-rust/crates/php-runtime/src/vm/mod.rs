@@ -2642,7 +2642,7 @@ struct FrameExt {
     /// `FrameExt` on every call and must not pay for this (S-195 p.60: two inline `Vec`s cost +5 % on callbacks).
     /// See `Vm::end_finally`, `Vm::park` and the landing in `Vm::unwind` (vm/exceptions.rs).
     /// `_pad` keeps the allocation in the size class it had with the two inline fields: one class down cost +1.2 % on magic calls.
-    parked: Option<Box<exceptions::Parked>>, _pad: [u64; 4],
+    parked: Option<Box<exceptions::Parked>>, _pad: [u64; 3],
     /// The generator handle id this frame belongs to (GEN), or `None` for an
     /// ordinary frame. Set when a generator frame is created; read by
     /// [`Op::Yield`] to park the frame back into [`Vm::generators`] under its id.
@@ -2672,7 +2672,7 @@ struct FrameExt {
     /// the Closure object, not the op-array): a fresh closure from the same literal
     /// gets fresh statics. Non-closure frames (`None`) use the program-global
     /// `Vm::statics`; closure frames key `Vm::closure_statics` by `(id, static_id)`.
-    closure_id: Option<u32>,
+    closure_id: Option<u32>, closure_hold: Option<Rc<Closure>>, // (S-195 cure 81: the called closure lives as long as its call)
     /// Set on an include/eval unit frame that shares the includer's variable
     /// scope (`drive_unit`'s `scope_bridge`): the caller frame index. In Zend
     /// both run on ONE symbol table, so `global $x` inside the included file
@@ -11456,7 +11456,7 @@ impl<'m> Vm<'m> {
     /// Install a frame for an anonymous closure: bind its captured variables into
     /// their slots, then the call arguments into the leading parameter slots, and
     /// the bound `$this`. Mirrors `eval::call_closure` (captures before params).
-    fn push_closure_frame(&mut self, cl: &Closure, mut args: Vec<Zval>) -> Result<(), PhpError> {
+    fn push_closure_frame(&mut self, cl: &Rc<Closure>, mut args: Vec<Zval>) -> Result<(), PhpError> {
         // A closure carries a module-local `fn_idx` plus the `module_id` of the
         // unit that defined it, so it stays callable after control leaves that
         // module (e.g. a closure made in an `include`/`eval` unit and invoked
@@ -11475,7 +11475,7 @@ impl<'m> Vm<'m> {
         }
         let mut frame = self.pooled_frame(callee, m);
         // `static $x` in the body persists per this closure *instance* (id).
-        frame.ext_mut().closure_id = Some(cl.id);
+        (frame.ext_mut().closure_id, frame.ext_mut().closure_hold) = (Some(cl.id), Some(Rc::clone(cl)));
         for (slot, val) in &cl.captures {
             frame.slots[*slot as usize] = val.clone();
         }

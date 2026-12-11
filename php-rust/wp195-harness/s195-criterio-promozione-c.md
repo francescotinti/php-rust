@@ -1465,3 +1465,21 @@ Preesistente su ogni pin.
   parola per restare nella stessa classe di allocazione. Tre punti di montaggio: `push_closure_frame`,
   `push_closure_frame_one`, ramo closure di `invoke_value_named`. Costo: un incremento di contatore per chiamata
   di closure (si annota, fase 2).
+- **Esito cura 81 (11/12).** Sonde 15/15 uguali all'oracle (anche il generatore invocato e scartato). Le chiamate a
+  un solo argomento dei builtin (`call_closure_one`) non tengono nulla: lì la closure è già tenuta dal chiamante.
+  Denti `closure_call_hold.rs` (15), sonde `r99_closure_call_hold_*`. Pin **G73 `ff78f40adde71e5b`**: batteria 104
+  gruppi verde; corpus 3.243 pass / 1.022 fail (uguale a G72, 0 pass→fail); cancello sonde G72→G73 0 morsi (179.617
+  → 179.631); `fin83` rc=0. Costo da misurare in fase 2: un incremento di contatore per chiamata di closure.
+
+## Cura 82 — troppo pochi argomenti a un builtin — mappa PRIMA (11/12)
+
+- **Sintomo.** 20 forme su 60: `json_encode()`, `compact()`, `define("A")`, `array_slice([1])`, `class_exists()`,
+  `usleep()` passano in silenzio; `usort()`, `sort()`, `array_push()` muoiono senza il messaggio di Zend;
+  `intval()`, `round()`, `pow(1)`, `ini_get()`, `array_combine([1])`, `htmlspecialchars()` sbagliano
+  «exactly»/«at least» o il plurale; `preg_match("/a/")`, `method_exists(1)` senza «, N given».
+- **Radice.** Cura 73 ha messo in `zpp` il solo conto dei troppi; i troppo pochi restano a ogni builtin (a mano, o
+  niente), e `call_builtin_fast` salta `zpp` a zero argomenti.
+- **Cura.** Un conto solo dalla tabella degli stub (`wrong_count`, freddo): `n < richiesti` → «exactly» se non ci
+  sono opzionali né variadico, altrimenti «at least»; il controllo in linea è O(1) (il primo parametro mancante è
+  richiesto). Tre ingressi: `zpp` (anche a zero argomenti), `zpp_rest`, `ref_unresolved`. Le chiamate dal
+  prelude restano esenti.
