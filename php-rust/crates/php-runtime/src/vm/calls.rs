@@ -846,7 +846,11 @@ impl<'m> Vm<'m> {
     /// [`Self::call_callable`] for `call_user_func[_array]`: Zend compiles those into a direct call, so the calling unit's `strict_types` applies.
     pub(super) fn call_callable_site(&mut self, callee: Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let baseline = self.frames.len();
-        let entered = self.invoke_value(callee, args);
+        // S-195 cure 74: `self::m`, `[parent, m]`… given as a callable are a forwarding call (a direct `$f()` is not).
+        let entered = match self.scope_word_callee(&callee) {
+            Some((cid, m)) => self.dispatch_static_call(baseline - 1, cid, &m, true, args, Vec::new(), None),
+            None => self.invoke_value(callee, args),
+        };
         self.host_weak = false;
         entered?;
         if self.frames.len() == baseline {

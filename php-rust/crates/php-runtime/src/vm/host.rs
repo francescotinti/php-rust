@@ -7352,7 +7352,7 @@ impl<'m> super::Vm<'m> {
                 let _ = self.resolve_class_autoload(&name)?;
             }
         }
-        let ok = if syntax_only { Self::callable_syntax_only(&v) } else { self.is_value_callable(&v) };
+        let ok = if syntax_only { Self::callable_syntax_only(&v) } else { self.scope_word_note_of(&v); self.is_value_callable(&v) };
         Ok(Zval::Bool(ok))
     }
 

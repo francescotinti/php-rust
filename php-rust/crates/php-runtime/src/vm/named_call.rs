@@ -345,10 +345,12 @@ impl<'m> Vm<'m> {
             Zval::Str(s) => {
                 let b = s.as_bytes();
                 let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
-                (self.class_index.get(&lc[..]).copied().ok_or(None)?, None)
+                if explicit { self.scope_word_note(b); } // (the `'self::m'(...)` syntax reads no scope word, as a direct call)
+                (self.scope_word_class(b).filter(|_| explicit).or_else(|| self.class_index.get(&lc[..]).copied()).ok_or(None)?, None)
             }
             _ => return Err(None),
         };
+        let fwd = fwd.or_else(|| matches!(target, Zval::Str(s) if explicit && self.scope_word_class(s.as_bytes()).is_some()).then(|| self.scope_word_class(b"static")).flatten());
         // S-195: on an object, a private method of the creating scope comes before the one the object's class shows.
         let own = caller_class.filter(|&cc| bound.is_some() && cc != cid && super::oop::class_is_a(&self.classes, cid, cc)).and_then(|cc| {
             resolve_method_runtime(&self.classes, cc, method).filter(|&(d, i)| d == cc && matches!(self.classes[d].methods[i].visibility, Visibility::Private))

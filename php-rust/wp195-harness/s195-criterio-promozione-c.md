@@ -1366,3 +1366,26 @@ Preesistente su ogni pin.
   verde; corpus 3.224 pass / 1.041 fail (+3 su G64, 0 pass→fail); cancello sonde G64→G66 0 morsi (177.834 → 177.967).
 - **In coda:** `bindTo(new U)` di una closure di funzione (resa `Closure::uf` con `this`); numerazione degli oggetti
   dopo un bind rifiutato.
+- **Cancelli cure 73+75.** `fin83` su G66 rc=0, 0 morsi di blocco. Commit `71aa6c02`.
+
+## Cura 74 — `self`/`parent`/`static` come classe di un callable — mappa PRIMA (11/12)
+
+- **Sintomo.** Dentro uno scope di classe `call_user_func("self::sm")`, `array_map(["parent", "sm"], …)`,
+  `is_callable("static::ks")`, `Closure::fromCallable("self::sm")`: «Class "self" not found» / false (30 forme su 83).
+- **Radice.** I callable-stringa e -array risolvono la classe solo per nome (`resolve_dynamic_class`,
+  `class_id_from_value`, `class_index`): le tre parole di scope non sono mai lette contro il frame.
+- **Cura.** Un risolutore (`scope_word_class`: `self` → classe del frame, `parent` → sua madre, `static` → classe
+  chiamata) usato nei quattro punti: `invoke_value` e `invoke_array_callable` (chiamata INOLTRANTE, come
+  `self::m()` scritto: conserva `static` e `$this`), `is_value_callable`, `make_method_closure`.
+- **Impatti da verificare.** Senza scope di classe il rifiuto resta quello di oggi (uguale all'oracle); i messaggi di
+  `zpp_callable` per le parole di scope non cambiano; il `Deprecated` di PHP 8.2 per queste forme è fuori radice
+  (lo annoto se manca); `[C, 'parent::m']` resta in coda.
+- **Esito cura 74 (11/12).** Il risolutore vale SOLO per l'API dei callable (`call_callable_site`, `is_callable`,
+  `zpp_callable`, `Closure::fromCallable` scritto): la chiamata diretta `("self::m")()` e la sintassi
+  `'self::m'(...)` restano «Class "self" not found» come in Zend (il cancello G66→G67 l'ha morso 11 volte: pin G67
+  `a6d82e7b590be987` SCARTATO). Aggiunto il `Deprecated` di PHP 8.2 «Use of "self" in callables is deprecated», una
+  volta per convalida. Un frame del preludio non risolve parole di scope. Sonde 97/110 (fuori: `[C, 'parent::m']`,
+  testo di `fromCallable` senza scope, callback dentro classi del preludio). Denti `scope_word_callable.rs` (14),
+  sonde `r94_scope_word_callable_*`. Pin **G68 `c9fe1978d28f1d1d`**: batteria 99 gruppi verde; corpus 3.234 pass /
+  1.031 fail (+10 su G66, 0 pass→fail); cancello sonde G66→G68 0 morsi (177.995 → 178.521).
+- **Cancelli cura 74.** `fin83` su G68 rc=0, 0 morsi di blocco.

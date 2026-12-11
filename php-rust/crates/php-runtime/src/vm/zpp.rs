@@ -286,6 +286,7 @@ impl<'m> Vm<'m> {
             },
             _ => None,
         };
+        if let Some(c) = &class { self.scope_word_note(c); }
         if let Some(c) = class.filter(|c| !c.is_empty() && !is_scope_word(c)) {
             let _ = self.resolve_class_autoload(&c)?;
         }
@@ -357,6 +358,66 @@ impl<'m> Vm<'m> {
             }
             Zval::Closure(_) | Zval::Generator(_) => None,
             _ => Some("no array or string given".to_string()),
+        }
+    }
+
+    /// The class `self`, `parent` or `static` names in the running frame (S-195 cure 74); `None` for any other word,
+    /// outside a class, or for `parent` where there is none.
+    pub(super) fn scope_word_class(&self, class: &[u8]) -> Option<ClassId> {
+        if !is_scope_word(class) {
+            return None;
+        }
+        let f = self.frames.last().filter(|f| &f.func.file[..] != b"prelude")?;
+        let scope = f.class?;
+        match class[0].to_ascii_lowercase() {
+            b'p' => self.classes[scope].parent,
+            b's' if class.len() == 6 => Some(f.static_class.or_else(|| f.this.as_ref().and_then(object_class_id)).unwrap_or(scope)),
+            _ => Some(scope),
+        }
+    }
+
+    /// Zend's notice for a scope word that resolves, given as the class of a callable (deprecated since PHP 8.2).
+    pub(super) fn scope_word_note(&mut self, class: &[u8]) {
+        if self.scope_word_class(class).is_some() {
+            let word = String::from_utf8_lossy(class).to_ascii_lowercase();
+            self.diags.push(Diag::Deprecated(format!("Use of \"{word}\" in callables is deprecated")));
+        }
+    }
+
+    /// [`Self::scope_word_note`] for a callable value.
+    pub(super) fn scope_word_note_of(&mut self, v: &Zval) {
+        let class: Option<Vec<u8>> = match v {
+            Zval::Str(s) => s.as_bytes().windows(2).position(|w| w == b"::").map(|at| s.as_bytes()[..at].to_vec()),
+            Zval::Array(a) if a.len() == 2 => a.iter().next().and_then(|(_, c)| match c.deref_clone() { Zval::Str(c) => Some(c.as_bytes().to_vec()), _ => None }),
+            _ => None,
+        };
+        if let Some(c) = class { self.scope_word_note(&c); }
+    }
+
+    /// The class and method of a callable whose class part is a scope word that resolves in the running frame.
+    pub(super) fn scope_word_callee(&self, callee: &Zval) -> Option<(ClassId, Vec<u8>)> {
+        match callee {
+            Zval::Str(s) => {
+                let b = s.as_bytes();
+                let at = b.windows(2).position(|w| w == b"::")?;
+                Some((self.scope_word_class(&b[..at])?, b[at + 2..].to_vec()))
+            }
+            Zval::Array(a) if a.len() == 2 => {
+                let mut it = a.iter().map(|(_, v)| v.deref_clone());
+                match (it.next()?, it.next()?) {
+                    (Zval::Str(c), Zval::Str(m)) => Some((self.scope_word_class(c.as_bytes())?, m.as_bytes().to_vec())),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// [`Self::class_id_from_value`] for the class part of a callable: a scope word is read against the frame.
+    pub(super) fn callable_class_id(&self, v: &Zval) -> Option<ClassId> {
+        match v {
+            Zval::Str(s) if is_scope_word(s.as_bytes()) => self.scope_word_class(s.as_bytes()),
+            _ => self.class_id_from_value(v),
         }
     }
 

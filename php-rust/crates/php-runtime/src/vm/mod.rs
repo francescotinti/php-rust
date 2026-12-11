@@ -11151,7 +11151,7 @@ impl<'m> Vm<'m> {
             Zval::Str(s) => {
                 let b = s.as_bytes();
                 if let Some(pos) = b.windows(2).position(|w| w == b"::") {
-                    self.class_id_from_value(&Zval::Str(PhpStr::new(b[..pos].to_vec())))
+                    self.callable_class_id(&Zval::Str(PhpStr::new(b[..pos].to_vec())))
                         .map(|cid| method_callable(cid, &b[pos + 2..], b"__callStatic", true))
                         .unwrap_or(false)
                 } else {
@@ -11164,7 +11164,7 @@ impl<'m> Vm<'m> {
                     return false;
                 }
                 let Zval::Str(m) = &elems[1] else { return false }; if !matches!(elems[0], Zval::Str(_)) && Self::is_closure_invoke(&elems[0], m.as_bytes()) { return true; }
-                match self.class_id_from_value(&elems[0]) {
+                match self.callable_class_id(&elems[0]) {
                     Some(cid) => {
                         let is_obj = matches!(elems[0], Zval::Object(_));
                         let magic = if is_obj { &b"__call"[..] } else { &b"__callStatic"[..] };
