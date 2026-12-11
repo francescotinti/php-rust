@@ -11018,8 +11018,7 @@ impl<'m> Vm<'m> {
         match callee {
             // Resolve against the closure's OWN module (`closure_func_mod`):
             // reading `self.module.closures[fn_idx]` looked the flag up in the
-            // *current* unit, so a `&$item` walk callback defined in an
-            // included file lost its by-ref binding (symfony's
+            // *current* unit, so a `&$item` walk callback defined in an included file lost its by-ref binding (symfony's
             // StreamedJsonResponse placeholder walk silently wrote nothing).
             Zval::Closure(cl) => self
                 .closure_func_mod(cl)
@@ -15135,6 +15134,7 @@ host_builtins! {
     b"connection_aborted" => Ok(Zval::Long(0)), // never aborted under CLI
     b"connection_status" => Ok(Zval::Long(0)),  // CONNECTION_NORMAL
     b"trigger_error" | b"user_error" => vm.ho_trigger_error(args),
+    b"exit" | b"die" => vm.ho_exit(args),
     // Prelude-internal: raise an E_DEPRECATED attributed to the *caller* of the
     // prelude method (PHP reports an internal method's deprecation at the call
     // site, not inside the implementation — SplObjectStorage::attach & co.).

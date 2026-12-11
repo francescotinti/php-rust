@@ -2957,9 +2957,9 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(Zval::Closure(Rc::new(cl)));
                 }
                 Op::MakeFcc { name } => {
-                    // CLO-2: a first-class callable wraps a function *name*. A user
-                    // function contributes its `[parameter]` dump; an internal
-                    // (registry) callable has none.
+                    // CLO-2: a first-class callable wraps a function *name*. A user function contributes its `[parameter]`
+                    // dump; an internal (registry) callable has none.
+                    let name = self.fcc_name(&name)?;
                     let params = self
                         .module
                         .functions

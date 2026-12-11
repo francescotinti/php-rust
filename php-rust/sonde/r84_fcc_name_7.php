@@ -1,0 +1,2 @@
+<?php
+try { $n = "\\nope"; $e = $n(...); } catch (\Throwable $t) { echo get_class($t), ": ", $t->getMessage(); } try { $e = \Closure::fromCallable("array_map"); echo count($e(null, [1])); $e = \Closure::fromCallable("preg_match"); echo "ok"; $e = \Closure::fromCallable("usort"); echo "ok"; $e = sscanf(...); echo "ok"; $e = array_multisort(...); echo "ok"; } catch (\Throwable $t) { echo get_class($t), ": ", $t->getMessage(); }

@@ -1,0 +1,2 @@
+<?php
+class I implements Iterator { public $i = 0; function current(): mixed { echo "c"; return $this->i; } function key(): mixed { echo "k"; return $this->i; } function next(): void { echo "n"; $this->i++; } function rewind(): void { echo "r"; $this->i = 0; } function valid(): bool { echo "v"; return $this->i < 2; } } var_dump(iterator_apply(new I, fn() => true)); try { iterator_apply(new I, function () { throw new Exception("x"); }); } catch (Exception $e) { echo $e->getTraceAsString(); }

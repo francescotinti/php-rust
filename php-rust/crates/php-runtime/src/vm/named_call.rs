@@ -294,6 +294,38 @@ impl<'m> Vm<'m> {
         self.invoke_named(written, args)
     }
 
+    /// S-195 p.98: `exit` / `die` reached as a FUNCTION (PHP 8.4: by name, as a callable value, as `exit(...)`).
+    pub(super) fn ho_exit(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let top = self.frames.len() - 1;
+        let code = match args.into_iter().next() {
+            Some(v) => self.exit_status(v, top)?,
+            None => 0,
+        };
+        Err(PhpError::Exit(code))
+    }
+
+    /// S-195 p.97: the function `f(...)` names. An unqualified name written in a namespace comes NUL-marked as
+    /// `NS\f\0` and is decided here, as Zend does at run time: the namespaced function, else the global one.
+    pub(super) fn fcc_name<'a>(&self, name: &'a [u8]) -> Result<&'a [u8], PhpError> {
+        let Some(full) = name.strip_suffix(b"\0") else { return self.fcc_missing(name, false).map_or(Ok(name), Err) };
+        let global = full.rsplit(|&b| b == b'\\').next().unwrap_or(full);
+        if self.is_name_callable(full) { Ok(full) } else if self.is_name_callable(global) { Ok(global) } else { self.fcc_missing(full, false).map_or(Ok(full), Err) }
+    }
+
+    /// S-195 p.97: a closure from a function NAME is refused where it is made when no such function exists — the Error
+    /// of the `f(...)` syntax, the TypeError of a written-out `fromCallable`.
+    pub(super) fn fcc_missing(&self, name: &[u8], explicit: bool) -> Option<PhpError> {
+        if self.is_name_callable(name) {
+            return None;
+        }
+        let n = String::from_utf8_lossy(name);
+        Some(if explicit {
+            PhpError::TypeError(format!("Failed to create closure from callable: function \"{n}\" not found or invalid function name"))
+        } else {
+            PhpError::Error(format!("Call to undefined function {n}()"))
+        })
+    }
+
     /// Build a `Closure` from a *method* callable — `[$obj, 'm']` (instance) or
     /// `['Class', 'm']` / `"Class::m"` (static) — as `Closure::fromCallable`
     /// accepts. Returns `None` (surfaced as the "not callable" error) when the

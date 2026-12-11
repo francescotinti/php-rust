@@ -1286,8 +1286,8 @@ impl<'m> Vm<'m> {
                         let m = b[pos + 2..].to_vec();
                         return self.make_method_closure(&cls, &m, caller_class, (explicit, ctx_for(1), None)).map_err(|e| e.unwrap_or_else(nc));
                     }
-                    // A function-name string becomes a named (first-class-callable)
-                    // closure, like `Op::MakeFcc`.
+                    // A function-name string becomes a named (first-class-callable) closure, like `Op::MakeFcc`.
+                    if let Some(e) = self.fcc_missing(b, explicit) { return Err(e); }
                     let id = self.next_id();
                     let params = self
                         .module

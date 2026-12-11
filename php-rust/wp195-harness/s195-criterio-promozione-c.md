@@ -1173,3 +1173,35 @@ Preesistente su ogni pin.
   `_scanf`, `calls`), `$gen->send()` senza argomenti, `array_walk($a = [1], …)` rifiutato in compilazione.
   Costo del clone degli argomenti: da misurare in fase 2.
 
+## Cura 66 — la closure da un nome di funzione che non esiste (forma 97): mappa PRIMA della cura (11/12)
+
+- **Difetto (preesistente).** `nofunc(...)`, `'nofunc'(...)`, `$n(...)` e `Closure::fromCallable('nofunc')` creano
+  una closure che fallisce solo alla chiamata. PHP rifiuta alla creazione: `Error: Call to undefined function
+  nofunc()` per la sintassi, `TypeError: Failed to create closure from callable: function "nofunc" not found or
+  invalid function name` per il `fromCallable` scritto.
+- **Punti toccati (due).** `Op::MakeFcc` (nome statico; il nome non qualificato scritto in un namespace ricade
+  sulla funzione globale) e il ramo stringa di `Closure::fromCallable` in `calls` (nessuna ricaduta: oracolo).
+  Un solo predicato nuovo, `fcc_missing`, su `is_name_callable` (lo stesso di `function_exists`).
+- **Impatti attesi.** Solo script che creano closure da nomi inesistenti; i due morsi nominali di `r31g` si chiudono.
+- **Criterio.** Sonde nuove uguali all'oracolo (sintassi, stringa, namespace, `\\` iniziale, builtin host e di
+  registro); corpus 0 nuovi falliti; cancello 0 morsi; batteria verde.
+- **Emersi durante la cura, stessa forma (11/12).** (a) `f(...)` non qualificato in un namespace veniva deciso in
+  compilazione sul solo file corrente: una funzione del namespace definita in un file incluso dava «undefined
+  function» alla chiamata (caso reale). Ora il nome arriva marcato a `MakeFcc` e si decide a run time, come Zend:
+  la funzione del namespace, altrimenti la globale; il messaggio porta il nome qualificato. (b) Cura 67 —
+  `exit`/`die` sono funzioni (PHP 8.4): `function_exists`, `is_callable`, `exit(...)`, `'exit'(...)`,
+  `array_map('exit', …)`, `call_user_func('exit')` (builtin host `exit|die` → `PhpError::Exit`; l'op `Exit`
+  dell'istruzione resta com'è).
+- **In coda da qui:** `var_dump` e `ReflectionFunction` di una closure su builtin (parametri, nome);
+  `array_map('nofunc', …)` deve dare il TypeError del parametro.
+- **Cura 68 — `iterator_apply()` mancava (11/12).** Il cancello G55→G56 ha morso `r27c_e2` riga 117:
+  `iterator_apply(...)` creava una closure morta (la funzione non esisteva), ora il controllo la rifiuta. Cura
+  vera: la funzione, nel prelude SPL (conteggio e arresto come `spl_iterator_apply`: la chiamata che ferma conta,
+  si ferma su risposta falsa; controlli di numero e tipo scritti a mano). Resta in coda il messaggio «must be a
+  valid callback» per un nome inesistente (radice comune ad `array_map`). Pin G56 scartato, si riparte da G57.
+- **Esito delle cure 66–68 (11/12, pin G57 `43207e6f55ab6642`).** Sonde nuove `r84_fcc_name_0..16`,
+  `r85_exit_function_0..11`, `r86_iterator_apply_0..7`, 38 denti (`fcc_name`). Corpus locale: 0 nuovi falliti
+  (`first_class_callable/constexpr/error_unknown_function` ora dà l'uscita attesa; il runner lo conta fra i
+  saltati perché legge «Call to undefined function» come funzione mancante). Batteria 91 gruppi verdi. Cancello
+  contro G55: 176.142 → 176.214 righe uguali all'oracolo, **0 morsi**; contro s192: 0 morsi (chiusi i due nominali
+  di `r31g`), blocchi 0, perdite 0.

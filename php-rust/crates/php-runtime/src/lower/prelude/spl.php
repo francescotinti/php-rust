@@ -808,3 +808,19 @@ class SplFixedArray implements ArrayAccess, Countable, Iterator {
         return $a;
     }
 }
+
+// S-195 p.99: iterator_apply() — the callback runs once per element (it is NOT handed the element) until it answers falsy;
+// the count includes the call that stopped the walk (spl_iterator_apply).
+function iterator_apply($iterator = null, $callback = null, $args = null) {
+    $argc = func_num_args();
+    if ($argc < 2 || $argc > 3) { throw new ArgumentCountError('iterator_apply() expects at ' . ($argc < 2 ? 'least 2' : 'most 3') . " arguments, $argc given"); }
+    if (!($iterator instanceof Traversable)) { throw new TypeError('iterator_apply(): Argument #1 ($iterator) must be of type Traversable, ' . get_debug_type($iterator) . ' given'); }
+    $it = $iterator;
+    while ($it instanceof IteratorAggregate) { $it = $it->getIterator(); }
+    $n = 0;
+    for ($it->rewind(); $it->valid(); $it->next()) {
+        $n++;
+        if (!$callback(...($args ?? []))) { break; }
+    }
+    return $n;
+}

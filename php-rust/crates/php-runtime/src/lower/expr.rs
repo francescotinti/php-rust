@@ -1147,6 +1147,8 @@ impl<'f> Lowerer<'f> {
         match pa {
             PartialApplication::Function(f) if f.argument_list.is_first_class_callable() => {
                 let name = match f.function {
+                    // S-195 p.97: an unqualified name in a namespace is decided at run time (NUL-marked): `NS\f`, else the global `f`.
+                    Expression::Identifier(Identifier::Local(l)) if !self.cur_namespace.is_empty() && !self.use_functions.contains_key(&l.value.to_ascii_lowercase()) => [&super::join_ns(&self.cur_namespace, l.value)[..], b"\0"].concat().into(),
                     Expression::Identifier(id) => self.resolve_fn_name(id),
                     // `$prev(...)` / `($expr)(...)`: FCC on a dynamic callable
                     // *value* is exactly `Closure::fromCallable($value)` (a value
