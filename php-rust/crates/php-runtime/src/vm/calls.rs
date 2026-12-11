@@ -1300,7 +1300,7 @@ impl<'m> Vm<'m> {
                     let (shown, params) = user.map_or_else(|| super::zpp::builtin_closure(b), |f| (f.name.to_vec(), super::closure_params(f)));
                     let info = Rc::new(ClosureInfo {
                         kind: ClosureRender::Function(PhpStr::new(shown)),
-                        params,
+                        params, uses: Vec::new(),
                     });
                     Ok(Zval::Closure(Rc::new(Closure {
                         fn_idx: 0,

@@ -2932,7 +2932,7 @@ impl<'m> super::Vm<'m> {
                             file: PhpStr::new(m.file.to_vec()),
                             line: func.line,
                         },
-                        params: closure_params(func),
+                        params: closure_params(func), uses: bound.iter().map(|(s, _)| func.slot_names.get(*s as usize).cloned().unwrap_or_default()).collect(),
                     });
                     let id = self.next_id();
                     let module_id = self.module_id(m);
@@ -2964,7 +2964,7 @@ impl<'m> super::Vm<'m> {
                     let (shown, params) = user.map_or_else(|| super::zpp::builtin_closure(name), |f| (f.name.to_vec(), closure_params(f)));
                     let info = Rc::new(ClosureInfo {
                         kind: ClosureRender::Function(PhpStr::new(shown)),
-                        params,
+                        params, uses: Vec::new(),
                     });
                     let id = self.next_id();
                     let cl = Closure {

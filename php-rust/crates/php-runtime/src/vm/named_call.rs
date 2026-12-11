@@ -421,7 +421,7 @@ impl<'m> Vm<'m> {
         let ns = PhpStr::new(disp);
         let info = Rc::new(ClosureInfo {
             kind: ClosureRender::Function(ns.clone()),
-            params,
+            params, uses: Vec::new(),
         });
         let id = self.next_id();
         // `fn_idx` (free in a named closure) marks the trampoline: 1 from the `f(...)` syntax, 2 when `fromCallable` was written

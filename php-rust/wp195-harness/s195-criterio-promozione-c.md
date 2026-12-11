@@ -1403,3 +1403,22 @@ Preesistente su ogni pin.
 - **Esito cura 76 (11/12).** Sonde 38/41 (fuori i tre dichiarati). Denti `from_callable_reason.rs` (8), sonde
   `r95_from_callable_reason_*`. Pin **G69 `97590ca75e1fdc02`**: batteria 100 gruppi verde; corpus 3.235 pass /
   1.030 fail (+1 su G68, 0 pass→fail); cancello sonde G68→G69 0 morsi (178.569 → 178.652); `fin83` rc=0.
+
+## Cure 77 e 78 — una closure si mostra con `static` e `this`; `var_export` la sa scrivere — mappa PRIMA (11/12)
+
+- **Sintomo.** `var_dump`/`print_r` di una closure non mostrano `["static"]` (variabili `use`) né `["this"]`
+  (25 forme su 57); `var_export($closure)` scrive `NULL` invece di `\Closure::__set_state(array(\n))` (19 forme).
+- **Radice.** `closure_properties` conosce solo nome/file/riga e parametri; i nomi delle variabili catturate non
+  arrivano al builtin (la closure porta solo `(slot, valore)`). `export_into` non ha un ramo per la closure.
+- **Cura 77.** `ClosureInfo.uses`: i nomi delle catture, presi alla creazione da `slot_names` del corpo;
+  `closure_properties` aggiunge, nell'ordine di Zend, `static` (catture) e `this` (oggetto legato) prima di
+  `parameter`. **Cura 78.** Ramo di `export_into` per la closure, con la forma di un oggetto senza proprietà.
+- **Costo (fase 2).** Un `Vec` di nomi per ogni closure CON catture creata; `ClosureInfo` è già allocato a ogni
+  creazione (nome, file, parametri): candidata la cache per funzione.
+- **Fuori (in coda):** le variabili `static` dichiarate nel corpo (vivono nella VM, il builtin non le vede) e
+  quelle di una funzione sotto `f(...)`.
+- **Esito cure 77/78 (11/12).** Sonde 57/72 (fuori: le `static` del corpo, la numerazione degli oggetti in una
+  closure invocata subito, la forma di `*RECURSION*` di `print_r`); `var_export` copre anche il generatore. Denti
+  `closure_dump.rs` (11), sonde `r96_closure_dump_*`. Pin **G70 `7d491ddc821a1cb2`**: batteria 101 gruppi verde;
+  corpus 3.238 pass / 1.027 fail (+3 su G69, 0 pass→fail); cancello sonde G69→G70 0 morsi (178.932 → 179.086);
+  `fin83` rc=0.

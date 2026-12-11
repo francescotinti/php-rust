@@ -235,6 +235,8 @@ pub struct ClosureInfo {
     /// Formal parameters, in order, for the trailing `parameter` pseudo-property
     /// (omitted entirely when empty, matching PHP).
     pub params: Vec<ClosureParam>,
+    /// Names of the captured (`use`) variables, in the order of `Closure::captures`: the `static` pseudo-property.
+    pub uses: Vec<Box<[u8]>>,
 }
 
 /// The header form of a dumped closure: an ordinary closure shows

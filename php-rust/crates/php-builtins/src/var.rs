@@ -427,6 +427,17 @@ pub(crate) fn closure_properties(c: &Closure) -> Vec<(Vec<u8>, Zval)> {
             props.push((b"function".to_vec(), Zval::Str(name.clone())));
         }
     }
+    // S-195 cure 77: the captured variables, then the bound object, in Zend's order.
+    if !c.info.uses.is_empty() {
+        let mut sarr = PhpArray::new();
+        for (name, (_, val)) in c.info.uses.iter().zip(&c.captures) {
+            sarr.insert(Key::from_bytes(name), val.clone());
+        }
+        props.push((b"static".to_vec(), Zval::Array(Rc::new(sarr))));
+    }
+    if let Some(this @ Zval::Object(_)) = &c.bound_this {
+        props.push((b"this".to_vec(), this.clone()));
+    }
     if !c.info.params.is_empty() {
         let mut parr = PhpArray::new();
         for p in &c.info.params {
@@ -565,9 +576,19 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
                 out.extend_from_slice(b"))");
             }
         }
-        // Closures / generators / resources have no `var_export` form
+        // S-195 cure 78: a closure or a generator is exported as an object with no properties.
+        Zval::Closure(_) | Zval::Generator(_) => {
+            if level > 1 {
+                out.push(b'\n');
+                spaces(out, level - 1);
+            }
+            out.extend_from_slice(if matches!(v, Zval::Closure(_)) { &b"\\Closure::__set_state(array(\n"[..] } else { b"\\Generator::__set_state(array(\n" });
+            spaces(out, level - 1);
+            out.extend_from_slice(b"))");
+        }
+        // Resources have no `var_export` form
         // (D-47.1 scope-out; PHP warns and yields NULL for a resource).
-        Zval::Closure(_) | Zval::Generator(_) | Zval::Resource(_) | Zval::WeakHandle(_) => {
+        Zval::Resource(_) | Zval::WeakHandle(_) => {
             out.extend_from_slice(b"NULL")
         }
     }
