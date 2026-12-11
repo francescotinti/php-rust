@@ -1,0 +1,2 @@
+<?php
+$a = [2, 1]; $s = "1"; try { $r = @time(1); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @array_keys([1], 1, true, 4); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @implode(",", [1], 3); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @strpos("a", "b", 0, 1); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }

@@ -1,0 +1,2 @@
+<?php
+$a = [2, 1]; $s = "1"; try { $r = @settype($s, "int", 3); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @array_walk_recursive($a, "strlen", 1, 2); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @uasort($a, "strcmp", 1); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @str_replace("a", "b", "c", $n); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }

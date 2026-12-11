@@ -1,0 +1,2 @@
+<?php
+$a = [2, 1]; $s = "1"; try { $r = @assert(true, "m", 3); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @var_dump(1, 2, 3) ?? 1; echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @min(1, 2, 3); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @array_multisort($a, 4, 0, $a); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }

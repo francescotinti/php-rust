@@ -1027,6 +1027,8 @@ impl<'m> Vm<'m> {
             format!("Cannot bind closure to scope of internal class {}", self.classes.get(s).map_or("Closure".into(), |c| String::from_utf8_lossy(&c.name)))
         } else if of_method.is_some() && new_scope.is_some_and(|s| s != cl.scope) {
             "Cannot rebind scope of closure created from method".to_string()
+        } else if cl.scope.is_none() && matches!(cl.info.kind, ClosureRender::Function(_)) && new_scope.is_some_and(|s| s.is_some()) {
+            "Cannot rebind scope of closure created from function".to_string()
         } else {
             return Ok(false);
         };

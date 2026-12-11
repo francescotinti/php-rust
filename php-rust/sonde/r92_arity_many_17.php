@@ -1,0 +1,2 @@
+<?php
+$a = [2, 1]; $s = "1"; try { $r = @number_format(1.5, 2, ".", ",", 9); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @mb_strlen("a", "UTF-8", 1); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @array_key_exists(1, [1], 2); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $r = @call_user_func("strlen", "a", 2); echo "none\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }

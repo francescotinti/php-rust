@@ -136,6 +136,33 @@ fn arity_fits(spec: Spec, n: usize) -> bool {
     n >= required && (n <= spec.len() || spec.last().is_some_and(|p| p.variadic))
 }
 
+/// More arguments than the builtin takes (S-195 cure 73): Zend counts on entry, before it looks at any argument
+/// (`zend_wrong_parameters_count_error`). Too few stays with each builtin.
+#[cold]
+#[inline(never)]
+fn too_many(name: &[u8], spec: Spec, n: usize) -> Option<PhpError> {
+    if n <= spec.len() || spec.last().is_some_and(|p| p.variadic) {
+        return None;
+    }
+    let (max, required) = (spec.len(), spec.iter().filter(|p| p.default.is_none()).count());
+    // (`strtr` counts by hand: its words are its own.)
+    let (bound, s) = (if required == max || name == b"strtr" { "exactly" } else { "at most" }, if max == 1 { "" } else { "s" });
+    Some(PhpError::ArgumentCountError(format!("{}() expects {bound} {max} argument{s}, {n} given", String::from_utf8_lossy(name))))
+}
+
+/// Whether `n` arguments are more than the builtin `name` takes: known when the call is compiled.
+pub(super) fn takes_too_many(name: &[u8], n: usize) -> bool {
+    spec(&name.to_ascii_lowercase()).is_some_and(|s| too_many(name, s, n).is_some())
+}
+
+/// The error of a call to a by-reference-first builtin that was left unresolved when compiled: `rest` arguments after
+/// the first are too many, or there is no such function.
+#[cold]
+pub(super) fn ref_unresolved(name: &[u8], rest: u32) -> PhpError {
+    let lower = name.to_ascii_lowercase();
+    spec(&lower).and_then(|s| too_many(&lower, s, rest as usize + 1)).unwrap_or_else(|| super::calls::undefined_builtin(name))
+}
+
 /// `self`, `parent`, `static`: the class of a callable named relatively to the scope it is given in.
 fn is_scope_word(class: &[u8]) -> bool {
     [&b"self"[..], b"parent", b"static"].iter().any(|w| class.eq_ignore_ascii_case(w))
@@ -171,6 +198,9 @@ impl<'m> Vm<'m> {
         let caller = &self.frames[top];
         if &caller.func.file[..] == b"prelude" {
             return Ok(()); // the engine's own PHP: not the user's call
+        }
+        if args.len() > spec.len() {
+            if let Some(e) = too_many(name, spec, args.len()) { return Err(e); }
         }
         // A callback of a builtin is called the weak way (`host_weak`), whatever its caller's file says.
         let unit_strict = caller.module.strict && !self.host_weak;
@@ -276,7 +306,11 @@ impl<'m> Vm<'m> {
         let Some(spec) = spec(name) else { return Ok(()) };
         let Some(caller) = self.frames.last() else { return Ok(()) };
         let first_fits = caller.slots.get(slot as usize).is_some_and(|v| matches!(v.deref_clone(), Zval::Array(_) | Zval::Object(_)));
-        if &caller.func.file[..] == b"prelude" || !first_fits || !arity_fits(spec, rest.len() + 1) {
+        if &caller.func.file[..] == b"prelude" {
+            return Ok(());
+        }
+        if let Some(e) = too_many(name, spec, rest.len() + 1) { return Err(e); }
+        if !first_fits || !arity_fits(spec, rest.len() + 1) {
             return Ok(());
         }
         for (i, a) in rest.iter().enumerate() {

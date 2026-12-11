@@ -1944,7 +1944,7 @@ impl<'a> super::FnCompiler<'a> {
                     return Ok(());
                 }
                 self.push_value_args(rest)?;
-                { let (f, sc) = crate::vm::builtin_fast::ref_parts(&self.ctx.registry, name); self.emit(Op::CallBuiltinRef { name: name.into(), slot, argc: rest.len() as u32, f, sc }); }
+                { let (f, sc) = crate::vm::builtin_fast::ref_parts_n(&self.ctx.registry, name, rest.len()); self.emit(Op::CallBuiltinRef { name: name.into(), slot, argc: rest.len() as u32, f, sc }); }
                 Ok(())
             }
             // A bare static property as the by-reference argument
@@ -1957,7 +1957,7 @@ impl<'a> super::FnCompiler<'a> {
                 self.static_prop_rmw(class, &prop, &[], true, |c, place| {
                     let slot = local_slot(place);
                     c.push_value_args(rest)?;
-                    { let (f, sc) = crate::vm::builtin_fast::ref_parts(&c.ctx.registry, &nm); c.emit(Op::CallBuiltinRef { name: nm.into(), slot, argc: rest.len() as u32, f, sc }); }
+                    { let (f, sc) = crate::vm::builtin_fast::ref_parts_n(&c.ctx.registry, &nm, rest.len()); c.emit(Op::CallBuiltinRef { name: nm.into(), slot, argc: rest.len() as u32, f, sc }); }
                     Ok(())
                 })
             }
@@ -1973,7 +1973,7 @@ impl<'a> super::FnCompiler<'a> {
                     let (base, steps) = self.field_path(&place)?;
                     self.emit(Op::MakeRef { base, steps: steps.into() });
                     self.push_value_args(rest)?;
-                    let (f, sc) = crate::vm::builtin_fast::ref_parts(&self.ctx.registry, name);
+                    let (f, sc) = crate::vm::builtin_fast::ref_parts_n(&self.ctx.registry, name, rest.len());
                     self.emit(Op::CallBuiltinRefCell { name: name.into(), argc: rest.len() as u32, f, sc });
                     return Ok(());
                 }
@@ -1997,7 +1997,7 @@ impl<'a> super::FnCompiler<'a> {
                         let (base, psteps) = c.field_path(place)?;
                         c.emit(Op::MakeRef { base, steps: psteps.into() });
                         c.push_value_args(rest)?;
-                        { let (f, sc) = crate::vm::builtin_fast::ref_parts(&c.ctx.registry, &nm); c.emit(Op::CallBuiltinRefCell { name: nm.into(), argc: rest.len() as u32, f, sc }); }
+                        { let (f, sc) = crate::vm::builtin_fast::ref_parts_n(&c.ctx.registry, &nm, rest.len()); c.emit(Op::CallBuiltinRefCell { name: nm.into(), argc: rest.len() as u32, f, sc }); }
                         Ok(())
                     });
                 }
@@ -2021,7 +2021,7 @@ impl<'a> super::FnCompiler<'a> {
                     let (base, fsteps) = self.field_path(&place)?;
                     self.emit(Op::MakeRef { base, steps: fsteps.into() });
                     self.push_value_args(rest)?;
-                    let (f, sc) = crate::vm::builtin_fast::ref_parts(&self.ctx.registry, name);
+                    let (f, sc) = crate::vm::builtin_fast::ref_parts_n(&self.ctx.registry, name, rest.len());
                     self.emit(Op::CallBuiltinRefCell { name: name.into(), argc: rest.len() as u32, f, sc });
                     self.clear_temp_binding(root_tmp);
                     self.free_temp();

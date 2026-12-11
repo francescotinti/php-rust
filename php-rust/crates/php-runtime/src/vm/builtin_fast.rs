@@ -149,6 +149,13 @@ pub(crate) fn ref_parts(reg: &crate::builtin::Registry, name: &[u8]) -> (Option<
     (f, super::calls::ref_builtin_string_coerces(name))
 }
 
+/// [`ref_parts`] for a call with `rest` arguments after the first: one with more arguments than the builtin takes
+/// is left unresolved, and the handler raises the count error ([`super::zpp::ref_unresolved`]).
+pub(crate) fn ref_parts_n(reg: &crate::builtin::Registry, name: &[u8], rest: usize) -> (Option<RefPtr>, bool) {
+    let (f, sc) = ref_parts(reg, name);
+    (f.filter(|_| !super::zpp::takes_too_many(name, rest + 1)), sc)
+}
+
 impl<'m> Vm<'m> {
     /// Whether `flush_diags` has anything to do (pending diagnostics or line
     /// marks to retire): the in-line test that lets the common builtin call

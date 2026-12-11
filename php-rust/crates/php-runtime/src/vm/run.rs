@@ -4142,7 +4142,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(result);
                 }
                 Op::CallBuiltinRef { name, slot, argc, f, sc } => {
-                    let Some(f) = f else { return Err(undefined_builtin(&name)) }; // S-194 F: resolved at compile time
+                    let Some(f) = f else { return Err(super::zpp::ref_unresolved(&name, *argc)) }; // S-194 F: resolved at compile time
                     let rest = self.pop_keys(top, *argc);
                     // Mirror `eval`'s ref-builtin rendering (E1): flush, run, append
                     // the builtin's output, then flush its own warnings.
@@ -4226,7 +4226,7 @@ impl<'m> super::Vm<'m> {
                     // the target is a `Zval::Ref` cell (from `MakeRef`) beneath the
                     // by-value rest args; mutate it in place, writing through to the
                     // property / array element.
-                    let Some(f) = f else { return Err(undefined_builtin(&name)) };
+                    let Some(f) = f else { return Err(super::zpp::ref_unresolved(&name, *argc)) };
                     let rest = self.pop_keys(top, *argc);
                     let cell = match self.frames[top].stack.pop().expect("CallBuiltinRefCell ref") {
                         Zval::Ref(rc) => rc,

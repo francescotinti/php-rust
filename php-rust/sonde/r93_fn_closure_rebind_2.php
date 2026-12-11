@@ -1,0 +1,2 @@
+<?php
+class U { function mk() { return function () { return 1; }; } } function uf() { return 2; } set_error_handler(function ($n, $s) { echo "[E$n:$s]"; return true; }); $c = uf(...); var_dump($c->call(new U), Closure::bind($c, null, "U"), Closure::bind($c, new U, "static") instanceof Closure, $c->bindTo(null, null) instanceof Closure); $f = function () { return 3; }; var_dump($f->call(new U), Closure::bind($f, null, U::class)());

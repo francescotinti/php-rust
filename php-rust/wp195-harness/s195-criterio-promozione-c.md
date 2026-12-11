@@ -1348,3 +1348,21 @@ Preesistente su ogni pin.
   forma con le sonde; (b) builtin che il compilatore chiama con argomenti in più (`assert`, `compact`,
   `extract`, `func_get_args`…): la tabella non deve morderli; (c) chiamate dal preludio escluse come oggi;
   (d) parametri `=?` (default che la tabella non porta) contano come facoltativi.
+- **Esito cura 73 (11/12).** Solo il «troppi»: il «pochi» resta a ogni builtin (la tabella non porta tutti i default).
+  `zpp` e `zpp_rest` rifiutano all'ingresso; le chiamate dirette ai ref-first (`sort($a, 0, 1)`) non passano di lì:
+  il compilatore le lascia irrisolte (`ref_parts_n`) e l'handler dà l'errore di conto (`ref_unresolved`), costo zero
+  sul cammino caldo. Sonde 77/80 (fuori: `sscanf`, i metodi interni). Denti `php-cli/tests/arity_many.rs` (20),
+  sonde `r92_arity_many_*`. Pin G65 `605f3ce3c5ef3728` SCARTATO dal cancello: 4 morsi, vedi cura 75.
+
+## Cura 75 — la closure di una funzione non prende uno scope di classe — mappa (11/12)
+
+- **Sintomo.** `strlen(...)->call(new U, "abc", 1)`: l'oracle avverte «Cannot rebind scope of closure created from
+  function» e dà null; phpr chiamava la funzione (prima `3`, con la cura 73 un `ArgumentCountError`: il morso).
+- **Radice.** `reject_static_bind` conosceva solo la closure di un metodo. **Cura.** Un ramo in più: closure di
+  funzione (senza scope, resa `Function`) e scope nuovo non nullo → avviso e null. Dopo il ramo della classe interna,
+  come Zend.
+- **Esito.** Sonda `r34j_prelude_mclosure_bind`: 35 righe in più uguali all'oracle, 0 peggiorate. Denti
+  `fn_closure_rebind.rs` (3), sonde `r93_fn_closure_rebind_*`. Pin **G66 `9d25e0794ae4d485`**: batteria 98 gruppi
+  verde; corpus 3.224 pass / 1.041 fail (+3 su G64, 0 pass→fail); cancello sonde G64→G66 0 morsi (177.834 → 177.967).
+- **In coda:** `bindTo(new U)` di una closure di funzione (resa `Closure::uf` con `this`); numerazione degli oggetti
+  dopo un bind rifiutato.
