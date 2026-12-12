@@ -1502,3 +1502,26 @@ Preesistente su ogni pin.
   sono callback; `zpp` non le giudica.
 - **Cura.** In `zpp`, per quei dieci nomi (prova in linea sul nome, corpo freddo): conto minimo, poi le callback in
   coda nell'ordine, col motivo di `callable_reason` e senza nome di parametro. Nessun altro builtin è toccato.
+- **Esito cura 83 (12/12).** Sonde 120/120 uguali all'oracle (prima 50/120). Denti `trailing_callbacks.rs` (10), sonde
+  `r101_trailing_callbacks_*`. Pin **G75 `02128fcfcf0b802e`**: batteria 106 gruppi verde; corpus 3.244 pass / 1.021
+  fail (uguale a G74, 0 pass→fail); cancello sonde G74→G75 0 morsi (180.031 → 180.101); `fin83` rc=0.
+
+## Cura 84 — il raccoglitore di cicli attraversa i generatori — mappa PRIMA (12/12, indicazione utente)
+
+- **Sintomo.** Nessun ciclo che passi da un generatore viene raccolto da `gc_collect_cycles()`: 6 forme su 6 (il
+  generatore in un proprio slot, sulla propria pila durante la valutazione degli argomenti, catturato, `$this` del
+  metodo generatore, non avviato, passato come argomento); il distruttore dell'oggetto tenuto gira solo allo
+  spegnimento. Test Zend: `generators/gh9750-001…010` (9), più i gruppi `gc/` e `weakrefs/` da riclassificare dopo.
+- **Radice.** `gc_classify` conosce quattro specie di nodo (oggetto, array, riferimento, closure); il generatore è
+  dichiarato contenitore opaco («unknown edges err on keeping»): ciò che il suo frame sospeso tiene ha sempre un
+  possessore non spiegato, quindi è vivo. E un generatore che perde un possessore non diventa mai radice.
+- **Cura.** (1) Quinta specie `Gen`: i figli sono chiave/valore/ritorno correnti e, dal frame parcheggiato in
+  `Vm::generators`, slot, pila, `$this`, variabili dinamiche, argomenti in più, closure tenuta, delega di `yield
+  from`, iteratori; solo possessori forti veri (un arco dimenticato tiene in vita: direzione sicura). Un generatore
+  in corsa (frame sulla pila della VM o di una fibra) è sempre vivo. (2) Radice: un generatore condiviso che perde
+  un possessore entra in `gc_ctr_roots`. (3) Distruzione: il frame di un generatore bianco è rilasciato con
+  `gen_reap_one` (come una morte per conto: i `finally` girano), dopo i distruttori del giro.
+- **Impatti.** `vm/mod.rs` è al tetto di righe: il codice nuovo va in `vm/gc_gen.rs`, gli agganci in
+  `gc_classify`/`collect_cycles_inner`/`gc_note_rest` a saldo di righe. Costo: più radici nei programmi che
+  passano generatori di mano in mano (si annota, fase 2). Fuori da questa cura: cicli attraverso le fibre, il conto
+  restituito quando differisce da Zend, `WeakMap`.

@@ -213,13 +213,16 @@ impl<'m> Vm<'m> {
         if &caller.func.file[..] == b"prelude" {
             return Ok(()); // the engine's own PHP: not the user's call
         }
+        if name.len() >= 11 && name.starts_with(b"array_") && (name[6] == b'u' || name.ends_with(b"ukey") || name.ends_with(b"uassoc")) {
+            self.zpp_trailing(name, args)?;
+        }
         if args.len() > spec.len() {
             if let Some(e) = too_many(name, spec, args.len()) { return Err(e); }
         } else if spec.get(args.len()).is_some_and(|p| p.default.is_none() && !p.variadic) {
             if let Some(e) = too_few(name, spec, args.len()) { return Err(e); }
         }
         // A callback of a builtin is called the weak way (`host_weak`), whatever its caller's file says.
-        let unit_strict = caller.module.strict && !self.host_weak;
+        let unit_strict = self.frames[top].module.strict && !self.host_weak;
         for i in 0..args.len() {
             let Some(par) = spec.get(i).or_else(|| spec.last().filter(|p| p.variadic)) else { break };
             if let Some(nullable) = par.callable {
@@ -313,7 +316,29 @@ impl<'m> Vm<'m> {
         }
         let Some(reason) = self.callable_reason(&v) else { return Ok(()) };
         let (f, or_null) = (String::from_utf8_lossy(f), if nullable { " or null" } else { "" });
-        Err(PhpError::TypeError(format!("{f}(): Argument #{} (${par}) must be a valid callback{or_null}, {reason}", i + 1)))
+        let par = if par.is_empty() { String::new() } else { format!(" (${par})") }; // (a member of a variadic has no name)
+        Err(PhpError::TypeError(format!("{f}(): Argument #{}{par} must be a valid callback{or_null}, {reason}", i + 1)))
+    }
+
+    /// The callbacks `array_udiff` and its family take as the last one or two members of their variadic (S-195 cure
+    /// 83): the stub cannot say it, Zend counts and judges them on entry, in order.
+    #[cold]
+    #[inline(never)]
+    fn zpp_trailing(&mut self, name: &[u8], args: &[Zval]) -> Result<(), PhpError> {
+        let n = match name {
+            b"array_udiff_uassoc" | b"array_uintersect_uassoc" => 2,
+            b"array_udiff" | b"array_udiff_assoc" | b"array_uintersect" | b"array_uintersect_assoc" => 1,
+            b"array_diff_ukey" | b"array_diff_uassoc" | b"array_intersect_ukey" | b"array_intersect_uassoc" => 1,
+            _ => return Ok(()),
+        };
+        if args.len() < n + 1 {
+            let f = String::from_utf8_lossy(name);
+            return Err(PhpError::ArgumentCountError(format!("{f}() expects at least {} arguments, {} given", n + 1, args.len())));
+        }
+        for i in args.len() - n..args.len() {
+            self.zpp_callable(name, i, "", false, &args[i])?;
+        }
+        Ok(())
     }
 
     /// [`Self::zpp_callable`] for a builtin that takes its first argument by reference (in `slot` of the calling
