@@ -1,0 +1,2 @@
+<?php
+class Cy { public $r; public $fx; function __construct($fx) { $this->fx = $fx; $this->r = new stdClass; $this->r->x = $this; } function __destruct() { ($this->fx)(); } } $r = gc_status()["runs"]; new Cy(function () { echo "x\n"; }); gc_collect_cycles(); echo gc_status()["runs"] - $r, "\n"; $a = []; $a[] = &$a; unset($a); gc_collect_cycles(); echo gc_status()["runs"] - $r, "\n"; gc_collect_cycles(); echo gc_status()["runs"] - $r, "\n";

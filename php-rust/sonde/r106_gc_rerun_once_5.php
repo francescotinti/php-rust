@@ -1,0 +1,2 @@
+<?php
+class A { public $o; function __destruct() { echo "A\n"; $b = new B; $b->o = $b; } } class B { public $o; function __destruct() { echo "B\n"; $c = new C; $c->o = $c; } } class C { public $o; function __destruct() { echo "C\n"; } } $a = new A; $a->o = $a; unset($a); echo gc_collect_cycles(), "\n"; echo "--\n"; echo gc_collect_cycles(), "\n"; echo "--\n"; echo gc_collect_cycles(), "\n"; echo "end\n";

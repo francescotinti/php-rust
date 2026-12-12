@@ -1,0 +1,2 @@
+<?php
+class Cy { public $r; public $fx; function __construct($fx) { $this->fx = $fx; $this->r = new stdClass; $this->r->x = $this; } function __destruct() { ($this->fx)(); } } $n = 0; $mk = function () use (&$mk, &$n) { new Cy(function () use (&$mk, &$n) { $n++; echo "d$n\n"; if ($n < 3) $mk(); }); }; $mk(); echo gc_collect_cycles(), "|", gc_collect_cycles(), "|", gc_collect_cycles(), "|", gc_collect_cycles(), "\n"; echo "end\n";

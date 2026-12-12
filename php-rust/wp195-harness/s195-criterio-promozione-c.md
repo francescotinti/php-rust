@@ -1616,3 +1616,20 @@ Preesistente su ogni pin.
   gruppi verde; corpus 3.265 pass / 1.000 fail (+3: `weakrefs/weakrefs_002`, `weakrefs_005`,
   `weakmap_multiple_weakrefs`; 0 pass→fail); cancello sonde G78→G79 0 morsi (181.304 → 181.333). Costo: nullo
   (prelude; `Op::Clone` di un oggetto paga un confronto di nome in più).
+
+## Cura 88 — la raccolta si ripete una volta sola (12/12)
+- **Forma.** Un distruttore chiamato dal collettore crea un nuovo ciclo con distruttore: Zend esegue i distruttori
+  nel primo giro e in UNA ripetizione (`zend_gc.c` righe 1998–2181: `should_rerun_gc && !did_rerun_gc`), il resto
+  aspetta la prossima raccolta; noi ripetevamo «finché muore qualcosa» ⇒ `gc/gc_049` non termina (ciclo infinito)
+  e i conti restituiti sommano più raccolte (sonde: 60|0|0 contro 3|6|6).
+- **Mappa degli impatti.** Solo `collect_cycles_inner`: un contatore di giri; i distruttori girano nel giro 1 e,
+  se il giro 1 ne ha eseguiti, nel giro 2; un giro 2 che ne ha eseguiti chiude la raccolta (i suoi oggetti restano
+  radici, come in Zend); nei giri oltre — che esistono solo per la nostra cascata — i distruttori pendenti sono
+  rinviati con la stessa esclusione dei dati annidati (nessun progresso contato). A saldo di righe.
+- **Criterio.** Sette forme (catena lineare, ramificata, tre classi, conti per chiamata, `gc_status`) uguali
+  all'oracle e nessuna che non termini; `gc/gc_049` passa; 0 pass→fail; 0 morsi.
+- **Esito cura 88 (12/12).** Sette forme su sette uguali all'oracle (pin precedente 3/7, una non terminava): i
+  conti per chiamata tornano 3|6|6, 3|6|0|0, 1/2/0; `gc_status()["running"]` e `["runs"]` invariati. Denti
+  `gc_rerun_once.rs` (7), sonde `r106_gc_rerun_once_*`. Pin **G80 `80189a9868db64b7`**: batteria 111 gruppi verde;
+  corpus 3.266 pass / 999 fail (+1: `gc/gc_049`; 0 pass→fail); cancello sonde G79→G80 0 morsi (181.379 →
+  181.391). Costo: nullo (due confronti per giro di raccolta).

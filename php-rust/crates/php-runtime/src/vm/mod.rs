@@ -5301,7 +5301,7 @@ impl<'m> Vm<'m> {
         // receiver clone drops without a note, so `strong_count == 1`
         // (`created` only, not even candidate-buffered) at the end of the
         // destructor pass singles out precisely those objects.
-        let mut dtor_dead_prev: HashSet<u32> = HashSet::default();
+        let mut dtor_dead_prev: HashSet<u32> = HashSet::default(); let (mut round, mut r1) = (0u32, false); // (S-195 cure 88: Zend reruns once)
         loop {
             // Container roots (WP-46): upgrade the drained weak handles. A
             // failed upgrade is a candidate plain refcounting already freed
@@ -5350,7 +5350,7 @@ impl<'m> Vm<'m> {
             if roots.is_empty() && ctr_roots.is_empty() {
                 break;
             }
-            self.gc_runs += 1;
+            self.gc_runs += 1; round += 1;
             let n_roots = roots.len() + ctr_roots.len();
             #[cfg(feature = "gc-census")]
             let n_ctr = ctr_roots.len();
@@ -5384,8 +5384,7 @@ impl<'m> Vm<'m> {
             if whites.is_empty() {
                 break;
             }
-            // Destructor phase, oldest-first (creation order — matches Zend's
-            // buffer order). The destructor runs at most once per object
+            // Destructor phase, oldest-first (creation order — matches Zend's buffer order). The destructor runs at most once per object
             // (`destructed`), and never for an uninitialized lazy wrapper.
             // Zend calls destructors BEFORE destroying anything (the destroy
             // set below is exactly what no destructor can reach).
@@ -5403,7 +5402,8 @@ impl<'m> Vm<'m> {
                     dtor_w.push(id);
                 }
             }
-            for &id in &dtor_w {
+            let allow = round == 1 || (round == 2 && r1); r1 |= round == 1 && !dtor_w.is_empty(); // (beyond the rerun a pending destructor waits for the next collection)
+            for &id in dtor_w.iter().filter(|_| allow) {
                 let Some(rc) = self.created.get(&id) else { continue };
                 let rc = Rc::clone(rc);
                 let cid = rc.borrow().class_id as usize;
@@ -5499,7 +5499,7 @@ impl<'m> Vm<'m> {
                     total += 1;
                 }
             }
-            let progressed = !taken.is_empty() || !ref_inners.is_empty() || !dtor_w.is_empty() || reaped;
+            let progressed = !taken.is_empty() || !ref_inners.is_empty() || (!dtor_w.is_empty() && allow) || reaped;
             for (id, counted, props, proxy) in taken {
                 if counted {
                     total += 1;
@@ -5530,7 +5530,7 @@ impl<'m> Vm<'m> {
             drop(ref_inners);
             drop(whites);
             dtor_dead_prev = dtor_dead_now;
-            if !progressed {
+            if !progressed || (round == 2 && r1 && !dtor_w.is_empty()) {
                 break;
             }
         }
