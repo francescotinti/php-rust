@@ -3012,7 +3012,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::Throw => {
                     let v = self.frames[top].stack.pop().expect("throw operand");
-                    return Err(PhpError::Thrown(v.deref_clone()));
+                    return Err(self.throw_value(v));
                 }
                 Op::Rethrow => {
                     let v = self.frames[top].stack.pop().expect("rethrow operand");

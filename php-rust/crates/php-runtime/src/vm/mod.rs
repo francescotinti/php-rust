@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_weak; mod gc_dtors; mod dyn_props; mod unser_refused; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_weak; mod gc_dtors; mod uncaught_chain; mod throw_value; mod dyn_props; mod unser_refused; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;

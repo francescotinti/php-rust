@@ -81,6 +81,10 @@ impl<'m> Vm<'m> {
             PhpError::Thrown(v @ Zval::Object(_)) => Some(v.clone()),
             _ => None,
         });
+        let (chain, custom) = match &throwable {
+            Some(Zval::Object(o)) => self.uncaught_chain(&Rc::clone(o)),
+            _ => (String::new(), None),
+        };
         let (class, message, line, trace, file) = match throwable {
             Some(Zval::Object(o)) => {
                 let b = o.borrow();
@@ -119,9 +123,9 @@ impl<'m> Vm<'m> {
         // empty message, rendering "Uncaught Exception in F:L" rather than
         // "Uncaught Exception:  in F:L" (note the doubled space).
         let label = if message.is_empty() {
-            format!("Uncaught {class}")
+            format!("Uncaught {chain}{class}")
         } else {
-            format!("Uncaught {class}: {message}")
+            format!("Uncaught {chain}{class}: {message}")
         };
         // An *argument* TypeError names the call site in its message ("…called in F
         // on line N") and reports the *definition* site here as " and defined in
@@ -130,13 +134,14 @@ impl<'m> Vm<'m> {
         // throwable's, which for these errors are the definition site.
         let arg_type_err = class == "TypeError" && message.contains(", called in ");
         let joiner = if arg_type_err { " and defined in" } else { " in" };
+        // (S-195 cure 92) everything between "Fatal error: " and "\n  thrown": Zend prints the exception's `__toString()`.
+        let head = custom.map_or_else(|| format!("{label}{joiner} {file}:{line}\nStack trace:\n{trace}"), |s| format!("Uncaught {s}"));
         // Web SAPI: the log_errors line for the host's stderr (multiline —
         // continuation lines stay unstamped, like the oracle).
         if self.web && self.ini.get_bool(b"log_errors") {
             self.error_log.push(
                 format!(
-                    "PHP Fatal error:  {label}{joiner} {file}:{line}\nStack trace:\n\
-                     {trace}\n  thrown in {file} on line {line}"
+                    "PHP Fatal error:  {head}\n  thrown in {file} on line {line}"
                 )
                 .into_bytes(),
             );
@@ -151,7 +156,7 @@ impl<'m> Vm<'m> {
             // (`Trait &quot;TA&quot;`, `K2-&gt;go()`) — while the template's
             // bolded tail stays raw.
             let head =
-                esc_html(&format!("{label}{joiner} {file}:{line}\nStack trace:\n{trace}\n  thrown"));
+                esc_html(&format!("{head}\n  thrown"));
             let block = format!(
                 "<br />\n<b>Fatal error</b>:  {head} in <b>{file}</b> on line <b>{line}</b><br />\n"
             );
@@ -166,8 +171,7 @@ impl<'m> Vm<'m> {
             }
         } else {
             let block = format!(
-                "\nFatal error: {label}{joiner} {file}:{line}\nStack trace:\n{trace}\n  \
-                 thrown in {file} on line {line}\n"
+                "\nFatal error: {head}\n  thrown in {file} on line {line}\n"
             );
             if to_stderr {
                 // Zend's stderr display drops the leading blank line of the

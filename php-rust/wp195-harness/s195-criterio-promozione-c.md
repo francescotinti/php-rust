@@ -1693,3 +1693,37 @@ Preesistente su ogni pin.
   corpus 3.266 pass / 999 fail (invariato; 0 pass→fail); cancello sonde G82→G83 0 morsi (181.669 → 181.680).
   Costo: nullo. La sesta forma (non catturata) e `gc/gc_030` aspettano la radice trovata qui: il Fatal di
   un'eccezione non catturata non stampa la catena `previous` («Next …») — cura 92, 21 test del corpus la contengono.
+
+## Cura 92 — il Fatal di un'eccezione non catturata stampa la catena `previous` (12/12)
+- **Forma.** `throw new E("b", 0, $prima)` non catturata: Zend (`zend_exception_error`) stampa «Uncaught » + il
+  `__toString()` dell'eccezione — cioè tutta la catena dalla più interna, unita da «\n\nNext » — e poi «thrown in»
+  col file e la riga dell'ultima. Se la classe dell'utente ridefinisce `__toString`, è quello il testo. Da noi il
+  Fatal mostrava solo l'ultima eccezione (difetto vecchio, c'è nel pin promosso): matrice 1/18; 21 test falliti del
+  corpus contengono un blocco «Next».
+- **Mappa degli impatti.** Solo `render_fatal` (`vm/exceptions.rs`), ramo dell'oggetto lanciato: la testa
+  «classe: messaggio in file:riga + traccia» diventa una variabile sola usata dai tre formati (testo, html, log).
+  File nuovo `vm/uncaught_chain.rs`: i blocchi delle precedenti (stesse regole del blocco finale, guardia sui
+  cicli) e la chiamata del `__toString` dell'utente quando non è quello del prelude. I fatali senza oggetto
+  (`FatalAt`, errori nudi) non cambiano. Costo: nullo (solo sul percorso del Fatal).
+- **Criterio.** Matrice (catena a 2–3, messaggi vuoti, TypeError d'argomento dentro la catena, `finally` che
+  sostituisce, `__toString` dell'utente, html_errors, gestore d'eccezioni) uguale all'oracle; 0 pass→fail; 0 morsi.
+- **Esito intermedio cura 92 (12/12).** 17 forme su 18; pin G84 `c1c2074d611ab9c6`: batteria 115 gruppi verde, corpus
+  3.273 pass / 992 fail (+7: `bug65784`, `exceptions/exception_007`, `exception_fatal_uncaught_error_reference_tostring`,
+  `gc/gc_030`, `return_types/029`, `throwable_001`, `throwable_002`; 0 pass→fail). Cancello sonde G83→G84: +104 righe
+  uguali ma **1 morso** (`r47_p15_u5_toplevel_chain.php:18`, «lost error»): la catena ora c'è, e la riga successiva
+  scopre un difetto vecchio — `throw` di un oggetto non-Throwable passava tale e quale («Next D») invece di diventare
+  `Error: Cannot throw objects that do not implement Throwable`. Il cancello non si tocca: si cura la radice (92b) e
+  il pin da committare diventa G85 (cancello G83→G85).
+- **Cura 92b — `throw` di ciò che non è Throwable.** Mappa: solo `Op::Throw` (`run.rs`, stessa riga) → `throw_value`
+  in un file nuovo (`vm/throw_value.rs`): oggetto Throwable ⇒ come prima; altro oggetto ⇒ `Error` «Cannot throw
+  objects that do not implement Throwable»; non oggetto ⇒ `Error` «Can only throw objects» (matrice: 10 forme su 11
+  sbagliate nel pin, anche `throw 1`). `Op::Rethrow` e `Generator::throw` (già giusto) non cambiano.
+- **Esito cure 92 + 92b (12/12).** Catena: 17 forme su 18 (pin precedente 1/18); `throw` di non-Throwable: 11 su 11
+  (pin precedente 1/11). Denti `uncaught_chain.rs` (17) e `throw_value.rs` (11), sonde `r110_uncaught_chain_*`,
+  `r111_throw_value_*`. Pin **G85 `c7512ce0bc9f4c01`** (le due cure insieme: la seconda toglie il morso della
+  prima): batteria 116 gruppi verde; corpus 3.276 pass / 989 fail (+10 su G83: i 7 sopra più
+  `exceptions/exception_004`, `exception_006`, `throw/bug33318`; 0 pass→fail); cancello sonde G83→G85 0 morsi
+  (181.783 → 181.910). Costo: nullo sul percorso caldo (`throw`: un test di Throwable in più).
+  Residui in coda: (a) distruttore che lancia mentre un'altra eccezione srotola (manca la catena); (b) `exit` dentro
+  il gestore di `set_exception_handler` (stampiamo il Fatal dell'originale, rc 255 invece del codice dato);
+  (c) `php -r`: Zend NON chiama il gestore utente delle eccezioni (noi sì).
