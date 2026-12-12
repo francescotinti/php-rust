@@ -35,7 +35,7 @@ use crate::hir::{
 
 mod stmt;
 mod class;
-mod curl_consts;
+mod curl_consts; mod std_consts;
 mod ret_self; mod dollar_brace; mod named_spread;
 mod anon_name; mod php85; mod override_attr; mod ast_export; mod list_ref; mod low_prec; mod compile_checks;
 mod expr;
@@ -2308,7 +2308,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"INFO_ENVIRONMENT" => ExprKind::Int(16),
         b"INFO_VARIABLES" => ExprKind::Int(32),
         b"INFO_LICENSE" => ExprKind::Int(64),
-        b"INFO_ALL" => ExprKind::Int(0x7FFF_FFFF),
+        b"INFO_ALL" => ExprKind::Int(0xFFFF_FFFF),
         // Nominal platform-library versions. phpr does not link these C libraries
         // (it uses Rust crates for regex, mbstring, and TLS via rustls), so these
         // are representative constants for consumers that read them (e.g. Composer's
@@ -3464,7 +3464,7 @@ pub(crate) fn resolve_constant(name: &[u8]) -> Option<ExprKind> {
         b"M_EULER" => ExprKind::Float(0.577_215_664_901_532_9),
         // The 689 ext/curl constants live in a generated sorted table
         // (lower/curl_consts.rs) rather than as match arms here.
-        _ => return curl_consts::curl_constant(name).map(ExprKind::Int),
+        _ => return curl_consts::curl_constant(name).map(ExprKind::Int).or_else(|| std_consts::std_constant(name)),
     })
 }
 

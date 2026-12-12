@@ -11,6 +11,7 @@
 
 mod array;
 mod bcmath;
+mod php_round;
 mod crypto;
 mod csv;
 mod ctype;

@@ -1775,3 +1775,40 @@ Preesistente su ogni pin.
   e non emessi (~70), Fatal di compilazione reso come eccezione (~29), callable legacy (~14), `assert()` (14).
   Ordine proposto all'utente: eccezioni → nomi → diagnostici → callable legacy → classificazione dei Fatal →
   assert → `type_declarations` (94) → generatori/fiber/hook/GC. I conteggi sono un tetto (si vede solo la prima riga).
+
+## Cura 95 — costanti interne mancanti (12/12; punto 2 dell'ordine: «nomi che mancano»)
+- **Forma.** Inventario contro l'oracle (`get_defined_constants(true)`, estensioni sempre accese: Core, standard,
+  pcre, date, json, spl, ctype, mbstring, hash, random): 583 costanti, **247 non definite da noi** (`INI_SCANNER_*`,
+  `PHP_ROUND_*`, `CONNECTION_*`, `DNS_*`, `STREAM_*`, `MHASH_*`, `PSFS_*`, nl_langinfo, …) e 1 col valore
+  sbagliato (`INFO_ALL`: 4294967295, noi 2147483647). Nel corpus: «Undefined constant» in prima riga su 5 test.
+- **Mappa degli impatti.** `resolve_constant` (`lower/mod.rs`, al cap LOC) è l'unico imbuto: braccio di coda che
+  oggi cade sulla tabella curl ⇒ in catena una seconda tabella ordinata, file nuovo `lower/std_consts.rs` (224 voci:
+  interi, 4 float, 2 bool; valori dell'oracle). Agganci a saldo di righe. Nessun cammino caldo (solo lowering).
+- **Fuori, dichiarato.** Le 18 stringhe (percorsi di build `PHP_PREFIX`/`PHP_BINDIR`/…: valori di Homebrew, da noi
+  sarebbero inventati — correct-or-absent) e le 5 `ASSERT_*` (deprecate: la lettura emette un avviso; vanno con la
+  famiglia `assert()`). Valori legati alla build diversi e lasciati: `PHP_BUILD_DATE`, `PHP_BINARY`,
+  `PCRE_VERSION`, `MB_ONIGURUMA_VERSION`.
+- **Criterio.** Per ognuna delle 224 + `INFO_ALL`: `defined()` vero e `constant()` uguale all'oracle, e lettura
+  diretta uguale; 0 pass→fail; 0 morsi.
+- **Emerso in sonda (stesso pin): `round()` ignorava il terzo argomento.** Con `PHP_ROUND_*` ora definite la forma
+  `round($x, 0, PHP_ROUND_HALF_EVEN)` passava da Fatal a risultato sbagliato in silenzio; difetto vecchio (uguale sul
+  pin G80, anche con `RoundingMode::HalfEven`). Mappa: solo `php-builtins/src/math.rs::round`; porta fedele di
+  `_php_math_round`/`php_round_helper` (ext/standard/math.c, letto alla fonte) in file nuovo `php_round.rs`: otto
+  modi, correzione di pre-arrotondamento, ramo a stringa oltre 22 cifre, modo non valido ⇒ ValueError, tipo
+  sbagliato ⇒ TypeError. Fuori, dichiarato: gli avvisi di coercizione debole del modo (float 1.5, null) — radice
+  generale degli argomenti dei builtin.
+- **Deprecate tolte dalla tabella** (44: `MHASH_*`, `FILE_TEXT`, `FILE_BINARY`, `SUNFUNCS_RET_*`): la lettura deve
+  emettere l'avviso; restano assenti finché non c'è la via generale ⇒ tabella a **180** voci.
+- **Esito cura 95 (12/12).** Costanti 6 forme su 6 (180 nomi + `INFO_ALL`: `defined`/`constant`/lettura diretta, in
+  namespace, in espressioni costanti); `round` 15 forme su 15 (8 modi × 27 valori × 9 precisioni, enum, errori, ramo
+  a stringa). Denti `internal_constants.rs` (6), `round_modes.rs` (15); sonde `r114_*`, `r115_*`. Pin **G88
+  `fd6a34be52567da5`**: batteria 120 gruppi verde; corpus 3.276 pass / **984** fail / 1.045 skip, 0 pass→fail. I 5
+  usciti dai falliti (`bug52508`, `bug69551`, `bug74603`, `bug76965`, `bug77589`) NON passano: ora arrivano a
+  `parse_ini_string()`, che manca, e il runner li conta «skip» (funzione assente) — guadagno vero solo quando
+  ci sarà la funzione. Cancello sonde G87→G88 0 morsi (182.012 → 182.295). Costo: nullo (solo lowering).
+- **Residui GC, misura (richiesta utente).** Fuori da `gc/` (11) e `weakrefs/` (7), 45 test citano distruttori o
+  raccolta nella riga che diverge. Classificati: **~17 hanno una radice comune nei fiber** (`fibers/gh9735-001…009`,
+  `gh10340-003`: «C::__destruct» atteso e mai eseguito — ciclo che passa da un fiber sospeso non raccolto;
+  `fibers/destructors_001/004/005/006/008`, `gc-cycle-result`: distruzione del fiber sospeso); 4
+  `generators/gh15330-00x` (dump di Fiber); 5 con una riga «thrown in» in più (imbuto eccezioni); il resto è
+  backtrace (`[internal function]`) o casi singoli.

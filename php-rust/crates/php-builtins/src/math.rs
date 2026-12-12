@@ -384,23 +384,24 @@ pub fn ceil(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     Ok(Zval::Double(double_arg(args, "ceil")?.ceil()))
 }
 
-/// round($num[, $precision]): round half away from zero to `$precision` decimal
-/// places (which may be negative), returned as a float.
+/// round($num[, $precision[, $mode]]): see [`crate::php_round`]. An int with a non-negative precision is
+/// returned as it is (as a float).
 pub fn round(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let v = double_arg(args, "round")?;
     let precision = match args.get(1) {
         Some(p) => to_int_or_zero(p),
         None => 0,
     };
-    let factor = 10f64.powi(precision as i32);
-    let scaled = v * factor;
-    // Round half away from zero (PHP_ROUND_HALF_UP), matching PHP's default.
-    let rounded = if scaled >= 0.0 {
-        (scaled + 0.5).floor()
-    } else {
-        (scaled - 0.5).ceil()
+    let mode = match crate::php_round::mode_from_arg(args.get(2)) {
+        Ok(Some(m)) => m,
+        Ok(None) => return Err(PhpError::ValueError("round(): Argument #3 ($mode) must be a valid rounding mode (RoundingMode::*)".to_string())),
+        Err(t) => return Err(PhpError::TypeError(format!("round(): Argument #3 ($mode) must be of type RoundingMode|int, {t} given"))),
     };
-    Ok(Zval::Double(rounded / factor))
+    if matches!(args.first(), Some(Zval::Long(_))) && precision >= 0 {
+        return Ok(Zval::Double(v));
+    }
+    let places = precision.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
+    Ok(Zval::Double(crate::php_round::php_round(v, places, mode)))
 }
 
 /// First int|float positional argument coerced to `f64`, or a `TypeError`.
