@@ -676,7 +676,15 @@ impl<'m> Vm<'m> {
         // Reached only after `final_flush` is set, so routing is skipped and this
         // never errs; the now-fallible signature is discharged with `let _`.
         let _ = self.flush_diags(line);
-        self.call_callable(handler, vec![obj]).is_ok()
+        match self.call_callable(handler, vec![obj]) {
+            Ok(_) => true,
+            // (S-195 cure 94) `exit` inside the handler ends the script there, with its code: handled.
+            Err(PhpError::Exit(code)) => {
+                self.late_exit = Some(code);
+                true
+            }
+            Err(_) => false,
+        }
     }
 
     /// Build a Throwable object of `cid` carrying `message`, used to materialise

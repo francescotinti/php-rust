@@ -1755,3 +1755,23 @@ Preesistente su ogni pin.
   `PHPR_DIVERGENCES_FROM_PHP.md` §3.41; **se il punto riemerge si fa il rispecchiamento dei refcount di Zend, anche
   sugli array.** Il cancello G85→G86 si ripassa sulla sonda emendata.
   **Cancello G85→G86 sulla sonda emendata: 0 morsi (181.947 → 181.969).**
+
+## Cura 94 — `exit` dentro il gestore di `set_exception_handler` (12/12)
+- **Forma.** Il gestore utente chiama `exit(3)` / `die`: in Zend lo script finisce lì col codice dato (le funzioni di
+  shutdown e i distruttori girano come dopo ogni `exit`). Da noi l'`exit` valeva come gestore fallito: Fatal
+  dell'eccezione originale e rc 255 (7 forme su 8 diverse dall'oracle, sondate da file).
+- **Mappa degli impatti.** Solo `handle_uncaught_exception` (`vm/exceptions.rs`): un `Exit` che esce dal gestore
+  conta come «gestita» e il suo codice va in `late_exit` (che i due punti d'uscita già preferiscono). I tre chiamanti
+  (main, funzioni di shutdown, distruttori di fine script) non cambiano. Fuori, dichiarato: `php -r` non chiama il
+  gestore (resta in coda).
+- **Criterio.** Matrice da file uguale all'oracle (uscita e rc); 0 pass→fail; 0 morsi.
+- **Esito cura 94 (12/12).** 8 forme su 8 uguali all'oracle, uscita e codice (pin precedente 1/8). Denti
+  `exit_in_handler.rs` (8, da FILE: con `-r` Zend non chiama il gestore), sonde `r113_exit_in_handler_*`. Pin **G87
+  `bc2333cf44587d4e`**: batteria 118 gruppi verde; corpus 3.276 pass / 989 fail (invariato; 0 pass→fail); cancello
+  sonde G86→G87 0 morsi (181.983 → 181.990). Costo: nullo.
+- **Misura per l'ordine dei lavori (12/12, richiesta utente).** Raggruppamento dei 989 falliti per PRIMA riga che
+  diverge (da `corpus` del pin G86): nessun gruppo oltre 18 test con lo stesso messaggio. Famiglie piccole e in testa
+  ai test: nomi interni mancanti (~30 test in prima riga; inventario: ~55 nomi su 150 sondati), diagnostici attesi
+  e non emessi (~70), Fatal di compilazione reso come eccezione (~29), callable legacy (~14), `assert()` (14).
+  Ordine proposto all'utente: eccezioni → nomi → diagnostici → callable legacy → classificazione dei Fatal →
+  assert → `type_declarations` (94) → generatori/fiber/hook/GC. I conteggi sono un tetto (si vede solo la prima riga).
