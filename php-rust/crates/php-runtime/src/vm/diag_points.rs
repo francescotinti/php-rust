@@ -54,8 +54,8 @@ impl<'m> Vm<'m> {
         if let (None, Some(o)) = (slot, deref_object(obj)) {
             let (cid, cur) = (o.borrow().class_id as usize, self.frames[top].class);
             if matches!(resolve_prop_access(&self.classes, cid, name, cur), PropAccess::Dynamic)
-                && !self.allows_dynamic_props(cid)
                 && self.magic_applies(&o, name, cur, MagicKind::Set, b"__set").is_none()
+                && !self.dyn_prop_ok(cid, name).inspect_err(|_| self.diags.truncate(before))? // (refused: nothing was read)
             {
                 let cls = String::from_utf8_lossy(&self.classes[cid].name).into_owned();
                 let d = Diag::Deprecated(format!("Creation of dynamic property {cls}::${} is deprecated", String::from_utf8_lossy(name)));

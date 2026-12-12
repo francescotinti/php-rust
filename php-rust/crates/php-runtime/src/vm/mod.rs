@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_weak; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_weak; mod dyn_props; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -7950,7 +7950,7 @@ impl<'m> Vm<'m> {
         // dynamic-property creation (the walker defers only non-declared-slot
         // leaves, so no readonly / typed slot enforcement applies).
         let ocid = o.borrow().class_id as usize;
-        check_prop_access(&self.classes, cur, ocid, name)?;
+        check_prop_access(&self.classes, cur, ocid, name)?; self.dyn_prop_born(&o, ocid, name, top)?; // (S-195 cure 86)
         let key = match resolve_prop_access(&self.classes, ocid, name, cur) {
             PropAccess::Slot { key: k, .. } => k,
             _ => name,

@@ -2009,7 +2009,7 @@ impl<'m> Vm<'m> {
                         "Cannot access {vis} property {cname}::${prop}"
                     )));
                 }
-                if !declared && !self.allows_dynamic_props(cid) {
+                if !declared && !self.dyn_prop_ok(cid, prop.as_bytes())? {
                     self.diags.push(Diag::Deprecated(format!(
                         "Creation of dynamic property {cname}::${prop} is deprecated"
                     )));

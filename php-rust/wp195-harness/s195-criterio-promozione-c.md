@@ -1568,3 +1568,26 @@ Preesistente su ogni pin.
 - **Nota per l'utente (non toccata).** `gc/gc_023`, `gc/bug70805*`, `gc/gc_045` chiedono la raccolta automatica
   alla soglia di Zend (10.001 radici); la nostra è 50.000 per scelta dichiarata (WP-47/WP-49, `GC_CYCLE_THRESHOLD`):
   cambiarla sposta l'istante dei distruttori nei carichi veri ⇒ decisione dell'utente, non una cura.
+
+## Cura 86 — la proprietà dinamica rifiutata (12/12)
+- **Forma.** `$o->x = 1`, `$r = &$o->x`, `$o->x[] = 1`, `$o->x++` su un oggetto la cui classe non ammette
+  proprietà dinamiche: Zend lancia `Error: Cannot create dynamic property C::$x`; noi diamo il solo Deprecated e
+  creiamo la proprietà. Classi: ogni classe `readonly` dell'utente (difetto largo), e le interne `Fiber`,
+  `WeakMap`, `WeakReference`, `Random\Randomizer`, `Random\Engine\*`, `Directory` (sondate sull'oracle una per
+  una; le altre interne danno il Deprecated come noi).
+- **Mappa degli impatti.** I quattro punti in cui nasce il Deprecated «Creation of dynamic property» (`run.rs`
+  scrittura e riferimento, `arrays.rs` scrittura annidata, `diag_points.rs` `++`/`--`) chiedono già
+  `allows_dynamic_props`: lo stesso punto chiede ora `dyn_prop_ok` (file nuovo `vm/dyn_props.rs`), che rifiuta.
+  Solo sul ramo lento della creazione dinamica; `__set` resta davanti (in `rmw_old` il test del magico passa
+  prima). Fuori: `Closure`/`Generator` (non sono oggetti nel nostro modello: altro punto, altra forma).
+- **Criterio.** Matrice classi × quattro scritture uguale all'oracle; 0 pass→fail; 0 morsi.
+- **Esito cura 86 (12/12).** `dyn_prop_ok` ai quattro punti del Deprecated più un quinto trovato dalla matrice:
+  l'imbuto `prop_set_magic_or_dynamic` (nome dinamico `$o->$n = v`, `$o->{"a b"}`, foglia annidata) non dava né
+  il Deprecated né il rifiuto, nemmeno sulle classi normali (`dyn_prop_born`). `++`/`--`: il rifiuto ritira il
+  Warning della lettura mai avvenuta. Matrice 20 classi × 13 scritture: 236/260 uguali all'oracle (pin precedente
+  86/260). Fuori, annotati come forme proprie: il composto `$o->p OP= v` legge prima di creare (ordine Warning/
+  Deprecated rovesciato anche sulle classi normali: 17 celle); classe con `__get`+`__set` (5 celle); enum
+  (riferimento, unset: 3 celle); `Closure`/`Generator`. Denti `dyn_prop_refused.rs` (241), sonde
+  `r104_dyn_prop_refused_*`. Pin **G78 `06c3705dfcea9304`**: batteria 109 gruppi verde; corpus 3.262 pass / 1.003
+  fail (+2: `readonly_classes/readonly_class_dynamic_property`, `weakrefs/weakrefs_003`; 0 pass→fail); cancello
+  sonde G77→G78 0 morsi (181.038 → 181.223). Costo: nullo fuori dal ramo lento della creazione dinamica.

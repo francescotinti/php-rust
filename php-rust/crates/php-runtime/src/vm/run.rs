@@ -1222,7 +1222,7 @@ impl<'m> super::Vm<'m> {
             // creation when re-assigned — `declared_slot` covers it.
             if !declared_slot
                 && !o.borrow().props.contains(&key)
-                && !self.allows_dynamic_props(ocid)
+                && !self.dyn_prop_ok(ocid, name)?
             {
                 let cls = String::from_utf8_lossy(&self.classes[ocid].name).into_owned();
                 let prop = String::from_utf8_lossy(name).into_owned();
@@ -7510,7 +7510,7 @@ impl<'m> super::Vm<'m> {
                     );
                     if dynamic
                         && !o.borrow().props.contains(n.as_ref())
-                        && !self.allows_dynamic_props(ocid)
+                        && !self.dyn_prop_ok(ocid, n.as_ref())?
                     {
                         let cls = String::from_utf8_lossy(&self.classes[ocid].name).into_owned();
                         let prop = String::from_utf8_lossy(n).into_owned();
