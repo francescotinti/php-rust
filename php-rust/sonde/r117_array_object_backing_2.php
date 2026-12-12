@@ -1,0 +1,2 @@
+<?php
+enum E { case A; } foreach ([fn() => new SensitiveParameterValue(1), fn() => new DateTime("2020-01-01"), fn() => new DateTimeImmutable("2020-01-01"), fn() => new DateTimeZone("UTC"), fn() => new DateInterval("P1D"), fn() => new SplFixedArray(2), fn() => new WeakMap, fn() => E::A, fn() => new stdClass, fn() => new ArrayObject([1, 2])] as $i => $f) { foreach (["ArrayObject", "ArrayIterator"] as $k) { try { $r = new $k($f()); echo $i, " ", $k, " ok\n"; } catch (Throwable $e) { echo $i, " ", $k, " ", get_class($e), ": ", $e->getMessage(), "\n"; } } }

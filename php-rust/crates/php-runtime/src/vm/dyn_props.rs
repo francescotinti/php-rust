@@ -7,11 +7,12 @@
 use super::*;
 
 /// The internal classes we model as objects that refuse dynamic properties (each one probed against the oracle).
-const REFUSING: [&[u8]; 9] = [
+const REFUSING: [&[u8]; 10] = [
     b"Fiber",
     b"WeakMap",
     b"WeakReference",
     b"Directory",
+    b"SensitiveParameterValue",
     b"Random\\Randomizer",
     b"Random\\Engine\\Mt19937",
     b"Random\\Engine\\PcgOneseq128XslRr64",

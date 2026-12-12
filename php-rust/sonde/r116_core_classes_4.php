@@ -1,0 +1,2 @@
+<?php
+$d = new Deprecated("m", "1.0"); var_dump($d); try { $d->message = "x"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } $n = new NoDiscard("why"); var_dump($n); try { $n->message = "x"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } var_dump(new Override, new AllowDynamicProperties, new ReturnTypeWillChange, new SensitiveParameter, new DelayedTargetValidation);

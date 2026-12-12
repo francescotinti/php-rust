@@ -28,6 +28,6 @@ t(function(){ $real=new A; $real->s=&$real->fs; $p=(new ReflectionClass(A::class
 t(function(){ $real=new A; $real->s=&$real->fs; $p=(new ReflectionClass(A::class))->newLazyProxy(function() use($real){ return $real; }); $w=new W; $w->o=$p; $e=fail(function() use($w){ $w->o->fs=5; }); $n='fs'; $e2=fail(function() use($p,$n){ $p->$n=5; }); return d($e,$e2,$real->s,$real->fs); });
 t(function(){ $real=new A; $p=(new ReflectionClass(A::class))->newLazyProxy(function() use($real){ return $real; }); $p->fs=5; $w=new W; $w->o=$p; $w->o->af=6; return d($real->fs,$real->af); });
 t(function(){ $a=mk(); unset($a->fs,$a->o->af); $a->fs=5; $a->o->af=6; unset($a->o->fs); $a->o->fs=7; return d($a->fs,$a->o->af,$a->o->fs); });
-t(function(){ $a=new A; $ao=new ArrayObject($a); $e=fail(function() use($ao){ $ao['fs']=5; }); $e2=fail(function() use($ao){ $ao['s']=5; }); return d($e,$e2,$a->fs,$a->s); });
+t(function(){ $a=new A; $ao=@new ArrayObject($a); $e=fail(function() use($ao){ $ao['fs']=5; }); $e2=fail(function() use($ao){ $ao['s']=5; }); return d($e,$e2,$a->fs,$a->s); });
 t(function(){ $a=new A; $e=fail(function() use($a){ foreach($a as $k=>&$v){ if($k==='fs') $v=5; } }); return d($e,$a->fs); });
 t(function(){ $a=new A; $rp=new ReflectionProperty(A::class,'fs'); $e=fail(function() use($a,$rp){ $rp->setValue($a,5); }); $e2=fail(function() use($a){ (function(){ $this->af=6; })->call($a); }); return d($e,$e2,$a->fs,$a->af); });

@@ -1812,3 +1812,52 @@ Preesistente su ogni pin.
   `fibers/destructors_001/004/005/006/008`, `gc-cycle-result`: distruzione del fiber sospeso); 4
   `generators/gh15330-00x` (dump di Fiber); 5 con una riga «thrown in» in più (imbuto eccezioni); il resto è
   backtrace (`[internal function]`) o casi singoli.
+
+## Cura 96 — classi interne mancanti del Core (12/12; punto 2 dell'ordine)
+- **Forma.** `Deprecated`, `NoDiscard`, `Override`, `AllowDynamicProperties`, `ReturnTypeWillChange`,
+  `SensitiveParameter`, `DelayedTargetValidation`, `SensitiveParameterValue` non esistono come classi: gli attributi
+  funzionano (riconosciuti per nome dal motore) ma `new Deprecated`, `ReflectionAttribute::newInstance()`,
+  `class_exists` danno «Class not found». Nel corpus: 12 test in prima riga (6 `sensitive_parameter_value*`, 5
+  `property_readonly_*`, 1 `validator_Deprecated`). `Attribute` da noi non è `final`.
+- **Mappa degli impatti.** Solo il prelude (`lower/prelude/core.php`): otto classi `final` con la forma letta
+  dall'oracle per riflessione (bersagli dell'attributo: 87, 6, 12, 1, 4, 32, 127; proprietà `public protected(set)
+  readonly`; `SensitiveParameterValue`: valore privato readonly, `getValue()`, `__debugInfo()` vuoto, niente
+  proprietà dinamiche, niente serializzazione) + il nome in `vm/unser_refused.rs`. Il riconoscimento degli attributi
+  per nome nel motore non cambia. Rischio: un programma che dichiara una classe globale con uno di questi nomi ora
+  riceve «Cannot redeclare», come in Zend.
+- **Fuori, dichiarato (prossima cura, tocca la sicurezza).** `#[SensitiveParameter]` oggi NON maschera l'argomento
+  nei backtrace (`getTrace()`, `debug_backtrace()`, traccia stampata): il segreto esce in chiaro. Radice a parte
+  (cattura della traccia), da curare subito dopo.
+- **Criterio.** Matrice uguale all'oracle; 0 pass→fail; 0 morsi.
+- **Morso del cancello G88→G89 (1, «errore perso», `r27c_e2.php` #38) ⇒ radice vecchia curata nello stesso pin.**
+  `new ArrayObject(new SensitiveParameterValue(1))`: prima «Class not found», ora proseguiva fino a «ok». L'oracle
+  dà la deprecazione 8.5 «Using an object as a backing array for ArrayObject|ArrayIterator is deprecated…» e poi
+  `InvalidArgumentException: Overloaded object of type X is not compatible with …`. Da noi mancavano entrambe, per
+  ogni oggetto (difetto vecchio; nel corpus 4 test in prima riga, es. `gc/gc_046`). Fonte: `spl_array_set_array`
+  (ext/spl/spl_array.c). Mappa: i due costruttori nel prelude (`spl.php`) + una funzione nascosta
+  `__spl_array_backing`: deprecazione attribuita al chiamante, rifiuto delle classi con tabella propria (sondate
+  una per una: SensitiveParameterValue, DateTime*, DateTimeZone, DateInterval, DatePeriod, SplFixedArray, WeakMap,
+  BcMath\Number, SimpleXMLElement) e degli enum; un altro ArrayObject/ArrayIterator passa sempre. Fuori, dichiarato:
+  `exchangeArray()`/`__unserialize` (stessa deprecazione), e lo stato interno delle classi del prelude visibile a
+  `(array)`/`count`/`var_export` (radice generale, vale anche per `SensitiveParameterValue` e `WeakReference`).
+- **Secondo morso (cancello G88→G90, «new error», `k09_leafkinds_strict.php` riga 19) ⇒ scorrimento di riga, emenda
+  per delibera.** La forma #17 (`new ArrayObject($a)`) ora emette la deprecazione come l'oracle: una riga in più,
+  il candidato si allinea all'oracle e alla riga 19 arriva la forma #18, sbagliata IN MODO IDENTICO su G88 e G90
+  (int→float attraverso un riferimento a proprietà `float|string` in modo stretto: rifiuto prudente
+  `undo_ref_widen` del 04/12, otto giri di revisore, 176 morsi a toglierlo — radice larga, punto 7). Nessun
+  comportamento peggiorato. **Delibera utente 12/12: emenda dichiarata della sonda** (`@new ArrayObject($a)` nella
+  sola forma #17), script `s195-sonda-emenda-k09.py` + `.out`; cancello non toccato; la #18 resta a debito
+  dichiarato. Dopo l'emenda: 19 righe su oracle, G88 e G90; uguali all'oracle 10 e 10.
+- **Esito cura 96 (12/12).** Classi del Core 11 forme su 11, `ArrayObject`/`ArrayIterator` su oggetto 5 su 5. Denti
+  `core_classes.rs` (11), `array_object_backing.rs` (5); sonde `r116_*`, `r117_*`. Pin **G90
+  `cc9cb58cbd0a2489`** (G89 `1a60d9c386fbb871` mai committato: morso, curato nel pin): batteria 122 gruppi verde;
+  corpus **3.287 pass** (+11) / 972 fail / 1.046 skip, 0 pass→fail (passano: 5 `property_readonly_*`, 4
+  `sensitive_parameter_value*`, `validator_success`, `gc/gc_046`; `sensitive_parameter_value.phpt` esce dai
+  falliti ma è «skip», manca `debug_zval_dump`); cancello sonde G88→G90 sulla sonda emendata 0 morsi
+  (182.313 → 182.643). Costo: nullo (prelude).
+- **Trovati e messi in coda (non curati qui):** `#[SensitiveParameter]` non maschera gli argomenti nei backtrace
+  (sicurezza, prossima cura); stato interno delle classi del prelude visibile a `(array)`/`count`/`var_export`;
+  bersagli degli attributi interni non validati (`#[Override]` su funzione); «cannot extend final class» emesso
+  a compilazione anche per una dichiarazione condizionale; funzioni mancanti `parse_ini_string`,
+  `get_defined_constants`, `debug_zval_dump`, `get_mangled_object_vars`; costanti deprecate (49) senza via
+  generale per l'avviso; coercizione debole del modo di `round`.

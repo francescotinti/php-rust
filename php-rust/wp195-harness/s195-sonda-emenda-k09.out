@@ -1,0 +1,2 @@
+PRIMA: t(function(){ $a=new A; $ao=new ArrayObject($a); $e=fail(function() use($ao){ $ao['fs']=5; }); $e2=fail(function() use($ao){ $ao['s']=5; }); return d($e,$e2,$a->fs,$a->s); });
+DOPO:  t(function(){ $a=new A; $ao=@new ArrayObject($a); $e=fail(function() use($ao){ $ao['fs']=5; }); $e2=fail(function() use($ao){ $ao['s']=5; }); return d($e,$e2,$a->fs,$a->s); });

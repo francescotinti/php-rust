@@ -1,0 +1,2 @@
+<?php
+$v = new SensitiveParameterValue("s"); try { $v->x = 1; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { serialize($v); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { echo $v; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { unserialize('O:23:"SensitiveParameterValue":0:{}'); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }

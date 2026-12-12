@@ -268,7 +268,7 @@ function curl_version() {
     ];
 }
 #[Attribute(Attribute::TARGET_CLASS)]
-class Attribute {
+final class Attribute {
     const TARGET_CLASS = 1;
     const TARGET_FUNCTION = 2;
     const TARGET_METHOD = 4;
@@ -280,6 +280,36 @@ class Attribute {
     const IS_REPEATABLE = 128;
     public int $flags;
     public function __construct(int $flags = self::TARGET_ALL) { $this->flags = $flags; }
+}
+// The attribute classes of the Core: the engine recognises the attributes by name; the classes exist for
+// `new`, `ReflectionAttribute::newInstance()` and `class_exists()`. Shapes read from the 8.5.7 oracle.
+#[Attribute(87)]
+final class Deprecated {
+    public protected(set) readonly ?string $message;
+    public protected(set) readonly ?string $since;
+    public function __construct(?string $message = null, ?string $since = null) { $this->message = $message; $this->since = $since; }
+}
+#[Attribute(6)]
+final class NoDiscard {
+    public protected(set) readonly ?string $message;
+    public function __construct(?string $message = null) { $this->message = $message; }
+}
+#[Attribute(12)]
+final class Override { public function __construct() {} }
+#[Attribute(1)]
+final class AllowDynamicProperties { public function __construct() {} }
+#[Attribute(4)]
+final class ReturnTypeWillChange { public function __construct() {} }
+#[Attribute(32)]
+final class SensitiveParameter { public function __construct() {} }
+#[Attribute(127)]
+final class DelayedTargetValidation {}
+final class SensitiveParameterValue {
+    private readonly mixed $value;
+    public function __construct(mixed $value) { $this->value = $value; }
+    public function getValue(): mixed { return $this->value; }
+    public function __debugInfo(): array { return []; }
+    public function __serialize(): array { throw new Exception("Serialization of 'SensitiveParameterValue' is not allowed"); }
 }
 interface UnitEnum {}
 interface BackedEnum extends UnitEnum {}
