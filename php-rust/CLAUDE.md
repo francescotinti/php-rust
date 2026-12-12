@@ -115,6 +115,15 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Denti di comportamento del PROCESSO (stdout, stdin, segnali): `php-cli/tests/*.rs` con
   `Command::new(env!("CARGO_BIN_EXE_phpr"))` + `env_clear()`, deterministici (SIGKILL via
   `posix_kill`, stdin scritto in una volta), rosso prima e verde dopo il fix.
+- Morso del cancello sonde su una cura che MIGLIORA (la riga nuova scopre un difetto vecchio sulla riga dopo): il
+  cancello non si tocca; si cura quella radice nello stesso pin e si ripassa il cancello dal pin precedente al nuovo.
+- Oracle e Fatal: l'oracle stampa il Fatal su stdout E su stderr ⇒ le matrici confrontano il solo stdout
+  (`2>/dev/null`) più l'rc. Con `php -r` Zend NON chiama il gestore di `set_exception_handler`: quelle forme si
+  sondano da file, mai con `-r`.
+- Difetto trovato da una matrice: provarlo anche sul pin promosso per distinguere regressione da difetto vecchio
+  (cambia il messaggio del commit e la priorità, non la cura).
+- File al cap LOC: spostare un ciclo intero in un file nuovo libera righe (S-195 cura 91: −8 in `vm/mod.rs`),
+  invece di comprimere commenti a ogni aggancio.
 ### Processi, finestre, commit
 - Script bash generati: mai `$this`/`$nome` PHP in doppi apici sotto `set -u` (muore a run-time,
   `bash -n` non lo vede): `\$this`, con assert nel generatore.
@@ -165,6 +174,13 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   e verificare con `pgrep -fl "harness/s1[0-9][0-9]-"` vuoto e uno `START` nuovo nel feed.
 - Fast-forward di `main` senza checkout (solo per delibera, dopo `DONE … OK` sul commit): `git push origin <sha>:refs/heads/main` +
   `git fetch . origin/main:main`; il push accoda un altro job CI sullo stesso commit.
+- Fra il pin e il suo commit l'albero resta fermo: lo script di commit fa `git add -u` e prende OGNI file tracciato
+  modificato (codice della cura successiva, CLAUDE.md, criteri). Le modifiche si fanno dopo il push.
+- `error: non-monotonic index .git/objects/pack/._pack-*.idx` = AppleDouble dentro `.git`: `scripts/clean-appledouble.sh --git`
+  (il commit è comunque riuscito: verificare con `git rev-parse HEAD origin/<branch>`).
+- Mai leggere il corpus file per file da uno script (999 `.phpt` dal volume esterno = 17 minuti): un solo
+  `grep -l -r … --include=*.phpt` sulla cartella dei test.
+- L'hook blocca anche `grep` sul C di php-8.5.7 via Bash (solo Vexp); i `.phpt` restano leggibili.
 - Commit **e** push a ogni step concluso (no chiedere).
 
 ## Contributi GitHub (PR e issue esterni)

@@ -1727,3 +1727,31 @@ Preesistente su ogni pin.
   Residui in coda: (a) distruttore che lancia mentre un'altra eccezione srotola (manca la catena); (b) `exit` dentro
   il gestore di `set_exception_handler` (stampiamo il Fatal dell'originale, rc 255 invece del codice dato);
   (c) `php -r`: Zend NON chiama il gestore utente delle eccezioni (noi sì).
+
+## Cura 93 — il distruttore che lancia mentre un'eccezione srotola (12/12)
+- **Forma.** `function f() { $d = new D; throw new Exception("body"); }` con `D::__destruct` che lancia: Zend, liberando
+  il frame, chiama il distruttore; la sua eccezione prende quella in volo come `previous` e continua lei a srotolare
+  (oracle: «dtor body»; due locali: «d2 d1 body»). Da noi l'eccezione del distruttore si perdeva (4 forme su 8).
+- **Mappa degli impatti.** Lo sweep sincrono dell'atterraggio (`sweep_at_landing`) scartava l'errore dello sweep.
+  Ora, SOLO mentre `unwind` uccide un frame (campo `landing_carry`, acceso e ripristinato attorno a `kill_unwound`),
+  l'eccezione viene tenuta (più d'una: la nuova porta la vecchia in `previous`); `unwind` le dà come `previous`
+  quella in volo (`set_previous`, regole di Zend) e riparte con lei dal frame di sopra. Gli altri chiamanti di
+  `kill_unwound`/`sweep_at_landing` (generatori, sonde GC, atterraggio nel frame del `catch`) restano come prima:
+  quest'ultimo è dichiarato fuori. `mod.rs`: saldo 0.
+- **Criterio.** Matrice (un locale, due locali, frame intermedio, `finally`, argomento, distruttore muto, ritorno
+  normale) uguale all'oracle; 0 pass→fail; 0 morsi.
+- **Esito cura 93 e morso al cancello (12/12).** 17 forme su 18 uguali all'oracle (pin precedente 9/18); fuori, annotata:
+  il generatore (`$d` locale di un generatore che lancia). Pin **G86 `5ed696977f3c9c9a`**: batteria 117 gruppi verde;
+  corpus 3.276 pass / 989 fail (invariato; 0 pass→fail). Cancello sonde G85→G86: +21 righe uguali, **1 morso «was
+  right»** su `r45_p01_sweep_diag.php` #21 (ordine di due distruttori dentro `gc_collect_cycles()`).
+  Istruttoria: bisezione per test della sonda — col solo #21 G85 dà GIÀ `~c1~c2` contro `~c2~c1` dell'oracle; nella
+  sonda intera la riga tornava giusta per coincidenza di id riusati; la cura 93 cambia gli id nei test #11–#13
+  (l'eccezione del distruttore ora sopravvive: `DomainException` con `previous`, presa dallo stesso `catch` perché
+  estende `LogicException` — uscita uguale, grafo diverso) e sposta la coincidenza. Radice vera: in Zend l'ordine è
+  quello degli slot della root buffer (riuso LIFO + `gc_compact`), noi ordiniamo per id (14 forme su 14 uguali in
+  isolamento). Una cura fedele chiede di rispecchiare ogni decremento di refcount di Zend, array compresi.
+  **Delibera utente 12/12:** emenda dichiarata della sonda (`wp195-harness/s195-sonda-emenda-r45p01.py` + `.out`: i
+  due oggetti della forma #21 prendono lo stesso nome; cancello non toccato); divergenza annotata in
+  `PHPR_DIVERGENCES_FROM_PHP.md` §3.41; **se il punto riemerge si fa il rispecchiamento dei refcount di Zend, anche
+  sugli array.** Il cancello G85→G86 si ripassa sulla sonda emendata.
+  **Cancello G85→G86 sulla sonda emendata: 0 morsi (181.947 → 181.969).**

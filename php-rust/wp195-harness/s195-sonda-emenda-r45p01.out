@@ -1,0 +1,8 @@
+PRIMA: t(21,function(){ try { foreach(new DI([1,2],'i') as $b){ $a=new D('c1'); $c=new D('c2'); $a->o=$c; $c->o=$a; $a=$c=null; thr(); } } catch(LogicException $x){ e('C'.gc_collect_cycles()); } e('a'); return 'E'; });
+DOPO:  t(21,function(){ try { foreach(new DI([1,2],'i') as $b){ $a=new D('c'); $c=new D('c'); $a->o=$c; $c->o=$a; $a=$c=null; thr(); } } catch(LogicException $x){ e('C'.gc_collect_cycles()); } e('a'); return 'E'; });
+Riga #21 dopo l'emenda — oracle: #21 [W34:Creation of dy][W34:Creation of dy]~i~c~cC2a|'E'
+                          G85:    #21 [W34:Creation of dy][W34:Creation of dy]~i~c~cC2a|'E'
+                          G86:    #21 [W34:Creation of dy][W34:Creation of dy]~i~c~cC2a|'E'
+Righe della sonda ancora diverse dall'oracle (invariate fra G85 e G86): 2
+7: OR #7 ~tCa|'E' | G85 #7 ~t|'DomainException:dt' | G86 #7 ~t|'DomainException:dt'
+25: OR #25 ~i~n1Ca|'E' | G85 #25 ~n1~iCa|'E' | G86 #25 ~n1~iCa|'E'

@@ -210,7 +210,8 @@ impl<'m> Vm<'m> {
             if held.len() == before {
                 break;
             }
-            let _ = self.gc_sweep_impl(None, false);
+            let r = self.gc_sweep_impl(None, false);
+            self.landing_threw(r);
         }
         for (_, o) in held {
             if !o.borrow().gc.destructed() {
@@ -569,7 +570,36 @@ impl<'m> Vm<'m> {
             // leave its property guarded (later writes would silently bypass
             // the hook — XSLTProcessor::$maxTemplateDepth validation).
             let dead = self.frames.pop().expect("unwound frame above floor");
+            let saved = self.landing_carry.replace(None);
             self.kill_unwound(dead);
+            // (S-195 cure 93) A destructor of what the frame held threw: its exception takes the one in flight as
+            // `previous` and goes on unwinding in its place (Zend: zend_exception_set_previous in the frame cleanup).
+            if let Some(n) = std::mem::replace(&mut self.landing_carry, saved).flatten() {
+                if let Zval::Object(o) = &obj {
+                    let o = Rc::clone(o);
+                    self.set_previous(&n, &o, obj);
+                }
+                if let PhpError::Thrown(v) = &e {
+                    self.gc_note(v);
+                }
+                self.uncaught_throwable = None;
+                return self.unwind(PhpError::Thrown(Zval::Object(n)), floor);
+            }
+        }
+    }
+
+    /// The synchronous sweep of a landing ended with an error. While `unwind` kills a frame the Throwable is kept
+    /// (a later one carries the earlier as `previous`); anywhere else it is dropped, as before.
+    #[cold]
+    #[inline(never)]
+    fn landing_threw(&mut self, r: Result<(), PhpError>) {
+        let Err(e) = r else { return };
+        if self.landing_carry.is_none() {
+            return;
+        }
+        let Some(Zval::Object(n)) = self.error_to_throwable(&e) else { return };
+        if let Some(old) = self.landing_carry.replace(Some(Rc::clone(&n))).flatten() {
+            self.set_previous(&n, &old, Zval::Object(Rc::clone(&old)));
         }
     }
 

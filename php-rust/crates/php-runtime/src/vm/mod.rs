@@ -792,7 +792,7 @@ pub fn vm_new<'m>(
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
         gc_classify_last_nodes: Cell::new(0),
-        gc_walk_epoch: Cell::new(0), weak_keys: Default::default(),
+        gc_walk_epoch: Cell::new(0), weak_keys: Default::default(), landing_carry: None,
         gc_fullscan_mark: 0,
         gc_enabled: true,
         gc_collecting: false,
@@ -3414,7 +3414,7 @@ pub struct Vm<'m> {
     /// discovered node's `WalkMark`. Bumped at each [`Vm::gc_classify`]
     /// entry (never 0 — the value every mark is born with), so stale marks
     /// from earlier walks read as "not discovered" with no reset pass.
-    gc_walk_epoch: Cell<u32>, weak_keys: gc_weak::WeakKeys, // (S-195 cure 85: the keys of WeakMap entries)
+    gc_walk_epoch: Cell<u32>, weak_keys: gc_weak::WeakKeys, landing_carry: Option<Option<Rc<RefCell<Object>>>>, // (S-195 cures 85, 93: the keys of WeakMap entries; what a destructor threw while a frame unwinds)
     /// WP-51 Fase 1.4: `created.len()` right after the last full-scan-seeded
     /// collect. When the registry has grown [`Vm::GC_FULLSCAN_GROWTH`] past
     /// this, the next collect seeds every tracked object (see

@@ -985,7 +985,7 @@ fixture `wp135-harness/fixtures-ap1.php` s8/s9/s12):
   dell'array, `var_dump`). Famiglia §3.13/§3.16/§3.17 (canale diag che
   legge la riga del pc al momento del flush, non del sito).
 
-### 3.22 🔴 `unset($a[k])` su ELEMENTO d'array: `__destruct` DIFFERITO al drop dell'array (S-142, pre-esistente)
+### 3.22 ✅ CURATA 2026-12-12 (S-195 cura 89, commit `8d4e87cd`; residuo `unset(C::$s[k])` su proprietà statica) `unset($a[k])` su ELEMENTO d'array: `__destruct` DIFFERITO al drop dell'array (S-142, pre-esistente)
 
 Trovata dalla micro di parità az.rev. S-141 #4 (`wp142-harness/parita-hashed.php`
 + sonda a 3 casi `probe-unset.php`): **identica su stash s140 E candidato L-RD1
@@ -1364,6 +1364,35 @@ Residui, visti sui 7 test che falliscono ancora più avanti (non curati qui):
   **`is_a($closure, 'closure')`** false (closure_020, call_user_func_003);
   bug77627 da leggere.
 
+### 3.41 🟡 Ordine dei distruttori DENTRO una raccolta di cicli: slot della root buffer di Zend contro id d'oggetto (S-195, 2026-12-12)
+
+Trovata al cancello sonde della cura 93 (morso «was right» su `sonde/r45_p01_sweep_diag.php`, forma #21).
+
+- **Zend** (`Zend/zend_gc.c`): `gc_collect_cycles()` chiama i distruttori degli oggetti spazzatura nell'ordine degli
+  SLOT della root buffer. Un oggetto entra nella buffer quando un suo refcount scende senza arrivare a zero
+  (`gc_possible_root`; per un oggetto con costruttore già all'uscita del costruttore, che rilascia `$this`) e ne esce
+  quando è liberato o risulta vivo a una raccolta; gli slot liberati si riusano dall'ULTIMO liberato
+  (`GC_FETCH_UNUSED`, lista LIFO) e prima di ogni raccolta `gc_compact` riempie i buchi spostando le voci dalla coda.
+  Nella buffer stanno anche gli ARRAY e i riferimenti, non solo gli oggetti.
+- **phpr**: ordina per id d'oggetto («creation order» nel commento di `collect_cycles_inner`). Coincide con Zend
+  finché nessuno slot è stato riciclato (14 forme su 14 uguali all'oracle in isolamento: top-level, closure,
+  funzione, ordine di rilascio qualunque, anello di 3). Diverge quando la storia precedente dello script ha
+  liberato slot: nella forma #21 l'oracle dà `~c2~c1`, phpr in isolamento `~c1~c2`.
+- **Perché la riga «era giusta»**: nella sonda intera gli id riusati cadevano per caso nell'ordine di Zend. La cura
+  93 cambia legittimamente gli id nei test #11–#13 (l'eccezione del distruttore ora sopravvive e porta l'altra in
+  `previous`) e la coincidenza si è spostata. Nessun difetto nella cura; la riga non provava ciò che sembrava.
+- **Difficoltà di una cura fedele col codice attuale**: serve un modello della root buffer (slot, lista LIFO dei
+  liberi, compattazione, uscita dei vivi dopo ogni raccolta) alimentato da OGNI decremento di refcount che Zend fa
+  — anche sugli array, che phpr condivide con `Rc` e copy-on-write e non conta come Zend — più la soglia di
+  raccolta automatica (10.001 in Zend, 50.000 da noi per scelta dichiarata, §3.33). Costo sui percorsi caldi
+  (ogni nota e ogni liberazione) e fedeltà comunque parziale senza il rispecchiamento degli array.
+- **Delibera utente 2026-12-12**: (1) emenda dichiarata della sonda — i due oggetti della forma #21 hanno lo stesso
+  nome, così la riga prova che i due distruttori girano dentro la raccolta senza dipendere dal loro ordine
+  (`wp195-harness/s195-sonda-emenda-r45p01.py` + `.out`; il cancello non è toccato); (2) **se il punto riemerge**
+  (altri morsi o test che dipendono da quest'ordine) si interviene rispecchiando ogni decremento di refcount di
+  Zend, anche sugli array.
+- Test del corpus che toccano la stessa famiglia (conti e ordine della raccolta): `gc/gc_022`, `gc/gc_047`.
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con
@@ -1406,3 +1435,5 @@ tiene solo le REVISIONI del catalogo.
   §3.8), precisate 13 voci con la misura, aggiunta §3.31, changelog interno
   (1354 righe) archiviato. Numerazione stabile. Vedi il paragrafo «Ultima
   verifica sul campo» in testa.
+- 2026-12-12 (S-195): §3.22 curata (cura 89); aggiunta §3.41 (ordine dei distruttori dentro una raccolta: slot
+  della root buffer di Zend contro id d'oggetto) con la delibera utente sull'emenda della sonda e sul da farsi se riemerge.

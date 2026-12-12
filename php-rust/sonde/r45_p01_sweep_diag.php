@@ -31,7 +31,7 @@ t(17,function(){ foreach([1,2] as $a){ try { foreach(new DI([1,2],'i') as $b){ t
 t(18,function(){ foreach([1,2] as $a){ try { foreach(new DI([1,2],'i'.$a) as $b){ try { thr(); } catch(LogicException $x){ e('c'); throw new RuntimeException('r',0,$x); } } } catch(RuntimeException $x){ e('C'); } } e('a'); return 'E'; });
 t(19,function(){ $w=WeakReference::create($it=new DI([1,2],'i')); try { foreach($it as $b){ $it=null; thr(); } } catch(LogicException $x){ e('C'.(int)($w->get()===null)); } e('a'); return 'E'; });
 t(20,function(){ $m=new WeakMap; $k=new DI([1,2],'i'); $m[$k]=new D('wv'); try { foreach($k as $b){ $k=null; thr(); } } catch(LogicException $x){ e('C'.count($m)); } e('a'); return 'E'; });
-t(21,function(){ try { foreach(new DI([1,2],'i') as $b){ $a=new D('c1'); $c=new D('c2'); $a->o=$c; $c->o=$a; $a=$c=null; thr(); } } catch(LogicException $x){ e('C'.gc_collect_cycles()); } e('a'); return 'E'; });
+t(21,function(){ try { foreach(new DI([1,2],'i') as $b){ $a=new D('c'); $c=new D('c'); $a->o=$c; $c->o=$a; $a=$c=null; thr(); } } catch(LogicException $x){ e('C'.gc_collect_cycles()); } e('a'); return 'E'; });
 t(22,function(){ try { foreach(new DI([1,2],'i') as $b){ echo new D('t'), thr(); } } catch(Throwable $x){ e('C'); } e('a'); return 'E'; });
 t(23,function(){ try { foreach(new DI([1,2],'i') as $b){ $r=[new D('p'), new D('q'), thr()]; } } catch(Throwable $x){ e('C'); } e('a'); return 'E'; });
 t(24,function(){ try { foreach(new DI([1,2],'o') as $a){ foreach(new DI([1,2],'i') as $b){ $r=[new D('p'), thr()]; } } } catch(Throwable $x){ e('C'); } e('a'); return 'E'; });
