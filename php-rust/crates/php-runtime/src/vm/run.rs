@@ -4503,7 +4503,7 @@ impl<'m> super::Vm<'m> {
                     };
                     // Opaque handle classes (GdImage) are uncloneable, like
                     // their internal PHP counterparts.
-                    if crate::vm::is_opaque_handle_class(o.borrow().class_name.as_bytes()) || self.is_throwable_obj(o) {
+                    if crate::vm::is_opaque_handle_class(o.borrow().class_name.as_bytes()) || self.is_throwable_obj(o) || o.borrow().class_name.as_bytes() == b"WeakReference" {
                         let msg = format!(
                             "Trying to clone an uncloneable object of class {}",
                             String::from_utf8_lossy(o.borrow().class_name.as_bytes())

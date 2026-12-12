@@ -1591,3 +1591,28 @@ Preesistente su ogni pin.
   `r104_dyn_prop_refused_*`. Pin **G78 `06c3705dfcea9304`**: batteria 109 gruppi verde; corpus 3.262 pass / 1.003
   fail (+2: `readonly_classes/readonly_class_dynamic_property`, `weakrefs/weakrefs_003`; 0 pass→fail); cancello
   sonde G77→G78 0 morsi (181.038 → 181.223). Costo: nullo fuori dal ramo lento della creazione dinamica.
+
+## Cura 87 — WeakReference e WeakMap rifiutano ciò che rifiutano in Zend (12/12)
+- **Forma.** `new WeakReference()` (messaggio di Zend, non «private constructor»); `WeakReference::create($o)`
+  rende lo STESSO oggetto finché ne vive uno per quel referente; `clone $wr` rifiutato; `serialize`/
+  `unserialize` di entrambe lanciano `Exception` (forma `O:` e `C:`); `isset($map[1])`/`unset($map[1])` →
+  `TypeError: WeakMap key must be an object`; `WeakMap` è `final`.
+- **Mappa degli impatti.** Prelude (`core.php`): costruttore pubblico che rifiuta fuori da `create`, registro
+  statico id → [manico del referente, manico della WeakReference] (nessun possesso forte), controlli di chiave,
+  `__serialize` che lancia per entrambe; il clone di `WeakReference` rifiutato nel punto che già rifiuta le classi
+  opache e i Throwable (`Op::Clone`). (Primo disegno: `WeakReference` fra le classi opache di php-types — ritirato
+  alla sonda: il var_dump perdeva la forma `["object"]`.)
+  `unserialize`: il rifiuto in linea delle classi PDO diventa `vm/unser_refused.rs` (stesso testo) chiamato dai due
+  bracci, con le due classi deboli. Rischio da sondare: il var_dump di WeakReference (forma propria in var.rs).
+- **Fuori, dichiarati:** `$map[] = v` («Cannot append»: indistinguibile da `$map[null]` in offsetSet), voci e
+  iterazione per riferimento (`gh20073`, `weakmap_iteration`), print_r/(array) delle due classi, metodi interni
+  visibili a Reflection, `InternalIterator`.
+- **Criterio.** Matrice `w86` (30 forme) contro l'oracle; `weakrefs_002/005` passano; 0 pass→fail; 0 morsi.
+- **Esito cura 87 (12/12).** Matrice `w86`: 17/30 uguali all'oracle (pin precedente 6/30) più 10/11 sonde nuove
+  (identità di `create` fra morte e rinascita del referente, distruttori, `$this` come referente, serialize
+  annidato, `O:`/`C:`, nome di classe nel messaggio come lo scrive la classe). Residui = i dichiarati fuori, più
+  il conto degli argomenti di `WeakReference::create()` (testo dei metodi interni) e `var_export` di una
+  WeakReference. Denti `weak_api.rs` (27), sonde `r105_weak_api_*`. Pin **G79 `4ff9a5f3cf3b4e6d`**: batteria 110
+  gruppi verde; corpus 3.265 pass / 1.000 fail (+3: `weakrefs/weakrefs_002`, `weakrefs_005`,
+  `weakmap_multiple_weakrefs`; 0 pass→fail); cancello sonde G78→G79 0 morsi (181.304 → 181.333). Costo: nullo
+  (prelude; `Op::Clone` di un oggetto paga un confronto di nome in più).

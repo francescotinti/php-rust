@@ -1,0 +1,2 @@
+<?php
+$map = new WeakMap; try { $map[1] = 2; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }try { var_dump($map[1]); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }try { isset($map[1]); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }try { unset($map[1]); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }

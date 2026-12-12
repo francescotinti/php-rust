@@ -497,22 +497,43 @@ final class WeakReference {
     // NOT keep the referent alive, so get() returns the object while a strong
     // reference exists elsewhere and null once it is collected (true weakness).
     private $__h;
-    private function __construct() {}
+    // id of the referent => [weak handle of the referent, weak handle of its WeakReference]: create() returns the
+    // SAME WeakReference while one is alive for that object (Zend keeps one per referent).
+    private static $__refs = [];
+    private static $__making = false;
+    public function __construct() {
+        if (!self::$__making) {
+            throw new Error("Direct instantiation of WeakReference is not allowed, use WeakReference::create instead");
+        }
+    }
     public static function create($object) {
         if (!is_object($object)) {
             $t = gettype($object);
             $t = ["integer" => "int", "double" => "float", "boolean" => "bool", "NULL" => "null"][$t] ?? $t;
             throw new TypeError("WeakReference::create(): Argument #1 (\$object) must be of type object, $t given");
         }
+        $id = spl_object_id($object);
+        if (isset(self::$__refs[$id]) && __weak_get(self::$__refs[$id][0]) === $object) {
+            $ref = __weak_get(self::$__refs[$id][1]);
+            if ($ref !== null) {
+                return $ref;
+            }
+        }
+        self::$__making = true;
         $ref = new self();
+        self::$__making = false;
         $ref->__h = __weak_create($object);
+        self::$__refs[$id] = [$ref->__h, __weak_create($ref)];
         return $ref;
     }
     public function get() {
         return __weak_get($this->__h);
     }
+    public function __serialize(): array {
+        throw new Exception("Serialization of 'WeakReference' is not allowed");
+    }
 }
-class WeakMap implements ArrayAccess, Countable, IteratorAggregate {
+final class WeakMap implements ArrayAccess, Countable, IteratorAggregate {
     // id => [weak-handle, value]. Keys are held *weakly* (via __weak_create): an
     // entry whose key has been collected is pruned lazily on access (__prune /
     // __live), giving true weakness without a tracing GC. Keyed by spl_object_id.
@@ -538,6 +559,9 @@ class WeakMap implements ArrayAccess, Countable, IteratorAggregate {
     public function offsetExists($object) {
         // isset()/empty() on an ArrayAccess element use offsetExists as the
         // backend; PHP reports a null-valued (or collected) key as not set.
+        if (!is_object($object)) {
+            throw new TypeError("WeakMap key must be an object");
+        }
         $id = spl_object_id($object);
         return $this->__live($id) !== null && $this->__entries[$id][1] !== null;
     }
@@ -558,7 +582,13 @@ class WeakMap implements ArrayAccess, Countable, IteratorAggregate {
         $this->__entries[spl_object_id($object)] = [__weak_create($object, $this), $value];
     }
     public function offsetUnset($object) {
+        if (!is_object($object)) {
+            throw new TypeError("WeakMap key must be an object");
+        }
         unset($this->__entries[spl_object_id($object)]);
+    }
+    public function __serialize(): array {
+        throw new Exception("Serialization of 'WeakMap' is not allowed");
     }
     public function __clone() {
         foreach ($this->__entries as $entry) {
