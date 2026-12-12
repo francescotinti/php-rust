@@ -1,0 +1,2 @@
+<?php
+class C { public $g; public $n; function __construct($n = "c") { $this->n = $n; } function __destruct() { echo "D:{$this->n}\n"; } function gen() { yield 1; yield 2; return 3; } } function f() {} function gen($x = null) { $y = yield 1; yield 2; return $x; } $gens = []; for ($i = 0; $i < 200; $i++) { $g = gen($i); $g->current(); $gens[] = $g; $x = $g; } $x = null; echo gc_collect_cycles(), "\n"; echo count($gens), "\n"; foreach ($gens as $g) { $g->next(); } echo "END\n";

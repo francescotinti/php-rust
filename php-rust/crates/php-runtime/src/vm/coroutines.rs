@@ -21,6 +21,7 @@ impl<'m> Vm<'m> {
             cur_key: Zval::Null,
             cur_val: Zval::Null,
             ret: Zval::Null,
+            held: Zval::Null,
             auto_key: 0,
         })))
     }

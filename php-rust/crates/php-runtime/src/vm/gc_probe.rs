@@ -171,7 +171,7 @@ impl<'m> Vm<'m> {
         r
     }
 
-    fn gen_reap_one(&mut self, id: u32, vals: [Zval; 3]) -> Result<(), PhpError> {
+    pub(super) fn gen_reap_one(&mut self, id: u32, vals: [Zval; 3]) -> Result<(), PhpError> {
         let (mut r, mut own) = (Ok(()), true);
         if let Some(mut frame) = self.generators.remove(&id) {
             // The generator it was delegating to (`yield from`) goes first, as in Zend (what it last yielded is its own).

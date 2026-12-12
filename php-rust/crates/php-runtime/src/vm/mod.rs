@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -2977,14 +2977,14 @@ struct UnserCtx {
 /// `Rc::weak_count == 0` doubles as the exact O(1) re-note dedup.
 enum CtrWeak {
     Arr(std::rc::Weak<PhpArray>),
-    Clo(std::rc::Weak<Closure>),
+    Clo(std::rc::Weak<Closure>), Gen(std::rc::Weak<RefCell<GenState>>), // (S-195 cure 84)
 }
 
 /// A drained-and-upgraded [`CtrWeak`]: the strong handle [`Vm::gc_classify`]
 /// consumes as a walk seed.
 enum CtrRoot {
     Arr(Rc<PhpArray>),
-    Clo(Rc<Closure>),
+    Clo(Rc<Closure>), Gen(Rc<RefCell<GenState>>),
 }
 
 /// One node of the cycle-classification graph ([`Vm::gc_classify`]): tracked
@@ -2995,7 +2995,7 @@ enum GcNode {
     Obj(u32),
     Arr(usize),
     Ref(usize),
-    Clo(usize),
+    Clo(usize), Gen(usize),
 }
 
 /// What [`Vm::gc_classify`] found dead: the garbage ("white") slice of the
@@ -3015,7 +3015,7 @@ struct GcWhites {
     refs: Vec<(usize, Rc<RefCell<Zval>>)>,
     /// Garbage array / closure node keys (counted in the Zend total).
     arrs: Vec<usize>,
-    clos: Vec<usize>,
+    clos: Vec<usize>, gens: Vec<(usize, Rc<RefCell<GenState>>)>, // (garbage generators: their parked frame is released)
     /// Children edges restricted to white nodes on both ends.
     children: HashMap<GcNode, Vec<GcNode>>,
     /// Whites peeled by the refcount-death simulation: iteratively remove
@@ -3029,7 +3029,7 @@ struct GcWhites {
 
 impl GcWhites {
     fn is_empty(&self) -> bool {
-        self.objs.is_empty() && self.refs.is_empty() && self.arrs.is_empty() && self.clos.is_empty()
+        self.objs.is_empty() && self.refs.is_empty() && self.arrs.is_empty() && self.clos.is_empty() && self.gens.is_empty()
     }
 }
 
@@ -4034,6 +4034,7 @@ impl<'m> Vm<'m> {
                         }
                         Zval::Array(a) if a.may_hold_containers() => self.gc_root_arr(a),
                         Zval::Closure(c) => self.gc_root_clo(c),
+                        Zval::Generator(g) => self.gc_root_gen(g),
                         _ => {}
                     }
                 }
@@ -4072,7 +4073,7 @@ impl<'m> Vm<'m> {
                     self.gc_root_clo(cl);
                 }
             }
-            Zval::Generator(g) => if Rc::strong_count(g) == 1 { self.gen_note_dying(g) }, // (hole A-HO-103-2 closed, S-195 p.66)
+            Zval::Generator(g) => if Rc::strong_count(g) == 1 { self.gen_note_dying(g) } else { self.gc_root_gen(g) }, // (S-195 p.66, cure 84)
             // No wildcard (A-HO-103-1): a new Zval variant must be CLASSIFIED here and in `Zval::is_gc_container` — the
             // guard above means these arms are unreachable, but listing them keeps the compiler as the tripwire.
             Zval::Undef
@@ -4329,7 +4330,7 @@ impl<'m> Vm<'m> {
                     // only refcount-dead tombstones leave the count.
                     self.gc_ctr_roots.retain(|w| match w {
                         CtrWeak::Arr(w) => w.strong_count() > 0,
-                        CtrWeak::Clo(w) => w.strong_count() > 0,
+                        CtrWeak::Clo(w) => w.strong_count() > 0, CtrWeak::Gen(w) => w.strong_count() > 0,
                     });
                     {
                         // Object ids leave at free/recycle already; this
@@ -4782,52 +4783,35 @@ impl<'m> Vm<'m> {
     /// workers.
     const GC_FULLSCAN_GROWTH: usize = 50_000;
 
-    /// Trial-deletion cycle detection (the mark phase of Zend's
-    /// `gc_collect_cycles`, adapted to `Rc`): starting from the object roots
-    /// and the drained container roots (WP-46), walk the value graph through
-    /// props, arrays, references, closure captures and lazy-proxy instances,
-    /// counting for every reachable node how many of its strong references
-    /// come from *inside* the walked graph. A node whose `Rc::strong_count`
-    /// exceeds its in-graph edges (plus the handles we know about: `created`
-    /// for objects, plus the clone this walk itself holds) has an external
-    /// holder — a VM slot, a global, a static, a live container — and is
-    /// alive; anything reachable from a live node is alive too. What remains
-    /// is garbage kept only by its own cycles, returned as [`GcWhites`].
-    /// Containers the walk cannot see through (generator / fiber state,
-    /// host-side handles) simply leave their referents with unexplained
-    /// strong counts ⇒ alive: unknown edges err on keeping.
+    /// Trial-deletion cycle detection (the mark phase of Zend's `gc_collect_cycles`, adapted to `Rc`): starting from
+    /// the object roots and the drained container roots (WP-46), walk the value graph through props, arrays,
+    /// references, closure captures, lazy-proxy instances and what a generator holds (S-195 cure 84, vm/gc_gen),
+    /// counting for every reachable node how many of its strong references come from *inside* the walked graph. A
+    /// node whose `Rc::strong_count` exceeds its in-graph edges (plus the handles we know about: `created` for
+    /// objects, plus the clone this walk itself holds) has an external holder — a VM slot, a global, a static, a live
+    /// container — and is alive; anything reachable from a live node is alive too. What remains is garbage kept only
+    /// by its own cycles, returned as [`GcWhites`]. Containers the walk cannot see through (fiber state, host-side
+    /// handles) simply leave their referents with unexplained strong counts ⇒ alive: unknown edges err on keeping.
     ///
-    /// WP-47 cost shape: the old single pass cloned EVERY child `Zval`
-    /// (scalars included — an Rc bump per string) into a per-node `Vec` and
-    /// stored a whole-graph `children` map only so the live BFS and the
-    /// white peel could re-read edges. This version keeps one `Handle`
-    /// clone per *discovered* node and otherwise borrows: pass 1 discovers
-    /// the graph with no child storage, pass 2 re-walks children of live
-    /// nodes by borrow, and the white child-lists are rebuilt only over the
-    /// (small) white subgraph. Same whites, same counts, no whole-graph
-    /// allocation.
-    ///
-    /// WP-51 bookkeeping shape: handle, in-edge count and liveness mark fused
-    /// in one map entry — at most two hash lookups per edge instead of three.
-    ///
-    /// WP-52 bookkeeping shape (in-node marks): discovery is stamped ON the
-    /// node itself (`WalkMark`: epoch-guarded slot, 8B, no reset between
-    /// walks) and all mutable walk state lives in ONE contiguous record
-    /// table indexed by that slot — ZERO hash lookups per edge for objects,
-    /// arrays and closures. `Ref` nodes have no struct to carry a mark
-    /// (`Zval::Ref(Rc<RefCell<Zval>>)`) and keep a small side map of their
-    /// own. The record table doubles as the FIFO worklist (push order IS
-    /// discovery order), so the walk sequence — and every count — is
-    /// unchanged; the external check now iterates in deterministic
-    /// discovery order instead of hash order (same live/white SETS). Big
-    /// calls pre-reserve the previous walk's node count.
+    /// WP-47 cost shape: the old single pass cloned EVERY child `Zval` (scalars included — an Rc bump per string)
+    /// into a per-node `Vec` and stored a whole-graph `children` map only so the live BFS and the white peel could
+    /// re-read edges. This version keeps one `Handle` clone per *discovered* node and otherwise borrows: pass 1
+    /// discovers the graph with no child storage, pass 2 re-walks children of live nodes by borrow, and the white
+    /// child-lists are rebuilt only over the (small) white subgraph. Same whites, same counts, no whole-graph allocation.
+    /// WP-51 bookkeeping shape: handle, in-edge count and liveness mark fused in one map entry — at most two hash lookups per edge, not three.
+    /// WP-52 bookkeeping shape (in-node marks): discovery is stamped ON the node itself (`WalkMark`: epoch-guarded
+    /// slot, 8B, no reset between walks) and all mutable walk state lives in ONE contiguous record table indexed by
+    /// that slot — ZERO hash lookups per edge for objects, arrays and closures. `Ref` and generator nodes carry no
+    /// mark and share a small side map. The record table doubles as the FIFO worklist (push order IS discovery order),
+    /// so the walk sequence — and every count — is unchanged; the external check iterates in deterministic discovery
+    /// order instead of hash order (same live/white SETS). Big calls pre-reserve the previous walk's node count.
     fn gc_classify(&self, roots: &[u32], ctr_roots: Vec<CtrRoot>) -> GcWhites {
         use std::collections::VecDeque;
         enum Handle {
             Obj(Rc<RefCell<Object>>),
             Arr(Rc<PhpArray>),
             Ref(Rc<RefCell<Zval>>),
-            Clo(Rc<Closure>),
+            Clo(Rc<Closure>), Gen(Rc<RefCell<GenState>>),
         }
         impl Handle {
             fn dup(&self) -> Handle {
@@ -4835,7 +4819,7 @@ impl<'m> Vm<'m> {
                     Handle::Obj(o) => Handle::Obj(Rc::clone(o)),
                     Handle::Arr(a) => Handle::Arr(Rc::clone(a)),
                     Handle::Ref(r) => Handle::Ref(Rc::clone(r)),
-                    Handle::Clo(c) => Handle::Clo(Rc::clone(c)),
+                    Handle::Clo(c) => Handle::Clo(Rc::clone(c)), Handle::Gen(g) => Handle::Gen(Rc::clone(g)),
                 }
             }
         }
@@ -4854,8 +4838,9 @@ impl<'m> Vm<'m> {
         /// Walk the child values of one node by borrow, in the same order the
         /// old collected-Vec walk produced them (props, then proxy_instance;
         /// array entries; ref inner; captures, then bound_this).
-        fn each_child<F: FnMut(&Zval)>(h: &Handle, mut f: F) {
+        fn each_child<F: FnMut(&Zval)>(h: &Handle, gens: &HashMap<u32, Frame<'_>>, mut f: F) {
             match h {
+                Handle::Gen(g) => gc_gen::children(g, gens, &mut f),
                 Handle::Obj(o) => {
                     let b = o.borrow();
                     for (_, v) in b.props.iter() {
@@ -4936,6 +4921,10 @@ impl<'m> Vm<'m> {
                         });
                     }
                 },
+                CtrRoot::Gen(g) => { let p = Rc::as_ptr(&g) as usize; match ref_slots.get(&p) {
+                    Some(&s) => recs[s as usize].handle = Handle::Gen(g),
+                    None => { ref_slots.insert(p, recs.len() as u32); recs.push(NodeRec { node: GcNode::Gen(p), handle: Handle::Gen(g), in_edges: 0, live: false }); }
+                } }
                 CtrRoot::Clo(c) => match c.walk.get(epoch) {
                     Some(s) => recs[s as usize].handle = Handle::Clo(c),
                     None => {
@@ -4959,7 +4948,7 @@ impl<'m> Vm<'m> {
             {
                 let mut slots = 0u64;
                 let mut containers = 0u64;
-                each_child(&h, |v| {
+                each_child(&h, &self.generators, |v| {
                     slots += 1;
                     if matches!(
                         v,
@@ -4970,7 +4959,11 @@ impl<'m> Vm<'m> {
                 });
                 gc_census::walk_node(matches!(h, Handle::Obj(_)), slots, containers);
             }
-            each_child(&h, |v| match v {
+            each_child(&h, &self.generators, |v| match v {
+                Zval::Generator(g) => { let p = Rc::as_ptr(g) as usize; match ref_slots.get(&p) {
+                    Some(&s) => recs[s as usize].in_edges += 1,
+                    None => { ref_slots.insert(p, recs.len() as u32); recs.push(NodeRec { node: GcNode::Gen(p), handle: Handle::Gen(Rc::clone(g)), in_edges: 1, live: false }); }
+                } }
                 Zval::Object(o) => {
                     let b = o.borrow();
                     match b.gc.walk.get(epoch) {
@@ -5053,6 +5046,7 @@ impl<'m> Vm<'m> {
                 (_, Handle::Arr(a)) => Rc::strong_count(a) - 1 > rec.in_edges as usize,
                 (_, Handle::Ref(r)) => Rc::strong_count(r) - 1 > rec.in_edges as usize,
                 (_, Handle::Clo(c)) => Rc::strong_count(c) - 1 > rec.in_edges as usize,
+                (_, Handle::Gen(g)) => g.borrow().status == GenStatus::Running || Rc::strong_count(g) - 1 > rec.in_edges as usize, // (one that runs is held by its run)
                 _ => unreachable!("node/handle kinds always match"),
             };
             if external && !rec.live {
@@ -5063,12 +5057,13 @@ impl<'m> Vm<'m> {
         // Pass 2 — live propagation, re-reading edges by borrow.
         while let Some(i) = live.pop_front() {
             let h = recs[i as usize].handle.dup();
-            each_child(&h, |v| {
+            each_child(&h, &self.generators, |v| {
                 let s = match v {
                     Zval::Object(o) => o.borrow().gc.walk.get(epoch),
                     Zval::Array(a) => a.walk_mark().get(epoch),
                     Zval::Closure(c) => c.walk.get(epoch),
                     Zval::Ref(r) => ref_slots.get(&(Rc::as_ptr(r) as usize)).copied(),
+                    Zval::Generator(g) => ref_slots.get(&(Rc::as_ptr(g) as usize)).copied(),
                     _ => None,
                 };
                 if let Some(s) = s {
@@ -5087,7 +5082,7 @@ impl<'m> Vm<'m> {
             objs: Vec::new(),
             refs: Vec::new(),
             arrs: Vec::new(),
-            clos: Vec::new(),
+            clos: Vec::new(), gens: Vec::new(),
             children: HashMap::default(),
             uncounted: HashSet::default(),
         };
@@ -5104,6 +5099,7 @@ impl<'m> Vm<'m> {
                 (GcNode::Arr(p), _) => whites.arrs.push(*p),
                 (GcNode::Clo(p), _) => whites.clos.push(*p),
                 (GcNode::Ref(p), Handle::Ref(r)) => whites.refs.push((*p, Rc::clone(r))),
+                (GcNode::Gen(p), Handle::Gen(g)) => whites.gens.push((*p, Rc::clone(g))),
                 _ => unreachable!("node/handle kinds always match"),
             }
             all_white.push(i as u32);
@@ -5117,8 +5113,9 @@ impl<'m> Vm<'m> {
                 (rec.handle.dup(), rec.node)
             };
             let mut wk: Vec<GcNode> = Vec::new();
-            each_child(&h, |v| {
+            each_child(&h, &self.generators, |v| {
                 let (key, live_now) = match v {
+                    Zval::Generator(g) => { let p = Rc::as_ptr(g) as usize; (GcNode::Gen(p), ref_slots.get(&p).is_some_and(|&s| recs[s as usize].live)) }
                     Zval::Object(o) => {
                         let b = o.borrow();
                         (
@@ -5324,6 +5321,7 @@ impl<'m> Vm<'m> {
                             ctr_roots.push(CtrRoot::Clo(c));
                         }
                     }
+                    CtrWeak::Gen(w) => if let Some(g) = w.upgrade() { ctr_roots.push(CtrRoot::Gen(g)); },
                 }
             }
             // Leftover acyclic candidates join the root set; their buffer
@@ -5414,6 +5412,9 @@ impl<'m> Vm<'m> {
                 rc.borrow().gc.set_destructed(true);
                 self.call_method_sync(Zval::Object(rc), b"__destruct", Vec::new())?;
             }
+            let mut excluded: HashSet<GcNode> = HashSet::default();
+            let (n_gens, reaped) = self.gc_reap_gens(&whites, &mut excluded)?; // (S-195 cure 84: a generator is closed like a destructor runs)
+            total += n_gens;
             let mut dtor_dead_now: HashSet<u32> = HashSet::default();
             for &id in &dtor_w {
                 if let Some(rc) = self.created.get(&id) {
@@ -5428,9 +5429,7 @@ impl<'m> Vm<'m> {
             // could reach is excluded from this round's destroy AND from the
             // count — the destructor may have resurrected it in a way no
             // refcount shows, so only the automatic re-walk (next round) may
-            // touch it. The destructed objects themselves re-enter the root
-            // set, as Zend re-marks them purple.
-            let mut excluded: HashSet<GcNode> = HashSet::default();
+            // touch it. The destructed objects themselves re-enter the root set, as Zend re-marks them purple.
             if !dtor_w.is_empty() {
                 let mut bfs: Vec<GcNode> = Vec::with_capacity(dtor_w.len());
                 for &id in &dtor_w {
@@ -5500,7 +5499,7 @@ impl<'m> Vm<'m> {
                     total += 1;
                 }
             }
-            let progressed = !taken.is_empty() || !ref_inners.is_empty() || !dtor_w.is_empty();
+            let progressed = !taken.is_empty() || !ref_inners.is_empty() || !dtor_w.is_empty() || reaped;
             for (id, counted, props, proxy) in taken {
                 if counted {
                     total += 1;

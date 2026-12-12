@@ -79,6 +79,9 @@ pub struct GenState {
     pub cur_val: Zval,
     /// The `return` value of the body, available via `getReturn()` once `Done`.
     pub ret: Zval,
+    /// The closure the generator was made from, once the cycle collector has closed its frame (S-195 cure 84): Zend's
+    /// generator keeps its function for its whole life, so the closure is collected (and counted) with it.
+    pub held: Zval,
     /// Next auto-key handed to a keyless `yield` (starts at 0).
     pub auto_key: i64,
 }

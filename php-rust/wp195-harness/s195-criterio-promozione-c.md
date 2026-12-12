@@ -1525,3 +1525,32 @@ Preesistente su ogni pin.
   `gc_classify`/`collect_cycles_inner`/`gc_note_rest` a saldo di righe. Costo: più radici nei programmi che
   passano generatori di mano in mano (si annota, fase 2). Fuori da questa cura: cicli attraverso le fibre, il conto
   restituito quando differisce da Zend, `WeakMap`.
+- **Esito cura 84 (12/12).** Primo giro (generatore = nodo qualunque): un pass→fail al corpus locale
+  (`generators/bug76427`: il conto restituito, 4 contro 2) — fermato prima dei cancelli. Letta la regola di Zend su
+  24 conteggi dell'oracle: il generatore è un oggetto «con distruttore» (`zend_generator_dtor_storage`): col frame
+  ancora aperto viene CHIUSO nella fase dei distruttori (i `finally` girano), lui e ciò che raggiunge escono dal
+  giro; ciò che la chiusura lascia senza possessori muore per conto, non contato; conta solo il generatore rimasto
+  senza possessori dopo la PROPRIA chiusura (più la closure d'origine, che vive quanto lui: `GenState::held`).
+  Sonde: sei forme base 6/6 (prima 0/6), conteggi 23/24 (prima 9/24), matrice vivo/morto 27/28 (prima 8/28; tutte
+  le forme «ancora tenuto» restano vive). Fuori, annotati: il conto di un generatore-closure già FINITO in un ciclo
+  (3 contro 1: la closure non gli sopravvive); un contenitore tolto da una proprietà statica dopo una raccolta non
+  torna radice (difetto precedente, vale anche per closure e array: radice propria in coda); cicli attraverso le
+  fibre. Denti `gc_generators.rs` (69), sonde `r102_gc_generators_*`. Pin **G76 `6dbdb3cbf5fe5c04`**: batteria 107
+  gruppi verde; corpus 3.254 pass / 1.011 fail (+10: `gh9750-001…010` e `gc_with_yield_from`; 0 pass→fail);
+  cancello sonde G75→G76 0 morsi (180.265 → 180.330). Costo da misurare in fase 2: generatori condivisi come radici.
+
+## Cura 85 — le voci di una WeakMap sono efemeroni per il collettore (12/12)
+- **Forma.** `$m[$k] = $v` con `$v` che raggiunge `$k` (o `$v === $k`): tolti i possessori esterni di `$k`, Zend
+  raccoglie chiave e valore e la mappa resta vuota; noi teniamo la voce per sempre (la mappa possiede forte il valore).
+  Test: `weakrefs/gh10043-001/002/005/007/008/011`.
+- **Regola letta nel C** (`zend_gc.c` righe 858–929, 1061–1109, 1528–1568; `zend_weakrefs.c`
+  `zend_weakmap_get_object_key_entry_gc`): il riferimento della mappa al valore è posseduto in comune da mappa e
+  chiave; il primo dei due che diventa grigio lo sottrae; la voce resta viva solo se ENTRAMBI tornano neri.
+- **Mappa degli impatti.** (1) registro `weak_keys: id chiave → mappe` (file nuovo `vm/gc_weak.rs`), scritto da
+  `__weak_create($object, $this)` in `WeakMap::offsetSet` (prelude); voci stantie filtrate alla lettura col manico
+  debole della voce (identità dell'oggetto, non l'id). (2) `each_child` di `gc_classify`: un oggetto-chiave ha per
+  figlio virtuale il valore della sua voce (annulla il possesso della mappa); un passaggio in più solo se il
+  registro non è vuoto. (3) fase di distruzione: l'oggetto bianco perde le sue voci nelle mappe vive. Nessun
+  cambio al percorso senza WeakMap. Residuo dichiarato in anticipo: mappa essa stessa nel sottografo e viva con
+  chiave morta ⇒ prudente (voce tenuta), da sondare.
+- **Criterio.** I sei test passano; matrice di sonde vivo/morto e conteggi contro l'oracle; 0 pass→fail; 0 morsi.
