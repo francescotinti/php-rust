@@ -4518,7 +4518,7 @@ impl<'m> Vm<'m> {
         while let Some(item) = work.pop() {
             match item {
                 RelItem::Obj(p) => {
-                    let (b, at) = (p.borrow(), work.len());
+                    self.weak_dead(&p); let (b, at) = (p.borrow(), work.len());
                     for (_, v) in b.props.iter() {
                         self.gc_release_child(v, &mut work);
                     }

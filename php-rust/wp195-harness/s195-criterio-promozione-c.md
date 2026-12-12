@@ -1654,3 +1654,24 @@ Preesistente su ogni pin.
   `r107_unset_releases_*`. Pin **G81 `07603745b3b0a021`**: batteria 112 gruppi verde; corpus 3.266 pass / 999 fail
   (invariato: il corpus Zend non copriva la forma; 0 pass→fail); cancello sonde G80→G81 0 morsi (181.497 →
   181.517). Costo da misurare in fase 2: un `gc_note` per elemento tolto con `unset`.
+
+## Cura 90 — la chiave che muore lascia subito le sue `WeakMap` (12/12)
+- **Forma.** `$m[$k] = new V; unset($k);`: in Zend l'oggetto liberato avvisa le sue mappe (`zend_weakrefs_notify`) e la
+  voce se ne va in quel punto: il distruttore del valore parte lì, PRIMA di quelli delle proprietà della chiave
+  (oracle: `D:val` poi `D:kprop`). Da noi la voce restava fino alla prossima lettura della mappa o a fine script
+  (25 forme sondate diverse dall'oracle, anche `count($m)` sbagliato nella catena chiave→chiave).
+- **Mappa degli impatti.** Un solo imbuto: `gc_release_walk`, braccio `RelItem::Obj` (ogni oggetto che lo sweep
+  libera davvero, radice o discendente esclusivo; il distruttore è già passato). Lì, prima di camminare le
+  proprietà, `weak_dead` (nuovo, in `gc_weak.rs`) chiama il `weak_forget` della cura 85 (che già toglie la voce,
+  annota la coppia e pota la riga del registro). Registro vuoto ⇒ un test e via. `mod.rs`: stessa riga, saldo 0.
+  Fuori, dichiarato: la chiave che è un involucro lazy (passa da `gc_cascade`).
+- **Criterio.** Matrice (unset, null, uscita di funzione, temporaneo, più mappe, catena, contenitore, proprietà,
+  distruttore della chiave, resurrezione, id riusato) uguale all'oracle; cura 85 invariata; 0 pass→fail; 0 morsi.
+- **Esito cura 90 (12/12).** 29 forme su 30 uguali all'oracle (pin precedente: 5/30). Denti `weak_key_dies.rs` (29),
+  sonde `r108_weak_key_dies_*`. Pin **G82 `16f3459410b733a9`**: batteria 113 gruppi verde; corpus 3.266 pass / 999
+  fail (invariato; 0 pass→fail); cancello sonde G81→G82 0 morsi (181.633 → 181.659). Costo da misurare in fase 2:
+  una ricerca nel registro per oggetto liberato, solo a registro non vuoto.
+  Residui in coda: (a) la chiave risorta dal proprio distruttore — un oggetto già distrutto esce dal registro
+  `created` e la sua morte successiva non passa dallo sweep (limite più vecchio, vale anche per ciò che teneva);
+  (b) `weakrefs/weakmap_weakness`: resta il numero d'oggetto (`#3` per `#2`) — in Zend il valore è liberato DENTRO
+  la liberazione della chiave, quindi l'id della chiave torna libero per ultimo.

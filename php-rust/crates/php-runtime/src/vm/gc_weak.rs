@@ -105,6 +105,15 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// An object the sweep frees (S-195 cure 90): if it is the key of entries they go now, before what it held.
+    #[inline] pub(super) fn weak_dead(&mut self, key: &Rc<RefCell<Object>>) {
+        if self.weak_keys.rows.is_empty() {
+            return;
+        }
+        let id = key.borrow().id;
+        self.weak_forget(id, key);
+    }
+
     /// The collector destroys the key object `key` (id `id`): its entries leave their maps, as Zend's
     /// `zend_weakrefs_notify` does when the object is freed. What an entry held is released like any displaced value.
     pub(super) fn weak_forget(&mut self, id: u32, key: &Rc<RefCell<Object>>) {
