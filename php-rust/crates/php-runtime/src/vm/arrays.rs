@@ -170,7 +170,7 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
         if let Some(key) = coerce_key_silent(k) {
             let arr = Rc::make_mut(rc);
             if i + 1 == keys.len() {
-                arr.remove(&key);
+                *aa = arr.remove(&key).map(UnsetAa::Dropped);
             } else if let Some(child) = arr.get_mut(&key) {
                 return unset_into_walk(child, keys, i + 1, aa);
             }
@@ -736,6 +736,7 @@ enum UnsetWalk {
 pub(super) enum UnsetAa {
     Unset { obj: Zval, key: Zval },
     Descend { obj: Zval, key: Zval, rest: Vec<FieldStep>, keys: Vec<Zval> },
+    Dropped(Zval), // (S-195 cure 89) the element the walk removed: released by the drain, like any displaced value
 }
 
 /// Walk `steps[i..]` from `target` up to the next cell boundary (see
@@ -768,7 +769,7 @@ fn field_unset_walk(
                 if let Some(k) = coerce_key_silent(&key) {
                     let arr = Rc::make_mut(rc);
                     if steps.len() == i + 1 {
-                        arr.remove(&k);
+                        *aa = arr.remove(&k).map(UnsetAa::Dropped);
                     } else if let Some(child) = arr.get_mut(&k) {
                         return field_unset_walk(child, steps, i + 1, keys, fs, aa);
                     }
@@ -2106,6 +2107,7 @@ impl<'m> Vm<'m> {
         let mut pending = aa;
         while let Some(op) = pending.take() {
             let recv = match &op {
+                UnsetAa::Dropped(v) => { self.gc_note(v); continue; }
                 UnsetAa::Unset { obj, .. } | UnsetAa::Descend { obj, .. } => obj,
             };
             if !self.object_implements(recv, b"arrayaccess") {
@@ -2149,6 +2151,7 @@ impl<'m> Vm<'m> {
                     field_unset(&mut val, &rest, &mut keys.into_iter(), fs, &mut aa2)?;
                     pending = aa2;
                 }
+                UnsetAa::Dropped(_) => unreachable!("released above"),
             }
         }
         Ok(())

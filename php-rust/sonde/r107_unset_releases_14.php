@@ -1,0 +1,2 @@
+<?php
+class Dv { public $n; function __construct($n) { $this->n = $n; } function __destruct() { echo "D:", $this->n, "\n"; } } class K {} class W implements ArrayAccess { private $e = []; function offsetSet($k, $v): void { $this->e[$k] = [1, $v]; } function offsetUnset($k): void { unset($this->e[$k]); } function offsetGet($k): mixed { return $this->e[$k][1]; } function offsetExists($k): bool { return isset($this->e[$k]); } } $w = new W; $w[5] = new Dv("u"); echo "set\n"; unset($w[5]); echo "removed\n"; $w[6] = new Dv("a"); $w[6] = new Dv("b"); echo "replaced\n";

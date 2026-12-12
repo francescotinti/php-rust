@@ -1633,3 +1633,24 @@ Preesistente su ogni pin.
   `gc_rerun_once.rs` (7), sonde `r106_gc_rerun_once_*`. Pin **G80 `80189a9868db64b7`**: batteria 111 gruppi verde;
   corpus 3.266 pass / 999 fail (+1: `gc/gc_049`; 0 pass→fail); cancello sonde G79→G80 0 morsi (181.379 →
   181.391). Costo: nullo (due confronti per giro di raccolta).
+
+## Cura 89 — `unset` di un elemento rilascia subito ciò che teneva (12/12)
+- **Forma.** `unset($a[$k])`, `unset($a[$k][$j])`, `unset($o->p[$k])`, e ogni `offsetUnset` scritto in PHP che
+  finisce lì (ArrayObject, SplObjectStorage, WeakMap, classi dell'utente): il valore tolto non veniva annotato al
+  collettore («left to the cascade / full scan», commento di quando esisteva la scansione intera) ⇒ il suo
+  distruttore partiva all'uscita della funzione o a fine script. Difetto vecchio: c'è nel pin s192 promosso.
+  Trovato sondando la morte della chiave di una WeakMap (che resta in coda come cura a sé).
+- **Mappa degli impatti.** I due camminatori di unset (`unset_into_walk`, `field_unset_walk` in `arrays.rs`)
+  già consegnano al VM un'azione rinviata (`UnsetAa`) che ogni chiamante svuota con `drain_unset_aa`: il valore
+  tolto viaggia sullo stesso canale (`UnsetAa::Dropped`) e lo svuotamento lo annota (`gc_note`), a fine camminata,
+  senza guardie vive. Nessun punto di chiamata cambia. Costo: un `gc_note` per elemento tolto (scalare = un match).
+- **Criterio.** Matrice di forme di unset (diretto, annidato, proprietà, per riferimento, in funzione, ArrayAccess
+  dell'utente e del prelude) uguale all'oracle; le forme già giuste (sovrascrittura, array_pop/shift/splice, unset
+  della variabile) invariate; 0 pass→fail; 0 morsi.
+- **Esito cura 89 (12/12).** 29 forme su 30 uguali all'oracle (pin precedente: 17/30; le 13 forme di unset di un
+  elemento erano tutte sbagliate): diretto, annidato a 2–3 livelli, proprietà, `$GLOBALS`, per riferimento, in
+  funzione, nel `foreach`, copia condivisa (COW), ArrayAccess dell'utente, ArrayObject, SplObjectStorage, WeakMap.
+  Fuori, annotata: `unset(C::$s[k])` (proprietà statica: altro percorso). Denti `unset_releases.rs` (29), sonde
+  `r107_unset_releases_*`. Pin **G81 `07603745b3b0a021`**: batteria 112 gruppi verde; corpus 3.266 pass / 999 fail
+  (invariato: il corpus Zend non copriva la forma; 0 pass→fail); cancello sonde G80→G81 0 morsi (181.497 →
+  181.517). Costo da misurare in fase 2: un `gc_note` per elemento tolto con `unset`.
