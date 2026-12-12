@@ -1554,3 +1554,17 @@ Preesistente su ogni pin.
   cambio al percorso senza WeakMap. Residuo dichiarato in anticipo: mappa essa stessa nel sottografo e viva con
   chiave morta ⇒ prudente (voce tenuta), da sondare.
 - **Criterio.** I sei test passano; matrice di sonde vivo/morto e conteggi contro l'oracle; 0 pass→fail; 0 morsi.
+- **Esito cura 85 (12/12).** Disegno finale sulla regola intera di Zend: figlio virtuale della chiave è l'array-voce
+  `[manico, valore]` (non il valore), vivo solo quando TUTTI i suoi possessori visitati lo sono (chiave e, se nel
+  grafo, mappa: `WeakKeys::waits` consuma `in_edges` nel passo 2); tabella e voci non entrano nel conto
+  (`gc_weak::uncount`); `WeakMap::__clone` ri-registra le chiavi. Sonde 27/28 uguali all'oracle (pin precedente
+  8/28), conteggi compresi (mappa morta con chiave viva, mappa nel valore, due mappe, clone, distruttori,
+  resurrezione, riuso dell'id). Fuori, annotata: `$m[$k] = &$a` (voce per riferimento: radice propria, con
+  `weakrefs/gh20073`). Denti `weakmap_ephemeron.rs` (27), sonde `r103_weakmap_ephemeron_*`. Pin **G77
+  `c7c5fa0696659c0b`**: batteria 108 gruppi verde; corpus 3.260 pass / 1.005 fail (+6: `weakrefs/gh10043-001/002/
+  005/007/008/011`; 0 pass→fail); cancello sonde G76→G77 0 morsi (180.373 → 180.396). Costo: nullo senza WeakMap
+  (un test di registro vuoto per oggetto visitato dal collettore); righe del registro per chiavi morte per conto
+  restano fino al riuso dell'id (da potare in fase 2).
+- **Nota per l'utente (non toccata).** `gc/gc_023`, `gc/bug70805*`, `gc/gc_045` chiedono la raccolta automatica
+  alla soglia di Zend (10.001 radici); la nostra è 50.000 per scelta dichiarata (WP-47/WP-49, `GC_CYCLE_THRESHOLD`):
+  cambiarla sposta l'istante dei distruttori nei carichi veri ⇒ decisione dell'utente, non una cura.

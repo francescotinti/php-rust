@@ -2257,9 +2257,9 @@ impl<'m> super::Vm<'m> {
     /// referent degrades to a strong hold, a rare edge), so `__weak_get` round-
     /// trips it. Not a public PHP function.
     pub(super) fn ho_weak_create(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let v = args.into_iter().next().unwrap_or(Zval::Null).deref_clone();
+        let (v, m) = { let mut it = args.into_iter(); (it.next().unwrap_or(Zval::Null).deref_clone(), it.next()) };
         Ok(match v {
-            Zval::Object(rc) => Zval::WeakHandle(Rc::downgrade(&rc)),
+            Zval::Object(rc) => { self.weak_note(&rc, m); Zval::WeakHandle(Rc::downgrade(&rc)) }
             other => other,
         })
     }

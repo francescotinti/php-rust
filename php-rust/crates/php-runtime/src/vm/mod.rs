@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_weak; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -792,7 +792,7 @@ pub fn vm_new<'m>(
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
         gc_classify_last_nodes: Cell::new(0),
-        gc_walk_epoch: Cell::new(0),
+        gc_walk_epoch: Cell::new(0), weak_keys: Default::default(),
         gc_fullscan_mark: 0,
         gc_enabled: true,
         gc_collecting: false,
@@ -3414,7 +3414,7 @@ pub struct Vm<'m> {
     /// discovered node's `WalkMark`. Bumped at each [`Vm::gc_classify`]
     /// entry (never 0 — the value every mark is born with), so stale marks
     /// from earlier walks read as "not discovered" with no reset pass.
-    gc_walk_epoch: Cell<u32>,
+    gc_walk_epoch: Cell<u32>, weak_keys: gc_weak::WeakKeys, // (S-195 cure 85: the keys of WeakMap entries)
     /// WP-51 Fase 1.4: `created.len()` right after the last full-scan-seeded
     /// collect. When the registry has grown [`Vm::GC_FULLSCAN_GROWTH`] past
     /// this, the next collect seeds every tracked object (see
@@ -4838,11 +4838,11 @@ impl<'m> Vm<'m> {
         /// Walk the child values of one node by borrow, in the same order the
         /// old collected-Vec walk produced them (props, then proxy_instance;
         /// array entries; ref inner; captures, then bound_this).
-        fn each_child<F: FnMut(&Zval)>(h: &Handle, gens: &HashMap<u32, Frame<'_>>, mut f: F) {
+        fn each_child<F: FnMut(&Zval)>(h: &Handle, (gens, weak): (&HashMap<u32, Frame<'_>>, &gc_weak::WeakKeys), mut f: F) {
             match h {
                 Handle::Gen(g) => gc_gen::children(g, gens, &mut f),
                 Handle::Obj(o) => {
-                    let b = o.borrow();
+                    gc_weak::children(o, weak, &mut f); let b = o.borrow(); // (S-195 cure 85: the entries it is the key of)
                     for (_, v) in b.props.iter() {
                         f(v);
                     }
@@ -4948,7 +4948,7 @@ impl<'m> Vm<'m> {
             {
                 let mut slots = 0u64;
                 let mut containers = 0u64;
-                each_child(&h, &self.generators, |v| {
+                each_child(&h, (&self.generators, &self.weak_keys), |v| {
                     slots += 1;
                     if matches!(
                         v,
@@ -4959,7 +4959,7 @@ impl<'m> Vm<'m> {
                 });
                 gc_census::walk_node(matches!(h, Handle::Obj(_)), slots, containers);
             }
-            each_child(&h, &self.generators, |v| match v {
+            each_child(&h, (&self.generators, &self.weak_keys), |v| match v {
                 Zval::Generator(g) => { let p = Rc::as_ptr(g) as usize; match ref_slots.get(&p) {
                     Some(&s) => recs[s as usize].in_edges += 1,
                     None => { ref_slots.insert(p, recs.len() as u32); recs.push(NodeRec { node: GcNode::Gen(p), handle: Handle::Gen(Rc::clone(g)), in_edges: 1, live: false }); }
@@ -5057,10 +5057,10 @@ impl<'m> Vm<'m> {
         // Pass 2 — live propagation, re-reading edges by borrow.
         while let Some(i) = live.pop_front() {
             let h = recs[i as usize].handle.dup();
-            each_child(&h, &self.generators, |v| {
+            each_child(&h, (&self.generators, &self.weak_keys), |v| {
                 let s = match v {
                     Zval::Object(o) => o.borrow().gc.walk.get(epoch),
-                    Zval::Array(a) => a.walk_mark().get(epoch),
+                    Zval::Array(a) => a.walk_mark().get(epoch).filter(|&s| !self.weak_keys.waits(a, &mut recs[s as usize].in_edges)),
                     Zval::Closure(c) => c.walk.get(epoch),
                     Zval::Ref(r) => ref_slots.get(&(Rc::as_ptr(r) as usize)).copied(),
                     Zval::Generator(g) => ref_slots.get(&(Rc::as_ptr(g) as usize)).copied(),
@@ -5113,7 +5113,7 @@ impl<'m> Vm<'m> {
                 (rec.handle.dup(), rec.node)
             };
             let mut wk: Vec<GcNode> = Vec::new();
-            each_child(&h, &self.generators, |v| {
+            each_child(&h, (&self.generators, &self.weak_keys), |v| {
                 let (key, live_now) = match v {
                     Zval::Generator(g) => { let p = Rc::as_ptr(g) as usize; (GcNode::Gen(p), ref_slots.get(&p).is_some_and(|&s| recs[s as usize].live)) }
                     Zval::Object(o) => {
@@ -5181,7 +5181,7 @@ impl<'m> Vm<'m> {
                 }
             }
         }
-        whites
+        gc_weak::uncount(&mut whites, &self.created, &self.weak_keys); whites
     }
 
     /// Collect reference cycles (Zend `gc_collect_cycles`): classify the
@@ -5507,7 +5507,7 @@ impl<'m> Vm<'m> {
                 if let Some(rc) = self.created.remove(&id) {
                     // Drop any buffer entry a destructor-phase note re-added
                     // (the old map remove, same instant).
-                    self.gc_unbuffer(&rc);
+                    self.gc_unbuffer(&rc); self.weak_forget(id, &rc);
                 }
                 // The dropped contents — properties, a proxy's real instance,
                 // a lazy wrapper's initializer closure — may hold the last

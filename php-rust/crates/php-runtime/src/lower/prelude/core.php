@@ -555,10 +555,18 @@ class WeakMap implements ArrayAccess, Countable, IteratorAggregate {
         if (!is_object($object)) {
             throw new TypeError("WeakMap key must be an object");
         }
-        $this->__entries[spl_object_id($object)] = [__weak_create($object), $value];
+        $this->__entries[spl_object_id($object)] = [__weak_create($object, $this), $value];
     }
     public function offsetUnset($object) {
         unset($this->__entries[spl_object_id($object)]);
+    }
+    public function __clone() {
+        foreach ($this->__entries as $entry) {
+            $o = __weak_get($entry[0]);
+            if ($o !== null) {
+                __weak_create($o, $this);
+            }
+        }
     }
     public function count() {
         $this->__prune();

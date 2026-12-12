@@ -1,0 +1,2 @@
+<?php
+class K { public $n; function __construct($n = "k") { $this->n = $n; } } class V { public $k; public $o; } class Dk { public $n; public $x; function __construct($n) { $this->n = $n; } function __destruct() { echo "D:", $this->n, "\n"; } } $m0 = new WeakMap; $k = new K; $m0[$k] = $k; $k->n = $m0; $m = new WeakMap; unset($m0, $k); echo gc_collect_cycles(), "|", count($m), "|", gc_collect_cycles(), "|", count($m), "\n";
