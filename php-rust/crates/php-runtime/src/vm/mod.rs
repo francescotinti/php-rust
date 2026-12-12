@@ -82,7 +82,7 @@ pub mod cli_stream;
 mod exceptions;
 mod arg_slot; mod main_temps; mod rw_fetch; mod gen_ref; mod null_offset;
 mod obj_dim;
-mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_weak; mod dyn_props; mod unser_refused; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
+mod aa_ref; pub(crate) mod php85; mod foreach_ref; mod list_scalar; mod zpp; pub(crate) use zpp::{can_layout, has_spec}; mod class_fp; mod field_plain; mod gc_note_obj; mod gc_gen; mod gc_weak; mod gc_dtors; mod dyn_props; mod unser_refused; mod gc_probe; mod hint_memo; mod hot; mod named_call; mod named_place; mod trace_names; mod scalar_ref; mod deprecated_attr; mod diag_points; mod ic_scoped; mod call_slot; mod unit_fatal; // S-194 C4, N2, P1, T1, B2, C3b
 pub(crate) mod builtin_fast;
 pub(crate) mod call_bind;
 mod xmlparser;
@@ -5403,15 +5403,7 @@ impl<'m> Vm<'m> {
                 }
             }
             let allow = round == 1 || (round == 2 && r1); r1 |= round == 1 && !dtor_w.is_empty(); // (beyond the rerun a pending destructor waits for the next collection)
-            for &id in dtor_w.iter().filter(|_| allow) {
-                let Some(rc) = self.created.get(&id) else { continue };
-                let rc = Rc::clone(rc);
-                let cid = rc.borrow().class_id as usize;
-                log::debug!(target: "phpr::gc", "destruct (cycle): {}#{}", String::from_utf8_lossy(&self.classes[cid].name), id);
-                self.destructed.insert(id);
-                rc.borrow().gc.set_destructed(true);
-                self.call_method_sync(Zval::Object(rc), b"__destruct", Vec::new())?;
-            }
+            if allow { self.gc_run_dtors(&dtor_w)?; }
             let mut excluded: HashSet<GcNode> = HashSet::default();
             let (n_gens, reaped) = self.gc_reap_gens(&whites, &mut excluded)?; // (S-195 cure 84: a generator is closed like a destructor runs)
             total += n_gens;

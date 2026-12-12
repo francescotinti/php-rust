@@ -1,0 +1,2 @@
+<?php
+class F { public $f; public $n; function __construct($n) { $this->n = $n; } function __destruct() { echo "d", $this->n, "\n"; throw new Exception("ex" . $this->n); } } function mk() { $a = new F(1); $b = new F(2); $a->f = $b; $b->f = $a; } mk(); try { gc_collect_cycles(); } catch (Exception $e) { echo "caught ", $e->getMessage(), "\n"; } echo "again\n"; try { var_dump(gc_collect_cycles()); } catch (Exception $e) { echo "caught2\n"; } echo "end\n";

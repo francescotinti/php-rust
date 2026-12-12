@@ -1675,3 +1675,21 @@ Preesistente su ogni pin.
   `created` e la sua morte successiva non passa dallo sweep (limite più vecchio, vale anche per ciò che teneva);
   (b) `weakrefs/weakmap_weakness`: resta il numero d'oggetto (`#3` per `#2`) — in Zend il valore è liberato DENTRO
   la liberazione della chiave, quindi l'id della chiave torna libero per ultimo.
+
+## Cura 91 — i distruttori chiamati dal collettore girano tutti, le eccezioni si incatenano (12/12)
+- **Forma.** `gc/gc_030`: più oggetti di un ciclo morto con `__destruct` che lancia. Zend chiama TUTTI i distruttori
+  della fase e incatena le eccezioni (l'ultima lanciata porta le precedenti in `previous`), poi l'eccezione esce da
+  `gc_collect_cycles()`. Da noi la prima eccezione interrompeva la fase: gli altri distruttori partivano a fine
+  script, ciascuno col suo Fatal e senza `gc_collect_cycles()` nella traccia (6 forme sondate, 0/6).
+- **Mappa degli impatti.** Solo il ciclo dei distruttori di `collect_cycles_inner`: esce in un file nuovo
+  (`vm/gc_dtors.rs`, `gc_run_dtors`), che raccoglie le eccezioni lanciate e le incatena con il `set_previous` già
+  usato per `finally` (regole di Zend, mai un ciclo). Un errore che non è un'eccezione PHP esce subito come prima.
+  `mod.rs` scende di righe. Lo sweep ordinario (morte per refcount) non cambia.
+- **Criterio.** Matrice (2 e 3 oggetti, uno solo che lancia, classi miste, non catturata con traccia, seconda
+  raccolta dopo la cattura) uguale all'oracle; `gc/gc_030` passa; 0 pass→fail; 0 morsi.
+- **Esito cura 91 (12/12).** 5 forme su 6 uguali all'oracle (pin precedente 0/6): tutti i distruttori della fase
+  girano, catena `previous` nell'ordine di Zend, l'eccezione esce da `gc_collect_cycles()`. Denti
+  `gc_dtors_chain.rs` (5), sonde `r109_gc_dtors_chain_*`. Pin **G83 `3cfa7ab86aeb30ff`**: batteria 114 gruppi verde;
+  corpus 3.266 pass / 999 fail (invariato; 0 pass→fail); cancello sonde G82→G83 0 morsi (181.669 → 181.680).
+  Costo: nullo. La sesta forma (non catturata) e `gc/gc_030` aspettano la radice trovata qui: il Fatal di
+  un'eccezione non catturata non stampa la catena `previous` («Next …») — cura 92, 21 test del corpus la contengono.

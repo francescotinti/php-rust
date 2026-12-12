@@ -1,0 +1,2 @@
+<?php
+class F { public $f; public $n; function __construct($n) { $this->n = $n; } function __destruct() { echo "d", $this->n, "\n"; if ($this->n == 1) throw new Exception("only1"); } } $a = new F(1); $b = new F(2); $c = new F(3); $a->f = $b; $b->f = $c; $c->f = $a; unset($a, $b, $c); try { var_dump(gc_collect_cycles()); } catch (Exception $e) { echo get_class($e), ":", $e->getMessage(), "\n"; } echo "after\n"; var_dump(gc_collect_cycles());
