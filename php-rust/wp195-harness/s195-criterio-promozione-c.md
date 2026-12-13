@@ -1932,3 +1932,24 @@ Preesistente su ogni pin.
   Warning di visibilità 1). Denti `magic_method_signatures.rs` (60), sonde `r120_*`.
 - **Esito cura 99 (13/12).** Pin **G93 `a7546b2075837e7a`**: batteria 125 gruppi verde; corpus **3.418 pass (+49)** /
   958 fail / 929 skip, 0 pass→fail; cancello sonde G92→G93 0 morsi (182.965 → 183.195).
+
+### Cura 100 — `__debugInfo()` deve restituire un array (`zend_std_get_debug_info`)
+- **Scelta.** Ricensimento degli skip dopo la 99: 482 «compile-time diagnostic not modelled» in coda lunga (~330
+  messaggi diversi). Questo è un Fatal di RUN-TIME contato lì dal runner: 10 test, un punto solo.
+- **Fonte.** `zend_object_handlers.c::zend_std_get_debug_info`: array → usato; `null` → Deprecated «Returning null from
+  C::__debugInfo() is deprecated, return an empty array instead» e array vuoto; altro → `E_ERROR` non catturabile
+  «__debuginfo() must return an array», con `var_dump`/`print_r` come frame della traccia.
+- **Mappa degli impatti.** `compute_debug_info` (`vm/mod.rs`, unico chiamante `run.rs::value_builtin_call` per
+  `var_dump` e `print_r`): il risultato della chiamata passa da `debug_info_result`; il chiamante entra da
+  `debug_info_for`, che lascia il segno del builtin per la traccia. Due agganci a saldo di righe (file al cap), codice
+  in `vm/debug_info.rs` (file nuovo). Prima: un valore non array era ignorato in silenzio e `null` faceva vedere le
+  proprietà vere.
+- **Limite dichiarato (vecchio, strutturale).** `__debugInfo()` è chiamato PRIMA della resa: in un dump annidato il
+  Fatal esce senza il prefisso già stampato da Zend (`array(2) { [0]=> int(1) [1]=> Fatal…`). Va in coda come radice
+  propria (chiamata pigra durante la resa); le forme annidate restano fuori dai denti.
+- **Esito matrice.** 12 forme su 16 uguali all'oracle. Le 4 diverse, tutte radici proprie in coda: `debug_zval_dump`
+  manca; prefisso del dump annidato (×2, limite sopra); eccezione lanciata DENTRO `__debugInfo()`: Zend la stampa come
+  «Warning: Uncaught …» e poi dà il Fatal (meccanismo generale: eccezione pendente a un errore senza ritorno), da noi
+  resta catturabile come prima. Denti `debug_info_return.rs` (12), sonde `r121_*`.
+- **Esito cura 100 (13/12).** Pin **G94 `28bc222e6511b178`**: batteria 126 gruppi verde; corpus **3.429 pass (+11)** /
+  957 fail / 919 skip, 0 pass→fail; cancello sonde G93→G94 0 morsi (183.213 → 183.269).

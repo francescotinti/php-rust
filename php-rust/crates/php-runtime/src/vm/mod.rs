@@ -7761,7 +7761,7 @@ impl<'m> Vm<'m> {
                     }
                     if resolve_method_runtime(&self.classes, cid, b"__debugInfo").is_some() {
                         let noted = o.borrow().gc.buffered();
-                        let res = self.call_method_sync(v.clone(), b"__debugInfo", Vec::new())?;
+                        let res = self.call_method_sync(v.clone(), b"__debugInfo", Vec::new())?; let res = self.debug_info_result(&v, res)?;
                         // The dump's own call must not leave a release note on the receiver: a buffered child outlives its
                         // dying parent, and the handles would come back parent-first (ids after `var_dump(new A(new B))`).
                                 if !noted { let b = o.borrow(); if let (true, Some(p)) = (b.gc.buffered(), b.gc.pos()) { b.gc.clear(); self.gc_buf[p] = None; } }

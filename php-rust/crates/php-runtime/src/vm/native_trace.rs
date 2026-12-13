@@ -7,6 +7,9 @@ use super::{trace_names::BtArgs, BtFrame, PhpError, Slot, Vm};
 use php_types::{Key, PhpArray, PhpStr, Zval};
 use std::rc::Rc;
 
+#[path = "debug_info.rs"]
+mod debug_info;
+
 /// What a mark shows as the function: a host builtin by its name, or a native method of `Generator` / `Fiber`.
 pub(super) enum NativeName {
     Host(Rc<[u8]>),

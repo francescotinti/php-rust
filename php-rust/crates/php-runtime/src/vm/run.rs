@@ -1430,7 +1430,7 @@ impl<'m> super::Vm<'m> {
         // array under the object header. Results handed to the builtin
         // via `var_dump_debug` (taken in `run_value_builtin`).
         if fl & super::builtin_fast::BF_VAR_DUMP != 0 {
-            self.var_dump_debug = self.compute_debug_info(args)?;
+            self.var_dump_debug = self.debug_info_for(name, args)?;
         }
         // `count($obj)`/`sizeof($obj)` on a Countable dispatches its
         // user `count()` method (step 56); the builtin only handles
