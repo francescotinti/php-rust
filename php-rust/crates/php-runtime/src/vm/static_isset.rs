@@ -11,7 +11,7 @@ impl<'m> Vm<'m> {
         let name = convert::to_zstr_cast(name, &mut self.diags);
         let Some((decl, idx)) = find_static_prop(&self.classes, start, name.as_bytes()) else { return Ok(Zval::Bool(false)) };
         let scope = self.frames.last().and_then(|f| f.class);
-        Ok(Zval::Bool(visible_from(&self.classes, scope, self.classes[decl].static_props[idx].visibility, decl)))
+        Ok(Zval::Bool(visible_from(&self.classes, scope, self.classes[decl].static_props[idx].visibility, decl) && !self.sp_is_uninit(decl, idx)))
     }
 
     /// The hidden __has_this (compile/static_silent): whether the calling frame has $this; negated when called

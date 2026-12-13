@@ -12,6 +12,8 @@ pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::a
 mod static_typed;
 #[path = "static_isset.rs"]
 mod static_isset;
+#[path = "static_uninit.rs"]
+mod static_uninit;
 #[path = "static_call_check.rs"]
 mod static_call_check;
 #[path = "closure_uses_this.rs"]

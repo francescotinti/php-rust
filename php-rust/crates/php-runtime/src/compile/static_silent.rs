@@ -42,6 +42,58 @@ impl<'a> super::super::FnCompiler<'a> {
         Ok(())
     }
 
+    /// A read-modify-write of class::$name in the mode its steps imply: a bare property is read and written
+    /// (mode 0), an element is written (mode 1). `static_prop_rmw_m` takes the mode from the caller.
+    pub(in crate::compile) fn static_prop_rmw(&mut self, class: &ClassRef, name: &SpName, steps: &[PlaceStep], leaves_value: bool, core: impl FnOnce(&mut Self, &Place) -> R<()>) -> R<()> {
+        self.static_prop_rmw_m(class, name, steps, leaves_value, !steps.is_empty() as u8, core)
+    }
+
+    /// The read that opens a read-modify-write of class::$name (`vm/static_uninit`). Mode 0 is a plain read: an
+    /// uninitialized typed static throws. Mode 1 is Zend's fetch for writing: the hidden __sp_undef answers
+    /// whether the property is uninitialized, and the write then starts from null without reading it. Mode 2
+    /// is the fetch by reference: __sp_undef, given a third argument, throws for a type that does not admit
+    /// null and otherwise makes null the value.
+    pub(in crate::compile) fn sp_get_w(&mut self, class: &ClassRef, target: Option<ClassTarget>, name: &SpName, name_slot: Option<u32>, mode: u8) -> R<()> {
+        if mode == 0 {
+            return self.sp_get(class, target, name, name_slot);
+        }
+        self.push_class_value(class)?;
+        self.sp_push_name(name, name_slot);
+        if mode == 2 {
+            let k = self.konst(Const::Bool(true));
+            self.emit(Op::PushConst(k));
+        }
+        self.emit(Op::CallHostBuiltin { name: b"__sp_undef"[..].into(), argc: 1 + mode as u32 });
+        let to_get = self.emit(Op::JumpIfFalse(Addr::MAX));
+        let k = self.konst(Const::Null);
+        self.emit(Op::PushConst(k));
+        let to_end = self.emit(Op::Jump(Addr::MAX));
+        let get_at = self.here();
+        self.patch(to_get, Op::JumpIfFalse(get_at));
+        self.sp_get(class, target, name, name_slot)?;
+        let end = self.here();
+        self.patch(to_end, Op::Jump(end));
+        Ok(())
+    }
+
+    /// The mode-1 read of class::$name with the class value already in the temp `tc` (`$cls::$p ??= v`).
+    pub(in crate::compile) fn sp_get_w_slot(&mut self, tc: u32, name: &[u8]) {
+        self.emit(Op::LoadSlot(tc));
+        let k = self.konst(Const::Str(php_types::PhpStr::new(name.to_vec())));
+        self.emit(Op::PushConst(k));
+        self.emit(Op::CallHostBuiltin { name: b"__sp_undef"[..].into(), argc: 2 });
+        let to_get = self.emit(Op::JumpIfFalse(Addr::MAX));
+        let k = self.konst(Const::Null);
+        self.emit(Op::PushConst(k));
+        let to_end = self.emit(Op::Jump(Addr::MAX));
+        let get_at = self.here();
+        self.patch(to_get, Op::JumpIfFalse(get_at));
+        self.emit(Op::LoadSlot(tc));
+        self.emit(Op::StaticPropGetDynamic { name: name.into() });
+        let end = self.here();
+        self.patch(to_end, Op::Jump(end));
+    }
+
     fn sp_push_name(&mut self, name: &SpName, name_slot: Option<u32>) {
         match name {
             SpName::Lit(nm) => {

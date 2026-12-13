@@ -1,0 +1,2 @@
+<?php
+class A { public static int $x; public static ?int $n; public static array $a; public static ?array $na; public static string $s; public static int|array $ia; public static $u; } function t($f) { try { $f(); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } trait T { public static int $t; } class U { use T; } t(function() { U::$t = 2; var_dump(U::$t); }); class V { use T; } t(function() { echo V::$t; });

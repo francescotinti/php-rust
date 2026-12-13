@@ -22,12 +22,12 @@ impl<'m> Vm<'m> {
         let start = self.target_class_id(target, top)?;
         let Some((decl, idx)) = find_static_prop(&self.classes, start, name) else { return Ok(value) };
         let decl_cc = self.classes[decl];
-        let Some(hint) = &decl_cc.static_props[idx].hint else { return Ok(value) };
+        let Some(hint) = &decl_cc.static_props[idx].hint else { self.sp_written(decl, name); return Ok(value) };
         let obj_name = deref_object(&value).map(|o| String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned());
         let strict = self.frames[top].module.strict;
         // A static is written by copy: an int widened to float is the value stored, in either typing mode.
         match self.coerce_or_check_hint(value.clone(), hint, strict) {
-            Ok(v) => Ok(v),
+            Ok(v) => { self.sp_written(decl, name); Ok(v) }
             r => self.prop_write_miss(r, value, obj_name, strict, decl, name, decl, hint),
         }
     }

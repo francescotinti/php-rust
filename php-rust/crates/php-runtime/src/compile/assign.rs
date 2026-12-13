@@ -368,7 +368,7 @@ impl<'a> super::FnCompiler<'a> {
             }
             let tgt = target.clone();
             let name = SpName::Lit(name);
-            return self.static_prop_rmw(&class, &name, &source.steps, false, move |s, local| {
+            return self.static_prop_rmw_m(&class, &name, &source.steps, false, if source.steps.is_empty() { 2 } else { 1 }, move |s, local| {
                 s.assign_ref(&tgt, local)
             });
         }
@@ -562,12 +562,13 @@ impl<'a> super::FnCompiler<'a> {
     /// The property name may itself be dynamic ([`SpName::Dyn`]); it is then
     /// evaluated exactly once into its own temp.
     /// Dynamic class references (`$cls::$arr[k]`) are out of scope.
-    pub(super) fn static_prop_rmw(
+    pub(super) fn static_prop_rmw_m(
         &mut self,
         class: &ClassRef,
         name: &SpName,
         steps: &[PlaceStep],
         leaves_value: bool,
+        mode: u8,
         core: impl FnOnce(&mut Self, &Place) -> R<()>,
     ) -> R<()> {
         // A class only known at run time (an autoloaded name, `$cls`) reads and
@@ -581,7 +582,7 @@ impl<'a> super::FnCompiler<'a> {
         };
         let name_slot = self.sp_name_slot(name)?;
         let t = self.alloc_temp();
-        self.sp_get(class, target, name, name_slot)?;
+        self.sp_get_w(class, target, name, name_slot, mode)?;
         self.emit(Op::StoreSlot(t));
         let local = Place {
             base: PlaceBase::Local(t),
@@ -629,7 +630,7 @@ impl<'a> super::FnCompiler<'a> {
                 return Ok(true);
             }
         }
-        self.static_prop_rmw(&class, &name, &place.steps, true, |s, p| {
+        self.static_prop_rmw_m(&class, &name, &place.steps, true, if place.steps.is_empty() { 2 } else { 1 }, |s, p| {
             let (base, steps) = s.field_path(p)?;
             s.emit(Op::MakeRef { base, steps: steps.into() });
             Ok(())
@@ -787,7 +788,7 @@ impl<'a> super::FnCompiler<'a> {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_coalesce_place(p, rhs));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
-            return self.static_prop_rmw(&class, &name, &place.steps, true, |s, p| {
+            return self.static_prop_rmw_m(&class, &name, &place.steps, true, 1, |s, p| {
                 s.assign_coalesce_place(p, rhs)
             });
         }
@@ -1130,7 +1131,7 @@ impl<'a> super::FnCompiler<'a> {
             return done;
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
-            return self.static_prop_rmw(&class, &name, &place.steps, true, |s, p| {
+            return self.static_prop_rmw_m(&class, &name, &place.steps, true, 0, |s, p| {
                 s.assign_op_place(op, p, rhs)
             });
         }
@@ -1214,7 +1215,7 @@ impl<'a> super::FnCompiler<'a> {
             return self.value_base_rmw(&e, &place.steps, |s, p| s.incdec_place(p, inc, pre));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
-            return self.static_prop_rmw(&class, &name, &place.steps, true, |s, p| {
+            return self.static_prop_rmw_m(&class, &name, &place.steps, true, 0, |s, p| {
                 s.incdec_place(p, inc, pre)
             });
         }

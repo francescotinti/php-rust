@@ -812,8 +812,7 @@ impl<'a> super::FnCompiler<'a> {
                             let t = self.alloc_temp();
                             self.push_class_value(class)?;
                             self.emit(Op::StoreSlot(t));
-                            self.emit(Op::LoadSlot(t));
-                            self.emit(Op::StaticPropGetDynamic { name: name.clone().into() });
+                            self.sp_get_w_slot(t, name); // (an uninitialized typed static is not read: `vm/static_uninit`)
                             let to_end = self.emit(Op::JumpIfNotNull(Addr::MAX));
                             self.expr(rhs)?;
                             self.emit(Op::LoadSlot(t)); // class ref on top for the set
@@ -837,7 +836,7 @@ impl<'a> super::FnCompiler<'a> {
                     }
                     StaticAssignOp::Coalesce => {
                         // `C::$p ??= rhs`: read, keep if non-null, else assign.
-                        self.emit(Op::StaticPropGet { target, name: name.clone().into() });
+                        self.sp_get_w(class, Some(target), &super::assign::SpName::Lit(name.clone()), None, 1)?;
                         let to_end = self.emit(Op::JumpIfNotNull(Addr::MAX));
                         self.expr(rhs)?;
                         self.emit(Op::StaticPropSet { target, name: name.clone().into() });
@@ -1185,7 +1184,7 @@ impl<'a> super::FnCompiler<'a> {
                 ExprKind::StaticProp { class, name: prop } => {
                     let canon: Box<[u8]> = canon.into();
                     let prop = super::assign::SpName::Lit(prop.clone());
-                    return self.static_prop_rmw(class, &prop, &[], true, |c, place| {
+                    return self.static_prop_rmw_m(class, &prop, &[], true, 2, |c, place| {
                         let slot = local_slot(place);
                         c.push_value_args(rest)?;
                         c.emit(Op::CallHostBuiltinRef {
@@ -1952,7 +1951,7 @@ impl<'a> super::FnCompiler<'a> {
             ExprKind::StaticProp { class, name: prop } => {
                 let nm: Box<[u8]> = name.into();
                 let prop = super::assign::SpName::Lit(prop.clone());
-                self.static_prop_rmw(class, &prop, &[], true, |c, place| {
+                self.static_prop_rmw_m(class, &prop, &[], true, 2, |c, place| {
                     let slot = local_slot(place);
                     c.push_value_args(rest)?;
                     { let (f, sc) = crate::vm::builtin_fast::ref_parts_n(&c.ctx.registry, &nm, rest.len()); c.emit(Op::CallBuiltinRef { name: nm.into(), slot, argc: rest.len() as u32, f, sc }); }

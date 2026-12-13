@@ -2146,3 +2146,29 @@ Preesistente su ogni pin.
   censimento degli skip per categoria (l'ultimo è di dopo la cura 99).
 - **CI:** `corpus-FAIL` atteso su ogni punta per divergenza dalla lista congelata; gli «extra» oltre a
   `gh20657-002` sono skip→fail dichiarati sopra. Emenda a fine fase, a coda vuota.
+
+### Cura 108 — statica tipizzata non inizializzata (14/12, mappa scritta PRIMA dell'intervento)
+- **Zend** (`zend_fetch_static_property_address`): una statica con tipo e senza default nasce IS_UNDEF. Lettura (R) e
+  lettura-scrittura (RW: `+=`, `++`) lanciano «Typed static property C::$p must not be accessed before
+  initialization» (classe che DICHIARA); la presa per riferimento lancia «Cannot access uninitialized non-nullable
+  property C::$p by reference» se il tipo non ammette null, altrimenti la inizializza a null; `isset`/`??` la danno
+  per non impostata; la scrittura e la scrittura per elemento (`C::$a[] = 1`) la inizializzano.
+- **phpr prima**: nasce null. Matrice di 63 forme: 39 divergono (21 + 18), di cui 26 da questa radice.
+- **Progetto**: bit `uninit` su `CompiledStaticProp` (tipo presente, default assente); insieme `Vm::static_uninit` delle
+  celle nate non inizializzate (quasi sempre vuoto: la prima scrittura tipizzata toglie la voce), consultato solo
+  quando non è vuoto e il valore letto è null ⇒ nessun costo sulle letture ordinarie. File nuovo `vm/static_uninit.rs`.
+- **Agganci (a saldo di righe)**: `run.rs` 7 letture (`sp_val`) + 1 riferimento (`sp_ref`); `vm/mod.rs` campo, nascita
+  della cella in `ensure_static`, braccio `__sp_undef` nella tabella host; `static_typed_write` toglie la voce;
+  `ho_sp_ok` risponde falso; `compile/class.rs` imposta il bit; `static_prop_rmw` con passi non vuoti chiede a
+  `__sp_undef` e parte da null senza leggere (fetch W di Zend).
+- **Impatti**: `ensure_static` ha 12 chiamanti in `run.rs` (tutti coperti: 3 letture, 4 RW, 1 riferimento, 4 scritture);
+  `static_prop_rmw` ha 12 chiamanti (passi vuoti = RW ⇒ lancia; passi non vuoti = W ⇒ inizializza); Reflection e
+  `get_class_vars` leggono la cella o il default e NON cambiano (restano in coda).
+- **Costo dichiarato**: una chiamata host nascosta per ogni scrittura per elemento su statica (`self::$cache[$k] = v`);
+  da contare in fase 2 (si può togliere a compilazione quando la classe è nota e non ha statiche senza default).
+- **Residui dichiarati** (in coda, una per pin): RW per elemento su non inizializzata (`C::$a['k']++`, `.=`) resta
+  silenziosa; `unset(C::$a['k'])` su non inizializzata dà TypeError; «Cannot auto-initialize an array inside property»;
+  Reflection (`isInitialized`, `getStaticProperties`, `getValue`).
+- **Radici NUOVE scoperte dalla matrice** (in coda): `C::$p = &$v` e `[C::$a, C::$b] = …` non compilano
+  («unsupported construct (assignment target)»); `C::$$n += 1` non compila; una statica passata per riferimento a
+  una funzione utente dà «could not be passed by reference»; `return C::$p` in funzione `&` dà un Notice.

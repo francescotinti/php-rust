@@ -326,6 +326,8 @@ pub struct StaticPropDecl {
     pub is_final: bool,
     /// The declared type: every write is coerced to it or refused (`vm/static_typed`).
     pub hint: Option<TypeHint>,
+    /// A type is declared, `mixed` included (which has no hint): without a default it is uninitialized.
+    pub typed: bool,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).

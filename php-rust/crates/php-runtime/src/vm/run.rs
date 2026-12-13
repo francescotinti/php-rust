@@ -6323,7 +6323,7 @@ impl<'m> super::Vm<'m> {
                         Some(c) => c,
                         None => continue, // init thunk scheduled; re-run after it
                     };
-                    let v = cell.borrow().deref_clone();
+                    let v = self.sp_val(&cell, *target, &name, top)?;
                     self.frames[top].stack.push(v);
                 }
                 Op::StaticPropSet { target, name } => {
@@ -6342,7 +6342,7 @@ impl<'m> super::Vm<'m> {
                         Some(c) => c,
                         None => continue,
                     };
-                    self.frames[top].stack.push(Zval::Ref(cell));
+                    let cell = self.sp_ref(cell, *target, &name, top)?; self.frames[top].stack.push(Zval::Ref(cell));
                 }
                 Op::StaticPropOpSet { target, name, op } => {
                     let cell = match self.ensure_static_w(*target, &name, top, ip, "indirectly modify")? {
@@ -6350,7 +6350,7 @@ impl<'m> super::Vm<'m> {
                         None => continue,
                     };
                     let rhs = self.frames[top].stack.pop().expect("StaticPropOpSet rhs");
-                    let old = cell.borrow().deref_clone();
+                    let old = self.sp_val(&cell, *target, &name, top)?;
                     #[cfg(feature = "op-census")]
                     if matches!(*op, crate::hir::BinOp::Concat) {
                         crate::vm::census::census_concat_site(2, &old, &rhs);
@@ -6364,7 +6364,7 @@ impl<'m> super::Vm<'m> {
                         Some(c) => c,
                         None => continue,
                     };
-                    let old = cell.borrow().deref_clone();
+                    let old = self.sp_val(&cell, *target, &name, top)?;
                     let mut newv = old.clone();
                     if *inc {
                         ops::increment(&mut newv, &mut self.diags)?;
@@ -6389,7 +6389,7 @@ impl<'m> super::Vm<'m> {
                     };
                     self.frames[top].stack.pop(); // name
                     self.frames[top].stack.pop(); // class
-                    let v = cell.borrow().deref_clone();
+                    let v = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     self.frames[top].stack.push(v);
                 }
                 Op::StaticPropSetDynName => {
@@ -6419,7 +6419,7 @@ impl<'m> super::Vm<'m> {
                         None => continue,
                     };
                     self.frames[top].stack.pop(); // remove the class reference
-                    let v = cell.borrow().deref_clone();
+                    let v = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     self.frames[top].stack.push(v);
                 }
                 Op::StaticPropSetDynamic { name } => {
@@ -6443,7 +6443,7 @@ impl<'m> super::Vm<'m> {
                     };
                     self.frames[top].stack.pop(); // class
                     let rhs = self.frames[top].stack.pop().expect("StaticPropOpSetDynamic rhs");
-                    let old = cell.borrow().deref_clone();
+                    let old = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     #[cfg(feature = "op-census")]
                     if matches!(*op, crate::hir::BinOp::Concat) {
                         crate::vm::census::census_concat_site(3, &old, &rhs);
@@ -6462,7 +6462,7 @@ impl<'m> super::Vm<'m> {
                         None => continue,
                     };
                     self.frames[top].stack.pop(); // class
-                    let old = cell.borrow().deref_clone();
+                    let old = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     let mut newv = old.clone();
                     if *inc {
                         ops::increment(&mut newv, &mut self.diags)?;

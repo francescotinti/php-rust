@@ -1927,7 +1927,7 @@ pub struct StaticVarDecl {
 pub struct CompiledStaticProp {
     pub name: Box<[u8]>,
     pub visibility: Visibility, pub set_visibility: Option<Visibility>, // (8.5 asymmetric write visibility: `Vm::ensure_static_w`)
-    pub init: StaticInit, pub hint: Option<TypeHint>, // the declared type (`vm/static_typed`)
+    pub init: StaticInit, pub hint: Option<TypeHint>, pub uninit: bool, // declared type (`vm/static_typed`); typed without a default (`vm/static_uninit`)
 }
 
 /// A class constant compiled onto a class (same index space as the source

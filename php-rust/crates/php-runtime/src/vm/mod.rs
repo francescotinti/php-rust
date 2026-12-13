@@ -774,7 +774,7 @@ pub fn vm_new<'m>(
         },
         next_object_id: 1,
         next_resource_id: 5,
-        static_props: HashMap::default(),
+        static_props: HashMap::default(), static_uninit: Default::default(),
         statics: vec![None; module.static_count],
         closure_statics: HashMap::default(),
         magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(),
@@ -3266,7 +3266,7 @@ pub struct Vm<'m> {
     /// Persistent storage for `static` properties, keyed by (declaring class id,
     /// property name); lazily created on first access and shared for the run
     /// (OOP-2b), mirroring the tree-walker's `static_props`.
-    static_props: HashMap<(ClassId, Vec<u8>), Rc<RefCell<Zval>>>,
+    static_props: HashMap<(ClassId, Vec<u8>), Rc<RefCell<Zval>>>, static_uninit: std::collections::HashSet<(ClassId, Vec<u8>)>, // (`vm/static_uninit`)
     /// Persistent storage for function `static $x` variables, indexed by the
     /// program-global binding id (`Module::static_count` entries). A cell is
     /// created on the first execution of its declaration and shared across all
@@ -13756,7 +13756,7 @@ impl<'m> Vm<'m> {
         }
         match &entry.init {
             StaticInit::Const(c) => {
-                let cell = php_types::zcell(c.to_zval());
+                let cell = php_types::zcell(c.to_zval()); if entry.uninit { self.static_uninit.insert(key.clone()); }
                 self.static_props.insert(key, Rc::clone(&cell));
                 Ok(Some(cell))
             }
@@ -14940,7 +14940,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__has_this" => Ok(vm.ho_has_this(&args)),
+    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args),

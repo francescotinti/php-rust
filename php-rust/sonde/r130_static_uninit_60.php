@@ -1,0 +1,2 @@
+<?php
+class A { public static int $x; public static ?int $n; public static array $a; public static ?array $na; public static string $s; public static int|array $ia; public static $u; } function t($f) { try { $f(); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } class M { private static self $i; static function get() { return self::$i ??= new self; } static function raw() { return self::$i; } } t(function() { M::raw(); }); t(function() { var_dump(M::get() === M::get()); });
