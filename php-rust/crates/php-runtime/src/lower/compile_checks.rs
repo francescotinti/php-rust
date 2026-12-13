@@ -14,6 +14,8 @@ use mago_syntax::ast::*;
 mod type_checks;
 #[path = "magic_checks.rs"]
 mod magic_checks;
+#[path = "decl_checks.rs"]
+mod decl_checks;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Class, Abstract, Anon, Interface, Trait, Enum }
@@ -42,6 +44,9 @@ struct Scope<'ast, 'arena> {
     /// The enclosing function keyword, and where the error of the type being declared is dated.
     fn_at: u32,
     type_at: Option<u32>,
+    /// The method and the parameter list being declared (decl_checks).
+    method: Option<&'ast Method<'arena>>,
+    params: Option<&'ast FunctionLikeParameterList<'arena>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -618,6 +623,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         let saved = self.s;
         let off = node.span().start.offset;
         self.types(node, off);
+        self.entering(node);
         match node {
             Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
             Node::Class(c) => {
@@ -836,13 +842,14 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         // A namespace statement without braces scopes what follows it: mago
         // nests those statements under it, so restoring is right in both forms.
         if let Node::Method(m) = node { self.magic(m); }
+        self.leaving(node);
         self.s = saved;
     }
 }
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
-    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None };
+    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, method: None, params: None };
     let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None, uses: Vec::new(), opaque: false };
     c.walk(Node::Program(program));
     c.parse.or(c.compile)

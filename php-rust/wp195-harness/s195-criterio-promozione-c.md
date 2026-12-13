@@ -1953,3 +1953,31 @@ Preesistente su ogni pin.
   resta catturabile come prima. Denti `debug_info_return.rs` (12), sonde `r121_*`.
 - **Esito cura 100 (13/12).** Pin **G94 `28bc222e6511b178`**: batteria 126 gruppi verde; corpus **3.429 pass (+11)** /
   957 fail / 919 skip, 0 pass→fail; cancello sonde G93→G94 0 morsi (183.213 → 183.269).
+
+### Cura 101 — lotto di diagnostici di compilazione isolati: proprietà, costanti di classe, parametri
+- **Perché un lotto.** È il caso ammesso dalla delibera del 13/12: diagnostici di COMPILAZIONE isolati, indipendenti fra
+  loro, tutti nella passata `compile_checks`, nessun cammino di run-time. Ognuno ha le sue forme nella matrice e i suoi
+  denti; al primo morso la voce che morde esce dal lotto.
+- **Fonte.** `zend_compile.c`: `zend_compile_prop_decl` («Property C::$p cannot have type T», «Default value for
+  property of type T may not be null…», «Cannot use X as default value for property…», «Readonly property … must have
+  type / cannot have default value», «Static property … cannot be readonly»); `zend_compile_class_const_decl` («Class
+  constant C::X cannot have type T», «Cannot use X as value for class constant…»); `zend_compile_params`
+  («Redefinition of parameter», «Cannot use X as default value for parameter…», i quattro sulla promozione a
+  proprietà); `zend_is_valid_default_value`; `zend_type_to_string`.
+- **Mappa degli impatti.** `lower/compile_checks.rs`: un aggancio all'ingresso (`entering`) e uno all'uscita
+  (`declared`) di `walk`, due campi in `Scope`. Codice in `lower/decl_checks.rs` (nuovo); `type_checks.rs` espone
+  la stampa di un tipo (`Names::print`). Zend giudica dopo il tipo: per questo il giudizio è all'uscita del nodo.
+- **Regole lette dall'oracle (84 forme + 10 di riga).** Riga: dove inizia il tipo, se c'è, altrimenti la variabile
+  (i modificatori non contano); costante di classe: riga del nome. Un default si giudica SOLO se è un letterale
+  (null, bool, intero, float, stringa semplice, array di letterali, con segno): Zend piega anche espressioni e costanti
+  interne a compilazione, noi lì tacciamo (assente, mai sbagliato). `null` su un parametro non promosso rende il tipo
+  implicitamente nullable (nessun Fatal).
+- **Fuori dal lotto, in coda.** Un default intero su tipo float deve diventare float (`public float $p = 1` → oggi
+  `int(1)`: difetto di VALORE a run-time); la Deprecated «Implicitly marking parameter … as nullable»; «Cannot
+  redeclare C::$p»; «Enum … cannot include properties» (emesso senza messaggio); le classi `readonly`.
+- **Esito matrice.** 101 forme su 107 uguali all'oracle; le 6 diverse sono solo le voci dichiarate fuori dal lotto
+  (default intero su float ×2, Deprecated di nullable implicito ×2, «Cannot redeclare C::$a», proprietà in enum).
+  Un errore mio preso dalla matrice prima del pin: per i parametri Zend nomina il valore per TIPO («bool»), per le
+  proprietà per VALORE («true»/«false»). Denti `declaration_checks.rs` (91), sonde `r122_*`.
+- **Esito cura 101 (13/12).** Pin **G95 `0ae5f55e4a022eaf`**: batteria 127 gruppi verde; corpus **3.463 pass (+34)** /
+  957 fail / 885 skip, 0 pass→fail; cancello sonde G94→G95 0 morsi (183.305 → 183.665). Nessuna voce del lotto ha morso.

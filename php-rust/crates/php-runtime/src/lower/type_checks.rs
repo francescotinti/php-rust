@@ -10,12 +10,12 @@ use super::*;
 pub(super) const NULL: u32 = 1;
 pub(super) const FALSE: u32 = 2;
 pub(super) const TRUE: u32 = 4;
-const INT: u32 = 8;
-const FLOAT: u32 = 16;
+pub(super) const INT: u32 = 8;
+pub(super) const FLOAT: u32 = 16;
 pub(super) const STRING: u32 = 32;
 pub(super) const ARRAY: u32 = 64;
 pub(super) const OBJECT: u32 = 128;
-const CALLABLE: u32 = 256;
+pub(super) const CALLABLE: u32 = 256;
 pub(super) const VOID: u32 = 512;
 pub(super) const NEVER: u32 = 1024;
 pub(super) const STATIC: u32 = 2048;
@@ -262,6 +262,44 @@ impl Names<'_> {
         Ok((mask, !entries.is_empty()))
     }
 
+    /// zend_type_to_string of a declared type (with null added when `nullable`); None where a name is unknown.
+    pub(super) fn print(&self, h: &Hint<'_>, nullable: bool) -> Option<String> {
+        fn flat<'h, 'a>(h: &'h Hint<'a>, out: &mut Vec<&'h Hint<'a>>) {
+            match h {
+                Hint::Union(u) => { flat(u.left, out); flat(u.right, out); }
+                h => out.push(h),
+            }
+        }
+        let (marked, inner) = match h { Hint::Nullable(n) => (true, n.hint), h => (false, h) };
+        let mut members = Vec::new();
+        flat(inner, &mut members);
+        let union = members.len() > 1;
+        let (mut parts, mut mask) = (Vec::new(), if marked || nullable { NULL } else { 0 });
+        for m in members {
+            let m = match m { Hint::Parenthesized(p) => p.hint, m => m };
+            if matches!(m, Hint::Intersection(_)) {
+                let names = self.inter(m).ok()?.join("&");
+                parts.push(if union { format!("({names})") } else { names });
+                continue;
+            }
+            match self.single(m).ok()? {
+                Single::Mixed => return Some("mixed".into()),
+                Single::Mask(x) => mask |= x,
+                Single::Iterable => { parts.push("Traversable".into()); mask |= ARRAY; }
+                Single::Class(n) | Single::Keyword(n) => parts.push(n),
+            }
+        }
+        mask_names(mask & !NULL, &mut parts);
+        let text = parts.join("|");
+        let text = match mask & NULL != 0 {
+            false => text,
+            true if text.is_empty() => "null".into(),
+            true if !text.contains('|') && !text.contains('&') => format!("?{text}"),
+            true => format!("{text}|null"),
+        };
+        Some(text).filter(|t| !t.contains('\0'))
+    }
+
     /// The first error of the declared type, if this pass can tell it.
     pub(super) fn judge(&self, h: &Hint<'_>) -> Option<String> {
         let (marked, inner) = match h { Hint::Nullable(n) => (true, n.hint), h => (false, h) };
@@ -297,6 +335,21 @@ impl Names<'_> {
 }
 
 impl<'ast, 'arena> Checker<'ast, 'arena> {
+    fn names(&self) -> Names<'_> {
+        let (this, keywords) = match self.s.class {
+            _ if self.s.closure => (None, true),
+            Some((Kind::Anon | Kind::Trait, _)) => (None, true),
+            Some((kind, name)) => (Some(self.class_name(kind, name)), false),
+            None => (None, false),
+        };
+        Names { ns: self.s.ns, this, keywords, uses: if self.opaque { None } else { Some(&self.uses) } }
+    }
+
+    /// A declared type as Zend prints it.
+    pub(super) fn type_text(&self, h: &Hint<'_>, nullable: bool) -> Option<String> {
+        self.names().print(h, nullable)
+    }
+
     /// What a node means for the type declarations under it, and the judgement of a declared type.
     pub(super) fn types(&mut self, node: Node<'ast, 'arena>, off: u32) {
         match node {
@@ -324,14 +377,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Node::TryCatchClause(c) => self.lists.push(c.hint.span().start.offset),
             Node::Hint(h) if !self.s.typed && !self.lists.contains(&off) => {
                 self.s.typed = true;
-                let (this, keywords) = match self.s.class {
-                    _ if self.s.closure => (None, true),
-                    Some((Kind::Anon | Kind::Trait, _)) => (None, true),
-                    Some((kind, name)) => (Some(self.class_name(kind, name)), false),
-                    None => (None, false),
-                };
-                let names = Names { ns: self.s.ns, this, keywords, uses: if self.opaque { None } else { Some(&self.uses) } };
-                if let Some(message) = names.judge(h) {
+                if let Some(message) = self.names().judge(h) {
                     self.fail(message, self.s.type_at.unwrap_or(off));
                 }
             }
