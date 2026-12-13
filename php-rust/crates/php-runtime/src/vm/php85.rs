@@ -14,6 +14,8 @@ mod static_typed;
 mod static_isset;
 #[path = "static_call_check.rs"]
 mod static_call_check;
+#[path = "closure_uses_this.rs"]
+mod closure_uses_this;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the

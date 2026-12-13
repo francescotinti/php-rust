@@ -1,0 +1,2 @@
+<?php
+class A { public $v = 1; function m() { return function() { return isset($this->v) ? "this" : "nothis"; }; } function u() { return function() { return 1; }; } static function s() { return function() { return static::class; }; } } class B extends A {} $c = function() { return static::class; }; $b = Closure::bind($c, null, "static"); var_dump($b()); $b = Closure::bind($c, new A, "static"); var_dump($b());

@@ -2090,3 +2090,25 @@ Preesistente su ogni pin.
   (controlli di `insteadof`) è in coda con gli altri diagnostici dei trait.
 - **Esito cura 105 (13/12).** Pin **G99 `4f38f9211c7531f2`**: batteria 131 gruppi verde; corpus 3.475 pass (+6), 0
   pass→fail; cancello sonde G98→G99 0 morsi (185.439 → 185.501).
+
+### Cura 106 — non si slega `$this` da una closure che lo usa (`zend_valid_closure_binding`, `ZEND_ACC_USES_THIS`)
+- **Scelta.** Seconda radice scoperta dal cancello durante la 104; è anche ciò che ferma `closure_041/044/046`.
+  Matrice `Closure::bind` di 14 forme: 9 uguali all'oracle. Questa radice ne copre 2 (più le 3 del corpus); le altre
+  3 sono radici distinte in coda (scope di classe inesistente: «Class "X" not found»; rilegare la closure di una
+  funzione interna).
+- **Fonte.** `zend_valid_closure_binding` (letta in `zend_closures.c`): closure vera (non di metodo), con un `$this`
+  legato ORA (`!Z_ISUNDEF(closure->this_ptr)`), `newthis` nullo e `ZEND_ACC_USES_THIS` ⇒ Warning «Cannot unbind $this of closure using $this, this will be an error in PHP
+  9» e `null`. Il flag è acceso dal compilatore di Zend su OGNI uso di `$this` nel corpo della closure stessa
+  (lettura, `$this->p`, chiamata, argomento, `isset($this)`), non nelle closure annidate.
+- **Mappa degli impatti.** Un ramo in più in `Vm::reject_static_bind` (`vm/calls.rs`), accanto a «Cannot unbind
+  $this of method». L'uso di `$this` si legge dal corpo compilato al momento del bind (file nuovo
+  `vm/closure_uses_this.rs`: le op `This`, `ThisPropGet`, `ThisMethodCall` e ogni op con base `FieldBase::This`):
+  nessun campo nuovo, nessun costo fuori dal bind.
+- **Esito matrice.** 29 forme (14 di `Closure::bind` + 15 sugli usi di `$this`: lettura, chiamata, scrittura, unset,
+  `??`, incremento, closure annidata, arrow fn, closure nata in un metodo statico, gestore d'errori): 25 uguali
+  all'oracle (erano 9 su 14). La prima stesura usava «ha uno scope di classe»: la matrice l'ha smentita (closure nata
+  in un metodo statico) e la fonte in C ha dato la condizione vera, «ha un `$this` legato». Diverse: scope
+  inesistente, closure di funzione interna rilegata, `Closure::bind(…, 5)` (in coda) e una forma che aspetta la 107.
+  Denti `closure_unbind_this.rs` (25), sonde `r128_*`.
+- **Esito cura 106 (13/12).** Pin **G100 `4094b7573e3cf276`**: batteria 132 gruppi verde; corpus 3.476 pass (+1), 0
+  pass→fail; cancello sonde G99→G100 0 morsi (185.595 → 185.722).

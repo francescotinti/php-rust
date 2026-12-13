@@ -1027,6 +1027,8 @@ impl<'m> Vm<'m> {
             format!("Cannot bind method {}() to object of class {}", String::from_utf8_lossy(n.as_bytes()), String::from_utf8_lossy(&self.classes[oc].name))
         } else if of_method.is_some() && new_this.is_none() && !cl.is_static {
             "Cannot unbind $this of method".to_string()
+        } else if of_method.is_none() && new_this.is_none() && cl.bound_this.is_some() && self.closure_uses_this(cl) {
+            "Cannot unbind $this of closure using $this".to_string()
         } else if let Some(s) = new_scope.flatten().filter(|&s| s == usize::MAX || (Some(s) != cl.scope && &self.classes[s].file[..] == b"prelude")) {
             format!("Cannot bind closure to scope of internal class {}", self.classes.get(s).map_or("Closure".into(), |c| String::from_utf8_lossy(&c.name)))
         } else if of_method.is_some() && new_scope.is_some_and(|s| s != cl.scope) {
