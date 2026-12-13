@@ -1915,3 +1915,20 @@ Preesistente su ogni pin.
   `dfdf44d8978cc3f4`**: batteria 124 gruppi verde; corpus **3.369 pass (+68)** / 958 fail / 978 skip (−68: test
   prima saltati come «compile-time diagnostic not modelled»), 0 pass→fail; cancello sonde G91→G92 0 morsi
   (182.726 → 182.931).
+
+### Cura 99 — la firma dei metodi magici si giudica a compilazione (`zend_check_magic_method_implementation`)
+- **Scelta.** Dopo la 98 restano 531 skip «compile-time diagnostic not modelled»; la famiglia più grossa è quella dei
+  metodi magici (~79 test). Questa cura prende SOLO i Fatal di firma (`zend_API.c`): numero di argomenti, per
+  riferimento, static/non static, tipo dei parametri, tipo di ritorno, niente tipo di ritorno su costruttore/distruttore.
+- **Fuori da questa cura (radici diverse, in coda).** «Enum X cannot include magic method» (16 test): Zend lo solleva
+  alla DICHIARAZIONE a run-time (`echo "x"; enum …` stampa x prima del Fatal), non nella passata di compilazione.
+  Il Warning «The magic method … must have public visibility» (5 test): serve il canale dei diagnostici non fatali di
+  compilazione. `#[\NoDiscard]` sui magici void.
+- **Mappa degli impatti.** Solo `lower/compile_checks.rs`: un aggancio all'USCITA di `Node::Method` in `walk`
+  (Zend giudica dopo aver compilato parametri e corpo: i loro errori vincono, verificato con le forme 74 e 75), riga =
+  quella di `function`. Codice nuovo in `lower/magic_checks.rs`; da `type_checks.rs` si espone la sola forma di un
+  tipo (maschera + «contiene una classe»). Nessun cammino di run-time.
+- **Esito matrice.** 81 forme su 97 uguali all'oracle; le 16 diverse sono solo le due radici dichiarate fuori (enum 15,
+  Warning di visibilità 1). Denti `magic_method_signatures.rs` (60), sonde `r120_*`.
+- **Esito cura 99 (13/12).** Pin **G93 `a7546b2075837e7a`**: batteria 125 gruppi verde; corpus **3.418 pass (+49)** /
+  958 fail / 929 skip, 0 pass→fail; cancello sonde G92→G93 0 morsi (182.965 → 183.195).

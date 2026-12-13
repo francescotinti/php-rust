@@ -12,6 +12,8 @@ use mago_syntax::ast::*;
 
 #[path = "type_checks.rs"]
 mod type_checks;
+#[path = "magic_checks.rs"]
+mod magic_checks;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Class, Abstract, Anon, Interface, Trait, Enum }
@@ -833,6 +835,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         node.visit_children(|c| self.walk(c));
         // A namespace statement without braces scopes what follows it: mago
         // nests those statements under it, so restoring is right in both forms.
+        if let Node::Method(m) = node { self.magic(m); }
         self.s = saved;
     }
 }

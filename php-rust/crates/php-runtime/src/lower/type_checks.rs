@@ -7,18 +7,18 @@
 
 use super::*;
 
-const NULL: u32 = 1;
-const FALSE: u32 = 2;
-const TRUE: u32 = 4;
+pub(super) const NULL: u32 = 1;
+pub(super) const FALSE: u32 = 2;
+pub(super) const TRUE: u32 = 4;
 const INT: u32 = 8;
 const FLOAT: u32 = 16;
-const STRING: u32 = 32;
-const ARRAY: u32 = 64;
-const OBJECT: u32 = 128;
+pub(super) const STRING: u32 = 32;
+pub(super) const ARRAY: u32 = 64;
+pub(super) const OBJECT: u32 = 128;
 const CALLABLE: u32 = 256;
-const VOID: u32 = 512;
-const NEVER: u32 = 1024;
-const STATIC: u32 = 2048;
+pub(super) const VOID: u32 = 512;
+pub(super) const NEVER: u32 = 1024;
+pub(super) const STATIC: u32 = 2048;
 
 /// zend_lookup_builtin_type_by_name: the names a leading backslash is refused on.
 const BUILTIN: [&[u8]; 12] = [
@@ -51,6 +51,31 @@ pub(super) struct Names<'a> {
     pub keywords: bool,
     /// The class imports of the unit; None when one of them has a form this pass does not read.
     pub uses: Option<&'a [(Vec<u8>, Vec<u8>)]>,
+}
+
+/// The scalar part of a declared type and whether it holds a class (zend_type masks, no judgement).
+pub(super) fn shape(h: &Hint<'_>) -> (u32, bool) {
+    match h {
+        Hint::Nullable(n) => { let (m, c) = shape(n.hint); (m | NULL, c) }
+        Hint::Parenthesized(p) => shape(p.hint),
+        Hint::Union(u) => { let (a, b) = (shape(u.left), shape(u.right)); (a.0 | b.0, a.1 || b.1) }
+        Hint::Null(_) => (NULL, false),
+        Hint::True(_) => (TRUE, false),
+        Hint::False(_) => (FALSE, false),
+        Hint::Bool(_) => (FALSE | TRUE, false),
+        Hint::Integer(_) => (INT, false),
+        Hint::Float(_) => (FLOAT, false),
+        Hint::String(_) => (STRING, false),
+        Hint::Array(_) => (ARRAY, false),
+        Hint::Object(_) => (OBJECT, false),
+        Hint::Callable(_) => (CALLABLE, false),
+        Hint::Void(_) => (VOID, false),
+        Hint::Never(_) => (NEVER, false),
+        Hint::Static(_) => (STATIC, false),
+        Hint::Mixed(_) => (NULL | FALSE | TRUE | INT | FLOAT | STRING | ARRAY | OBJECT, false),
+        Hint::Iterable(_) => (ARRAY, true),
+        _ => (0, true),
+    }
 }
 
 /// zend_type_to_string over the scalar part of a type.
