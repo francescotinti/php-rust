@@ -1890,3 +1890,28 @@ Preesistente su ogni pin.
   lanciato G88→G91; fermato e rilanciato G90→G91. Controllare SEMPRE la riga del cancello dopo il clone.
 - **Decisione utente 13/12 sui lotti:** una radice per pin; lotto ammesso solo per diagnostici di compilazione
   isolati (memoria `niente-lotti-una-radice-per-pin`).
+
+### Cura 98 — il tipo dichiarato si giudica a compilazione (`zend_compile_typename_ex`)
+- **Scelta.** Dal censimento degli skip del corpus (`--list-skips`, 1.046): 599 sono «compile-time diagnostic not
+  modelled»; la famiglia più grossa è la validazione dei tipi dichiarati (~60 test: «Duplicate type … is redundant» 21,
+  «cannot be part of an intersection type» 19, mixed/void/never/null, object con classe, true+false, `\int`).
+  Diagnostici di compilazione isolati: è il caso in cui la delibera del 13/12 ammette il lotto; qui è UNA funzione di Zend.
+- **Fonte.** `zend_compile.c`: `zend_compile_typename_ex`, `zend_compile_single_typename`,
+  `zend_is_type_list_redundant_by_single_type`, `zend_are_intersection_types_redundant`,
+  `zend_is_intersection_type_redundant_by_single_type`, `zend_type_to_string` (ordine dei nomi), `zend_compile_params`.
+- **Mappa degli impatti.** Solo la passata `lower/compile_checks.rs` (già imbuto dei Fatal di compilazione, forma 88):
+  un aggancio `self.types(node, off)` in testa a `walk`, tre campi in `Scope`, due in `Checker`. Codice nuovo in
+  `lower/type_checks.rs` (file nuovo, sotto-modulo di compile_checks: `lower/mod.rs` al cap non si tocca). Nessun
+  cammino di run-time toccato; costo solo a compilazione, una visita per tipo dichiarato.
+- **Regole lette dall'oracle.** Riga: tipo di ritorno → riga di `function`/`fn`; costante di classe → riga del nome;
+  altrimenti riga dove inizia il tipo. `self` è sostituito dal nome della classe dove lo scope è noto, resta parola
+  chiave in trait, classi anonime e closure. La lista di classi di un `catch` non è un tipo dichiarato.
+- **Limiti dichiarati (assente, mai sbagliato).** `parent` in scope noto e i nomi dietro un import raggruppato non si
+  risolvono: non uguagliano nulla e un messaggio che dovrebbe stamparli si omette.
+- **Esito matrice.** 110 forme su 115 uguali all'oracle. Le 5 diverse sono radici VECCHIE di altro tipo, in coda:
+  «Cannot use the static modifier on a parameter» (messaggio vuoto, rc 255), `?int|string` (Parse error non emesso),
+  `parent|P` (limite sopra), «Cannot use "Foo\int" as a type name as it is reserved».
+- **Esito cura 98 (13/12).** Denti `type_declarations_compile.rs` (45), sonde `r119_*` (45). Pin **G92
+  `dfdf44d8978cc3f4`**: batteria 124 gruppi verde; corpus **3.369 pass (+68)** / 958 fail / 978 skip (−68: test
+  prima saltati come «compile-time diagnostic not modelled»), 0 pass→fail; cancello sonde G91→G92 0 morsi
+  (182.726 → 182.931).

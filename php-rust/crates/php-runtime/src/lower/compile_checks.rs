@@ -10,6 +10,9 @@
 use mago_span::HasSpan;
 use mago_syntax::ast::*;
 
+#[path = "type_checks.rs"]
+mod type_checks;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Class, Abstract, Anon, Interface, Trait, Enum }
 
@@ -32,6 +35,11 @@ struct Scope<'ast, 'arena> {
     constexpr: bool,
     /// Where Zend reports the constant expressions of the current declaration.
     decl: u32,
+    /// Inside a declared type already judged as a whole (type_checks).
+    typed: bool,
+    /// The enclosing function keyword, and where the error of the type being declared is dated.
+    fn_at: u32,
+    type_at: Option<u32>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -53,6 +61,9 @@ struct Checker<'ast, 'arena> {
     s: Scope<'ast, 'arena>,
     parse: Option<(String, u32)>,
     compile: Option<(String, u32)>,
+    /// The class imports met so far (alias, full name); opaque: one of them was not read.
+    uses: Vec<(Vec<u8>, Vec<u8>)>,
+    opaque: bool,
 }
 
 const PUB: u32 = 1; const PROT: u32 = 2; const PRIV: u32 = 4; const PPP: u32 = 7;
@@ -604,6 +615,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
     fn walk(&mut self, node: Node<'ast, 'arena>) {
         let saved = self.s;
         let off = node.span().start.offset;
+        self.types(node, off);
         match node {
             Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
             Node::Class(c) => {
@@ -827,8 +839,8 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
-    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0 };
-    let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None };
+    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None };
+    let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None, uses: Vec::new(), opaque: false };
     c.walk(Node::Program(program));
     c.parse.or(c.compile)
 }
