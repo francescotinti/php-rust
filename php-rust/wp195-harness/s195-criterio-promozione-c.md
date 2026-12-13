@@ -2066,3 +2066,27 @@ Preesistente su ogni pin.
   hash del primo G98, quindi l'albero è la sola cura 104): batteria 130 gruppi verde; corpus **3.469 pass (+3)** /
   958 fail / 878 skip (7 skip in meno: 3 pass, 4 fail dichiarati sopra), 0 pass→fail; cancello sonde G97→G98 0
   morsi (185.283 → 185.394).
+
+### Cura 105 — un metodo non statico non si chiama staticamente (`zend_non_static_method_call`)
+- **Scelta.** Scoperta dal cancello durante la 104: `CG::inst()` su un metodo d'istanza, senza un `$this` compatibile,
+  da noi ESEGUE il metodo. Matrice di 16 forme: 7 uguali all'oracle, 9 diverse. Le vie per callable
+  (`call_user_func`, `is_callable`, `A::m(...)`, `array_map`) rifiutano già; manca solo la chiamata diretta.
+- **Fonte.** `ZEND_INIT_STATIC_METHOD_CALL`: metodo trovato e non `static` ⇒ serve un `$this` che sia istanza della
+  classe chiamata, altrimenti `Error` «Non-static method C::m() cannot be called statically» (classe che DEFINISCE
+  il metodo). Vale anche con `__callStatic` presente, e per `A::__construct()` fuori dall'oggetto.
+- **Mappa degli impatti.** Un solo punto: `Vm::dispatch_static_call` (imbuto di `StaticCall` e delle forme
+  dinamiche), dove `this` è già calcolato con la regola di Zend. Aggancio a saldo di righe in `vm/mod.rs`; il
+  rifiuto in un file nuovo `vm/static_call_check.rs` (`#[cold]`). Costo: un test su `this` per chiamata statica.
+- **Fuori:** «Cannot call abstract method A::m()» (da noi «Call to undefined method»), in coda.
+- **Esito matrice.** 30 forme (16 + 14: gerarchie, trait, enum, closure statiche e legate, `parent::` da statico,
+  spread e argomenti nominati, metodi magici): 26 uguali all'oracle (erano 7 su 16). Diverse: 2 «Cannot call abstract
+  method» e `ReflectionMethod::invoke(null)` su un metodo d'istanza (difetti vecchi, in coda); 1 residuo DICHIARATO:
+  Zend rifiuta all'INIT della chiamata, prima di valutare gli argomenti; noi dopo (messaggio e riga giusti, ma un
+  effetto collaterale negli argomenti avviene comunque). Chiuderlo chiede un'op di INIT per le chiamate statiche: in
+  coda con costo da misurare. Denti `static_call_check.rs` (26), sonde `r127_*`.
+- **Corpus G99.** 3.475 pass (+6) / 953 fail / 877 skip. Un nome nuovo fra i falliti, `traits/bug61052.phpt`:
+  skip→fail (attende il Fatal di compilazione «Inconsistent insteadof definition», non modellato; prima stampavamo
+  `T2` e il runner lo saltava, ora esce il Fatal della chiamata statica). Sbagliato prima e dopo; la radice vera
+  (controlli di `insteadof`) è in coda con gli altri diagnostici dei trait.
+- **Esito cura 105 (13/12).** Pin **G99 `4f38f9211c7531f2`**: batteria 131 gruppi verde; corpus 3.475 pass (+6), 0
+  pass→fail; cancello sonde G98→G99 0 morsi (185.439 → 185.501).

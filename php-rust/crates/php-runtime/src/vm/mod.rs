@@ -12015,7 +12015,7 @@ impl<'m> Vm<'m> {
         };
         match usable {
             Some((defc, midx)) => {
-                let callee = &self.classes[defc].methods[midx].func;
+                let callee = &self.classes[defc].methods[midx].func; self.static_call_allowed(defc, midx, this.is_some())?;
                 let mut frame = if named.is_empty() {
                     let m = self.class_mod(defc);
                     let mut frame = self.pooled_frame(callee, m);

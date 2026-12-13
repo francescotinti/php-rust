@@ -12,6 +12,8 @@ pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::a
 mod static_typed;
 #[path = "static_isset.rs"]
 mod static_isset;
+#[path = "static_call_check.rs"]
+mod static_call_check;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the
