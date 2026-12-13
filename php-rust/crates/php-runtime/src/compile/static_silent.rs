@@ -53,4 +53,15 @@ impl<'a> super::super::FnCompiler<'a> {
             }
         }
     }
+
+    /// isset($this) / empty($this), bare: never an error (ZEND_ISSET_ISEMPTY_THIS). The hidden __has_this answers
+    /// whether the frame has an object; with one argument it answers the opposite (an object is never empty).
+    pub(in crate::compile) fn this_test(&mut self, empty: bool) -> R<()> {
+        if empty {
+            let k = self.konst(Const::Bool(true));
+            self.emit(Op::PushConst(k));
+        }
+        self.emit(Op::CallHostBuiltin { name: b"__has_this"[..].into(), argc: empty as u32 });
+        Ok(())
+    }
 }

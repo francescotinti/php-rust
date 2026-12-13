@@ -1283,6 +1283,9 @@ impl<'a> super::FnCompiler<'a> {
     /// object/array path via `FieldIsset`, a plain array element via `IssetPath`,
     /// and an indexed static property via a read-only temp.
     pub(super) fn isset_one(&mut self, place: &Place) -> R<()> {
+        if matches!(place.base, PlaceBase::This) && place.steps.is_empty() {
+            return self.this_test(false);
+        }
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.isset_one(p));
@@ -1313,6 +1316,9 @@ impl<'a> super::FnCompiler<'a> {
     /// (`empty` is `!isset || !truthy(value)`), so an unset magic property never
     /// warns or calls `__get`; other places use the array `EmptyPath`.
     pub(super) fn empty(&mut self, place: &Place) -> R<()> {
+        if matches!(place.base, PlaceBase::This) && place.steps.is_empty() {
+            return self.this_test(true);
+        }
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.empty(p));

@@ -12,6 +12,7 @@ impl<'m> Vm<'m> {
         let Some((func, _)) = self.closure_func_mod(cl) else { return false };
         func.ops.iter().any(|op| match op {
             Op::This | Op::ThisPropGet { .. } | Op::ThisMethodCall { .. } => true,
+            Op::CallHostBuiltin { name, .. } => &name[..] == b"__has_this", // isset($this), empty($this)
             Op::MakeRef { base, .. }
             | Op::PushArgPlace { base, .. }
             | Op::BindRefTo { base, .. }

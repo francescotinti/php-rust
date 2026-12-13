@@ -13,4 +13,10 @@ impl<'m> Vm<'m> {
         let scope = self.frames.last().and_then(|f| f.class);
         Ok(Zval::Bool(visible_from(&self.classes, scope, self.classes[decl].static_props[idx].visibility, decl)))
     }
+
+    /// The hidden __has_this (compile/static_silent): whether the calling frame has $this; negated when called
+    /// with an argument.
+    pub(in crate::vm) fn ho_has_this(&mut self, args: &[Zval]) -> Zval {
+        Zval::Bool(self.frames.last().is_some_and(|f| f.this.is_some()) == args.is_empty())
+    }
 }

@@ -2112,3 +2112,20 @@ Preesistente su ogni pin.
   Denti `closure_unbind_this.rs` (25), sonde `r128_*`.
 - **Esito cura 106 (13/12).** Pin **G100 `4094b7573e3cf276`**: batteria 132 gruppi verde; corpus 3.476 pass (+1), 0
   pass→fail; cancello sonde G99→G100 0 morsi (185.595 → 185.722).
+
+### Cura 107 — `isset($this)` ed `empty($this)` nudi non sono mai un errore (`ZEND_ISSET_ISEMPTY_THIS`)
+- **Scelta.** La radice rimandata dalla 104, ora che le due che scopriva (105, 106) sono curate: da noi il costrutto
+  non compila in NESSUN contesto («unsupported $this property write»). Matrice già scritta: 9 forme, 0 uguali.
+- **Fonte.** `zend_compile_isset_or_empty`: `$this` nudo ⇒ op `ZEND_ISSET_ISEMPTY_THIS` (vero/falso secondo che il
+  frame abbia un oggetto, mai un errore) e `ZEND_ACC_USES_THIS` acceso. `$this ?? x` invece lancia fuori dall'oggetto.
+- **Mappa degli impatti.** `this_test` in `compile/static_silent.rs`, chiamata in testa a `isset_one` ed `empty`
+  (`compile/assign.rs`) per il posto `This` senza passi; funzione nascosta `__has_this` in `vm/static_isset.rs`, un
+  braccio nella tabella degli host; `closure_uses_this` (cura 106) conta anche la chiamata a `__has_this`. Nessuna
+  op nuova; costo solo sul costrutto.
+- **Esito matrice.** 15 forme (9 + 6: closure legata e slegata, metodo statico e d'istanza, arrow fn statica e no,
+  generatori, `Closure::call`): 15 uguali all'oracle (erano 0). Passa anche la forma della 106 che aspettava questa
+  cura (slegare una closure che usa `isset($this)`), e la sonda che aveva morso (`CG::inst()` con `isset($this)`)
+  dà ora l'errore dell'oracle grazie alla 105. Denti `isset_this.rs` (15), sonde `r129_*`.
+- **Esito cura 107 (13/12).** Pin **G101 `babab83f0237c354`**: batteria 133 gruppi verde; corpus **3.480 pass (+4)** /
+  948 fail / 877 skip, 0 pass→fail, nessun nome nuovo fra i falliti (i `closure_04x` ex-skip passano); cancello
+  sonde G100→G101 0 morsi (185.728 → 186.004). La sequenza 104→105→106→107 chiude il nodo aperto dalla 104.
