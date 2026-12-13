@@ -311,6 +311,7 @@ final class SensitiveParameterValue {
     public function __debugInfo(): array { return []; }
     public function __serialize(): array { throw new Exception("Serialization of 'SensitiveParameterValue' is not allowed"); }
 }
+function __sensitive_wrap($v) { return new SensitiveParameterValue($v); }
 interface UnitEnum {}
 interface BackedEnum extends UnitEnum {}
 // PHP 8.4 rounding mode enum (used by round() and bcround()/BcMath\Number).

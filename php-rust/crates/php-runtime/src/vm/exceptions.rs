@@ -726,7 +726,7 @@ impl<'m> Vm<'m> {
             Some((f, l)) => (f, l),
             None => self.throwable_site(),
         };
-        let (trace, trace_string) = self.capture_trace();
+        let (trace, trace_string) = self.capture_trace(); let trace = self.seal_sensitive(trace);
         if let Zval::Object(o) = &value {
             let mut b = o.borrow_mut();
             b.props

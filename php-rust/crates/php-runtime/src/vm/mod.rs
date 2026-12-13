@@ -792,7 +792,7 @@ pub fn vm_new<'m>(
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
         gc_classify_last_nodes: Cell::new(0),
-        gc_walk_epoch: Cell::new(0), weak_keys: Default::default(), landing_carry: None,
+        gc_walk_epoch: Cell::new(0), weak_keys: Default::default(), landing_carry: None, sens_mark: Cell::new(false),
         gc_fullscan_mark: 0,
         gc_enabled: true,
         gc_collecting: false,
@@ -3414,7 +3414,7 @@ pub struct Vm<'m> {
     /// discovered node's `WalkMark`. Bumped at each [`Vm::gc_classify`]
     /// entry (never 0 — the value every mark is born with), so stale marks
     /// from earlier walks read as "not discovered" with no reset pass.
-    gc_walk_epoch: Cell<u32>, weak_keys: gc_weak::WeakKeys, landing_carry: Option<Option<Rc<RefCell<Object>>>>, // (S-195 cures 85, 93: the keys of WeakMap entries; what a destructor threw while a frame unwinds)
+    gc_walk_epoch: Cell<u32>, weak_keys: gc_weak::WeakKeys, landing_carry: Option<Option<Rc<RefCell<Object>>>>, sens_mark: Cell<bool>, // (S-195 cures 85, 93, 97: the keys of WeakMap entries; what a destructor threw while a frame unwinds)
     /// WP-51 Fase 1.4: `created.len()` right after the last full-scan-seeded
     /// collect. When the registry has grown [`Vm::GC_FULLSCAN_GROWTH`] past
     /// this, the next collect seeds every tracked object (see
@@ -13529,7 +13529,7 @@ impl<'m> Vm<'m> {
     /// constructor). After allocating an object whose class is-a `Throwable`,
     /// stamp the current source location onto it before `__construct` runs
     /// (EXC-3b). A no-op for non-Throwable classes.
-    fn stamp_throwable_location(&self, obj: &Zval) {
+    fn stamp_throwable_location(&mut self, obj: &Zval) {
         let Some(throwable_id) = self.throwable_id else { return };
         let Zval::Object(o) = obj else { return };
         let cid = o.borrow().class_id as ClassId;
@@ -13542,7 +13542,7 @@ impl<'m> Vm<'m> {
         // function of the prelude (it stands for an internal one), it is located
         // at the nearest frame that is not, as Zend does (S-195 p.96).
         let (file, line) = self.throwable_site();
-        let (trace, trace_string) = self.capture_trace();
+        let (trace, trace_string) = self.capture_trace(); let trace = self.seal_sensitive(trace);
         let mut b = o.borrow_mut();
         b.props.set(b"line", Zval::Long(line as i64));
         b.props.set(b"file", Zval::Str(PhpStr::new(file)));

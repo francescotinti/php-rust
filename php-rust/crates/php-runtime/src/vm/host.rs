@@ -4429,7 +4429,7 @@ impl<'m> super::Vm<'m> {
                 // PHP's `eval` frame carries no `args` entry; IGNORE_ARGS omette
                 // la chiave per intero (semantica 8.5.7).
                 if !bt.is_eval && !ignore_args {
-                    let argsarr = bt.args.into_array();
+                    let argsarr = self.seal_args(bt.args.into_array());
                     e.insert(k.k_args.clone(), Zval::Array(Rc::new(argsarr)));
                 }
                 let _ = outer.append(Zval::Array(Rc::new(e)));

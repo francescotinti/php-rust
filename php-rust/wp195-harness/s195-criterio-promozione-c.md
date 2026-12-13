@@ -1861,3 +1861,32 @@ Preesistente su ogni pin.
   a compilazione anche per una dichiarazione condizionale; funzioni mancanti `parse_ini_string`,
   `get_defined_constants`, `debug_zval_dump`, `get_mangled_object_vars`; costanti deprecate (49) senza via
   generale per l'avviso; coercizione debole del modo di `round`.
+
+## Cura 97 — `#[SensitiveParameter]` maschera l'argomento nei backtrace (13/12; tocca la sicurezza)
+- **Forma.** `function login(#[SensitiveParameter] $password)`: in Zend ogni backtrace (`Exception::getTrace()`,
+  `getTraceAsString()`, il Fatal stampato, `debug_backtrace()`, `debug_print_backtrace()`) mostra al posto
+  dell'argomento un `SensitiveParameterValue` («Object(SensitiveParameterValue)»). Da noi l'attributo era ignorato:
+  il segreto usciva in chiaro in log e pagine d'errore.
+- **Mappa degli impatti.** Un solo imbuto: `frame_args_named` (`vm/trace_names.rs`), da cui passano sia
+  `debug_backtrace` (`host.rs`) sia `capture_trace` (eccezioni). `Func.param_attributes` porta già gli attributi
+  dei parametri. La traccia a stringa si maschera lì. Per gli array serve un oggetto, e `capture_trace` è `&self`:
+  due tempi — `into_array` lascia un segnaposto privato, `seal_sensitive`/`seal_args` (`&mut self`) lo sostituisce
+  con l'oggetto nei tre punti che consegnano l'array (2 costruzioni di Throwable, `debug_backtrace`). Un flag
+  `Cell<bool>` evita ogni costo quando nessun parametro è sensibile. Variadico sensibile: ogni elemento del pack.
+- **Criterio.** Matrice uguale all'oracle (funzioni, metodi, statici, closure, variadici, nominati, annidati,
+  IGNORE_ARGS, Fatal non catturato); 0 pass→fail; 0 morsi; nessun costo misurabile senza l'attributo.
+- **Trovato e messo in coda (difetto vecchio, uguale su G90):** in una chiamata a nomi la traccia mostra anche i
+  default NON passati in coda (`n(b: "sec", a: 0)` ⇒ noi `n(0, 'sec', 3)`, oracle `n(0, 'sec')`; idem
+  `debug_backtrace`): l'`argc` del frame vale tutti i parametri invece dell'ultima posizione passata
+  (`named_call.rs`). Radice a parte.
+- **Esito cura 97 (13/12).** 10 forme su 10 uguali all'oracle (funzioni, metodi, statici, closure e arrow,
+  variadici, nominati, annidati, IGNORE_ARGS, Fatal non catturato, namespace, gestore d'errore). Denti
+  `sensitive_parameter.rs` (10), sonde `r118_*`. Pin **G91 `3e904dcb93f82bb2`**: batteria 123 gruppi verde;
+  corpus **3.301 pass** (+14: 11 `function_arguments/sensitive_parameter*`, `gh20435`, `with_SensitiveParameter`,
+  `property_hooks/parameter_attributes`) / 958 fail, 0 pass→fail; cancello sonde G90→G91 0 morsi
+  (182.688 → 182.720). Costo: per costruzione solo dentro la costruzione di una traccia (un test di flag);
+  `stamp_throwable_location` passa a `&mut self` (un chiamante).
+- **Nota di metodo.** `corpusGate` clona il cancello sostituendo «pin precedente − 1»: dopo un pin saltato (G89) ha
+  lanciato G88→G91; fermato e rilanciato G90→G91. Controllare SEMPRE la riga del cancello dopo il clone.
+- **Decisione utente 13/12 sui lotti:** una radice per pin; lotto ammesso solo per diagnostici di compilazione
+  isolati (memoria `niente-lotti-una-radice-per-pin`).
