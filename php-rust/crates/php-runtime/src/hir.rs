@@ -324,6 +324,8 @@ pub struct StaticPropDecl {
     pub default: Option<Expr>,
     /// `final static` (8.4): a subclass may not redeclare it.
     pub is_final: bool,
+    /// The declared type: every write is coerced to it or refused (`vm/static_typed`).
+    pub hint: Option<TypeHint>,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).

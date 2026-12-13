@@ -2008,3 +2008,27 @@ Preesistente su ogni pin.
   955 fail / 885 skip, 0 pass→fail; cancello sonde G95→G96 0 morsi (183.753 → 183.819). Costo: nullo per i default
   letterali (riscritti al lowering); una chiamata host per valutazione dove il default è una costante o
   un'espressione su un tipo float — da ricontare in fase 2 insieme al resto.
+
+### Cura 103 — il tipo di una proprietà statica vale anche alla scrittura (`zend_assign_to_typed_prop` sulle statiche)
+- **Scelta.** Emersa dalle sonde della 102 (`B::$s = 5` su `float` restava int). Matrice di 16 forme: 0 uguali
+  all'oracle. Il tipo di una statica oggi si perde al lowering: nessuna conversione, nessun TypeError.
+- **Fonte.** `ZEND_ASSIGN_STATIC_PROP` / `_OP` / `PRE|POST_INC`: se `prop_info->type` è dichiarato, la scrittura passa da
+  `zend_assign_to_typed_prop` (stessa conversione e stesso messaggio delle proprietà d'istanza, con la classe che
+  DICHIARA la statica).
+- **Mappa degli impatti.** (1) `hir::StaticPropDecl` e `bytecode::CompiledStaticProp` portano `hint` (un campo; il
+  lowering usa `lower_prop_hint` già esistente, a saldo di righe in `lower/class.rs`). (2) File nuovo
+  `vm/static_typed.rs`: `Vm::static_typed(target, name, top, value)` risolve la classe dichiarante e passa dallo
+  stesso imbuto delle proprietà d'istanza (`coerce_or_check_hint` + `prop_write_miss`). (3) Sette agganci a saldo di
+  righe in `vm/run.rs`: Set, OpSet, IncDec e le forme dinamiche. Costo: un flag globale (`ANY_STATIC_TYPED`, come
+  `ANY_STATIC_ASET`) tiene il percorso a un carico atomico dove nessuna statica è tipizzata.
+- **Fuori da questa radice (in coda, difetti vecchi anche sulle proprietà d'istanza o stato nuovo):** statica tipizzata
+  non inizializzata («must not be accessed before initialization»), riferimento tenuto da una statica tipizzata,
+  «Cannot increment property … past its maximal value» (sbagliato anche sulle proprietà d'istanza).
+- **Esito matrice.** 30 forme (16 + 14 su trait, ereditarietà, forme dinamiche `$c::$s`/`$c::$$n`, strict, unioni,
+  Stringable): 26 uguali all'oracle (erano 0 su 16). Le 4 diverse sono le tre radici dichiarate fuori perimetro più
+  una nuova in coda: «Type of C::$s must be int (as in class P)» alla ridichiarazione di una statica ereditata.
+  Denti `static_typed.rs` (26), sonde `r124_*`.
+- **Esito cura 103 (13/12).** Pin **G97 `488fd80e02b62010`**: batteria 129 gruppi verde; corpus **3.466 pass (+1)** /
+  954 fail / 885 skip, 0 pass→fail; cancello sonde G96→G97 0 morsi (183.861 → 185.267, +1.406 righe uguali
+  all'oracle). `bytecode.rs` era al cap: il campo è entrato a saldo di righe. Costo: un carico atomico per scrittura
+  statica dove nessuna statica è tipizzata; una risoluzione di classe in più dove lo è — da ricontare in fase 2.

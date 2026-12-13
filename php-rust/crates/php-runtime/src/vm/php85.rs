@@ -5,6 +5,11 @@ use super::*;
 /// Set once any compiled class declares a static property with an asymmetric write visibility: until then the
 /// static write ops skip the check altogether (S-195 p.78).
 pub(crate) static ANY_STATIC_ASET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Some class declares a typed static property (`static_typed`).
+pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[path = "static_typed.rs"]
+mod static_typed;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the

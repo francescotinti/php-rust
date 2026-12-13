@@ -259,7 +259,10 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             if sp.set_visibility.is_some() {
                 crate::vm::php85::ANY_STATIC_ASET.store(true, std::sync::atomic::Ordering::Relaxed);
             }
-            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, set_visibility: sp.set_visibility, init }
+            if sp.hint.is_some() {
+                crate::vm::php85::ANY_STATIC_TYPED.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, set_visibility: sp.set_visibility, init, hint: sp.hint.clone() }
         })
         .collect();
 

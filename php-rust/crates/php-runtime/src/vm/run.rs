@@ -6331,7 +6331,7 @@ impl<'m> super::Vm<'m> {
                         Some(c) => c,
                         None => continue,
                     };
-                    let value = self.frames[top].stack.pop().expect("StaticPropSet value");
+                    let value = self.frames[top].stack.pop().expect("StaticPropSet value"); let value = self.static_typed(*target, &name, top, value)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6355,7 +6355,7 @@ impl<'m> super::Vm<'m> {
                     if matches!(*op, crate::hir::BinOp::Concat) {
                         crate::vm::census::census_concat_site(2, &old, &rhs);
                     }
-                    let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                    let result = self.apply_binop_ovl(*op, &old, &rhs)?; let result = self.static_typed(*target, &name, top, result)?;
                     *cell.borrow_mut() = result.clone();
                     self.frames[top].stack.push(result);
                 }
@@ -6371,7 +6371,7 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
-                    *cell.borrow_mut() = newv.clone();
+                    let newv = self.static_typed(*target, &name, top, newv)?; *cell.borrow_mut() = newv.clone();
                     self.frames[top].stack.push(if *pre { newv } else { old });
                 }
                 Op::StaticPropGetDynName => {
@@ -6405,7 +6405,7 @@ impl<'m> super::Vm<'m> {
                     };
                     self.frames[top].stack.pop(); // name
                     self.frames[top].stack.pop(); // class
-                    let value = self.frames[top].stack.pop().expect("StaticPropSetDynName value");
+                    let value = self.frames[top].stack.pop().expect("StaticPropSetDynName value"); let value = self.static_typed(ClassTarget::Class(cid), &name, top, value)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6430,7 +6430,7 @@ impl<'m> super::Vm<'m> {
                         None => continue,
                     };
                     self.frames[top].stack.pop(); // class
-                    let value = self.frames[top].stack.pop().expect("StaticPropSetDynamic value");
+                    let value = self.frames[top].stack.pop().expect("StaticPropSetDynamic value"); let value = self.static_typed(ClassTarget::Class(cid), &name, top, value)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
@@ -6448,7 +6448,7 @@ impl<'m> super::Vm<'m> {
                     if matches!(*op, crate::hir::BinOp::Concat) {
                         crate::vm::census::census_concat_site(3, &old, &rhs);
                     }
-                    let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                    let result = self.apply_binop_ovl(*op, &old, &rhs)?; let result = self.static_typed(ClassTarget::Class(cid), &name, top, result)?;
                     *cell.borrow_mut() = result.clone();
                     self.frames[top].stack.push(result);
                 }
@@ -6469,7 +6469,7 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
-                    *cell.borrow_mut() = newv.clone();
+                    let newv = self.static_typed(ClassTarget::Class(cid), &name, top, newv)?; *cell.borrow_mut() = newv.clone();
                     self.frames[top].stack.push(if *pre { newv } else { old });
                 }
                 Op::FieldAssign { base, steps, ic } => {
