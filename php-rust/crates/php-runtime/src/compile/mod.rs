@@ -1574,6 +1574,8 @@ impl<'a> FnCompiler<'a> {
                 self.emit(Op::LoadSlot(*slot));
             }
             ExprKind::GlobalVar(s) => self.global_silent(*s),
+            ExprKind::StaticProp { class, name } => self.sp_get_silent(class, &assign::SpName::Lit(name.clone()))?,
+            ExprKind::StaticPropDyn { class, name } => self.sp_get_silent(class, &assign::SpName::Dyn((**name).clone()))?,
             ExprKind::Index { base, index } => {
                 self.coalesce_load(base)?;
                 self.expr(index)?;

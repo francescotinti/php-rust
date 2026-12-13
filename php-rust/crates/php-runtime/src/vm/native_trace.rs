@@ -36,7 +36,7 @@ impl<'m> Vm<'m> {
     /// Zend compiles them into the call itself.
     pub(super) fn native_enter(&mut self, name: &Rc<[u8]>, args: &[Zval], slot: Option<Slot>) -> usize {
         let at = self.native_calls.len();
-        if matches!(&name[..], b"call_user_func" | b"call_user_func_array") {
+        if matches!(&name[..], b"call_user_func" | b"call_user_func_array" | b"__sp_ok") { // (__sp_ok: the hidden guard of a silent static read)
             return at;
         }
         let mut shown = Vec::with_capacity(args.len() + 1);

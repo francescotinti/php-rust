@@ -1,6 +1,9 @@
 //! Statement tail: try/switch/match + assignment/lvalue/isset emission. Split from compile/mod.rs.
 use super::*;
 
+#[path = "static_silent.rs"]
+mod static_silent;
+
 /// The static-property NAME for the rmw/read wrappers: a compile-time literal
 /// (`self::$arr[k]`) or an expression resolved at run time
 /// (`self::${$n}[k]`, DebugClassLoader), evaluated exactly once.
@@ -713,14 +716,8 @@ impl<'a> super::FnCompiler<'a> {
         steps: &[PlaceStep],
         core: impl FnOnce(&mut Self, &Place) -> R<()>,
     ) -> R<()> {
-        let runtime = self.is_runtime_class(class);
-        let target = match name {
-            SpName::Lit(_) if !runtime => Some(self.resolve_target(class)?.0),
-            _ => None,
-        };
-        let name_slot = self.sp_name_slot(name)?;
         let t = self.alloc_temp();
-        self.sp_get(class, target, name, name_slot)?;
+        self.sp_get_silent(class, name)?; // silent: the class is resolved at run time
         self.emit(Op::StoreSlot(t));
         let local = Place {
             base: PlaceBase::Local(t),
@@ -728,9 +725,6 @@ impl<'a> super::FnCompiler<'a> {
         };
         core(self, &local)?;
         self.free_temp(); // t
-        if name_slot.is_some() {
-            self.free_temp(); // dynamic-name temp
-        }
         Ok(())
     }
 

@@ -2032,3 +2032,37 @@ Preesistente su ogni pin.
   954 fail / 885 skip, 0 pass→fail; cancello sonde G96→G97 0 morsi (183.861 → 185.267, +1.406 righe uguali
   all'oracle). `bytecode.rs` era al cap: il campo è entrato a saldo di righe. Costo: un carico atomico per scrittura
   statica dove nessuna statica è tipizzata; una risoluzione di classe in più dove lo è — da ricontare in fase 2.
+
+### Cura 104 — una statica si legge in silenzio sotto `isset`, `empty` e `??` (`ZEND_ISSET_ISEMPTY_STATIC_PROP`, `FETCH_STATIC_PROP_IS`)
+- **Scelta.** Trovata sondando la statica non inizializzata: `isset(C::$s)` con una classe NOMINATA o dinamica non
+  compila affatto («unsupported construct (assignment target)»), e `C::$nope ?? x` / `empty(C::$nope)` lanciano
+  «Access to undeclared static property». Matrice di 12 forme: 0 uguali all'oracle. Difetto vecchio (uguale su G96).
+- **Fonte.** In Zend la lettura in modo IS di una statica non dichiarata o non visibile dallo scope dà «non
+  impostata» senza errore; la classe inesistente lancia comunque («Class "X" not found»).
+- **Mappa degli impatti.** (1) Lowering: `lower_test_place` accetta una statica di qualunque classe (prima solo
+  `self`/`parent`/`static`). (2) Compilatore, file nuovo `compile/static_silent.rs`: `sp_get_silent` valuta la classe
+  UNA volta, chiede alla funzione nascosta `__sp_ok(classe, nome)` se la statica è dichiarata e visibile dallo scope
+  chiamante, e solo allora la legge; altrimenti spinge null. Usata da `static_prop_read` (isset/empty) e da
+  `coalesce_load` (`??`). Nessuna op nuova. (3) VM, file nuovo `vm/static_isset.rs`: `ho_sp_ok`; un braccio nella
+  tabella degli host. Costo: solo sui tre costrutti, una chiamata host in più.
+- **Fuori:** statica tipizzata non inizializzata (cura 105: `__sp_ok` risponderà falso anche lì).
+- **Esito matrice.** 25 forme (12 + 13: `??=`, scope privato/protetto, forme annidate, autoload, enum, oggetto come
+  classe, ordine di valutazione): 24 uguali all'oracle (erano 0 su 12). Due correzioni nate dalla matrice: l'ordine
+  di valutazione (prima la classe, poi il nome dinamico, come Zend) e la traccia (`__sp_ok` non lascia un frame:
+  «Class "X" not found» esce con la traccia dell'oracle). In coda: l'accesso statico attraverso il nome di un TRAIT
+  (`T::$t`: da noi «Class "T" not found», difetto vecchio; l'oracle legge e depreca).
+  Denti `static_silent.rs` (24), sonde `r125_*`.
+- **Radice scoperta dalla cura — rimandata al SUO pin.** Il corpus su G98 dà 4 nomi nuovi fra i falliti
+  (`closures/closure_041/043/044/046`): erano SKIP (non compilavano per `isset(A::$priv)`), ora compilano e incontrano
+  un difetto vecchio, identico su G97: `isset($this)`/`empty($this)` nudi non compilano («unsupported $this property
+  write»). Skip→fail, non pass→fail. Provata la cura nello stesso pin (matrice 9 su 9), il cancello sonde ha morso 3
+  volte («lost error»): compilando `isset($this)` emergono altri DUE difetti vecchi e distinti — «Non-static method
+  C::m() cannot be called statically» non è mai applicato, e `Closure::bind($c, null)` non rifiuta di slegare una
+  closure che usa `$this`. Tre radici in un pin violano la delibera del 13/12: il pin G98 torna alla sola cura 104 e
+  le radici vanno in fila, ognuna col suo pin — **105** metodo non statico chiamato staticamente, **106** regole di
+  `Closure::bind`, **107** `isset($this)` (codice e matrice pronti, tenuti da parte). Per la CI: «extra» sale di 4
+  rispetto alla lista congelata finché la 107 non atterra; da dichiarare nell'emenda finale se resta.
+- **Esito cura 104 (13/12).** Pin **G98 `4c93dd1b3fa6ffc3`** (ricostruito dopo aver tolto la radice rimandata: stesso
+  hash del primo G98, quindi l'albero è la sola cura 104): batteria 130 gruppi verde; corpus **3.469 pass (+3)** /
+  958 fail / 878 skip (7 skip in meno: 3 pass, 4 fail dichiarati sopra), 0 pass→fail; cancello sonde G97→G98 0
+  morsi (185.283 → 185.394).

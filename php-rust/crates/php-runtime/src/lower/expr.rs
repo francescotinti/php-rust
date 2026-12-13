@@ -1445,11 +1445,9 @@ impl<'f> Lowerer<'f> {
         line: Line,
     ) -> Result<Place, LowerError> {
         if let Expression::Access(Access::StaticProperty(sp)) = e {
-            // Only the same-hierarchy keywords guarantee a fatal-free read.
-            if matches!(
-                sp.class,
-                Expression::Self_(_) | Expression::Parent(_) | Expression::Static(_)
-            ) {
+            // Any class: the read is silent (compile/static_silent), so an undeclared or
+            // inaccessible property is "not set" and never a fatal.
+            {
                 let class = self.class_ref_of(sp.class, line)?;
                 // `isset(self::${$p})` — dynamic property name reads through
                 // the same materialise-into-temp path as the literal form.
