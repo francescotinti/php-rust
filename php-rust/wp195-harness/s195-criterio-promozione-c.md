@@ -2129,3 +2129,20 @@ Preesistente su ogni pin.
 - **Esito cura 107 (13/12).** Pin **G101 `babab83f0237c354`**: batteria 133 gruppi verde; corpus **3.480 pass (+4)** /
   948 fail / 877 skip, 0 pass→fail, nessun nome nuovo fra i falliti (i `closure_04x` ex-skip passano); cancello
   sonde G100→G101 0 morsi (185.728 → 186.004). La sequenza 104→105→106→107 chiude il nodo aperto dalla 104.
+
+### Stato al 13/12 sera (dopo la cura 107) — fermo per istruzioni dell'utente
+- **Punta** `6dba6f33`, pin di lavoro G101 `babab83f0237c354`; pin PROMOSSO invariato (s192). Batteria 133 gruppi,
+  corpus Zend 3.480 pass / 948 fail / 877 skip, sonde 186.004 righe uguali all'oracle su 219.898.
+- **Cure del giorno, una per pin:** 101 dichiarazioni giudicate in compilazione · 102 default intero su tipo float ·
+  103 tipo delle statiche alla scrittura · 104 lettura silenziosa di una statica · 105 metodo non statico chiamato
+  staticamente · 106 slegare `$this` da una closure che lo usa · 107 `isset($this)` nudo.
+- **Coda delle radici trovate oggi** (ognuna col suo pin): statica tipizzata non inizializzata · riferimento tenuto da
+  una statica tipizzata · «Cannot increment property … past its maximal value» · «Type of C::$s must be int (as in
+  class P)» · accesso statico per nome di trait · «Cannot call abstract method» · `ReflectionMethod::invoke(null)` ·
+  Reflection dei default non letterali e delle statiche · tre forme di `Closure::bind` (scope inesistente, closure
+  di funzione interna, scope non stringa) · controlli di `insteadof` · rifiuto della chiamata statica PRIMA degli
+  argomenti (chiede un'op di INIT, costo da misurare).
+- **Dovuto all'utente:** il raggruppamento aggiornato dei 948 falliti per famiglia (l'ultimo è del 12/12) e il
+  censimento degli skip per categoria (l'ultimo è di dopo la cura 99).
+- **CI:** `corpus-FAIL` atteso su ogni punta per divergenza dalla lista congelata; gli «extra» oltre a
+  `gh20657-002` sono skip→fail dichiarati sopra. Emenda a fine fase, a coda vuota.

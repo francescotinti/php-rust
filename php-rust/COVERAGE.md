@@ -7,7 +7,7 @@ functions with `function_exists()` inside `phpr` (grouped by
 `ReflectionFunction::getExtensionName()`); the corpus number is the real pass
 count of the upstream Zend test suite under `phpt-runner`.
 
-_Last measured: 2026-09-16 (pin of S-175; fresh probe + fresh corpus run) ·
+_Last measured: 2026-12-13 (promoted pin s192 of S-195; fresh probe + fresh corpus run) ·
 reference: PHP 8.5.7 (`get_defined_functions()`)._
 
 ---
@@ -18,11 +18,11 @@ reference: PHP 8.5.7 (`get_defined_functions()`)._
 | --- | --- |
 | Internal functions implemented | **1017 / 2143** (47%) |
 | — of which **core / language stdlib** (standard + Core + date) | **539 / 654** (82%) |
-| Zend test corpus (`Zend/tests/*.phpt`) | **2655 passing** — 65.3% of runnable (2655/4067) |
+| Zend test corpus (`Zend/tests/*.phpt`) | **2677 passing** — 65.8% of runnable (2677/4067) |
 | **WordPress core test suite** | **full effective parity** — single-site 30,472 tests AND multisite 31,278 tests each at **a single declared name-diff**, stable by name across runs |
 | Fully-complete areas | ctype, json, SimpleXML, zlib, bcmath, tokenizer, session, **xml**, **fileinfo**, **tidy**, PDO core |
 
-Corpus breakdown: 5305 total · **2655 pass** · 1412 fail · 1238 skip (skips are
+Corpus breakdown: 5305 total · **2677 pass** · 1390 fail · 1238 skip (skips are
 mostly tests that need an extension `phpr` hasn't ported, or SAPI-specific
 setup; the runner executes `--INI--` sections as `php -d`-style overrides).
 
@@ -126,13 +126,13 @@ ZipArchive (write side), XMLReader-level SAX** are implemented as classes.
 single-site and multisite suites**, stable by name across every run — the
 current work is performance, toward parity (1×) with the oracle's CPU. The
 backbone is a six-category micro benchmark (same PHP source on both engines,
-per-binary startup floors subtracted); at the S-175 pin it reads **arith 2.4× ·
-regex 2.5× · array 3.0× · property 2.6× · string 4.1× · calls 4.6×** (August:
+per-binary startup floors subtracted); at the s192 pin it reads **arith 2.2× ·
+regex 2.6× · array 2.9× · property 2.4× · string 3.2× · calls 3.6×** (August:
 9.3 / 3.5 / 3.9 / 7.9 / 5.3 / 5.1). On real applications the **full WordPress
-suite runs at ~1.77×** the oracle's CPU (median of the last measured pair,
-band [1.74; 1.80]; from 4.1× at the start of the arc) and the Doctrine ORM
-suite at ~7.0× (from 8.4×). Every promoted build passes the same gates: the
-Rust test battery (1,748), the frozen Zend fail-set **by name** in two
+suite runs at ~1.56×** the oracle's CPU (median of the last measured night,
+2026-12-04, N=6; from 4.1× at the start of the arc) and the Doctrine ORM
+suite at ~5.3× (from 8.4×). Every promoted build passes the same gates: the
+Rust test battery (1,795), the frozen Zend fail-set **by name** in two
 execution modes, bilateral fixtures run on both engines, and the micro
 benchmark at R=5; the per-session trail is in `sessions/` and
 `gaps/GAP_TREND.md`, the multi-workload map in `PERF_MAP.md`, the measurement

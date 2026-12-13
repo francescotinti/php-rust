@@ -5,7 +5,7 @@ a lexer, compiler, bytecode VM, and a growing standard library — no C PHP link
 in. The goal is to run **real PHP applications** byte-identically to the reference
 interpreter, not to pass a toy subset.
 
-> **Status (2026-09-16, pin of session S-175): the entire WordPress core test
+> **Status (2026-12-13, promoted pin s192 of session S-195): the entire WordPress core test
 > suite runs at effective oracle parity.** Single-site (30,472 tests,
 > wordpress-develop trunk) differs from the reference interpreter by **a single
 > test name — one deliberate, catalogued divergence** — and multisite (31,278
@@ -23,12 +23,12 @@ interpreter, not to pass a toy subset.
 > property hooks, lazy objects, fibers, and an opcache-like per-request unit
 > cache. **Current front: performance, target parity (1×) with the oracle's
 > CPU.** The backbone is a six-category micro benchmark (same PHP source on
-> both engines, per-binary startup floors subtracted), today at **arith 2.4× ·
-> regex 2.5× · array 3.0× · property 2.6× · string 4.1× · calls 4.6×** (from
+> both engines, per-binary startup floors subtracted), today at **arith 2.2× ·
+> regex 2.6× · array 2.9× · property 2.4× · string 3.2× · calls 3.6×** (from
 > 9.3 / 3.5 / 3.9 / 7.9 / 5.3 / 5.1 in August); the ≤3× stage is reached on
 > arith, regex, property and array. On the real-application aggregate the **full
-> WordPress-suite CPU is ~1.77×** the oracle (median of the last measured
-> pair, band [1.74; 1.80]) and the Doctrine ORM suite ~7.0×. The measured
+> WordPress-suite CPU is ~1.56×** the oracle (median of the last measured
+> night, 2026-12-04, N=6) and the Doctrine ORM suite ~5.3×. The measured
 > finding that fixed the route: pure dispatch costs 1.75 ns/op (as much as
 > the whole oracle instruction), so the gap lives in the **body of the
 > handlers** — the lifecycle of temporary Zvals around each operation. The
@@ -45,7 +45,7 @@ interpreter, not to pass a toy subset.
 | --- | --- |
 | Core / language stdlib functions | **539 / 654 (82%)** |
 | All internal functions | 1017 / 2143 (47%) |
-| Zend test corpus passing | **2655** (65.3% of runnable) |
+| Zend test corpus passing | **2677** (65.8% of runnable) |
 | WordPress core suite | **effective parity** (single-site AND multisite: **1** declared name-diff each) |
 
 Full, measured breakdown → **[COVERAGE.md](COVERAGE.md)**.

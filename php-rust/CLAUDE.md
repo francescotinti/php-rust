@@ -106,17 +106,28 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   `/private/tmp/phpr-measure.lock` O un processo con `harness/s1NN-`/`run-with-watchdog` nell'argv.
   `pin-phpr.sh`/`pin-server.sh` committano e pushano PIN_REGISTRY da soli: una promozione lascia
   2 commit e 2 job CI in coda oltre a quelli della sessione.
+- Esito del cancello corpus della CI per un commit: `grep -rh NOMI "/Volumes/Extreme Pro/Claude/phpr-ci/out/<cartella col sha12>"`
+  (`extra` = falliti fuori dalla lista congelata, `mancanti` = congelati che ora passano).
 - Dente LOC: `cargo test --profile dev-release -p php-runtime --test loc_dente` (0,05 s); un
   commento si cambia a saldo di righe.
-- File al cap LOC esatto (vm/mod.rs, vm/host.rs, vm/run.rs, php-builtins/src/file.rs,
+- File al cap LOC esatto (vm/mod.rs, vm/host.rs, vm/run.rs, bytecode.rs, php-builtins/src/file.rs,
   tests/builtins.rs, tests/eval.rs, lower/class.rs): il codice nuovo va in un FILE NUOVO (non
   elencati: cap 2000) e gli agganci si pagano a saldo di righe compattando commenti; il cap sale
-  SOLO nel commit di promozione (REGOLE §8).
+  SOLO nel commit di promozione (REGOLE §8). Il modulo nuovo si dichiara con `#[path = "x.rs"] mod x;`
+  in un fratello NON al cap (`vm/php85.rs`, `compile/assign.rs`, `lower/php85.rs`), metodi `pub(in crate::vm)`.
+- Togliere un frammento in linea da un file al cap può fondere due righe: dopo ogni edit di ritiro
+  `git diff HEAD --numstat` sul file (atteso `1 1`).
 - Denti di comportamento del PROCESSO (stdout, stdin, segnali): `php-cli/tests/*.rs` con
   `Command::new(env!("CARGO_BIN_EXE_phpr"))` + `env_clear()`, deterministici (SIGKILL via
   `posix_kill`, stdin scritto in una volta), rosso prima e verde dopo il fix.
 - Morso del cancello sonde su una cura che MIGLIORA (la riga nuova scopre un difetto vecchio sulla riga dopo): il
   cancello non si tocca; si cura quella radice nello stesso pin e si ripassa il cancello dal pin precedente al nuovo.
+- Corpus, nome NUOVO fra i falliti: prima di chiamarlo pass→fail guardare se era SKIP (non compilava, o attendeva un
+  Fatal di compilazione non modellato) rilanciando il test sul pin precedente. Skip→fail si dichiara nel criterio
+  (la CI lo conta fra gli «extra» della lista congelata), non blocca.
+- Cura che fa COMPILARE ciò che non compilava: può scoprire radici vecchie e distinte (morsi «lost error», skip→fail).
+  Non si impilano nel pin: il pin torna alla sola cura (stesso hash del primo pin = prova che l'albero è quello), le
+  radici scoperte vanno in fila in ordine di dipendenza, una per pin (S-195: 104 → 105 → 106 → 107).
 - Oracle e Fatal: l'oracle stampa il Fatal su stdout E su stderr ⇒ le matrici confrontano il solo stdout
   (`2>/dev/null`) più l'rc. Con `php -r` Zend NON chiama il gestore di `set_exception_handler`: quelle forme si
   sondano da file, mai con `-r`.
@@ -140,6 +151,9 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   e dei digest in `golden-content-{off,on}.tsv`; mai a mano, sempre zero pass→fail.
   La CI locale legge le liste congelate dall'albero VIVO: emendarle con commit più vecchi in coda dà `corpus-FAIL` falsi su quelli
   (la CI giudica solo la punta di ogni push) ⇒ emendare a coda vuota, o annotare i commit attesi falsi.
+- Prima di un'op nuova: una funzione host nascosta (`__nome`, emessa con `Op::CallHostBuiltin`, braccio nella tabella
+  `host_builtins!`) evita census/reg_lower/liveness (S-195: `__sp_ok`, `__has_this`, `__float_default`). Se può
+  lanciare va esclusa in `native_enter` (`vm/native_trace.rs`), altrimenti lascia un frame col suo nome nella traccia.
 - Op nuova in `bytecode.rs`: aggiornare anche `vm/census.rs` (`N_OPS`, `OP_NAMES`, `op_index`, il
   test che conta dalla coda della tabella), le due liste di `compile/reg_lower.rs` e i due bracci
   di `vm/liveness.rs`.

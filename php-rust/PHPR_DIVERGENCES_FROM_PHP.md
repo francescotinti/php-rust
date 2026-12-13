@@ -70,11 +70,9 @@ Restano:
 - **Radice**: la validazione ZPP di phpr non modella la distinzione
   "null implicito coercibile ma deprecato".
 
-### 1.3 `#[SensitiveParameter]` non onorato
-- **Sintomo**: i parametri marcati `#[SensitiveParameter]` devono comparire come
-  `Object(SensitiveParameterValue)` nei backtrace/messaggi d'errore. phpr mostra
-  il valore reale.
-- **Impatto**: sicurezza/diagnostica; nessun impatto funzionale.
+### 1.3 `#[SensitiveParameter]` — CURATA (S-195 cura 97, `f3847fd7`, 2026-12-12)
+- I parametri marcati compaiono come `Object(SensitiveParameterValue)` in ogni traccia
+  (`getTrace*`, `debug_backtrace`, Fatal non catturato). Denti `php-cli/tests/sensitive_parameter.rs`.
 
 ### 1.4 Validazione ZPP dei callable "upfront"
 - **Sintomo**: le funzioni che accettano un `callable` devono validarlo **prima**
@@ -1393,6 +1391,16 @@ Trovata al cancello sonde della cura 93 (morso «was right» su `sonde/r45_p01_s
   Zend, anche sugli array.
 - Test del corpus che toccano la stessa famiglia (conti e ordine della raccolta): `gc/gc_022`, `gc/gc_047`.
 
+### 3.42 🟡 Il rifiuto di una chiamata statica a un metodo d'istanza arriva DOPO gli argomenti (S-195, 2026-12-13)
+
+Residuo dichiarato della cura 105 (`1b185f72`).
+
+- **Zend** (`ZEND_INIT_STATIC_METHOD_CALL`): «Non-static method C::m() cannot be called statically» nasce all'INIT
+  della chiamata, prima che gli argomenti siano valutati.
+- **phpr**: il controllo sta in `Vm::dispatch_static_call`, dopo la valutazione degli argomenti. Messaggio, classe e
+  riga sono quelli dell'oracle; un effetto collaterale dentro gli argomenti (`A::m(f())`) avviene comunque.
+- **Chiusura**: chiede un'op di INIT per le chiamate statiche (costo su ogni chiamata statica, da misurare in fase 2).
+
 ## 4. Punti di forza da NON toccare (invarianti verificati byte-identici)
 
 Per evitare regressioni, questi comportamenti sono **già** byte-identici con
@@ -1437,3 +1445,5 @@ tiene solo le REVISIONI del catalogo.
   verifica sul campo» in testa.
 - 2026-12-12 (S-195): §3.22 curata (cura 89); aggiunta §3.41 (ordine dei distruttori dentro una raccolta: slot
   della root buffer di Zend contro id d'oggetto) con la delibera utente sull'emenda della sonda e sul da farsi se riemerge.
+- 2026-12-13 (S-195): §1.3 curata (cura 97); aggiunta §3.42 (rifiuto della chiamata statica dopo gli argomenti, residuo
+  della cura 105). Le altre radici trovate il 13/12 sono in coda nel criterio `wp195-harness/s195-criterio-promozione-c.md`.

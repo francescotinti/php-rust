@@ -6,10 +6,10 @@ as they complete. Deliberate behavioural deviations are catalogued in
 [`PHPR_DIVERGENCES_FROM_PHP.md`](PHPR_DIVERGENCES_FROM_PHP.md); measured
 coverage in [`COVERAGE.md`](COVERAGE.md).
 
-Current state (2026-09-16, pin of session S-175, fresh corpus run): Zend corpus
-**2655** passing (65.3% of runnable; promotion gate = frozen
-fail-set **1412** by name, in two execution modes) · internal functions
-**1017/2143, 47%** (core stdlib **539/654, 82%**) · Rust test battery **1748**.
+Current state (2026-12-13, promoted pin s192 of session S-195, fresh corpus run): Zend corpus
+**2677** passing (65.8% of runnable; promotion gate = frozen
+fail-set **1390** by name, in two execution modes) · internal functions
+**1017/2143, 47%** (core stdlib **539/654, 82%**) · Rust test battery **1795**.
 **WORDPRESS: the full single-site core PHPUnit suite (30,472 tests,
 wordpress-develop trunk) AND multisite (31,278 tests) are each at a SINGLE
 declared name-diff vs the oracle** (honest `stream_get_wrappers`), stable by
@@ -24,10 +24,10 @@ Other stacks at parity: **symfony/http-kernel CLOSED 0/0 (1665)**,
 http-foundation 0 errors, Doctrine ORM 3484 (3E/13F declared, stable by name)
 + DBAL 3769/0/0, PHPUnit 9/11/13, Composer, wp-cli, Monolog.
 **PERF (the current front, REGOLE.md §1: target parity 1×, stage ≤3× per
-micro-category):** micro at the S-175 pin **arith 2.4 · prop 2.6 · calls 4.6
-· str 4.1 · arr 3.0 · re 2.5** (S-110: 9.3 / 7.9 / 5.1 / 5.3 / 3.9 / 3.5);
-full WordPress suite **~1.77×** (pair t20, band [1.738; 1.799]); Doctrine ORM
-~7.0×. Route since the S-167 council: threaded/hot-cluster dispatch refuted
+micro-category):** micro at the s192 pin **arith 2.2 · prop 2.4 · calls 3.6
+· str 3.2 · arr 2.9 · re 2.6** (S-110: 9.3 / 7.9 / 5.1 / 5.3 / 3.9 / 3.5);
+full WordPress suite **~1.56×** (night of 2026-12-04, t47, N=6); Doctrine ORM
+~5.3×. Route since the S-167 council: threaded/hot-cluster dispatch refuted
 (pure dispatch 1.75 ns/op = the whole oracle instruction), the gap is the
 **handler body** (temporary-Zval lifecycle); the *sealed Long form* (S-171
 arith, S-172 property) is being generalized to calls and strings, one

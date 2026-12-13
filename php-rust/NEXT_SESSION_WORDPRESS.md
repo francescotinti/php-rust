@@ -8,7 +8,7 @@
 
 ## §S-196 — ordine (S-195 CHIUSA il 04/12: pin s191 e s192, tre notti, nessun guadagno di tempo; verbale `sessions/WP_SESSION_195.md`, revisione `wp195-harness/revisione-s195.md`)
 0. **PRE-FLIGHT** (skill `apri-sessione`): pin s192 + server s191 per hash · bundle montata (20/11: smontata da sola, causa NON trovata) · MySQL wp8 SU · Data ≥10G · AppleDouble · lock assente.
-0bis. **PRIMA di tutto**: la regressione di s192 (`strict_types`, int verso `self|float`) ha una cura sulla branch (`56b3109a`) ma **s193 NON è nato**: otto giri del revisore, tutti NON PASSA. Serve la DELIBERA di `wp195-harness/s195-criterio-promozione-c.md` p.21.
+0bis. **s193 NON è nato**: fase 1 «prima corretto» (delibere 07/12 e 13/12: una radice per pin) in corso sulla branch, cure 97–107, punta `6dba6f33`, corpus Zend 3.480 pass, 0 pass→fail. Stato, code e ordine: `wp195-harness/s195-criterio-promozione-c.md`.
 1. **ROTTA (21/11): costo delle PRIMITIVE contro l'oracle**; S-196 parte da un PROFILO NUOVO sul pin s192 per scegliere la leva; WP/ORM = controlli; ogni pacchetto porta il conto in istruzioni sul carico vero (`wp194-harness/s194-{orm,wp}-istruzioni.py`); una riga in `run_loop` si giudica sul carico intero. Storia: `s194-criterio-primitive.md`, `-C.md`, `-N.md`, `-B.md`. `self` su parametri e proprietà dal 03/12 (ritorno `: self` no: ORM +0,29 %).
 1ter. **Nel pin s191 (28/11)**: pacchetto S (corpo di `Sweep`: ORM −0,93 %, WP −1,53 % istr.) · valore di un argomento-variabile letto all'INVIO (`$o->m($i, $i = 5)` == oracle; residui in `s195-criterio-invio.md` p.5). **Nel pin s192 (03/12)**: `$closure->__invoke()` · `self` · forma C spenta.
 1quater. **Modello a registri**: tetto 6,5 % / 6,9 %. **Fetta** (`s195-criterio-fetta-registri.md`): A RITIRATA il 28/11. **B e C riaperte il 29/11** (`54321342`, dietro `PHPR_REG_SLICE`, spento): a macchina ferma (p.19) spento +0,125 % sul pin su WP: **B RITIRATA (`7cfbf9aa`)**; **C RESTA, spenta** (K 30/11, p.21: spento = pin, C −0,07 %).
@@ -28,5 +28,5 @@ S-192: `unit_fp` O(classi) per include (0,56 % ORM) · due passate per include `
 **S-185**: `$this`/`$nome` in doppi apici sotto `set -u` · mutante senza prova sui binari prima del lancio · attesa «nessuna nuova chiamata» senza contare la chiamata della leva. **S-184**: giudice che scrive rc=0 con `.time` mancanti · watchdog che campiona solo il wrapper.
 **Più vecchi di 3 sessioni**: `gaps/VETI.md` (REGOLE §8), per NOME, non si potano.
 
-**Riscritto** 2026-12-04 08:30 (S-195 CHIUSA).
+**Riscritto** 2026-12-13 (S-195 riaperta: fase 1).
 Pre-flight: pin phpr **s192 a560bec78a5d4f5f** + server **s191 c413398a44f9b0a4** (di record) · `s186-firma` avanti di `main` dei commit di S-195 · Data 12G il 04/12 (canonica potata) · CI locale OK fino a 1e625b0a · CI GitHub `main` rossa al solo mem-census (Linux) · MySQL wp8 SU · bundle montata · mai `harness/s1NN-` nell'argv di un'attesa con la CI in coda.
