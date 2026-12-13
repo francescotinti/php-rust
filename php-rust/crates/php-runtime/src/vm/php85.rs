@@ -157,3 +157,13 @@ impl<'m> Vm<'m> {
         self.raise_diagnostic(512, &msg, line)
     }
 }
+
+/// The hidden `__float_default` (see `lower/float_default`): the default of a float type, evaluated; an
+/// integer becomes the float Zend stores, anything else passes.
+pub(super) fn float_default(args: &[Zval]) -> Zval {
+    match args.first() {
+        Some(Zval::Long(n)) => Zval::Double(*n as f64),
+        Some(v) => v.clone(),
+        None => Zval::Null,
+    }
+}

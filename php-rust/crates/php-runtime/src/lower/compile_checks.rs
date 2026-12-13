@@ -847,6 +847,12 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
     }
 }
 
+/// The declared type admits float and not int: an integer default becomes a float (float_default).
+pub(super) fn wants_float(h: &Hint<'_>) -> bool {
+    let (mask, _) = type_checks::shape(h);
+    mask & type_checks::FLOAT != 0 && mask & type_checks::INT == 0
+}
+
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
     let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, method: None, params: None };

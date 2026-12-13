@@ -5,6 +5,9 @@ use super::*;
 use crate::hir::Expr;
 use mago_syntax::ast::{Argument, Expression, FunctionCall, Identifier, UnaryPrefixOperator};
 
+#[path = "float_default.rs"]
+mod float_default;
+
 impl<'f> Lowerer<'f> {
     /// `clone($o, $with)`: the copy is made by the clone op (and its `__clone`), then the hidden `__clone_with`
     /// assigns the properties from the scope of the call.

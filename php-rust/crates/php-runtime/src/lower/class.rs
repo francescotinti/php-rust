@@ -1238,7 +1238,7 @@ impl<'f> Lowerer<'f> {
         for item in konst.items.iter() {
             out.push(crate::hir::ClassConstDecl {
                 name: item.name.value.into(),
-                value: self.lower_expr(item.value)?,
+                value: Self::float_default(konst.hint.as_ref(), self.lower_expr(item.value)?),
                 visibility,
                 is_final,
                 attributes: attributes.clone(),
@@ -1294,7 +1294,7 @@ impl<'f> Lowerer<'f> {
                 }
                 let (var, default) = match &h.item {
                     PropertyItem::Abstract(a) => (&a.variable, None),
-                    PropertyItem::Concrete(c) => (&c.variable, Some(self.lower_expr(c.value)?)),
+                    PropertyItem::Concrete(c) => (&c.variable, Some(Self::float_default(h.hint.as_ref(), self.lower_expr(c.value)?))),
                 };
                 let name: Box<[u8]> = strip_dollar(var.name).into();
                 let (get_hook, set_hook, hooks_backing, abstract_hooks) =
@@ -1319,7 +1319,7 @@ impl<'f> Lowerer<'f> {
         for item in plain.items.iter() {
             let (var, default) = match item {
                 PropertyItem::Abstract(a) => (&a.variable, None),
-                PropertyItem::Concrete(c) => (&c.variable, Some(self.lower_expr(c.value)?)),
+                PropertyItem::Concrete(c) => (&c.variable, Some(Self::float_default(plain.hint.as_ref(), self.lower_expr(c.value)?))),
             };
             let name: Box<[u8]> = strip_dollar(var.name).into();
             if is_static {

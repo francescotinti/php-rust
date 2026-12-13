@@ -1981,3 +1981,30 @@ Preesistente su ogni pin.
   proprietà per VALORE («true»/«false»). Denti `declaration_checks.rs` (91), sonde `r122_*`.
 - **Esito cura 101 (13/12).** Pin **G95 `0ae5f55e4a022eaf`**: batteria 127 gruppi verde; corpus **3.463 pass (+34)** /
   957 fail / 885 skip, 0 pass→fail; cancello sonde G94→G95 0 morsi (183.305 → 183.665). Nessuna voce del lotto ha morso.
+
+### Cura 102 — un default intero su un tipo float È un float (`zend_is_valid_default_value`)
+- **Scelta.** Difetto di VALORE trovato dalla matrice della 101, non un diagnostico: `public float $p = 0;` da noi
+  resta `int(0)` (`=== 0.0` falso, `serialize` dà `i:0`). Forma comunissima nel codice vero: passa davanti alla coda.
+- **Fonte.** `zend_is_valid_default_value`: se il tipo contiene float e NON int e il valore è intero,
+  `convert_to_double`. Vale per proprietà (anche statiche), costanti di classe tipizzate, parametri (già giusti da noi).
+  Per un default non letterale (costante, espressione) la stessa conversione avviene quando la classe valuta le sue
+  costanti.
+- **Matrice.** 28 forme: oggi 5 uguali all'oracle, 23 diverse (proprietà, statiche, costanti, trait, enum, interfacce,
+  ereditarietà, Reflection, `serialize`/`var_export`, strict_types).
+- **Mappa degli impatti.** Solo lowering: `Lowerer::float_default(hint, expr)` (file nuovo `lower/float_default.rs`)
+  applicato nei tre punti di `lower/class.rs` dove nasce un default (proprietà con hook, proprietà semplice/statica,
+  costante di classe), a saldo di righe. Letterale intero → letterale float; altro non letterale → chiamata alla
+  funzione nascosta `__float_default` (`vm/php85.rs`, un braccio nella tabella degli host), che converte solo un
+  intero. Nessun costo dove il tipo non è «float senza int». Da verificare con le sonde: che la chiamata nascosta non
+  trapeli da Reflection né dall'export delle espressioni costanti.
+- **Esito matrice.** 28 forme su 28 uguali all'oracle (erano 5). Sonde di trapelamento (14 forme su Reflection,
+  `serialize`, `var_export`, trait, enum, ereditarietà): il nome nascosto non compare mai; 7 uguali, e nelle altre 7
+  le righe ancora diverse sono IDENTICHE sul pin precedente (verificato riga per riga): difetti vecchi, in coda —
+  Reflection di un default non letterale (`= X` stampato NULL, `getDefaultValue`), proprietà statiche assenti da
+  `ReflectionClass::__toString`, `ReflectionClassConstant::getType`, scrittura su statica tipizzata non convertita
+  (`B::$s = 5` resta int), TypeError mancante per un default costante del tipo sbagliato.
+  Denti `float_default.rs` (35), sonde `r123_*`.
+- **Esito cura 102 (13/12).** Pin **G96 `f6796f71dc493843`**: batteria 128 gruppi verde; corpus **3.465 pass (+2)** /
+  955 fail / 885 skip, 0 pass→fail; cancello sonde G95→G96 0 morsi (183.753 → 183.819). Costo: nullo per i default
+  letterali (riscritti al lowering); una chiamata host per valutazione dove il default è una costante o
+  un'espressione su un tipo float — da ricontare in fase 2 insieme al resto.
