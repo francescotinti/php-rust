@@ -55,13 +55,9 @@ Reimplementazione moderna di PHP 8.5 in Rust, guidata dal comportamento osservab
 > Engine: VM a bytecode unico (pipeline mago AST→HIR→bytecode→VM); il vecchio
 > tree-walker `eval/` è stato eliminato. Lowering in `php-runtime/src/lower/`,
 > VM in `php-runtime/src/vm/` (mod.rs ~26k righe, loop caldo in `run.rs` ~7,6k con
-> cap LOC dichiarato in `tests/loc_dente.rs` — usare Serena). L'hook blocca OGNI segmento
-> Bash con grep/sed/awk/cat/head/tail che citi `crates/` o un token `.rs`, anche dentro
-> stringhe o heredoc: gli script che nominano file `.rs` si scrivono col tool Write.
-> L'hook morde anche `git`/`wc`/`grep` che citino `crates/` in un pathspec: costruire il percorso
-> senza il letterale (`C=$(printf 'cra%s' tes); git add -A -- "$C/php-cli/tests"`) o usare pathspec
-> di directory; conteggi LOC con python sul percorso costruito
-> (`python3 -c 'import sys; print(sum(1 for _ in open(sys.argv[1],"rb")))' "$C/…"`).
+> cap LOC dichiarato in `tests/loc_dente.rs` — usare Serena). Hook `serena-vexp-guard` (blocca
+> Bash con grep/sed/awk/cat/head/tail e pathspec che citino `crates/` o `.rs`): regole e aggiramenti in
+> `php-rust/CLAUDE.md` e `.claude/rules/shell-harness.md`.
 > Output CLI: write-through in `php-runtime/src/vm/cli_stream.rs` (flag `STREAM_STDOUT` impostato
 > SOLO da `phpr`, come `FAST_SHUTDOWN`); server, phpt-runner e test leggono `Vm::rendered`. STDIN ha
 > il buffer di phpr in `php-types/src/stream.rs` (`stdin_buffered()` consultato da `ho_stream_select`).

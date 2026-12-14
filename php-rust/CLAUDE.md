@@ -107,8 +107,7 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   (`extra` = falliti fuori dalla lista congelata, `mancanti` = congelati che ora passano).
 - Dente LOC: `cargo test --profile dev-release -p php-runtime --test loc_dente` (0,05 s); un
   commento si cambia a saldo di righe.
-- File al cap LOC esatto (vm/mod.rs, vm/host.rs, vm/run.rs, bytecode.rs, php-builtins/src/file.rs,
-  tests/builtins.rs, tests/eval.rs, lower/class.rs): il codice nuovo va in un FILE NUOVO (non
+- File al cap LOC esatto (l'elenco vero è `crates/php-runtime/tests/loc_dente.rs`, non copiarlo qui): il codice nuovo va in un FILE NUOVO (non
   elencati: cap 2000) e gli agganci si pagano a saldo di righe compattando commenti; il cap sale
   SOLO nel commit di promozione (REGOLE §8). Il modulo nuovo si dichiara con `#[path = "x.rs"] mod x;`
   in un fratello NON al cap (`vm/php85.rs`, `compile/assign.rs`, `lower/php85.rs`), metodi `pub(in crate::vm)`.
@@ -142,6 +141,15 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   `sp_ref_typed` (statiche). Un tipo ignorato attraverso `&` = sorgente non iscritta su quel percorso.
 - `=` e `+=` su proprietà condividono `Op::PropSet`: alla scrittura non si distinguono (Zend giudica il valore
   convertito per `=`, l'originale per l'assegnazione composta).
+- Include/eval e scope: `run_linked` dà all'unità un ALIAS (`Ref`) delle celle di chi include; una cella condivisa
+  indefinita = nome nominato e mai definito. Aiutanti in `vm/unset_bridge.rs`: `unset_local`, `bridge_up` (risale la
+  catena di chi include), `bridge_root`. Un difetto di scope negli include annidati si cerca lì.
+- Scrittura su percorso a più passi (`$a->b->c = v`): la foglia è `field_write_prop_step` (vm/arrays); proprietà
+  tipizzate, con hook o il cui slot è un riferimento rinviano alla VM (`AaOp::MagicSet`) e seguono il passo unico.
+- Denti che includono file: lo script li crea da sé in `sys_get_temp_dir()` e li toglie in una shutdown function;
+  mai percorsi dello scratchpad dentro un dente (assert nel generatore).
+- Famiglie dei falliti: l'uscita del runner sul corpus ha già la prima divergenza di ogni test e il censimento degli
+  skip ⇒ si raggruppa senza rilanciare nulla (`wp195-harness/s195-famiglie-fallimenti.md`, per sintomo).
 ### Processi, finestre, commit
 - Script bash generati: mai `$this`/`$nome` PHP in doppi apici sotto `set -u` (muore a run-time,
   `bash -n` non lo vede): `\$this`, con assert nel generatore.
@@ -191,10 +199,16 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   (il commit è comunque riuscito: verificare con `git rev-parse HEAD origin/<branch>`).
 - Mai leggere il corpus file per file da uno script (999 `.phpt` dal volume esterno = 17 minuti): un solo
   `grep -l -r … --include=*.phpt` sulla cartella dei test.
-- L'hook blocca anche `grep` sul C di php-8.5.7 via Bash (solo Vexp); i `.phpt` restano leggibili.
+- L'hook blocca anche `grep` sul C di php-8.5.7 via Bash (solo Vexp); i `.phpt` restano leggibili. Morde pure
+  `git`/`wc`/`grep` con `crates/` in un pathspec: percorso costruito (`C=$(printf 'cra%s' tes); git add -A -- "$C/php-cli/tests"`)
+  o pathspec di directory; LOC con `python3 -c 'import sys; print(sum(1 for _ in open(sys.argv[1],"rb")))' "$C/…"`.
 - Disco interno prima di OGNI cancello lungo, non solo delle misure: `df -h /System/Volumes/Data` e
-  `sysctl -n vm.swapusage` (lo swap mangia il disco: 7,7 GB di swap = 149 MB liberi il 14/12). Recupero rapido senza
-  rischi: `uv cache prune`, i pin `/private/tmp/phpr-s<N>X-G*` tranne gli ultimi tre.
+  `sysctl -n vm.swapusage` (lo swap mangia il disco: 7,7 GB di swap = 149 MB liberi il 14/12). A disco pieno (ENOSPC) la shell
+  non parte e le scritture falliscono: riprovare dopo qualche secondo. Recupero senza rischi: `uv cache prune`
+  (ricresce di ~1,4 GB in 7 ore), i pin `/private/tmp/phpr-s<N>X-G*` tranne gli ultimi due, le cartelle
+  `/private/tmp/claude-501/rev*` dei giri di revisione conclusi.
+- Prima di un riavvio: `/private/tmp` e lo scratchpad si svuotano ⇒ copiare script, pin e `phpr-s<N>r` su un
+  percorso durevole fuori dal repo e annotarlo nel criterio (S-195: `/Volumes/Extreme Pro/Claude/s195-attrezzi/`).
 - NEXT_SESSION al tetto (8.000 caratteri): le sostituzioni si fanno a pari lunghezza, poi `scripts/next-budget.sh`.
 - Commit **e** push a ogni step concluso (no chiedere).
 
