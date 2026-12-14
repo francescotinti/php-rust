@@ -6666,9 +6666,9 @@ impl<'m> Vm<'m> {
                         frame.slots[i] =
                             Zval::Ref(make_cell_bridge(&mut self.frames[0].slots[slot]));
                     } else {
-                        let cell = php_types::zcell(Zval::Undef);
-                        frame.slots[i] = Zval::Ref(Rc::clone(&cell));
-                        fresh_bridged.push((name.to_vec(), cell));
+                        let name = name.to_vec();
+                        let (cell, fresh) = self.bridge_up(caller, &name); // (vm/unset_bridge, cure 118)
+                        frame.slots[i] = Zval::Ref(Rc::clone(&cell)); if fresh { fresh_bridged.push((name, cell)); }
                     }
                 }
             }
@@ -6693,7 +6693,7 @@ impl<'m> Vm<'m> {
             if caller != 0 && caller < self.frames.len() {
                 for (name, cell) in fresh_bridged {
                     if !matches!(&*cell.borrow(), Zval::Undef) {
-                        self.frames[caller].dyn_vars_mut().insert(name, Zval::Ref(cell));
+                        let root = self.bridge_root(caller); self.frames[root].dyn_vars_mut().insert(name, Zval::Ref(cell));
                     }
                 }
             }

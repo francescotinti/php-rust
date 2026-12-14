@@ -18,6 +18,35 @@ impl<'m> Vm<'m> {
         old
     }
 
+    /// The frame whose scope a chain of includes runs on: the includer that is not itself an included unit.
+    pub(in crate::vm) fn bridge_root(&self, mut f: usize) -> usize {
+        while let Some(up) = self.frames[f].bridge_caller() {
+            f = up;
+        }
+        f
+    }
+
+    /// The cell of `name` for a unit included from `caller`, when `caller` itself does not have the name: the
+    /// includers further up are asked in turn (cure 118: an include inside an include shares the variables of the
+    /// function). `true` with a fresh undefined cell when nobody has it.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn bridge_up(&mut self, caller: usize, name: &[u8]) -> (Rc<RefCell<Zval>>, bool) {
+        let mut f = caller;
+        while let Some(up) = self.frames[f].bridge_caller() {
+            if let Some(p) = unit_slot_pos(&self.seed_globals, self.frames[up].func, name) {
+                if let Some(slot) = self.frames[up].slots.get_mut(p) {
+                    return (make_cell_bridge(slot), false);
+                }
+            }
+            if let Some(slot) = self.frames[up].dyn_vars.as_deref_mut().and_then(|d| d.get_mut(name)) {
+                return (make_cell_bridge(slot), false);
+            }
+            f = up;
+        }
+        (php_types::zcell(Zval::Undef), true)
+    }
+
     /// Every slot up the chain of includers that shares `cell` gets ONE fresh undefined cell, the state of a name
     /// the unit mentions and nobody defined: a later assignment in the unit is seen by the includers again.
     #[cold]

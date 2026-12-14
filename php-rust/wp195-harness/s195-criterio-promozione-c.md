@@ -2432,3 +2432,6 @@ Preesistente su ogni pin.
   fresca, pubblicata nel frame in cima alla catena (`bridge_root`). Due agganci a saldo di righe in `run_linked`.
 - **Impatti**: ogni include/require/eval annidato dentro una funzione, un metodo o una chiusura. A scope globale non
   cambia nulla (la catena finisce al frame 0, già gestita per indice e per nome).
+- **Esito cura 118** (pin G112 `39301b469b29b90c`): matrice 15 forme, 2 → 14 uguali; la forma annidata della 117 ora è uguale
+  (22 su 25). Cancello di prova G111 → candidato 0 morsi. Batteria 144 gruppi (14 denti). **In coda**:
+  `get_defined_vars`/`extract` dentro un'unità annidata non vedono i nomi che l'unità non nomina.
