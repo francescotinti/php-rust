@@ -2391,3 +2391,4 @@ Preesistente su ogni pin.
   quando lo slot non è un riferimento (una lettura dello slot in più sulla foglia: costo da annotare per la fase 2).
 - **Esito cura 116** (pin G110 `c67c542a89ccf617`): matrice 18 forme, 8 → 18 uguali; la forma `arrMid` della 115 ora è uguale
   (14 su 15). Cancello di prova G109 → candidato: 0 morsi (uguali 187.348 → 187.350). Batteria 142 gruppi.
+- **Cancello finale cura 116**: G109 → G110 0 morsi; corpus 3.496 pass (invariato), 0 pass→fail; commit `065abcde`.
