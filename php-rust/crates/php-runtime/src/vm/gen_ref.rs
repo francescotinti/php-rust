@@ -28,6 +28,30 @@ impl<'m> Vm<'m> {
         })
     }
 
+    /// The typed properties that hold `cell` without being enrolled (bound by unserialize's `R:`, or `mixed` ones bound
+    /// directly): the siblings of the enrolled sources in their objects. They judge a write through the cell too.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn typed_ref_siblings(&self, cell: &Rc<RefCell<Zval>>) -> Vec<(TypeHint, Box<[u8]>, Box<[u8]>)> {
+        let ptr = Rc::as_ptr(cell);
+        let (mut out, mut seen) = (Vec::new(), Vec::new());
+        for t in self.typed_refs.iter().filter(|t| !t.stat && std::ptr::eq(t.cell.as_ptr(), ptr) && t.obj.strong_count() > 1) {
+            if seen.contains(&t.obj.as_ptr()) { continue; }
+            seen.push(t.obj.as_ptr());
+            let Some(o) = t.obj.upgrade() else { continue };
+            let Ok(ob) = o.try_borrow() else { continue };
+            for (k, v) in ob.props.iter() {
+                if !matches!(v, Zval::Ref(c) if std::ptr::eq(Rc::as_ptr(c), ptr)) { continue; }
+                let name = php_types::prop_display_name(k);
+                if self.typed_refs.iter().any(|u| std::ptr::eq(u.cell.as_ptr(), ptr) && std::ptr::eq(u.obj.as_ptr(), t.obj.as_ptr()) && *u.prop == *name) { continue; }
+                if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, ob.class_id as usize, name) {
+                    out.push((hint, self.classes[decl].name.clone(), name.into()));
+                }
+            }
+        }
+        out
+    }
+
     /// `yield from <generator>`: one that is running cannot be delegated to; a fresh one runs to its first `yield`.
     pub(super) fn yield_from_start(&mut self, top: usize, rc: &Rc<RefCell<GenState>>) -> Result<(), PhpError> {
         let r = if matches!(rc.borrow().status, GenStatus::Running) {

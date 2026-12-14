@@ -2241,3 +2241,24 @@ Preesistente su ogni pin.
   vecchia «allargamento stretto int→float attraverso un riferimento tenuto da una proprietà d'ISTANZA»
   (`undo_ref_widen`), già in coda dalla cura 109. Regola della cura che fa compilare: il pin resta alla sola cura,
   la radice è la PROSSIMA (cura 111). Righe uguali all'oracle: 186.746 → 186.852.
+
+### Cura 111 — allargamento stretto int→float attraverso un riferimento tenuto da una proprietà d'ISTANZA (mappa, 14/12)
+- **Forma**: `$r = &$o->fs; $r = 5;` con `float|string $fs` in modo stretto: oracle `float(5)`, noi TypeError «Cannot
+  assign int to reference held by property». Matrice di 36 forme: 15 uguali all'oracle.
+- **Radice**: `typed_ref_assign` annulla l'allargamento (`undo_ref_widen`) perché le sorgenti `mixed` (unione vuota)
+  erano SALTATE: senza di esse non si poteva distinguere il caso in cui Zend rifiuta («…and property C::$m of type
+  mixed, as this would result in an inconsistent type conversion») da quello in cui allarga.
+- **Intervento**: le sorgenti `mixed` partecipano al giudizio (identità: non convertono) e l'annullamento sparisce;
+  la regola dell'accordo fra sorgenti, già presente, decide. `undo_ref_widen` resta orfana e si toglie.
+- **Impatti**: ogni scrittura attraverso un riferimento registrato (assegnazione, composta, incdec, foreach, lista);
+  modo debole: una sorgente `mixed` accanto a una che converte ora dà l'errore di incoerenza, come Zend.
+- **Fuori perimetro, in coda (una per pin)**: (a) il legame `$o->p = &$x` che deve convertire il valore
+  (`bind_ref_typed_check`) e l'errore «Reference with value of type … is not compatible with property …»; (b) la
+  scrittura semplice su una proprietà la cui cella è condivisa (`widened_for_plain_slot`); (c) scritture attraverso un
+  elemento d'array o un `foreach` che non consultano il registro; (d) parametro per riferimento tipizzato
+  (`byref_widen_error`); (e) nome del valore `true`/`false` nel messaggio.
+- **Esito cura 111** (pin G105 `88dbfcba536f0c00`): matrice 36 forme, 15 → 26 uguali all'oracle. Oltre al giudizio delle sorgenti
+  `mixed` sono serviti: i «fratelli» non iscritti (legati da `R:` di unserialize) cercati negli oggetti delle sorgenti
+  iscritte (`typed_ref_siblings`, vm/gen_ref) e l'iscrizione al legame verso una proprietà `mixed`
+  (`bind_ref_typed_check` usa `prop_ref_decl`). Cancello di prova G104 → candidato: 0 morsi, 186.852 → 186.998.
+  Batteria 137 gruppi.

@@ -41,16 +41,6 @@ pub(super) fn builtin_ref_call(
 /// takes only string/scalar parameters, so precomputing all object arguments is
 /// safe (an object only ever lands on a string parameter). Introspection and
 /// int/array builtins are intentionally excluded — no `__toString` runs for them.
-/// S-195: in a reference context (by-reference argument, write through a typed reference) the strict union widening of
-/// an int to float is undone: the outcome is the mismatch it was before the cure. Zend allows no conversion through a
-/// typed reference; which references are typed is not tracked precisely enough here to widen only the others.
-pub(super) fn undo_ref_widen(hint: &TypeHint, strict: bool, was_long: bool, out: Result<Zval, String>) -> Result<Zval, String> {
-    match out {
-        Ok(Zval::Double(_)) if strict && was_long && matches!(hint.kind, HintKind::Union(_)) => Err("int".to_string()),
-        other => other,
-    }
-}
-
 pub(super) fn value_builtin_string_coerces(name: &[u8]) -> bool {
     matches!(
         name,
@@ -1114,7 +1104,7 @@ impl<'m> Vm<'m> {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn prop_write_miss(&mut self, r: Result<Zval, String>, value: Zval, obj_name: Option<String>, strict: bool, ocid: ClassId, name: &[u8], decl: ClassId, hint: &TypeHint) -> Result<Zval, PhpError> {
         let given = match r {
-            Ok(v) if strict && matches!(hint.kind, HintKind::Union(_)) => { self.widen_stash = Some(v); "int".to_string() } // the condition of `undo_ref_widen`
+            Ok(v) if strict && matches!(hint.kind, HintKind::Union(_)) => { self.widen_stash = Some(v); "int".to_string() } // (the strict union widening of an int)
             Ok(v) => return Ok(v),
             Err(given) => { self.widen_stash = None; given }
         };
@@ -1701,7 +1691,7 @@ impl<'m> Vm<'m> {
                         if let Zval::Ref(cell) = &self.frames[top].slots[i] {
                             // S-195: the strict union widening (int to float) is for values passed by copy; through a reference the argument is refused, as before the cure.
                             if strict && matches!(c, Zval::Double(_)) && matches!(hint.kind, HintKind::Union(_)) && matches!(&*cell.borrow(), Zval::Long(_)) && !self.ref_is_callers_own(top, cell) {
-                                return Err(self.byref_widen_error(func, i, &hint, "int", call_line)); // the condition of `undo_ref_widen`
+                                return Err(self.byref_widen_error(func, i, &hint, "int", call_line)); // (the strict union widening of an int)
                             }
                             // S-195 p.64: a reference some typed property holds is never converted (Zend: "We cannot have conversions for typed refs").
                             if !self.typed_refs.is_empty() && std::mem::discriminant(&*cell.borrow()) != std::mem::discriminant(&c) && self.typed_ref_live(cell) {
