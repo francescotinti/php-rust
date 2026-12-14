@@ -18,6 +18,8 @@ mod static_uninit;
 mod static_call_check;
 #[path = "closure_uses_this.rs"]
 mod closure_uses_this;
+#[path = "unset_bridge.rs"]
+mod unset_bridge;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the

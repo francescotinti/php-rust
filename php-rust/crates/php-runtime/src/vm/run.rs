@@ -2852,7 +2852,7 @@ impl<'m> super::Vm<'m> {
                     // / full scan.
                     let dropped = if keys.is_empty() {
                         Some(match base {
-                            DimBase::Local(s) => std::mem::replace(&mut self.frames[top].slots[*s as usize], Zval::Undef),
+                            DimBase::Local(s) => self.unset_local(top, *s as usize),
                             DimBase::Global(s) => std::mem::replace(&mut self.frames[0].slots[*s as usize], Zval::Undef),
                             DimBase::Superglobal(i) => std::mem::replace(&mut self.superglobals[*i as usize], Zval::Undef),
                         })

@@ -2392,3 +2392,28 @@ Preesistente su ogni pin.
 - **Esito cura 116** (pin G110 `c67c542a89ccf617`): matrice 18 forme, 8 → 18 uguali; la forma `arrMid` della 115 ora è uguale
   (14 su 15). Cancello di prova G109 → candidato: 0 morsi (uguali 187.348 → 187.350). Batteria 142 gruppi.
 - **Cancello finale cura 116**: G109 → G110 0 morsi; corpus 3.496 pass (invariato), 0 pass→fail; commit `065abcde`.
+- **Famiglie**: i 950 falliti raggruppati per sintomo e il censimento degli 859 skip sono in
+  `s195-famiglie-fallimenti.md` (commit `b3536194`).
+
+### Cura 117 — `unset($x)` in un file incluso o in `eval` toglie la variabile a chi include (mappa, 14/12)
+- **Forma**: `$x = "ok"; include "unset.inc"; echo $x;` (`unset($x)` nel file): oracle «Warning: Undefined variable $x»,
+  noi stampiamo ancora `ok`. Lo stesso con `eval('unset($x);')`, in funzione, metodo, chiusura. Difetto vecchio
+  (`unset/unset_cv03`, `unset_cv04` del corpus). Matrice: 15 forme, 3 uguali.
+- **Radice**: il ponte di scope dà all'unità un alias (`Ref`) della cella di chi include; `Op::UnsetPath` a zero chiavi
+  svuota SOLO lo slot dell'unità, come l'`unset` di un riferimento. In Zend la tabella dei simboli è una sola.
+- **Intervento**: `unset_local` (file nuovo `vm/unset_bridge`): in un frame col ponte, risale la catena di chi include
+  e, dove lo slot è la STESSA cella, lo sostituisce con una cella condivisa nuova e indefinita (lo stato di un nome
+  mai definito sotto ponte), così un'assegnazione successiva nell'unità torna visibile. La cella vecchia resta agli
+  altri riferimenti (`$r = &$x`). Aggancio a saldo di righe nel braccio `DimBase::Local`.
+- **Impatti**: ogni `unset($v)` di variabile semplice dentro include/require/eval; nessuno fuori (un controllo
+  `bridge_caller` sul frame). **Fuori perimetro, in coda**: nome introdotto dall'unità e poi tolto (cella «fresca»),
+  variabile di chi include creata per nome (`dyn_vars`: viene tolta, ma una riassegnazione nell'unità non risale).
+- **Cura 117, matrice dopo la build**: 25 forme, 21 uguali (prima 3 su 15). Le 4 rimaste dipendono da DUE radici
+  vecchie e distinte, confermate a parte e messe in coda, una per pin:
+  (a) **include dentro include in una funzione**: l'unità interna non condivide le variabili della funzione che il
+  file di mezzo non nomina (`function f() { $x = 1; include "a.inc"; }`, `a.inc` include `b.inc`, `b.inc` legge
+  `$x`: oracle `int(1)`, noi `NULL`; e ciò che `b.inc` assegna non torna in `f`). È la più pesante per le applicazioni vere.
+  (b) **lettura di un nome sotto ponte mai definito**: dopo un include/eval che NOMINA `$x` senza definirla, `echo $x`
+  in chi include non dà «Warning: Undefined variable» (la cella condivisa indefinita si legge come NULL in silenzio).
+  Da (b) dipendono `unset/unset_cv03` e `unset_cv04` del corpus.
+- **Esito cura 117** (pin G111 `9f5d56d5410611a6`): cancello di prova G110 → candidato 0 morsi; batteria 143 gruppi (21 denti).
