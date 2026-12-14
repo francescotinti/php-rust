@@ -2262,3 +2262,24 @@ Preesistente su ogni pin.
   iscritte (`typed_ref_siblings`, vm/gen_ref) e l'iscrizione al legame verso una proprietà `mixed`
   (`bind_ref_typed_check` usa `prop_ref_decl`). Cancello di prova G104 → candidato: 0 morsi, 186.852 → 186.998.
   Batteria 137 gruppi.
+- **Cancello finale cura 111**: G104 → G105 0 morsi; commit `545a5558`.
+
+### Stato al 14/12 mattina (dopo la cura 111) — notte autonoma, una radice per pin
+- **Commit della notte**: `53f10ede` (108, statica tipizzata non inizializzata), `d78e8b1b` (109, statica per
+  riferimento a un chiamato noto + riferimento tenuto al tipo della statica), `19600bf3` (110, statica nuda come
+  bersaglio di `=&`/lista/`foreach`), `545a5558` (111, allargamento stretto attraverso un riferimento tipizzato).
+- **Pin di lavoro**: G102 `776fd0f60642f177`, G103 `14c1dd846e514194`, G104 `c6ebf8dde5d28efc`, G105
+  `88dbfcba536f0c00` (in `/private/tmp/phpr-s195X-G*`). Batteria 137 gruppi; corpus Zend 3.491 pass / 955 fail /
+  859 skip, 0 pass→fail in tutta la notte; sonde 186.176 → 186.998 righe uguali all'oracle.
+- **CI**: ogni punta dà `corpus-FAIL` solo per divergenza dalla lista congelata (extra 10 dalla cura 110: i 2 di prima
+  più gli 8 skip→fail dichiarati; mancanti 432): l'emenda dichiarata si fa a fine fase, a coda vuota.
+- **Coda delle radici, in ordine** (una per pin): (1) legame `$o->p = &$x` che deve convertire il valore e «Reference
+  with value of type … is not compatible with property …»; (2) scrittura semplice su una proprietà o statica la cui
+  cella è condivisa con un'altra sorgente tipizzata (`typed_properties_079/102/107`, `twoObj`); (3) scritture
+  attraverso un elemento d'array o un `foreach` che non consultano il registro; (4) `true`/`false` nel messaggio del
+  riferimento tipizzato; (5) `unset(C::$p)` → «Attempt to unset static property»; (6) `return C::$p` in funzione `&`;
+  (7) ordine dei distruttori al riassegnamento per riferimento (`gh10168/*`); (8) `private(set)` statica per
+  riferimento da fuori ambito; (9) `C::$$n += 1`, statica di classe a run-time o nome dinamico per riferimento,
+  chiamato ignoto in compilazione, `[&C::$p]`, parametro d'uscita dei builtin; (10) Reflection delle statiche non
+  inizializzate; poi la coda più vecchia (vedi «Stato al 13/12 sera»).
+- **Dovuto all'utente**: raggruppamento per famiglia dei 955 falliti e censimento degli skip per categoria.
