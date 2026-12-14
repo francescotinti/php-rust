@@ -2283,3 +2283,19 @@ Preesistente su ogni pin.
   chiamato ignoto in compilazione, `[&C::$p]`, parametro d'uscita dei builtin; (10) Reflection delle statiche non
   inizializzate; poi la coda più vecchia (vedi «Stato al 13/12 sera»).
 - **Dovuto all'utente**: raggruppamento per famiglia dei 955 falliti e censimento degli skip per categoria.
+
+### Cura 112 — il legame `$o->p = &$x` che deve convertire il valore (mappa, 14/12)
+- **Forma**: stretto, `$x = 5; $o->fs = &$x;` con `float|string $fs`: oracle `float(5) float(5)`, noi «Cannot assign int
+  to property». E, se il riferimento è già tenuto da un'altra proprietà tipizzata e andrebbe convertito, Zend dà
+  «Reference with value of type int held by property A::$i of type int is not compatible with property A::$f of type
+  float», noi convertiamo in silenzio (anche in modo debole). Matrice: 27 forme, 14 uguali all'oracle.
+- **Radice**: `bind_ref_typed_check` passa da `coerce_typed_prop_write`, che per l'unione stretta rifiuta e mette il
+  float da parte (`widen_stash`) per la sola scrittura semplice; e non guarda le sorgenti già iscritte.
+- **Intervento** (`zend_verify_prop_assignable_by_ref`): al legame il valore convertito si accetta (anche quello messo
+  da parte); se la conversione cambia il tipo e la cella ha già una sorgente tipizzata viva, errore di
+  incompatibilità col nome di quella sorgente. Funzione nuova `bind_ref_coerce` in vm/gen_ref, aggancio a saldo.
+- **Impatti**: tutti i legami su un passo di proprietà (`=&`, `foreach (… as &$o->p)`, `[&$o->p] = …`, nome dinamico).
+  Fuori perimetro: scrittura semplice su cella condivisa (prossima), statica come bersaglio del legame.
+- **Esito cura 112** (pin G106 `b56dfc3e305d6a88`): matrice 27 forme, 14 → 27 uguali all'oracle; la matrice della 111 sale da
+  26 a 31 su 36. I diagnostici della conversione tentata (Deprecated) si scaricano alla riga del legame prima
+  dell'errore. Cancello di prova G105 → candidato: 0 morsi, 187.055 → 187.112. Batteria 138 gruppi.

@@ -28,6 +28,35 @@ impl<'m> Vm<'m> {
         })
     }
 
+    /// The value a reference takes when it is bound to the typed property `name` of `owner`
+    /// (zend_verify_prop_assignable_by_ref): a conversion is accepted, the strict widening of an int included, unless
+    /// another typed property already holds the reference — its value cannot change type under that one.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn bind_ref_coerce(&mut self, cid: ClassId, name: &[u8], cur: Zval, cell: &Rc<RefCell<Zval>>, owner: &Rc<RefCell<Object>>) -> Result<Zval, PhpError> {
+        let v = match self.coerce_typed_prop_write(cid, name, cur.clone()) {
+            Ok(v) => v,
+            Err(e) => match self.widen_stash.take() { Some(v) => v, None => return Err(e) },
+        };
+        if std::mem::discriminant(&v) == std::mem::discriminant(&cur) {
+            return Ok(v);
+        }
+        let ptr = Rc::as_ptr(cell);
+        let held = self.typed_refs.iter().find(|t| {
+            std::ptr::eq(t.cell.as_ptr(), ptr) && (t.stat || t.obj.strong_count() > 1) && !(std::ptr::eq(t.obj.as_ptr(), Rc::as_ptr(owner)) && *t.prop == *name)
+        });
+        let Some(t) = held else { return Ok(v) };
+        let of = if matches!(&t.hint.kind, HintKind::Union(m) if m.is_empty()) { "mixed".to_string() } else { t.hint.display_name() };
+        let (decl, hint) = oop::prop_type_decl(&self.classes, cid, name).expect("a conversion implies a declared type");
+        let (of, msg_from, msg_prop) = (of, String::from_utf8_lossy(&t.class_name).into_owned(), String::from_utf8_lossy(&t.prop).into_owned());
+        self.flush_now(self.frames.len() - 1)?; // the diagnostics of the conversion attempted come first, at this line
+        Err(PhpError::TypeError(format!(
+            "Reference with value of type {} held by property {}::${} of type {of} is not compatible with property {}::${} of type {}",
+            cur.value_name_for_error(), msg_from, msg_prop,
+            String::from_utf8_lossy(&self.classes[decl].name), String::from_utf8_lossy(name), hint.display_name(),
+        )))
+    }
+
     /// The typed properties that hold `cell` without being enrolled (bound by unserialize's `R:`, or `mixed` ones bound
     /// directly): the siblings of the enrolled sources in their objects. They judge a write through the cell too.
     #[cold]

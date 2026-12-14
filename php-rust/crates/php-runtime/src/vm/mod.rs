@@ -13104,7 +13104,7 @@ impl<'m> Vm<'m> {
         let cid = o.borrow().class_id as usize;
         if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &name) {
             let cur = cell.borrow().clone();
-            let coerced = self.coerce_typed_prop_write(cid, &name, cur)?;
+            let coerced = self.bind_ref_coerce(cid, &name, cur, cell, &o)?; // (vm/gen_ref)
             *cell.borrow_mut() = coerced;
             self.register_typed_ref(cell, &o, decl, &name, hint);
         }
