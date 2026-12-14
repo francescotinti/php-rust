@@ -7575,7 +7575,7 @@ impl<'m> super::Vm<'m> {
                         self.register_prop_typed_ref(base, top, &name, &cell);
                     }
                 }
-                _ => {}
+                _ => self.register_path_typed_ref(base, top, &steps, &cell),
             }
             Ok(cell)
     }

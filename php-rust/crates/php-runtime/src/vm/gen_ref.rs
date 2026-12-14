@@ -57,6 +57,67 @@ impl<'m> Vm<'m> {
         )))
     }
 
+    /// The object a property path of several steps ends in, and the name of its last step: `$a->o->i` gives the object
+    /// held by `$a->o` and `i`. Only intermediate steps that are properties with a static name are followed.
+    fn path_owner(&self, root: Option<Zval>, steps: &[FieldStep], cur: Option<ClassId>) -> Option<(Rc<RefCell<Object>>, Box<[u8]>)> {
+        let (last, mid) = steps.split_last()?;
+        let FieldStep::Prop(name) = last else { return None };
+        if mid.is_empty() {
+            return None;
+        }
+        let mut v = self.proxy_view(root?);
+        for s in mid {
+            let FieldStep::Prop(n) = s else { return None };
+            let o = deref_object(&v)?;
+            let cid = o.borrow().class_id as usize;
+            let next = match resolve_prop_access(&self.classes, cid, n, cur) {
+                PropAccess::Slot { key, .. } => o.borrow().props.get(key).map(|z| z.deref_clone()),
+                PropAccess::Dynamic => o.borrow().props.get(&n[..]).map(|z| z.deref_clone()),
+                PropAccess::Denied { .. } => None,
+            };
+            v = self.proxy_view(next?);
+        }
+        Some((deref_object(&v)?, name.clone()))
+    }
+
+    /// `register_prop_typed_ref` for a path of several steps (cure 115): the reference just handed out to
+    /// `$a->o->i` is held to the type of `i`.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn register_path_typed_ref(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], cell: &Rc<RefCell<Zval>>) {
+        if steps.len() < 2 {
+            return;
+        }
+        let root = match base {
+            FieldBase::Local(s) => self.frames[top].slots.get(s as usize).map(|v| v.deref_clone()),
+            FieldBase::Global(s) => self.frames[0].slots.get(s as usize).map(|v| v.deref_clone()),
+            FieldBase::Superglobal(i) => self.superglobals.get(i as usize).map(|v| v.deref_clone()),
+            FieldBase::This => self.frames[top].this.as_ref().map(|v| v.deref_clone()),
+        };
+        let Some((o, name)) = self.path_owner(root, steps, self.frames[top].class) else { return };
+        let cid = o.borrow().class_id as usize;
+        if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &name) {
+            self.register_typed_ref(cell, &o, decl, &name, hint);
+        }
+    }
+
+    /// `bind_ref_typed_check` for a path of several steps (cure 115): `$a->o->i = &$x` converts or refuses the value of
+    /// the reference by the type of `i`, and holds the reference to it.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn bind_path_typed(&mut self, target: Option<&Zval>, steps: &[FieldStep], cell: &Rc<RefCell<Zval>>) -> Result<(), PhpError> {
+        let cur_class = self.frames.last().and_then(|f| f.class);
+        let Some((o, name)) = self.path_owner(target.cloned(), steps, cur_class) else { return Ok(()) };
+        let cid = o.borrow().class_id as usize;
+        if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &name) {
+            let cur = cell.borrow().clone();
+            let coerced = self.bind_ref_coerce(cid, &name, cur, cell, &o)?;
+            *cell.borrow_mut() = coerced;
+            self.register_typed_ref(cell, &o, decl, &name, hint);
+        }
+        Ok(())
+    }
+
     /// Whether the strict widening of an int written to a property whose slot is the reference `cell` stays refused: no
     /// holder is enrolled, or the enrolled sources do not agree on an int. The same write site serves `$o->p = v`
     /// (Zend converts by the property, then the sources judge the float) and `$o->p += v` (the sources judge the int):

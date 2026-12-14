@@ -2353,3 +2353,25 @@ Preesistente su ogni pin.
 - **Cancello finale cura 114**: G107 → G108 0 morsi; corpus 3.495 pass (+2: `typed_properties_079`, `102`); commit
   `13a8e2d1`. Coda: resta quella dello «Stato al 14/12 ore 11», dal punto (2), più «Cannot increment a reference
   held by property … past its maximal value» e `typed_properties_107`.
+
+### Cura 115 — riferimenti a proprietà tipizzate su percorsi a più passi (mappa, 14/12)
+- **Forma**: `$r = &$a->o->i; $r = "abc";` con `int $i`: oracle «Cannot assign string to reference held by property
+  B::$i of type int», noi scriviamo la stringa nella proprietà `int`. Lo stesso per il legame `$a->o->i = &$x`
+  (nessuna conversione né rifiuto al legame). Matrice: 16 forme, 3 uguali all'oracle.
+- **Radice**: `bind_ref_typed_check` e l'iscrizione dopo `MakeRef` trattano solo il percorso a UN passo di proprietà;
+  con due o più passi la cella non viene iscritta nel registro dei riferimenti tipizzati.
+- **Intervento**: `path_owner` (vm/gen_ref) risale i passi intermedi di proprietà a nome statico fino all'oggetto
+  che possiede l'ultimo passo; da lì valgono le stesse regole del passo unico (conversione al legame della cura
+  112, iscrizione). Due agganci a saldo di righe (`_ => {}` dopo `MakeRef`, il ritorno anticipato del legame).
+- **Impatti**: ogni `=&`, `foreach … as &`, argomento per riferimento, `static`/`global` su un percorso `->a->b`. Il
+  rifiuto prudente della cura 113 si ritira da solo dove ora le sorgenti sono iscritte e concordano.
+- **Fuori perimetro**: passi intermedi a indice o a nome dinamico (`$a->arr[0]->i`), in coda.
+- **Esito cura 115** (pin G109 `354897e58f65e2a3`): matrice 16 forme, 3 → 13 uguali. Cancello di prova G108 → candidato: 0
+  morsi. Batteria 141 gruppi. **Radice vecchia scoperta, in coda**: `$a->o->m = 9` quando lo slot `m` è un
+  riferimento SOSTITUISCE il riferimento invece di scriverci attraverso (uguale sul pin G108): `both2` e la forma
+  stretta `strictW` dipendono da quella. In coda anche il passo intermedio a indice (`arrMid`).
+- **Cura 115 in sospeso (14/12 ore 15:10)**: corpus G108 → G109 3.496 pass (+1 `typed_properties_055`), 0 pass→fail;
+  il cancello finale G108 → G109 è stato FERMATO al 4 % su richiesta di quiete (utente in conferenza, disco interno
+  a 149 MB liberi, swap 7,7 GB). Albero con la cura 115 NON committata; pin G109 `354897e58f65e2a3` in
+  `/private/tmp`; da rifare: `gates109.sh` (cancello sonde + fin83) e poi `commit90.sh` col messaggio già pronto.
+  Pin di lavoro G80–G106 cancellati (restano G107–G109).

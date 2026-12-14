@@ -13088,7 +13088,7 @@ impl<'m> Vm<'m> {
         cell: &Rc<RefCell<Zval>>,
     ) -> Result<(), PhpError> {
         if steps.len() != 1 {
-            return Ok(());
+            return self.bind_path_typed(target, steps, cell); // (vm/gen_ref)
         }
         let name: Box<[u8]> = match &steps[0] {
             FieldStep::Prop(n) => n.clone(),
