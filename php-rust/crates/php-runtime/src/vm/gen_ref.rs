@@ -23,8 +23,8 @@ impl<'m> Vm<'m> {
         let ptr = Rc::as_ptr(cell);
         self.typed_refs.iter().any(|t| {
             std::ptr::eq(t.cell.as_ptr(), ptr)
-                && t.obj.strong_count() > 1
-                && t.obj.upgrade().is_some_and(|o| o.try_borrow().is_ok_and(|o| o.props.iter().any(|(_, v)| matches!(v, Zval::Ref(c) if std::ptr::eq(Rc::as_ptr(c), ptr)))))
+                && (t.stat || t.obj.strong_count() > 1
+                && t.obj.upgrade().is_some_and(|o| o.try_borrow().is_ok_and(|o| o.props.iter().any(|(_, v)| matches!(v, Zval::Ref(c) if std::ptr::eq(Rc::as_ptr(c), ptr))))))
         })
     }
 

@@ -3,6 +3,8 @@ use super::*;
 
 #[path = "static_silent.rs"]
 mod static_silent;
+#[path = "static_ref_arg.rs"]
+mod static_ref_arg;
 
 /// The static-property NAME for the rmw/read wrappers: a compile-time literal
 /// (`self::$arr[k]`) or an expression resolved at run time

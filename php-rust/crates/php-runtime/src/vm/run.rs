@@ -4587,7 +4587,7 @@ impl<'m> super::Vm<'m> {
                                 cell: t.cell.clone(),
                                 obj: Rc::downgrade(&clone_rc),
                                 class_name: t.class_name.clone(),
-                                prop: t.prop.clone(),
+                                prop: t.prop.clone(), stat: false,
                                 hint: t.hint.clone(),
                             })
                             .collect();

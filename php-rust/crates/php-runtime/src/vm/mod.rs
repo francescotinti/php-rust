@@ -2898,7 +2898,7 @@ struct TypedRefSource {
     obj: std::rc::Weak<RefCell<Object>>,
     /// Declaring class name, for the error wording (`C::$p`).
     class_name: Box<[u8]>,
-    prop: Box<[u8]>,
+    prop: Box<[u8]>, stat: bool, // (a static has no owning object and never dies: `vm/static_uninit`)
     hint: TypeHint,
 }
 
@@ -14469,7 +14469,7 @@ impl<'m> Vm<'m> {
             cell: Rc::downgrade(cell),
             obj: Rc::downgrade(owner),
             class_name: self.classes[decl].name.clone(),
-            prop: prop.into(),
+            prop: prop.into(), stat: false,
             hint,
         });
     }
@@ -14501,21 +14501,21 @@ impl<'m> Vm<'m> {
         // dead-pending-sweep (`typed_properties_094`). A cell aliased by
         // SEVERAL typed properties (`$o->b =& $o->a`) must satisfy every
         // source (typed_properties_002).
-        let sources: Vec<(TypeHint, Box<[u8]>, Box<[u8]>)> = self
+        let sources: Vec<(TypeHint, Box<[u8]>, Box<[u8]>, bool)> = self
             .typed_refs
             .iter()
             .filter(|t| {
                 t.cell.strong_count() > 0
                     && std::ptr::eq(t.cell.as_ptr(), ptr)
-                    && t.obj.strong_count() > 1 && !matches!(&t.hint.kind, HintKind::Union(m) if m.is_empty())
+                    && (t.stat || t.obj.strong_count() > 1) && !matches!(&t.hint.kind, HintKind::Union(m) if m.is_empty())
             })
-            .map(|t| (t.hint.clone(), t.class_name.clone(), t.prop.clone()))
+            .map(|t| (t.hint.clone(), t.class_name.clone(), t.prop.clone(), t.stat))
             .collect();
         let (orig, mut v, mut first) = (v.clone(), v, None::<String>);
-        for (hint, cls, prop) in sources {
+        for (hint, cls, prop, stat) in sources {
             // Every source judges the ORIGINAL value (Zend names its type); the conversions must agree, the first one's is the outcome.
             let at = format!("property {}::${} of type {}", String::from_utf8_lossy(&cls), String::from_utf8_lossy(&prop), hint.display_name());
-            match calls::undo_ref_widen(&hint, strict, matches!(orig, Zval::Long(_)), self.coerce_or_check_hint(orig.clone(), &hint, strict)) {
+            match calls::undo_ref_widen(&hint, strict && !stat, matches!(orig, Zval::Long(_)), self.coerce_or_check_hint(orig.clone(), &hint, strict)) { // (a static widens, as in Zend)
                 Err(given) => return Err(PhpError::TypeError(format!("Cannot assign {given} to reference held by {at}"))),
                 Ok(c) => match &first {
                     None => { first = Some(at); v = c; }

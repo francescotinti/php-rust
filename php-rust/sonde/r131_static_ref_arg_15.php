@@ -1,0 +1,2 @@
+<?php
+class A { public static $u = 1; public static array $a = [3,1]; public static ?int $n = null; static function m(&$v) { $v = 7; } } function r(&$v) { $v = 9; } function ra(array &$v) { $v[] = 1; } function t($f) { try { $f(); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } function rec(&$v, $n) { if ($n) { $v++; rec($v, $n - 1); } } rec(A::$u, 3); var_dump(A::$u);

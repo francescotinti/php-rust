@@ -2172,3 +2172,40 @@ Preesistente su ogni pin.
 - **Radici NUOVE scoperte dalla matrice** (in coda): `C::$p = &$v` e `[C::$a, C::$b] = …` non compilano
   («unsupported construct (assignment target)»); `C::$$n += 1` non compila; una statica passata per riferimento a
   una funzione utente dà «could not be passed by reference»; `return C::$p` in funzione `&` dà un Notice.
+- **Esito cura 108** (14/12, `53f10ede`, pin G102 `776fd0f60642f177`): matrice 86 forme, 35 → 68 uguali all'oracle, nessuna
+  «era giusta, ora sbagliata»; batteria 134 gruppi (68 denti nuovi, sonde r130); corpus Zend 3.481 pass (+1
+  `type_declarations/typed_properties_080`), 0 pass→fail; cancello sonde G101→G102 0 morsi (186.176 → 186.216 righe uguali).
+  In più rispetto alla mappa: tre modi dell'involucro (0 lettura, 1 scrittura, 2 riferimento), `??=` su statica nuda
+  (due siti in `compile/expr.rs`), bit `typed` in HIR per `mixed`; le RW per elemento ora lanciano come in Zend.
+- **Prossima radice scelta**: statica passata per riferimento a una funzione utente (`f(C::$p)` con `function f(&$v)`
+  dà «could not be passed by reference» anche su statica inizializzata).
+
+### Cura 109 — statica passata per riferimento a una funzione utente (14/12, mappa scritta PRIMA dell'intervento)
+- **Zend**: `f(C::$p)` con parametro `&$v` e callee noto in compilazione emette FETCH_STATIC_PROP_W + SEND_REF: il
+  parametro è un alias della statica (o del suo elemento, `f(C::$a[k])`).
+- **phpr prima** (difetto vecchio, uguale su s192): `push_call_args` conosce solo variabili e posti di campo; una
+  statica cade nel ramo «non è un posto» ⇒ Error «could not be passed by reference». Matrice 16 forme: 15 divergono.
+- **Progetto**: `compile/static_ref_arg.rs` (nuovo): statica nuda con classe nota ⇒ `Op::StaticPropRef` (la cella
+  stessa); con passi, classe a run-time o nome dinamico ⇒ involucro leggi-modifica-scrivi con `MakeRef` sul
+  temporaneo (lo stesso schema di `return_ref_static_prop`), modo 2 se nuda e 1 se per elemento (cura 108).
+- **Aggancio**: una riga in `push_call_args` (`compile/expr.rs`, a saldo), prima del ramo dei posti di campo.
+- **Impatti**: `push_call_args` serve le chiamate a callee risolto in compilazione (funzioni, metodi statici,
+  costruttori); il ramo nuovo scatta solo dove oggi c'è un Error, quindi nessuna forma che oggi passa cambia strada.
+- **Fuori da questa cura (in coda)**: callee NON noto in compilazione (closure, `$o->m()`, `$fn()`, argomenti con
+  nome): oggi passa per valore in silenzio; chiede il FETCH_STATIC_PROP_FUNC_ARG di Zend (riferimento deciso a
+  run-time, senza toccare una statica non inizializzata). `[&C::$p]` in un letterale d'array non compila.
+  «Cannot assign … to reference held by property» (riferimento tenuto da statica tipizzata) resta in coda.
+- **Esito cura 109** (14/12): matrice 40 forme, 1 → 32 uguali all'oracle, nessuna «era giusta, ora sbagliata». Il
+  riferimento viaggia SEMPRE legato a un temporaneo e spedito con `PushRef` (una `Zval::Ref` nuda non fa alias nel
+  pacchetto variadico; e il legame lascia un valore sullo stack, che sotto `new` spostava `$this`: trovato dalla
+  matrice larga). Restano fuori, in coda: statica nuda di classe nota solo a run-time o con nome dinamico (manca un
+  `StaticPropRef` dinamico: anche `$r = &$c::$p` oggi NON fa alias), callee non noto in compilazione, `[&C::$p]`.
+- **Cura 109, secondo giro** (14/12 notte): il primo pin G103 ha preso 8 morsi «errore perso» al cancello sonde
+  (`v03/v04_places`): con la statica che ora passa per riferimento, un parametro `float &$x` che riceve una statica
+  tipizzata `int` deve rifiutare (Zend: il riferimento è tenuto al tipo della proprietà). È la radice «riferimento
+  tenuto da una statica tipizzata», già in coda, e DIPENDE da questa cura ⇒ curata nello stesso pin (regola del morso
+  su cura che migliora): `sp_ref` iscrive la cella nel registro dei riferimenti tipizzati (`TypedRefSource.stat`, senza
+  oggetto proprietario). Secondo giro: 4 morsi «errore nuovo» sull'allargamento stretto int→float attraverso il
+  riferimento (`float|string`): Zend allarga; per le statiche ora si allarga, per le proprietà d'ISTANZA il rifiuto
+  (`undo_ref_widen`) resta com'è — toglierlo apre altri 5 morsi (sorgenti condivise con `mixed`): radice a sé, in coda.
+  Terzo giro: 0 morsi, 186.235 → 186.698 righe uguali. Matrici: 54 forme, 46 uguali all'oracle.

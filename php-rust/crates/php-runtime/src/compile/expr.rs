@@ -1637,7 +1637,7 @@ impl<'a> super::FnCompiler<'a> {
                         // exporter's recursive by-ref descent) binds via `MakeRef`,
                         // exactly like a by-ref builtin argument. A true non-place
                         // (literal, call result) stays PHP's run-time Error.
-                        if let Some(place) = expr_field_place(a) {
+                        if self.static_ref_arg(a)? { continue; } if let Some(place) = expr_field_place(a) {
                             let (base, steps) = self.field_path(&place)?;
                             self.emit(Op::MakeRef { base, steps: steps.into() });
                             continue;

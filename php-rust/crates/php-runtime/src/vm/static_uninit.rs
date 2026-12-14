@@ -25,7 +25,26 @@ impl<'m> Vm<'m> {
         if !self.static_uninit.is_empty() {
             self.sp_uninit(target, name, top, true)?;
         }
+        if php85::ANY_STATIC_TYPED.load(std::sync::atomic::Ordering::Relaxed) {
+            self.sp_ref_typed(&cell, target, name, top)?;
+        }
         Ok(cell)
+    }
+
+    /// A reference to a typed static is held to its type from now on (Zend's typed-reference source): the cell
+    /// joins the registry of the typed references, with no owning object.
+    #[cold]
+    #[inline(never)]
+    fn sp_ref_typed(&mut self, cell: &Rc<RefCell<Zval>>, target: ClassTarget, name: &[u8], top: usize) -> Result<(), PhpError> {
+        let start = self.target_class_id(target, top)?;
+        let Some((decl, idx)) = find_static_prop(&self.classes, start, name) else { return Ok(()) };
+        let decl_cc = self.classes[decl];
+        let Some(hint) = &decl_cc.static_props[idx].hint else { return Ok(()) };
+        let ptr = Rc::as_ptr(cell);
+        if !self.typed_refs.iter().any(|t| t.stat && std::ptr::eq(t.cell.as_ptr(), ptr)) {
+            self.typed_refs.push(TypedRefSource { cell: Rc::downgrade(cell), obj: std::rc::Weak::new(), class_name: decl_cc.name.clone(), prop: name.into(), stat: true, hint: hint.clone() });
+        }
+        Ok(())
     }
 
     #[cold]
