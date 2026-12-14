@@ -2350,3 +2350,6 @@ Preesistente su ogni pin.
   stesso pin un difetto della cura 109 che questa radice scopre: la seconda statica legata a una cella già tenuta
   non veniva iscritta (deduplica sulla sola cella). Cancello di prova G107 → candidato: 0 morsi. Batteria 140
   gruppi. Resta `statInc` («Cannot increment a reference held by property … past its maximal value»), in coda.
+- **Cancello finale cura 114**: G107 → G108 0 morsi; corpus 3.495 pass (+2: `typed_properties_079`, `102`); commit
+  `13a8e2d1`. Coda: resta quella dello «Stato al 14/12 ore 11», dal punto (2), più «Cannot increment a reference
+  held by property … past its maximal value» e `typed_properties_107`.
