@@ -2417,3 +2417,18 @@ Preesistente su ogni pin.
   in chi include non dà «Warning: Undefined variable» (la cella condivisa indefinita si legge come NULL in silenzio).
   Da (b) dipendono `unset/unset_cv03` e `unset_cv04` del corpus.
 - **Esito cura 117** (pin G111 `9f5d56d5410611a6`): cancello di prova G110 → candidato 0 morsi; batteria 143 gruppi (21 denti).
+- **Cancello finale cura 117**: G110 → G111 0 morsi; corpus 3.496 pass (invariato), 0 pass→fail; commit `4634be05`.
+
+### Cura 118 — un include dentro un include vede le variabili della funzione (mappa, 14/12)
+- **Forma**: `function f() { $x = 1; include "a.inc"; var_dump($x, $n); }`, `a.inc` include `b.inc`, `b.inc` fa
+  `var_dump($x); $x = 5; $n = 6;`: oracle `int(1) int(5) int(6)`, noi `NULL`, poi «Undefined variable $n» e `int(1)`.
+  Lo stesso con `eval` dentro un include, `eval` dentro `eval`, metodi, chiusure, parametri, `static`. Difetto vecchio.
+  Matrice: 15 forme, 2 uguali.
+- **Radice**: il ponte di `run_linked` cerca ogni nome dell'unità SOLO nel frame che la include. Se quello è a sua volta
+  un'unità che non nomina la variabile, il nome non si trova e nasce una cella «fresca», scollegata dalla funzione; a
+  fine corsa viene pubblicata nel frame di mezzo, che muore subito dopo.
+- **Intervento**: `bridge_up` (vm/unset_bridge, file non al cap) risale la catena di chi include fino al frame della
+  funzione cercando il nome negli slot e nelle variabili create per nome; solo se nessuno ce l'ha nasce la cella
+  fresca, pubblicata nel frame in cima alla catena (`bridge_root`). Due agganci a saldo di righe in `run_linked`.
+- **Impatti**: ogni include/require/eval annidato dentro una funzione, un metodo o una chiusura. A scope globale non
+  cambia nulla (la catena finisce al frame 0, già gestita per indice e per nome).
