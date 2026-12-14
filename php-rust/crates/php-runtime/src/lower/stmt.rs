@@ -177,6 +177,10 @@ impl<'f> Lowerer<'f> {
             Statement::Unset(node) => {
                 let mut places = Vec::new();
                 for v in node.values.iter() {
+                    if matches!(v, Expression::Access(mago_syntax::ast::Access::StaticProperty(_))) {
+                        // "Attempt to unset static property" is not modelled: refused, as before the bare place existed.
+                        return Err(LowerError::Unsupported { what: "assignment target", line });
+                    }
                     places.push(self.lower_place(v, line)?);
                 }
                 StmtKind::Unset(places)

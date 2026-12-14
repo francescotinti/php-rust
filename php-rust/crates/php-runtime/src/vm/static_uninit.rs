@@ -108,4 +108,29 @@ impl<'m> Vm<'m> {
         self.sp_uninit(ClassTarget::Class(decl), name.as_bytes(), top, true)?;
         Ok(Zval::Bool(false))
     }
+
+    /// The hidden __sp_bind(class, name, slot) (`C::$p = &source`): the reference held by the local `slot` of the
+    /// calling frame becomes the storage of the property. The value must fit the type of the property (it is
+    /// converted in place, as Zend does), and the references to the old storage are no longer held to it.
+    pub(in crate::vm) fn ho_sp_bind(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
+        let (Some(class), Some(name), Some(Zval::Long(slot))) = (args.first(), args.get(1), args.get(2)) else { return Ok(Zval::Null) };
+        let start = self.resolve_dynamic_class(class)?;
+        let name = convert::to_zstr_cast(name, &mut self.diags);
+        let Some((decl, _)) = find_static_prop(&self.classes, start, name.as_bytes()) else { return Ok(Zval::Null) };
+        let top = self.frames.len() - 1;
+        let Some(Zval::Ref(cell)) = self.frames[top].slots.get(*slot as usize).cloned() else { return Ok(Zval::Null) };
+        let value = cell.borrow().clone();
+        let value = self.static_typed(ClassTarget::Class(decl), name.as_bytes(), top, value)?;
+        *cell.borrow_mut() = value;
+        let key = (decl, name.as_bytes().to_vec());
+        self.static_uninit.remove(&key);
+        if let Some(old) = self.static_props.insert(key, Rc::clone(&cell)) {
+            let ptr = Rc::as_ptr(&old);
+            self.typed_refs.retain(|t| !(t.stat && std::ptr::eq(t.cell.as_ptr(), ptr)));
+        }
+        if php85::ANY_STATIC_TYPED.load(std::sync::atomic::Ordering::Relaxed) {
+            self.sp_ref_typed(&cell, ClassTarget::Class(decl), name.as_bytes(), top)?;
+        }
+        Ok(Zval::Null)
+    }
 }

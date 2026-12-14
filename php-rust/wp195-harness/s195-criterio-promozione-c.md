@@ -2209,3 +2209,35 @@ Preesistente su ogni pin.
   riferimento (`float|string`): Zend allarga; per le statiche ora si allarga, per le proprietà d'ISTANZA il rifiuto
   (`undo_ref_widen`) resta com'è — toglierlo apre altri 5 morsi (sorgenti condivise con `mixed`): radice a sé, in coda.
   Terzo giro: 0 morsi, 186.235 → 186.698 righe uguali. Matrici: 54 forme, 46 uguali all'oracle.
+
+### Cura 110 — statica nuda come BERSAGLIO di `=&`, destrutturazione e `foreach` (mappa, 14/12)
+- **Forma**: `C::$p = &$v`, `[C::$a, C::$b] = …`, `foreach (… as C::$p)` non compilano («unsupported construct
+  (assignment target)»): matrice di 17 forme, 0 uguali all'oracle.
+- **Radice**: `lower_place` (lower/expr) non ha il braccio per `Access::StaticProperty` nudo; il posto con passi
+  (`C::$a[k]`) esiste già e il compilatore (`assign_place`, `assign_ref`) tratta `PlaceBase::StaticProp` con
+  qualunque numero di passi attraverso `static_prop_rmw`.
+- **Intervento**: un braccio in `lower_place` (nome letterale → `StaticProp`, dinamico → `StaticPropDyn`); in
+  `assign_place`/`assign_ref` il bersaglio a passi vuoti è una SCRITTURA ⇒ modo 1 (non legge la statica tipizzata
+  non inizializzata).
+- **Impatti**: i chiamanti di `lower_place` che ora ricevono un posto dove prima c'era l'errore: `return C::$p` in
+  funzione `&`, sorgente di `[&$x] = C::$a` (`.ok()`), `unset(C::$p)`, incdec; l'assegnazione semplice e le forme
+  composte hanno già il loro instradamento a monte. Sonde di non regressione per ciascuno nella matrice.
+- **Fuori perimetro**: classe a run-time con nome dinamico per riferimento (in coda).
+- **Esito cura 110** (pin G104 `c6ebf8dde5d28efc`): matrice 30 forme, 0 → 28 uguali all'oracle (17 di perimetro tutte uguali);
+  le matrici della 109 invariate (8/24/14). Il legame per riferimento passa da una funzione nascosta `__sp_bind`
+  che installa la cella della sorgente come deposito della statica (il tipo è verificato e convertito prima; i
+  riferimenti al deposito vecchio non sono più tenuti al tipo). La scrittura a passi vuoti sul temporaneo è un
+  braccio in `assign_place`. `unset(C::$p)` resta rifiutato in compilazione come prima (in coda: «Attempt to unset
+  static property»); `return C::$p` in funzione `&` dà ancora il Notice (in coda). Batteria 136 gruppi.
+- **Corpus cura 110**: 3481 → 3491 pass, 0 pass→fail; **8 skip→fail** (sul pin G103 non compilavano, «unsupported
+  construct (assignment target)»; la CI li conterà fra gli «extra»): asymmetric_visibility/static_props, gh10168/assign_prop_ref_with_prop_ref, gh10168/assign_static_prop_ref, gh10168/assign_static_untyped_prop_ref, gh10168/assign_untyped_prop_ref_with_prop_ref, type_declarations/typed_properties_079, type_declarations/typed_properties_102, type_declarations/typed_properties_107.
+  Radici scoperte, in coda in ordine di dipendenza: (a) scrittura diretta su una statica la cui cella è tenuta da
+  un'altra proprietà tipizzata (`typed_properties_079/102/107`: «Cannot assign … to reference held by property»);
+  (b) ordine dei distruttori al riassegnamento per riferimento (`gh10168/*`); (c) `private(set)` statica per
+  riferimento da fuori ambito (`asymmetric_visibility/static_props`). Un primo pin (`8c5e1899…`) faceva compilare
+  anche `clone clone $b = new …` col risultato sbagliato: braccio ristretto alla sola statica, pin rifatto.
+- **Cancello sonde G103 → G104**: 1 morso «errore nuovo» su `w09_refs_strict.php`, file che sul pin G103 NON
+  compilava (errore di analisi alla riga 27) e ora gira: 17 righe su 25 diverse dall'oracle, tutte della radice
+  vecchia «allargamento stretto int→float attraverso un riferimento tenuto da una proprietà d'ISTANZA»
+  (`undo_ref_widen`), già in coda dalla cura 109. Regola della cura che fa compilare: il pin resta alla sola cura,
+  la radice è la PROSSIMA (cura 111). Righe uguali all'oracle: 186.746 → 186.852.

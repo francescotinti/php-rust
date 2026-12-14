@@ -33,4 +33,26 @@ impl<'a> super::super::FnCompiler<'a> {
         self.free_temp();
         Ok(true)
     }
+
+    /// `C::$p = &source` (S-195, cure 110): the property takes the reference of the source as its storage. The
+    /// source is bound to a temp, and the hidden __sp_bind, given the slot of that temp, installs its cell.
+    pub(in crate::compile) fn static_bind_ref(&mut self, class: &ClassRef, name: &SpName, source: &Place) -> R<()> {
+        let SpName::Lit(lit) = name else { return Err(CompileError::Unsupported("reference bind to a dynamic static property".into())) };
+        let target = if self.is_runtime_class(class) { None } else { Some(self.resolve_target(class)?.0) };
+        self.sp_get_w(class, target, name, None, 1)?; // the errors of the fetch for writing
+        self.emit(Op::Pop);
+        let bound = self.alloc_temp();
+        let tgt = Place { base: PlaceBase::Local(bound), steps: Vec::new() };
+        self.assign_ref(&tgt, source)?; // [value]
+        self.push_class_value(class)?;
+        let k = self.konst(Const::Str(php_types::PhpStr::new(lit.clone())));
+        self.emit(Op::PushConst(k));
+        let k = self.konst(Const::Int(bound as i64));
+        self.emit(Op::PushConst(k));
+        self.emit(Op::CallHostBuiltin { name: b"__sp_bind"[..].into(), argc: 3 });
+        self.emit(Op::Pop);
+        self.clear_temp_binding(bound);
+        self.free_temp();
+        Ok(())
+    }
 }

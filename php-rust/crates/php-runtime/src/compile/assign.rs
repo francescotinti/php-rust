@@ -353,7 +353,10 @@ impl<'a> super::FnCompiler<'a> {
         if let PlaceBase::StaticProp { class, name } = &target.base {
             let (class, name) = (class.clone(), SpName::Lit(name.clone()));
             let src = source.clone();
-            return self.static_prop_rmw(&class, &name, &target.steps, false, move |s, local| {
+            if target.steps.is_empty() {
+                return self.static_bind_ref(&class, &name, &src);
+            }
+            return self.static_prop_rmw_m(&class, &name, &target.steps, false, 1, move |s, local| {
                 s.assign_ref(local, &src)
             });
         }
@@ -483,7 +486,14 @@ impl<'a> super::FnCompiler<'a> {
             return done;
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
-            return self.static_prop_rmw(&class, &name, &place.steps, true, |s, p| {
+            return self.static_prop_rmw_m(&class, &name, &place.steps, true, 1, |s, p| {
+                if let (PlaceBase::Local(t), true) = (&p.base, p.steps.is_empty()) {
+                    // A bare static property (`[C::$p] = …`, `foreach (… as C::$p)`): the value lands on the temp.
+                    s.expr(rhs)?;
+                    s.emit(Op::Dup);
+                    s.emit(Op::StoreSlot(*t));
+                    return Ok(());
+                }
                 s.assign_place(p, rhs)
             });
         }

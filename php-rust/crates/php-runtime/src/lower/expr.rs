@@ -1643,6 +1643,8 @@ impl<'f> Lowerer<'f> {
                     steps: Vec::new(),
                 })
             }
+            // S-195: a bare `C::$p` as the target of `=&`, of a destructuring or of `foreach`.
+            Expression::Access(Access::StaticProperty(_)) => self.lower_test_place(lhs, line),
             _ => Err(LowerError::Unsupported {
                 what: "assignment target",
                 line,
