@@ -2435,3 +2435,15 @@ Preesistente su ogni pin.
 - **Esito cura 118** (pin G112 `39301b469b29b90c`): matrice 15 forme, 2 → 14 uguali; la forma annidata della 117 ora è uguale
   (22 su 25). Cancello di prova G111 → candidato 0 morsi. Batteria 144 gruppi (14 denti). **In coda**:
   `get_defined_vars`/`extract` dentro un'unità annidata non vedono i nomi che l'unità non nomina.
+- **Cancello finale cura 118**: G111 → G112 0 morsi; corpus 3.496 pass (invariato), 0 pass→fail; commit `25ab2dc4`.
+
+### Stato alla sosta del 14/12 sera (riavvio del Mac chiesto dall'utente)
+- Punta `25ab2dc4` (cure 97–118). Pin di lavoro G112 `39301b469b29b90c`, precedente G111 `9f5d56d5410611a6`.
+- **Il riavvio svuota `/private/tmp`**: copia durevole degli attrezzi in `/Volumes/Extreme Pro/Claude/s195-attrezzi/`
+  (`scratch/`: script `commit90.sh`, `sdq.sh`, `fin83.sh`, `gates*.sh`; `pin/`: G111, G112 e la cartella
+  `phpr-s195r` usata da fin83; `repl-helpers.js`: sorgente degli aiutanti del REPL e insieme dei falliti al G112).
+  Alla ripresa: rimettere i pin e `phpr-s195r` in `/private/tmp`, montare la bundle della target, modo sviluppatore.
+- **Coda, una radice per pin** (in ordine): (1) lettura di un nome sotto ponte mai definito senza «Undefined variable»
+  (sblocca `unset/unset_cv03`, `_cv04`); (2) `get_defined_vars`/`extract` in un'unità annidata; (3) nome introdotto
+  dall'unità e poi tolto con `unset`; (4) le voci dello «Stato al 14/12 ore 11» dal punto (2).
+- **Dovuto**: suddivisione PER CAUSA dei 245 «valore diverso» e dei 120 «uscita mancante» di `s195-famiglie-fallimenti.md`.
