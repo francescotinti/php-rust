@@ -2334,3 +2334,19 @@ Preesistente su ogni pin.
   a più passi; (3) marca dell'assegnazione composta su proprietà; (4) `$o->p++` su unione con stringa numerica;
   (5) scritture attraverso un elemento d'array o `foreach` che non consultano il registro; (6) `true`/`false` nel
   messaggio; poi i punti (5)–(10) dello stato del mattino.
+
+### Cura 114 — scrittura diretta su una statica la cui cella è tenuta da un'altra proprietà tipizzata (mappa, 14/12)
+- **Forma**: `S::$p = &S::$ip; S::$p = "x";` con `static int $ip`: oracle «Cannot assign string to reference held by
+  property S::$ip of type int», noi scriviamo la stringa in tutte e due. Tre forme della matrice 113 più i test
+  `typed_properties_079/102/107` (skip→fail dalla cura 110).
+- **Radice**: le scritture sulle statiche (`static_typed`: assegnazione, composte, incrementi) convertono col tipo
+  della statica scritta e poi scrivono nella cella senza far giudicare le sorgenti che la tengono.
+- **Intervento**: dopo la conversione, `typed_ref_assign` sulla cella della statica quando il registro non è vuoto
+  (funzione nuova in vm/static_typed, niente agganci nei file al cap). `__sp_bind` usa la sola conversione: la cella
+  che giudica è quella nuova, non quella che sta per essere sostituita.
+- **Impatti**: ogni scrittura su statica con almeno una statica tipizzata nel programma e un riferimento tipizzato
+  vivo; costo: una ricerca nella mappa solo in quel caso (ramo freddo già esistente).
+- **Esito cura 114** (pin G108 `fdeaf839780a1c4b`): matrice delle statiche 10 forme, 6 → 9 uguali. Trovato e corretto nello
+  stesso pin un difetto della cura 109 che questa radice scopre: la seconda statica legata a una cella già tenuta
+  non veniva iscritta (deduplica sulla sola cella). Cancello di prova G107 → candidato: 0 morsi. Batteria 140
+  gruppi. Resta `statInc` («Cannot increment a reference held by property … past its maximal value»), in coda.

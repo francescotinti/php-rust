@@ -16,9 +16,25 @@ impl<'m> Vm<'m> {
         self.static_typed_write(target, name, top, value)
     }
 
+    /// The conversion by the declared type, then the judgement of the typed references that hold the cell of the
+    /// static (cure 114): a write to `S::$p` is refused when another typed property, bound to the same cell, cannot
+    /// take the value ("Cannot assign string to reference held by property S::$ip of type int").
     #[cold]
     #[inline(never)]
     fn static_typed_write(&mut self, target: ClassTarget, name: &[u8], top: usize, value: Zval) -> Result<Zval, PhpError> {
+        let v = self.static_typed_raw(target, name, top, value)?;
+        if self.typed_refs.is_empty() {
+            return Ok(v);
+        }
+        let start = self.target_class_id(target, top)?;
+        let Some((decl, _)) = find_static_prop(&self.classes, start, name) else { return Ok(v) };
+        let Some(cell) = self.static_props.get(&(decl, name.to_vec())).cloned() else { return Ok(v) };
+        let strict = self.frames[top].module.strict;
+        self.typed_ref_assign(&cell, v, strict)
+    }
+
+    /// The conversion alone (`__sp_bind`: the cell that judges is the new one, not the one being replaced).
+    pub(in crate::vm) fn static_typed_raw(&mut self, target: ClassTarget, name: &[u8], top: usize, value: Zval) -> Result<Zval, PhpError> {
         let start = self.target_class_id(target, top)?;
         let Some((decl, idx)) = find_static_prop(&self.classes, start, name) else { return Ok(value) };
         let decl_cc = self.classes[decl];

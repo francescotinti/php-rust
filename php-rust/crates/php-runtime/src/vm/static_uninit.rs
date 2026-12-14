@@ -41,7 +41,7 @@ impl<'m> Vm<'m> {
         let decl_cc = self.classes[decl];
         let Some(hint) = &decl_cc.static_props[idx].hint else { return Ok(()) };
         let ptr = Rc::as_ptr(cell);
-        if !self.typed_refs.iter().any(|t| t.stat && std::ptr::eq(t.cell.as_ptr(), ptr)) {
+        if !self.typed_refs.iter().any(|t| t.stat && std::ptr::eq(t.cell.as_ptr(), ptr) && *t.prop == *name && t.class_name == decl_cc.name) {
             self.typed_refs.push(TypedRefSource { cell: Rc::downgrade(cell), obj: std::rc::Weak::new(), class_name: decl_cc.name.clone(), prop: name.into(), stat: true, hint: hint.clone() });
         }
         Ok(())
@@ -120,7 +120,7 @@ impl<'m> Vm<'m> {
         let top = self.frames.len() - 1;
         let Some(Zval::Ref(cell)) = self.frames[top].slots.get(*slot as usize).cloned() else { return Ok(Zval::Null) };
         let value = cell.borrow().clone();
-        let value = self.static_typed(ClassTarget::Class(decl), name.as_bytes(), top, value)?;
+        let value = self.static_typed_raw(ClassTarget::Class(decl), name.as_bytes(), top, value)?;
         *cell.borrow_mut() = value;
         let key = (decl, name.as_bytes().to_vec());
         self.static_uninit.remove(&key);
