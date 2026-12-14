@@ -2375,3 +2375,19 @@ Preesistente su ogni pin.
   a 149 MB liberi, swap 7,7 GB). Albero con la cura 115 NON committata; pin G109 `354897e58f65e2a3` in
   `/private/tmp`; da rifare: `gates109.sh` (cancello sonde + fin83) e poi `commit90.sh` col messaggio già pronto.
   Pin di lavoro G80–G106 cancellati (restano G107–G109).
+- **Cancello finale cura 115** (rilanciato alle 16:42 dopo la pausa): G108 → G109 0 morsi; commit `822d73f4`; stato e
+  revisione dei CLAUDE.md in `1e204e25` (note di misura spostate in `.claude/rules/misura.md`).
+
+### Cura 116 — la scrittura su un percorso a più passi attraversa il riferimento (mappa, 14/12)
+- **Forma**: `$r = &$a->o->u; $a->o->u = 9; var_dump($r);` con `public $u` dichiarata senza tipo: oracle `int(9)`, noi
+  `int(0)` (il riferimento viene SOSTITUITO dal valore, l'alias si spezza in silenzio). Uguale sul pin promosso:
+  difetto vecchio. Matrice: 18 forme, 8 uguali (passano già le proprietà tipizzate e quelle dinamiche).
+- **Radice**: `field_write_prop_step` (vm/arrays), foglia su slot dichiarato accessibile: `props.replace(key, value)`
+  senza guardare se lo slot è un `Ref`. Le tipizzate non passano di lì (rinviano alla VM con `MagicSet`).
+- **Intervento**: se la foglia non è un legame (`!rebind`) e lo slot contiene un `Ref`, rinviare alla VM come già
+  fanno le tipizzate: la scrittura segue la strada del passo unico (attraversa il riferimento, giudica le sorgenti
+  tipizzate che tengono la cella). Una condizione in più, a saldo di righe.
+- **Impatti**: `=`, `+=`, `++`, `[...] =` su `$a->b->c` e `$a->b[k]->c` quando `c` è un riferimento; nessun effetto
+  quando lo slot non è un riferimento (una lettura dello slot in più sulla foglia: costo da annotare per la fase 2).
+- **Esito cura 116** (pin G110 `c67c542a89ccf617`): matrice 18 forme, 8 → 18 uguali; la forma `arrMid` della 115 ora è uguale
+  (14 su 15). Cancello di prova G109 → candidato: 0 morsi (uguali 187.348 → 187.350). Batteria 142 gruppi.

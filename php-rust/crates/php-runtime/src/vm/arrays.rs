@@ -610,7 +610,7 @@ fn field_write_prop_step(
         && !is_enum
         && (!declared0
             || (!rebind && (fs.prop_hooked(cid, name) || fs.prop_typed(cid, name)))
-            || is_lazy)
+            || is_lazy || (!rebind && matches!(obj.props.get(key0.as_ref()), Some(Zval::Ref(_)))))
     {
         drop(obj);
         *aa = Some(AaOp::MagicSet(AaMagicSet {
