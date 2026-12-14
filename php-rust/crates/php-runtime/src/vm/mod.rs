@@ -7952,7 +7952,7 @@ impl<'m> Vm<'m> {
         }
         // Typed enforcement + through-ref sources, mirroring Op::PropSet (the
         // dynamic-name write path lands here; typed_properties_002).
-        let mut value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) || vm.prop_guarded_set(ocid, name))? }; // S-195
+        let mut value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| vm.prop_guarded_set(ocid, name) || matches!(o.borrow().props.get(&key), Some(Zval::Ref(c)) if vm.slot_ref_unjudged(c)))? }; // S-195
         if !self.typed_refs.is_empty() {
             let cell = match o.borrow().props.get(&key) {
                 Some(Zval::Ref(c)) => Some(Rc::clone(c)),

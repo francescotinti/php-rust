@@ -1175,12 +1175,13 @@ impl<'m> Vm<'m> {
                 && super::resolve_method_runtime(&self.classes, cid, if set { b"__set" } else { b"__get" }).is_some())
     }
 
-    /// S-195: on the error path of a plain `$o->p = v`, the write site (which knows the slot) takes the stashed float
-    /// back when the slot is NOT a reference cell: only then is the write "by copy" and the widening the oracle's.
+    /// S-195: on the error path of a plain `$o->p = v`, the write site takes the stashed float back unless it `refuses`
+    /// (a guarded set, or a reference cell whose holders cannot be trusted to judge: `slot_ref_unjudged`). A cell whose
+    /// enrolled sources agree on an int widens: they then judge the float (cure 113).
     #[cold]
     #[inline(never)]
-    pub(super) fn widened_for_plain_slot(&mut self, e: PhpError, shared: impl FnOnce(&Self) -> bool) -> Result<Zval, PhpError> {
-        match self.widen_stash.take() { Some(v) if !self.widen_off && !shared(self) => Ok(v), _ => Err(e) }
+    pub(super) fn widened_for_plain_slot(&mut self, e: PhpError, refuses: impl FnOnce(&mut Self) -> bool) -> Result<Zval, PhpError> {
+        match self.widen_stash.take() { Some(v) if !self.widen_off && !refuses(self) => Ok(v), _ => Err(e) }
     }
 
     /// Whether `[v, m]` names the `__invoke` of a closure value: every closure

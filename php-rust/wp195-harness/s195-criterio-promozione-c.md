@@ -2299,3 +2299,27 @@ Preesistente su ogni pin.
 - **Esito cura 112** (pin G106 `b56dfc3e305d6a88`): matrice 27 forme, 14 → 27 uguali all'oracle; la matrice della 111 sale da
   26 a 31 su 36. I diagnostici della conversione tentata (Deprecated) si scaricano alla riga del legame prima
   dell'errore. Cancello di prova G105 → candidato: 0 morsi, 187.055 → 187.112. Batteria 138 gruppi.
+- **Cancello finale cura 112**: G105 → G106 0 morsi; corpus 3.493 pass (+2: `typed_properties_076`,
+  `union_types/prop_ref_assign`); commit `243c7f9f`.
+
+### Cura 113 — scrittura semplice su una proprietà d'istanza la cui cella è un riferimento (mappa, 14/12)
+- **Forma**: stretto, `$r = &$o->fs; $o->fs = 5;` (o cella condivisa con un'altra proprietà): oracle `float(5)`, noi
+  «Cannot assign int to property A::$fs». Matrice: 14 forme, 6 uguali (5 d'istanza sbagliate, 3 di statiche).
+- **Radice**: `widened_for_plain_slot` rifiuta l'allargamento quando lo slot è una cella-riferimento; era la
+  prudenza di prima della cura 111 (le sorgenti non erano giudicate con precisione). Zend converte PRIMA col tipo
+  della proprietà scritta e POI fa giudicare alle sorgenti il valore già convertito (`zend_std_write_property` →
+  `zend_assign_to_typed_ref`): per questo `float|string` condivisa con `int|float` o `mixed` qui NON è incoerente.
+- **Intervento**: i tre chiamanti non passano più «slot condiviso» (resta la sola guardia `prop_guarded_set` della
+  foglia annidata differita); il giudizio delle sorgenti (`typed_ref_assign`, già dopo la conversione) decide.
+- **Fuori perimetro (pin successivo)**: scrittura diretta su una STATICA la cui cella è tenuta da un'altra
+  (`typed_properties_079/102/107`): là il giudizio delle sorgenti manca del tutto.
+- **Esito cura 113** (pin G107 `cb481c8ea4716ba1`): tre giri. (1) Rifiuto tolto per ogni slot-riferimento: 98 morsi «errore
+  perso» — i legami su percorsi a più passi (`$a->o->s = &$a->o->fs`) NON iscrivono le sorgenti, e il rifiuto era la
+  rete che copriva quel buco. (2) Rifiuto tenuto dove nessun detentore è iscritto: 4 morsi, tutti `$o->p += v` con
+  una sorgente `mixed`: la stessa scrittura (`PropSet`) serve `=` e `+=`, che Zend giudica in modo diverso (la
+  composta giudica l'int, la semplice il float già convertito). (3) Forma finale: si allarga solo se le sorgenti
+  iscritte concordano su un int (`slot_ref_unjudged`, vm/gen_ref): 0 morsi, 187.196 → 187.252. Matrice 24 forme,
+  10 → 13 uguali. Batteria 139 gruppi.
+- **In coda da questa cura**: (a) iscrizione delle sorgenti nei legami su percorsi a più passi; (b) marca
+  dell'assegnazione composta su proprietà (poi la semplice può allargare sempre: `sharedPlainBad`, `sharedMixed`,
+  `assignExpr`); (c) `$o->p++` su `float|string` che contiene "5" (già sbagliata sul pin promosso).

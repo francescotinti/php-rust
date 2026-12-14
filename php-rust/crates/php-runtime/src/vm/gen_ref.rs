@@ -57,6 +57,16 @@ impl<'m> Vm<'m> {
         )))
     }
 
+    /// Whether the strict widening of an int written to a property whose slot is the reference `cell` stays refused: no
+    /// holder is enrolled, or the enrolled sources do not agree on an int. The same write site serves `$o->p = v`
+    /// (Zend converts by the property, then the sources judge the float) and `$o->p += v` (the sources judge the int):
+    /// where the two differ the refusal of before stands — BUG(port), queued: the compound assignment needs its own mark.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn slot_ref_unjudged(&mut self, cell: &Rc<RefCell<Zval>>) -> bool {
+        !self.typed_ref_live(cell) || self.typed_ref_assign(cell, Zval::Long(0), true).is_err()
+    }
+
     /// The typed properties that hold `cell` without being enrolled (bound by unserialize's `R:`, or `mixed` ones bound
     /// directly): the siblings of the enrolled sources in their objects. They judge a write through the cell too.
     #[cold]

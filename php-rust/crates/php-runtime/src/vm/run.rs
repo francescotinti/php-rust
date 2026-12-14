@@ -985,7 +985,7 @@ impl<'m> super::Vm<'m> {
                     });
                     if raw & crate::bytecode::PropIc::TY != 0 {
                         let ocid = o.borrow().class_id as usize;
-                        value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |_| matches!(o.borrow().props.get_slot(slot), Some(Zval::Ref(_))))? }; // S-195
+                        value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| matches!(o.borrow().props.get_slot(slot), Some(Zval::Ref(c)) if vm.slot_ref_unjudged(c)))? }; // S-195
                         if !self.typed_refs.is_empty() {
                             let cell = {
                                 let b = o.borrow();
@@ -1235,7 +1235,7 @@ impl<'m> super::Vm<'m> {
             // property's declared type (or TypeError). The assignment
             // expression yields the coerced value.
             if declared_slot {
-                value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |_| match slot_idx { Some(i) => matches!(o.borrow().props.get_slot(i), Some(Zval::Ref(_))), None => matches!(o.borrow().props.get(&key), Some(Zval::Ref(_))) })? }; // S-195
+                value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| match slot_idx { Some(i) => matches!(o.borrow().props.get_slot(i), Some(Zval::Ref(c)) if vm.slot_ref_unjudged(c)), None => matches!(o.borrow().props.get(&key), Some(Zval::Ref(c)) if vm.slot_ref_unjudged(c)) })? }; // S-195
                 if ro_mark != 0 { super::field_plain::ro_mark_key(o, &key, ro_mark == 2); }
             }
         }
