@@ -82,9 +82,6 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   Binario in `~/Claude/phpr-target/dev-output/dev-release/phpr`: MAI pin, MAI braccio di misura,
   MAI CI. La ricetta del pin
   resta `cargo build --release` (fat LTO, cgu 1). Il profilo debug non si usa (~3,8G).
-- **Hash, non mtime**: cargo ricrea `release/<bin>` come COPIA del `deps/` con mtime
-  conservato (0 «Compiling»): un gate «binario ricostruito» si fa sull'hash; per forzare
-  un relink vero `cargo clean --release -p php-cli -p phpt-runner` nella canonica.
 - La ricetta è deterministica solo nella STESSA target (il percorso della target entra nel
   binario): confronti di hash canonica↔canonica. `pin-server.sh` costruisce con
   `--features axum-server`: un `cargo build --release` del workspace sulla canonica cambia
@@ -135,12 +132,21 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   (cambia il messaggio del commit e la priorità, non la cura).
 - File al cap LOC: spostare un ciclo intero in un file nuovo libera righe (S-195 cura 91: −8 in `vm/mod.rs`),
   invece di comprimere commenti a ogni aggancio.
+- Cancello sonde di PROVA prima dei denti: `python3 scripts/sonde-gate.py <pin precedente> <binario dev> sonde` (~10 min,
+  riga finale `bites N`); solo a 0 morsi si scrivono denti, batteria, pin e corpus. Una cura che RITIRA un rifiuto
+  prudente si prova sempre così (S-195 cura 113: 98 morsi al primo tentativo).
+- Corpus valido solo se la testa dice `total: 5305`: un totale diverso (percorso sbagliato, variabile sovrascritta)
+  dà «0 pass→fail» falso. Verificarlo prima di lanciare il cancello finale.
+- Riferimenti tipizzati: il tipo si applica solo alle celle ISCRITTE in `Vm::typed_refs` (giudice `typed_ref_assign`).
+  Iscrivono: `register_prop_typed_ref` (un passo), `register_path_typed_ref`/`bind_path_typed` (più passi di proprietà),
+  `sp_ref_typed` (statiche). Un tipo ignorato attraverso `&` = sorgente non iscritta su quel percorso.
+- `=` e `+=` su proprietà condividono `Op::PropSet`: alla scrittura non si distinguono (Zend giudica il valore
+  convertito per `=`, l'originale per l'assegnazione composta).
 ### Processi, finestre, commit
 - Script bash generati: mai `$this`/`$nome` PHP in doppi apici sotto `set -u` (muore a run-time,
   `bash -n` non lo vede): `\$this`, con assert nel generatore.
-- **Processi e finestre**: le sonde/monitor vivono in un FILE (`bash -c` inline coi nomi
-  degli script nell'argv fa scattare il `pgrep -f` di coordinatori e runner CI); mai
-  lanciare un daemon mentre il tree è in checkout detached; mai build, CI e misura
+- **Processi e finestre** (convenzioni degli script: `.claude/rules/shell-harness.md`; misura:
+  `.claude/rules/misura.md`): mai build, CI e misura
   concorrenti (S-184: swap 15G, Data 2G, phpt-runner OOM) — Data ≥10G e app pesanti
   chiuse PRIMA della finestra.
 - Oracle: `/opt/homebrew/opt/php/bin/php` (PHP 8.5.7, lo stesso degli script);
@@ -172,15 +178,6 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - `scripts/next-budget.sh`: il commit si condiziona al SUO rc (mai dietro `| tail`: l'rc è della pipe). `wp<N>-harness/out/` è
   git-ignorata: un esito da committare si copia accanto agli script. `wp194-harness/s194-wp-istruzioni.out` è tracciato e si sporca
   a ogni conto: `git add -u && git reset -q wp194-harness/s194-wp-istruzioni.out`.
-- Rimisura su un binario dello stash: `wp109-harness/pair109.sh` ha il canonico CABLATO (misurerebbe il pin in silenzio) ⇒ copia dichiarata
-  con `PHPR=` esplicito e hash del binario letto dai file di gamba nel giudice (`wp194-harness/s194c-pair109-*.sh`).
-- Conto in cicli/istruzioni: `/usr/bin/time -l <bin> <fixture>` (righe `instructions retired`, `cycles elapsed`), binari a rotazione
-  (`wp194-harness/s194g-cicli.py`, forme `s194g-forme.sh`, bisezione per commit `s194f-bisezione.py`). Su una fixture piccola i cicli
-  NON seguono le istruzioni (S-194: −19 istr. = −0,8 cicli) e lo stesso paio di binari oscilla di ore in ore: giudicare sui carichi interi.
-  Conto WP a macchina condivisa: la prima gamba di ogni corsa è la più alta del suo binario ⇒ gamba di riscaldamento scartata,
-  due giri a ordine specchiato, attesa di macchina ferma (5 letture calme, load <3, niente cargo/rustc): `wp195-harness/s195-catena-K.sh`.
-- Binari da misurare su un percorso SENZA spazi (`/private/tmp/…`): il repo sta sotto «Extreme Pro» e `set -- $coppia` lo spezza
-  (conto nullo senza errore); ogni conto verifica che la riga attesa esista. `/private/tmp/phpr-*` si cancella a fine sessione.
 - Il mutex della CI vede solo `harness/s1NN-` nell'argv: uno script `s194f-…` NON la ferma ⇒ aspettare `DONE` nel feed prima di
   lanciare build/misure e non pushare finché girano.
 - Un lanciatore che ASPETTA la coda CI vuota non deve avere `harness/s1NN-` nel proprio argv (attesa reciproca, la CI rinuncia
@@ -195,6 +192,10 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Mai leggere il corpus file per file da uno script (999 `.phpt` dal volume esterno = 17 minuti): un solo
   `grep -l -r … --include=*.phpt` sulla cartella dei test.
 - L'hook blocca anche `grep` sul C di php-8.5.7 via Bash (solo Vexp); i `.phpt` restano leggibili.
+- Disco interno prima di OGNI cancello lungo, non solo delle misure: `df -h /System/Volumes/Data` e
+  `sysctl -n vm.swapusage` (lo swap mangia il disco: 7,7 GB di swap = 149 MB liberi il 14/12). Recupero rapido senza
+  rischi: `uv cache prune`, i pin `/private/tmp/phpr-s<N>X-G*` tranne gli ultimi tre.
+- NEXT_SESSION al tetto (8.000 caratteri): le sostituzioni si fanno a pari lunghezza, poi `scripts/next-budget.sh`.
 - Commit **e** push a ogni step concluso (no chiedere).
 
 ## Contributi GitHub (PR e issue esterni)
