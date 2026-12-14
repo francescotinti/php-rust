@@ -2323,3 +2323,14 @@ Preesistente su ogni pin.
 - **In coda da questa cura**: (a) iscrizione delle sorgenti nei legami su percorsi a più passi; (b) marca
   dell'assegnazione composta su proprietà (poi la semplice può allargare sempre: `sharedPlainBad`, `sharedMixed`,
   `assignExpr`); (c) `$o->p++` su `float|string` che contiene "5" (già sbagliata sul pin promosso).
+- **Cancello finale cura 113**: G106 → G107 0 morsi; commit `d0b0344f`.
+
+### Stato al 14/12 ore 11 (dopo la cura 113)
+- Commit dopo lo stato del mattino: `243c7f9f` (112, legame che converte), `d0b0344f` (113, scrittura semplice su
+  slot-riferimento). Pin di lavoro G106 `b56dfc3e305d6a88`, G107 `cb481c8ea4716ba1`. Batteria 139 gruppi; corpus
+  3.493 pass / 953 fail / 859 skip; sonde 187.252 righe uguali all'oracle su 220.510.
+- **Coda aggiornata** (una per pin, in ordine): (1) scrittura diretta su una statica la cui cella è tenuta da
+  un'altra proprietà tipizzata (`typed_properties_079/102/107`); (2) iscrizione delle sorgenti nei legami su percorsi
+  a più passi; (3) marca dell'assegnazione composta su proprietà; (4) `$o->p++` su unione con stringa numerica;
+  (5) scritture attraverso un elemento d'array o `foreach` che non consultano il registro; (6) `true`/`false` nel
+  messaggio; poi i punti (5)–(10) dello stato del mattino.
