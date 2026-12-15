@@ -87,7 +87,8 @@ impl<'m> Vm<'m> {
             f = caller;
         }
         // A global-scope chain keeps the name in the global table whatever the depth of the include.
-        if let Some(p) = unit_slot_pos(&self.seed_globals, self.frames[0].func, &name) {
+        // Only there: under a function, a unit's `global $g; unset($g);` drops the alias and leaves the global (cure 121).
+        if let Some(p) = (f == 0).then(|| unit_slot_pos(&self.seed_globals, self.frames[0].func, &name)).flatten() {
             if self.frames[0].slots.get(p).is_some_and(same) {
                 self.frames[0].slots[p] = Zval::Ref(Rc::clone(&fresh));
                 shared = true;

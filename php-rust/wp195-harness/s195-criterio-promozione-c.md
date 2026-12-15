@@ -2511,3 +2511,24 @@ Preesistente su ogni pin.
 - **Esito cura 120** (pin G114 `cca23c342cc4eff8`): cancello di prova G113 → candidato 0 morsi. Batteria 146 gruppi (16 denti, 15
   rossi su G113). Corpus 3.498 pass (invariato), 0 pass→fail, totale 5305.
 - **Cancello finale cura 120**: G113 → G114 0 morsi (4.387 sonde, uguali all'oracle 187.691 → 187.774); contro s192 0 morsi, fughe 0.
+
+### Cura 121 — `unset` di un alias `global` in un'unità sotto una funzione lascia stare la globale (REGRESSIONE della 117, 15/12)
+- **Forma**: `$g = 1; function f() { include "u.inc"; } f(); var_dump($g);` con `u.inc` = `global $g; unset($g);`: oracle `int(1)`,
+  noi la globale spariva. Lo stesso con `eval`, col `global` nella funzione e l'`unset` nell'unità, con due livelli di include.
+  **Su s192 queste forme passavano**: regressione introdotta dalla cura 117 (pin G111), trovata sondando la voce (3) della coda.
+  I cancelli non l'hanno vista perché nessuna sonda univa `global` e `unset` dentro un'unità: ora ci sono 12 sonde/denti.
+- **Radice**: `unset_bridged` (vm/unset_bridge), blocco finale «una catena a scope globale tiene il nome nella tabella globale»:
+  girava per OGNI catena. Sotto una funzione lo slot dell'unità legato da `global $g` È la cella della globale, quindi il frame 0
+  veniva svuotato. **Intervento**: il blocco vale solo se la catena finisce al frame 0 (`f == 0` dopo la risalita). Una riga.
+- **Impatti**: solo `unset` di variabile semplice in un'unità la cui catena parte da funzione/metodo/chiusura; a scope globale nulla cambia.
+- **Matrice** (copia in `s195-attrezzi/matrici/c121m`): 19 specie di alias (`global` nell'unità o nella funzione, `static`,
+  riferimenti locali, `&$GLOBALS[...]`, `global $$n`) × 6 contesti: G114 76 uguali su 114, s192 36, candidato 108; zero forme in cui
+  s192 passa e il candidato no. Le 6 rimaste sono una radice distinta e vecchia: (o) un nome che l'unità introduce legandolo per
+  RIFERIMENTO (`$b = &$GLOBALS["g"]`, `$r = &$x`) non viene pubblicato in chi include.
+- **Voce (3) della coda** (nome introdotto dall'unità e poi tolto): 16 forme su 20 già uguali su G114; le altre sono la 121, la (o),
+  la riassegnazione nell'unità di una variabile creata per nome da chi include (già in coda) e (p) `$$k ?? v` che avvisa
+  «Undefined variable» (anche senza include).
+- **Esito cura 121** (pin G115 `934634eb10eefef9`): cancello di prova G114 → candidato 0 morsi. Batteria 147 gruppi (12 denti, 11
+  rossi su G114). Corpus 3.498 pass (invariato), 0 pass→fail, totale 5305. CI di `fa53c0e8` (cura 120): batteria passata,
+  «extra 8, mancanti 437».
+- **Cancello finale cura 121**: G114 → G115 0 morsi (4.399 sonde, uguali all'oracle 187.803 → 187.815); contro s192 0 morsi, fughe 0.
