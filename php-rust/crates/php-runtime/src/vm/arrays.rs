@@ -898,7 +898,7 @@ pub(super) fn read_slot(cell: &Zval) -> Zval {
     super::zvalcensus::note_slot_read(super::zvalcensus::zval_holds_rc(cell));
     match cell {
         Zval::Undef => Zval::Null,
-        Zval::Ref(r) => r.borrow().clone(),
+        Zval::Ref(r) => match &*r.borrow() { Zval::Undef => Zval::Null, v => v.clone() }, // cure 119
         other => other.clone(),
     }
 }

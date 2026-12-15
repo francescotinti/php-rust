@@ -7,6 +7,17 @@
 use super::*;
 
 impl<'m> Vm<'m> {
+    /// Is the variable in this slot undefined? An include/eval that names a variable shares it through a cell, so
+    /// the slot of a name nobody defined holds a reference to an undefined cell (cure 119): to PHP it is not set.
+    #[inline]
+    pub(in crate::vm) fn slot_undef(z: &Zval) -> bool {
+        match z {
+            Zval::Undef => true,
+            Zval::Ref(c) => matches!(c.try_borrow().as_deref(), Ok(Zval::Undef)),
+            _ => false,
+        }
+    }
+
     /// `unset` of the local slot `s` of frame `top`; hands back the displaced value.
     #[inline]
     pub(in crate::vm) fn unset_local(&mut self, top: usize, s: usize) -> Zval {

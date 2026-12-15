@@ -10838,7 +10838,7 @@ impl<'m> Vm<'m> {
         }
         let named = unit_slot_pos(&self.seed_globals, self.frames[top].func, name);
         if let Some(s) = named {
-            if matches!(self.frames[top].slots[s], Zval::Undef) {
+            if Self::slot_undef(&self.frames[top].slots[s]) {
                 self.diags.push(Diag::Warning(format!(
                     "Undefined variable ${}",
                     String::from_utf8_lossy(name)
@@ -11814,7 +11814,7 @@ impl<'m> Vm<'m> {
         }
         let mut v = match base {
             FieldBase::Local(s) => {
-                if matches!(self.frames[top].slots[s as usize], Zval::Undef) && !p.name.is_empty() {
+                if Self::slot_undef(&self.frames[top].slots[s as usize]) && !p.name.is_empty() {
                     self.diags.push(Diag::Warning(format!(
                         "Undefined variable ${}",
                         String::from_utf8_lossy(&p.name)
@@ -11823,7 +11823,7 @@ impl<'m> Vm<'m> {
                 arrays::read_slot(&self.frames[top].slots[s as usize])
             }
             FieldBase::Global(s) => {
-                if matches!(self.frames[0].slots[s as usize], Zval::Undef) && !p.name.is_empty() {
+                if Self::slot_undef(&self.frames[0].slots[s as usize]) && !p.name.is_empty() {
                     self.diags.push(Diag::Warning(format!(
                         "Undefined variable ${}",
                         String::from_utf8_lossy(&p.name)

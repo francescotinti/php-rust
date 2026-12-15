@@ -9,7 +9,7 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn rw_undef(&mut self, top: usize, slot: usize) -> Result<(), PhpError> {
-        let Some(name) = self.frames[top].func.slot_names.get(slot).filter(|n| !n.is_empty()) else { return Ok(()) };
+        let Some(name) = unit_slot_name(&self.seed_globals, self.frames[top].func, slot).filter(|n| !n.is_empty()) else { return Ok(()) };
         self.diags.push(Diag::Warning(format!("Undefined variable ${}", String::from_utf8_lossy(name))));
         self.flush_now(top)
     }
@@ -18,7 +18,7 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn capture_undef(&mut self, top: usize, slot: usize, line: Line) -> Result<(), PhpError> {
-        let Some(name) = self.frames[top].func.slot_names.get(slot).filter(|n| !n.is_empty()) else { return Ok(()) };
+        let Some(name) = unit_slot_name(&self.seed_globals, self.frames[top].func, slot).filter(|n| !n.is_empty()) else { return Ok(()) };
         let from = self.diags.len();
         self.diags.push(Diag::Warning(format!("Undefined variable ${}", String::from_utf8_lossy(name))));
         self.mark_pending_diag_lines(from, line);
@@ -90,15 +90,15 @@ impl<'m> Vm<'m> {
     }
 
     fn rw_base_local(&mut self, top: usize, s: usize) {
-        if matches!(self.frames[top].slots[s], Zval::Undef) {
-            if let Some(name) = self.frames[top].func.slot_names.get(s).filter(|n| !n.is_empty()) {
+        if Self::slot_undef(&self.frames[top].slots[s]) {
+            if let Some(name) = unit_slot_name(&self.seed_globals, self.frames[top].func, s).filter(|n| !n.is_empty()) {
                 self.diags.push(Diag::Warning(format!("Undefined variable ${}", String::from_utf8_lossy(name))));
             }
         }
     }
 
     fn rw_base_global(&mut self, s: usize) {
-        if matches!(self.frames[0].slots[s], Zval::Undef) {
+        if Self::slot_undef(&self.frames[0].slots[s]) {
             if let Some(name) = self.frames[0].func.slot_names.get(s).filter(|n| !n.is_empty()) {
                 self.diags.push(Diag::Warning(format!("Undefined global variable ${}", String::from_utf8_lossy(name))));
             }

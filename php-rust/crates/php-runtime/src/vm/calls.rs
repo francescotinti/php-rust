@@ -825,7 +825,7 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn push_undef_arg_place(&mut self, top: usize, slot: Slot) {
         // S-194 (`Op::PushRefArg`): the undefined variable becomes a step-less arg place named after its slot.
-        let name = self.frames[top].func.slot_names.get(slot as usize).cloned().unwrap_or_default();
+        let name = unit_slot_name(&self.seed_globals, self.frames[top].func, slot as usize).map(Into::into).unwrap_or_default();
         let place = ArgPlace { base: ArgPlaceBase::Local(slot), steps: Default::default(), keys: Default::default(), name };
         self.frames[top].stack.push(Zval::ArgPlace(Rc::new(place)));
     }

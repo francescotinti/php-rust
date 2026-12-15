@@ -368,7 +368,7 @@ impl<'m> super::Vm<'m> {
     /// and the seed prefix is byte-identical to the ceded table by contract.
     pub(super) fn reg_load_slot(&mut self, top: usize, f: &crate::bytecode::Func, slot: u16) -> Zval {
         let i = slot as usize;
-        if matches!(self.frames[top].slots[i], Zval::Undef) {
+        if Self::slot_undef(&self.frames[top].slots[i]) {
             let msg = format!(
                 "Undefined variable ${}",
                 String::from_utf8_lossy(
@@ -457,7 +457,7 @@ impl<'m> super::Vm<'m> {
             Some(v) => v,
             None => self.binary_value_ab(op, a, bv)?,
         };
-        if matches!(self.frames[top].slots[l as usize], Zval::Undef) { self.rw_undef(top, l as usize)?; }
+        if Self::slot_undef(&self.frames[top].slots[l as usize]) { self.rw_undef(top, l as usize)?; }
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         // S-112 H-A2b: stessa guardia inline del combine qui
         // sopra — hoisting puro della prima riga di
@@ -525,7 +525,7 @@ impl<'m> super::Vm<'m> {
         super::zvalcensus::note_recv_load(&self.frames[top].slots[l as usize]);
         scn!(BinarySTDst: Pop = 1);
         let rhs = self.frames[top].stack.pop().expect("BinarySTDst rhs");
-        if matches!(self.frames[top].slots[l as usize], Zval::Undef) { self.rw_undef(top, l as usize)?; }
+        if Self::slot_undef(&self.frames[top].slots[l as usize]) { self.rw_undef(top, l as usize)?; }
         let lhs = read_slot(&self.frames[top].slots[l as usize]);
         #[cfg(feature = "zval-census")]
         {
@@ -658,9 +658,9 @@ impl<'m> super::Vm<'m> {
     #[cold]
     #[inline(never)]
     fn incdec_slot_discard_slow(&mut self, top: usize, i: usize, inc: bool) -> Result<(), PhpError> {
-        if matches!(self.frames[top].slots[i], Zval::Undef) {
+        if Self::slot_undef(&self.frames[top].slots[i]) {
             self.rw_undef(top, i)?;
-            self.frames[top].slots[i] = Zval::Null;
+            let _ = store_slot(&mut self.frames[top].slots[i], Zval::Null); // through a shared cell (cure 119)
         }
         let old = self.frames[top].slots[i].deref_clone();
         let (newv, diags) = self.compute_incdec(old, inc)?;
@@ -690,7 +690,7 @@ impl<'m> super::Vm<'m> {
                 }
             }
         }
-        if matches!(self.frames[top].slots[s as usize], Zval::Undef) { self.rw_undef(top, s as usize)?; }
+        if Self::slot_undef(&self.frames[top].slots[s as usize]) { self.rw_undef(top, s as usize)?; }
         let (mut lhs, mut rhs) = (read_slot(&self.frames[top].slots[s as usize]), rhs);
         if matches!(lhs, Zval::Object(_)) { lhs = Zval::Str(self.vm_stringify(&lhs)?); } // `__toString`, left then right
         if matches!(rhs, Zval::Object(_)) { rhs = Zval::Str(self.vm_stringify(&rhs)?); }
@@ -1648,7 +1648,7 @@ impl<'m> super::Vm<'m> {
                     scn!(LoadSlot: op);
                     scn!(LoadSlot: Push = 1);
                     let v = read_slot(&self.frames[top].slots[*s as usize]);
-                    if matches!(v, Zval::Null) && matches!(self.frames[top].slots[*s as usize], Zval::Undef) && matches!(func.ops.get(ip + 1), Some(Op::Swap)) {
+                    if matches!(v, Zval::Null) && Self::slot_undef(&self.frames[top].slots[*s as usize]) && matches!(func.ops.get(ip + 1), Some(Op::Swap)) {
                         self.rw_undef(top, *s as usize)?; // S-195: `LoadSlot; Swap` is the read of `$u OP= x` (the only emitter)
                     }
                     self.frames[top].stack.push(v);
@@ -1670,7 +1670,7 @@ impl<'m> super::Vm<'m> {
                     super::zvalcensus::note_slot_read(super::zvalcensus::zval_holds_rc(&self.frames[top].slots[*slot as usize]));
                     let v = match &self.frames[top].slots[*slot as usize] { // S-194 B1/B2: ONE look at the slot, the common species copied in line
                         Zval::Undef => { self.warn_undefined_var(top, *name); Zval::Null }
-                        Zval::Ref(r) => r.borrow().clone(),
+                        Zval::Ref(r) => { let v = r.borrow().clone(); if matches!(v, Zval::Undef) { self.warn_undefined_var(top, *name); Zval::Null } else { v } } // cure 119: a shared cell nobody defined
                         other => super::hot::clone_hot(other),
                     };
                     self.frames[top].stack.push(v);
@@ -1780,7 +1780,7 @@ impl<'m> super::Vm<'m> {
                 Op::LoadGlobal(s) => {
                     // `$GLOBALS['x']` read: the global lives in the script frame.
                     let v = read_slot(&self.frames[0].slots[*s as usize]);
-                    if matches!(v, Zval::Null) && matches!(self.frames[0].slots[*s as usize], Zval::Undef) { self.rw_global(top, *s as usize)?; }
+                    if matches!(v, Zval::Null) && Self::slot_undef(&self.frames[0].slots[*s as usize]) { self.rw_global(top, *s as usize)?; }
                     self.frames[top].stack.push(v);
                 }
                 Op::StoreGlobal(s) => {
@@ -1791,9 +1791,9 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::IncDecGlobal { slot, inc, pre } => {
                     let i = *slot as usize;
-                    if matches!(self.frames[0].slots[i], Zval::Undef) {
+                    if Self::slot_undef(&self.frames[0].slots[i]) {
                         self.rw_global(top, i)?;
-                        self.frames[0].slots[i] = Zval::Null;
+                        let _ = store_slot(&mut self.frames[0].slots[i], Zval::Null);
                     }
                     // Value snapshot + write-through (see IncDecSlot: a reference
                     // slot must yield the pre-increment VALUE and keep aliases).
@@ -1950,9 +1950,9 @@ impl<'m> super::Vm<'m> {
                             continue;
                         }
                     }
-                    if matches!(self.frames[top].slots[i], Zval::Undef) {
+                    if Self::slot_undef(&self.frames[top].slots[i]) {
                         self.rw_undef(top, i)?; // S-195: "Undefined variable", before the write
-                        self.frames[top].slots[i] = Zval::Null;
+                        let _ = store_slot(&mut self.frames[top].slots[i], Zval::Null);
                     }
                     // Snapshot the VALUE (deref a reference slot): the postfix
                     // result is the pre-increment value, not the live cell —
@@ -2905,8 +2905,8 @@ impl<'m> super::Vm<'m> {
                         let val = if cap.by_ref {
                             Zval::Ref(make_cell(&mut self.frames[top].slots[cap.src as usize]))
                         } else {
-                            if cap.warn_line != 0 && matches!(self.frames[top].slots[cap.src as usize], Zval::Undef) { self.capture_undef(top, cap.src as usize, cap.warn_line)?; }
-                            read_slot(&self.frames[top].slots[cap.src as usize])
+                            if Self::slot_undef(&self.frames[top].slots[cap.src as usize]) { if cap.warn_line != 0 { self.capture_undef(top, cap.src as usize, cap.warn_line)?; Zval::Null } else { Zval::Undef } } else {
+                            read_slot(&self.frames[top].slots[cap.src as usize]) }
                         };
                         bound.push((cap.dst, val));
                     }
@@ -3090,8 +3090,8 @@ impl<'m> super::Vm<'m> {
                 Op::PushRefArg(slot) => {
                     // S-194: `PushRef` for a DEFINED variable; an undefined one defers to the binder (out of line), so a by-value parameter warns.
                     let v = match &self.frames[top].slots[*slot as usize] { // C4: only a slot that already is a reference sends one
-                        Zval::Ref(c) => Zval::Ref(Rc::clone(c)),
-                        Zval::Undef => { self.push_undef_arg_place(top, *slot); continue; }
+                        Zval::Ref(c) if !matches!(*c.borrow(), Zval::Undef) => Zval::Ref(Rc::clone(c)),
+                        Zval::Undef | Zval::Ref(_) => { self.push_undef_arg_place(top, *slot); continue; } // cure 119: or a shared cell nobody defined
                         _ => self.slot_place(*slot),
                     };
                     self.frames[top].stack.push(v);
@@ -3506,7 +3506,7 @@ impl<'m> super::Vm<'m> {
                     // REF-3: snapshot the source's keys once; each step rebinds the
                     // live element/property by reference. A plain object binds each
                     // visible property by reference (ObjRefs); an array uses ByRef.
-                    if matches!(self.frames[top].slots[*source as usize], Zval::Undef) { self.rw_undef(top, *source as usize)?; }
+                    if Self::slot_undef(&self.frames[top].slots[*source as usize]) { self.rw_undef(top, *source as usize)?; }
                     let src = self.frames[top].slots[*source as usize].deref_clone();
                     if let Zval::Generator(rc) = &src { self.iter_init_ref_gen(top, rc)?; continue; }
                     if !matches!(src, Zval::Array(_) | Zval::Object(_)) { self.foreach_non_iterable(top, &src)?; }

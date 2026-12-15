@@ -37,7 +37,7 @@ impl<'m> Vm<'m> {
         let FieldBase::Local(s) = *base else { unreachable!("snapshot send of a non-local") };
         let f = &mut self.frames[top];
         let (snap, name) = match &f.slots[s as usize] { // the name serves only the "Undefined variable" warning
-            Zval::Undef => (Zval::Undef, f.func.slot_names.get(s as usize).cloned().unwrap_or_default()),
+            v if Self::slot_undef(v) => (Zval::Undef, unit_slot_name(&self.seed_globals, f.func, s as usize).map(Into::into).unwrap_or_default()),
             v => (arrays::read_slot(v), Default::default()),
         };
         f.stack.push(Zval::ArgPlace(Rc::new(ArgPlace { base: ArgPlaceBase::LocalSnap(s), steps: Default::default(), keys: vec![snap], name })));
@@ -61,7 +61,7 @@ impl<'m> Vm<'m> {
     pub(super) fn slot_place_value(&self, top: usize, p: &ArgPlace) -> Option<Zval> {
         let ArgPlaceBase::Local(s) = p.base else { return None };
         let v = &self.frames[top].slots[s as usize];
-        (p.steps.is_empty() && !matches!(v, Zval::Undef)).then(|| arrays::read_slot(v))
+        (p.steps.is_empty() && !Self::slot_undef(v)).then(|| arrays::read_slot(v))
     }
 
     /// The general funnels, callee known: a step-less place of a DEFINED local bound to a by-value
@@ -79,7 +79,7 @@ impl<'m> Vm<'m> {
                 _ => callee.param_by_ref.get(i).copied().unwrap_or(false),
             };
             match p.base {
-                ArgPlaceBase::Local(s) if !by_ref && p.steps.is_empty() && !matches!(slots[s as usize], Zval::Undef) => *a = arrays::read_slot(&slots[s as usize]),
+                ArgPlaceBase::Local(s) if !by_ref && p.steps.is_empty() && !Self::slot_undef(&slots[s as usize]) => *a = arrays::read_slot(&slots[s as usize]),
                 _ => left = true,
             }
         }
@@ -97,7 +97,7 @@ impl<'m> Vm<'m> {
         for i in len - n..len {
             let Zval::ArgPlace(p) = &f.stack[i] else { continue };
             match p.base {
-                ArgPlaceBase::Local(s) if p.steps.is_empty() && !matches!(f.slots[s as usize], Zval::Undef) => f.stack[i] = arrays::read_slot(&f.slots[s as usize]),
+                ArgPlaceBase::Local(s) if p.steps.is_empty() && !Self::slot_undef(&f.slots[s as usize]) => f.stack[i] = arrays::read_slot(&f.slots[s as usize]),
                 _ => left = true,
             }
         }

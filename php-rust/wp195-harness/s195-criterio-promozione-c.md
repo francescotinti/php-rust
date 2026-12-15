@@ -2447,3 +2447,40 @@ Preesistente su ogni pin.
   (sblocca `unset/unset_cv03`, `_cv04`); (2) `get_defined_vars`/`extract` in un'unità annidata; (3) nome introdotto
   dall'unità e poi tolto con `unset`; (4) le voci dello «Stato al 14/12 ore 11» dal punto (2).
 - **Dovuto**: suddivisione PER CAUSA dei 245 «valore diverso» e dei 120 «uscita mancante» di `s195-famiglie-fallimenti.md`.
+
+### Ripresa del 15/12 dopo il riavvio
+- Ripristino: bundle della target montata, pin G111/G112 e `phpr-s195r` rimessi in `/private/tmp`, script di `scratch/` ripuntati
+  sullo scratchpad nuovo. Binario di sviluppo = G112 `39301b469b29b90c` (albero fermo alla punta).
+- **CI della punta**: `9df6aa8a` ha chiuso `corpus-FAIL` con «extra 8, mancanti 435» per modo, uguale a `25ab2dc4`: batteria passata,
+  il `batteria-FAIL` di `4b6dcc10` era il disco pieno. Disco interno alla ripresa: 15 GB liberi, swap 0.
+- **PERSO col riavvio**: le cartelle delle matrici dei giri di revisione in `/private/tmp/claude-501/` (`rev195*`, `mx*`, `matrix*`),
+  che `fin83.sh` ripassava contro s192 a ogni pin, NON erano fra gli attrezzi copiati. Il cancello finale da qui è `fin84.sh`:
+  sonde del repo contro s192 più la conta delle fughe; le sonde del repo (4.350 + quelle di ogni cura) e i denti restano tutti.
+
+### Cura 119 — un nome che include/eval citano e nessuno ha definito è indefinito per ogni lettura (mappa, 15/12)
+- **Forma**: `$x = "ok"; include "unset.inc"; echo $x;` (`unset($x)` nel file): oracle «Warning: Undefined variable $x», noi nulla.
+  Ma anche, senza alcun `unset`: `eval('echo $nope;');` e ogni lettura di una variabile indefinita DENTRO un file incluso erano mute,
+  e dopo un include che cita `$y` senza definirla lo era anche chi include. Difetto vecchio (uguale su s192).
+- **Radice**: il ponte di scope lega ogni nome citato dall'unità a una cella condivisa (`Zval::Ref`) con chi include; un nome mai
+  definito è un riferimento a una cella `Undef`. Tutti i test «indefinita» della VM guardavano solo lo slot nudo (`Zval::Undef`),
+  e `read_slot`/`LoadVar` restituivano l'`Undef` della cella (che poi trapelava: `g($x)` avvisava «$v» nel chiamato).
+- **Intervento**: `Vm::slot_undef` (vm/unset_bridge): indefinito = slot `Undef` OPPURE riferimento a una cella `Undef`. Sostituito, a
+  pari righe, nei siti di lettura: `LoadVar`, `reg_load_slot`, lettura di `OP=`/`++`/`.=` su slot e su globale, `foreach` per
+  riferimento, cattura `use`, `$$nome`, argomenti (`PushRefArg`, posti a valore, `slot_place_value`), base di un percorso RW.
+  `read_slot` legge NULL da una cella indefinita. Il nome per l'avviso nei frame di un'unità viene da `unit_slot_name` (la tabella dei
+  nomi di un'unità sta nel prefisso del seme). Gli incrementi scrivono il NULL ATTRAVERSO la cella (non sullo slot: spezzava l'alias,
+  trovato dal dente 7 prima del cancello). La funzione freccia cattura `Undef` (l'avviso è della lettura nel corpo).
+- **Impatti**: ogni lettura di variabile in un frame che ha incluso/valutato qualcosa e in ogni unità. Costo da annotare per la
+  fase 2: un confronto di tag in più nel braccio `Ref` di `LoadVar`, di `read_slot` e di `PushRefArg`.
+- **Matrici** (copia durevole in `/Volumes/Extreme Pro/Claude/s195-attrezzi/matrici/c119m`, una forma per file): lettura, 65 operazioni × 7 contesti (nell'unità dopo `unset`,
+  in chi include dopo, a scope globale, nome mai definito, unità che legge): 115 → 429 uguali su 455. Scrittura vista dall'altro lato
+  del ponte, 34 operazioni × 7 contesti: 148 → 221 su 238. Zero peggioramenti in entrambe.
+- **Radici distinte scoperte, preesistenti (uguali su G112), in coda una per pin**: (a) avviso dell'argomento indefinito inviato a
+  una funzione non nota alla compilazione: porta file e riga del CHIAMATO (`g($u)` da un altro file); (b) `return $u` indefinita da
+  una funzione o da un'unità di un altro file: l'avviso porta il file di chi chiama; (c) `[$u => 1]`: «Deprecated: Using null as an
+  array offset» in più; (d) `exit($u)`: manca «Deprecated: exit(): Passing null to parameter #1»; (e) `$$n++` non compila;
+  (f) `$GLOBALS["x"]++` in un'unità inclusa da una funzione: manca «Undefined global variable»; (g) `static $x` in un'unità;
+  (h) `extract`/`$$n = v` in un'unità inclusa da una funzione non arrivano a chi include (è la voce 2 della coda).
+- **Esito cura 119** (pin G113 `79902f731970b46a`): cancello di prova G112 → candidato 0 morsi (4.350 sonde). Batteria 145 gruppi
+  (21 denti, 19 rossi su G112). Corpus 3.498 pass (+2: `unset/unset_cv03`, `unset_cv04`), 0 pass→fail, totale 5305.
+- **Cancello finale cura 119**: G112 → G113 0 morsi (4.371 sonde, uguali all'oracle 187.594 → 187.628); contro s192 0 morsi, fughe 0.
