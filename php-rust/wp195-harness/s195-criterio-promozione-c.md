@@ -2532,3 +2532,13 @@ Preesistente su ogni pin.
   rossi su G114). Corpus 3.498 pass (invariato), 0 pass→fail, totale 5305. CI di `fa53c0e8` (cura 120): batteria passata,
   «extra 8, mancanti 437».
 - **Cancello finale cura 121**: G114 → G115 0 morsi (4.399 sonde, uguali all'oracle 187.803 → 187.815); contro s192 0 morsi, fughe 0.
+
+### Sonde dei giri di revisione: recupero parziale (15/12, ore 08:35)
+- Le cartelle `rev195*`/`mx*`/`matrix*` perse col riavvio sono state ricostruite dai transcript delle sessioni (ogni file scritto con
+  lo strumento di scrittura vi resta): **4.984 sonde in 61 cartelle su 105**, copia durevole in `s195-attrezzi/rev-recuperate/`. Le 44
+  cartelle mancanti erano prodotte da script di fuzz (`fz_*`, `fa`…`fg`, sottocartelle di `rev195at`): NON recuperate, da rigenerare se
+  si ritrovano i parametri dei generatori.
+- **Ripasso sul pin G115 contro s192** (le cure 119, 120 e 121 erano passate col cancello ridotto `fin84.sh`): 61 cartelle, 0 morsi.
+  In `mx39f` il cancello a righe segna 2 morsi che sono uno slittamento di riga (s192 non stampava il «Deprecated» che ora c'è, come
+  nell'oracle); col comparatore a blocchi usato da `fin83.sh` per quella cartella: 66 blocchi, 61 uguali (s192 6), BLOCK BITES 0.
+- Da qui il cancello finale è `fin85.sh` (`fin83.sh` ristretto alle cartelle recuperate), non più `fin84.sh`.
