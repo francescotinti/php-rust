@@ -2542,3 +2542,28 @@ Preesistente su ogni pin.
   In `mx39f` il cancello a righe segna 2 morsi che sono uno slittamento di riga (s192 non stampava il «Deprecated» che ora c'è, come
   nell'oracle); col comparatore a blocchi usato da `fin83.sh` per quella cartella: 66 blocchi, 61 uguali (s192 6), BLOCK BITES 0.
 - Da qui il cancello finale è `fin85.sh` (`fin83.sh` ristretto alle cartelle recuperate), non più `fin84.sh`.
+
+### Cura 122 — `$$n` come destinazione (15/12, pin G116 `f16ed2132e85deb2`)
+- **Radice**: `lower_place` rifiutava `$$n` / `${expr}` («unsupported construct (assignment target)»): l'intero file non compilava per
+  `isset($$n)`, `unset($$n)`, `$$n[] = v`, `$$n[k] op= v`, `$$n++`, `$$n ??= v`, `$$n->p = v`, `$r = &$$n`, `$$n = &$v`,
+  `[$$n] = …`, `foreach (… as $$n)`. Difetto vecchio (s192 uguale), non regressione.
+- **Cura**: base nuova `PlaceBase::VarDyn { name, tmp }` (HIR); il compilatore (`compile/var_dyn_place.rs`) lega il locale nascosto `tmp`
+  alla variabile di quel nome con le host nascoste `__var_bind` / `__var_unset` / `__var_setref` (`vm/var_dyn_place.rs`) e compila
+  l'operazione su quel locale; all'uscita lo svuota. Nessuna op nuova. Il locale è della sola destinazione (lo assegna il lowering),
+  quindi un riferimento rimasto lì dopo un'eccezione non viene mai scritto da altri. I tre nomi stanno in `observes_scope` (liveness)
+  e in `native_enter`. Per nome una funzione non raggiunge le superglobali (solo lo scope globale), come Zend.
+- **Mappa degli impatti**: `lower/expr.rs` (a saldo di righe: braccio nuovo, ritiro del rifiuto di `??=`), `hir.rs`, `compile/{assign,expr,mod}.rs`,
+  `vm/{mod,php85,liveness,native_trace}.rs`, due file nuovi. `$$n = v` e `$$n op= v` restano sui loro nodi.
+- **Matrici** (`s195-attrezzi`, archivio c122): 32 forme × 7 contesti (globale, funzione, metodo, closure, eval in funzione, eval globale,
+  generatore) = 224 → **221** uguali all'oracle (G115: 0, non compilava); 18 forme con `include` → 16; 50 forme minime → 46.
+- **Residui, tutti radici vecchie e distinte** (uguali con variabili scritte per esteso, provati su G115): (o) riferimento legato in un'unità
+  non arriva a chi include (`r_g`, `s_g`); (m) ordine dei nomi creati a run-time (`E_gdv`); (p) `$$k ?? v` avvisa; (q) NUOVA: in un
+  `eval` sotto funzione `unset($x)` di un array con un oggetto non chiama subito il distruttore; (r) NUOVA: numerazione degli oggetti
+  dentro un generatore (#2 invece di #3); (t) NUOVA: `sort($$n)` e gli altri builtin per riferimento con primo argomento `$$n`.
+- **Cancelli**: prova G115→candidato 0 morsi (4.399 sonde); batteria rc 0, 148 gruppi (dente LOC verde); corpus `total: 5305`, **3.507 pass**
+  (+9), 0 pass→fail; finale G115→G116 0 morsi (4.451 sonde, 187.823→188.119); contro s192 0 morsi; `fin85.sh` rc 0 (51 cartelle 0 morsi,
+  BLOCK BITES 0, leaks 0). Denti: `php-cli/tests/var_dyn_place.rs` (52), sonde `r144_var_dyn_place_{0..51}`.
+- **Skip→fail dichiarati (4)**, prima non compilavano; divergenze di radici vecchie, in fila una per pin: `bug71300` e `bug74084`
+  ((s) NUOVA: il nome di `$$n` va letto DOPO chiavi e valore, come le chiavi tardive; vale anche per `$$n = v` e `$$n op= v`),
+  `bug78182` (messaggio «modify» invece di «assign» per `$v->$p =& …` su null), `exceptions/exception_from_toString` (`include` di un
+  oggetto il cui `__toString` lancia). La CI li conterà fra gli «extra».

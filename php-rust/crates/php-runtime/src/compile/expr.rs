@@ -2524,7 +2524,7 @@ impl<'a> super::FnCompiler<'a> {
             | PlaceBase::ClassConst { .. }
             // Value bases are rewritten through a temp (`value_base_rmw`)
             // before any place operation, so they never reach here.
-            | PlaceBase::Value(_) => return Ok(None),
+            | PlaceBase::Value(_) | PlaceBase::VarDyn { .. } => return Ok(None),
         }
         Ok(Some(name.clone()))
     }
@@ -2552,7 +2552,7 @@ impl<'a> super::FnCompiler<'a> {
             | PlaceBase::StaticProp { .. }
             | PlaceBase::StaticPropDyn { .. }
             | PlaceBase::ClassConst { .. }
-            | PlaceBase::Value(_) => return Ok(false),
+            | PlaceBase::Value(_) | PlaceBase::VarDyn { .. } => return Ok(false),
         }
         self.expr(&name)?;
         Ok(true)

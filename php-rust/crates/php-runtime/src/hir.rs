@@ -1321,6 +1321,10 @@ pub enum PlaceBase {
     /// it, with no write-back. Real places (variables, `$$x`, `Class::$p`) never
     /// use this base.
     Value(Box<Expr>),
+    /// `$$n` / `${expr}` as the root of a place (S-195, cure 122): the variable is found by name at run time.
+    /// The compiler binds the hidden local `tmp` to it (`compile/var_dyn_place`) and runs the place operation
+    /// on that local. A plain `$$n = v` and a compound `$$n op= v` keep their own nodes.
+    VarDyn { name: Box<Expr>, tmp: Slot },
 }
 
 #[derive(Debug, Clone, PartialEq)]

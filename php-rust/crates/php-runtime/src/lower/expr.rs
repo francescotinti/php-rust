@@ -170,15 +170,10 @@ impl<'f> Lowerer<'f> {
                 // name materialised ONCE into a temp, like Zend's single fetch;
                 // `??=` needs a lazily-evaluated rhs and stays out of scope.
                 if let Expression::Variable(v) = a.lhs {
-                    if !matches!(v, Variable::Direct(_)) {
+                    if !matches!(v, Variable::Direct(_)) && !matches!(a.operator, AssignmentOperator::Coalesce(_)) {
                         let op = match a.operator {
                             AssignmentOperator::Assign(_) => None,
-                            AssignmentOperator::Coalesce(_) => {
-                                return Err(LowerError::Unsupported {
-                                    what: "`??=` on a variable variable",
-                                    line,
-                                })
-                            }
+                            AssignmentOperator::Coalesce(_) => unreachable!("`??=` takes the place path"),
                             AssignmentOperator::Addition(_) => Some(BinOp::Add),
                             AssignmentOperator::Subtraction(_) => Some(BinOp::Sub),
                             AssignmentOperator::Multiplication(_) => Some(BinOp::Mul),
@@ -1536,6 +1531,11 @@ impl<'f> Lowerer<'f> {
                     base,
                     steps: Vec::new(),
                 })
+            }
+            // `$$n` / `${expr}` as a place (S-195, cure 122): found by name at run time, bound to the hidden `tmp`.
+            Expression::Variable(v) => {
+                let name = Box::new(self.lower_variable_name(v, line)?);
+                Ok(Place { base: PlaceBase::VarDyn { name, tmp: self.fresh_list_temp() }, steps: Vec::new() })
             }
             Expression::ArrayAccess(aa) => {
                 // `$GLOBALS['x']` is a global base with no steps; `$GLOBALS['x'][k]`

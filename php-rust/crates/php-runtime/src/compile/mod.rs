@@ -1888,6 +1888,7 @@ fn dim_base(place: &Place) -> R<DimBase> {
         PlaceBase::Value(_) => {
             Err(CompileError::Unsupported("call-result dim base".into()))
         }
+        PlaceBase::VarDyn { .. } => Err(CompileError::Unsupported("variable-variable dim base".into())),
     }
 }
 

@@ -5,6 +5,9 @@ use super::*;
 mod static_silent;
 #[path = "static_ref_arg.rs"]
 mod static_ref_arg;
+#[path = "var_dyn_place.rs"]
+mod var_dyn_place;
+use var_dyn_place::var_dyn_base;
 
 /// The static-property NAME for the rmw/read wrappers: a compile-time literal
 /// (`self::$arr[k]`) or an expression resolved at run time
@@ -197,6 +200,8 @@ impl<'a> super::FnCompiler<'a> {
             // `$o->p = &$_SERVER`, `&$_SERVER['k']`: reference paths rooted at
             // the VM-level superglobal store (monolog's WebProcessor).
             PlaceBase::Superglobal(i) => FieldBase::Superglobal(i),
+            // Rewritten onto its hidden local (`var_dyn_rmw`) by every place operation that supports it.
+            PlaceBase::VarDyn { .. } => return Err(CompileError::Unsupported("variable-variable field path".into())),
         };
         let mut steps = Vec::with_capacity(place.steps.len());
         for step in &place.steps {
@@ -339,6 +344,15 @@ impl<'a> super::FnCompiler<'a> {
         // observationally equivalent to a true alias for all realistic code (only
         // a write *through* the alias back into `$this` would differ), while
         // leaving `$this`'s representation — read by every method body — untouched.
+        if let Some((n, t)) = var_dyn_base(target) {
+            if target.steps.is_empty() {
+                return self.var_dyn_bind_ref(&n, t, source);
+            }
+            return self.var_dyn_rmw(&n, t, &target.steps, var_dyn_place::WRITE, |s, p| s.assign_ref(p, source));
+        }
+        if let Some((n, t)) = var_dyn_base(source) {
+            return self.var_dyn_rmw(&n, t, &source.steps, var_dyn_place::WRITE, |s, p| s.assign_ref(target, p));
+        }
         if matches!(source.base, PlaceBase::This) && source.steps.is_empty() {
             let (tbase, tsteps) = self.field_path(target)?; // target index keys first…
             self.emit(Op::This); // …then $this's value on top for the bind
@@ -480,6 +494,14 @@ impl<'a> super::FnCompiler<'a> {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_place(p, rhs));
         }
+        if let Some((n, t)) = var_dyn_base(place) {
+            return self.var_dyn_rmw(&n, t, &place.steps, var_dyn_place::WRITE, |s, p| {
+                if !p.steps.is_empty() {
+                    return s.assign_place(p, rhs);
+                }
+                s.expr(&Expr { line: rhs.line, kind: ExprKind::Assign(t, Box::new(rhs.clone())) })
+            });
+        }
         if let Some((p, r, n)) = self.late_keys(place, rhs)? {
             let done = self.assign_place(&p, &r);
             self.late_keys_end(n);
@@ -546,6 +568,12 @@ impl<'a> super::FnCompiler<'a> {
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.unset_place(p));
+        }
+        if let Some((n, t)) = var_dyn_base(place) {
+            if place.steps.is_empty() {
+                return self.var_dyn_unset(&n);
+            }
+            return self.var_dyn_rmw(&n, t, &place.steps, var_dyn_place::EXISTING, |s, p| s.unset_place(p));
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
             return self.static_prop_rmw(&class, &name, &place.steps, false, |s, p| {
@@ -798,6 +826,14 @@ impl<'a> super::FnCompiler<'a> {
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_coalesce_place(p, rhs));
+        }
+        if let Some((n, t)) = var_dyn_base(place) {
+            return self.var_dyn_rmw(&n, t, &place.steps, var_dyn_place::COALESCE, |s, p| {
+                if !p.steps.is_empty() {
+                    return s.assign_coalesce_place(p, rhs);
+                }
+                s.expr(&Expr { line: rhs.line, kind: ExprKind::AssignCoalesce(t, Box::new(rhs.clone())) })
+            });
         }
         if let Some((class, name)) = static_place_parts(&place.base) {
             return self.static_prop_rmw_m(&class, &name, &place.steps, true, 1, |s, p| {
@@ -1137,6 +1173,9 @@ impl<'a> super::FnCompiler<'a> {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.assign_op_place(op, p, rhs));
         }
+        if let Some((n, t)) = var_dyn_base(place) {
+            return self.var_dyn_rmw(&n, t, &place.steps, var_dyn_place::WRITE, |s, p| s.assign_op_place(op, p, rhs));
+        }
         if let Some((p, r, n)) = self.late_keys(place, rhs)? {
             let done = self.assign_op_place(op, &p, &r);
             self.late_keys_end(n);
@@ -1226,6 +1265,16 @@ impl<'a> super::FnCompiler<'a> {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.incdec_place(p, inc, pre));
         }
+        if let Some((n, t)) = var_dyn_base(place) {
+            let (bare, line) = (place.steps.is_empty(), n.line);
+            let mode = if bare { var_dyn_place::READ_WRITE } else { var_dyn_place::WRITE };
+            return self.var_dyn_rmw(&n, t, &place.steps, mode, |s, p| {
+                if !bare {
+                    return s.incdec_place(p, inc, pre);
+                }
+                s.expr(&Expr { line, kind: ExprKind::IncDec { slot: t, inc, pre } })
+            });
+        }
         if let Some((class, name)) = static_place_parts(&place.base) {
             return self.static_prop_rmw_m(&class, &name, &place.steps, true, 0, |s, p| {
                 s.incdec_place(p, inc, pre)
@@ -1303,6 +1352,9 @@ impl<'a> super::FnCompiler<'a> {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.isset_one(p));
         }
+        if let Some((n, t)) = var_dyn_base(place) {
+            return self.var_dyn_rmw(&n, t, &place.steps, var_dyn_place::READ, |s, p| s.isset_one(p));
+        }
         if let Some((class, name)) = static_place_parts(&place.base) {
             return self.static_prop_read(&class, &name, &place.steps, |s, p| s.isset_one(p));
         }
@@ -1335,6 +1387,9 @@ impl<'a> super::FnCompiler<'a> {
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.empty(p));
+        }
+        if let Some((n, t)) = var_dyn_base(place) {
+            return self.var_dyn_rmw(&n, t, &place.steps, var_dyn_place::READ, |s, p| s.empty(p));
         }
         if let PlaceBase::ClassConst { class, name } = &place.base {
             let (class, name) = (class.clone(), name.clone());

@@ -20,6 +20,8 @@ mod static_call_check;
 mod closure_uses_this;
 #[path = "unset_bridge.rs"]
 mod unset_bridge;
+#[path = "var_dyn_place.rs"]
+mod var_dyn_place;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the
