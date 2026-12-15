@@ -2484,3 +2484,4 @@ Preesistente su ogni pin.
 - **Esito cura 119** (pin G113 `79902f731970b46a`): cancello di prova G112 → candidato 0 morsi (4.350 sonde). Batteria 145 gruppi
   (21 denti, 19 rossi su G112). Corpus 3.498 pass (+2: `unset/unset_cv03`, `unset_cv04`), 0 pass→fail, totale 5305.
 - **Cancello finale cura 119**: G112 → G113 0 morsi (4.371 sonde, uguali all'oracle 187.594 → 187.628); contro s192 0 morsi, fughe 0.
+- **CI di `a1b921b4`** (cura 119): `corpus-FAIL` atteso, «extra 8, mancanti 437» per modo (i due passanti nuovi); batteria passata.
