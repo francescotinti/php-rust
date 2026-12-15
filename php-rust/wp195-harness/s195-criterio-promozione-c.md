@@ -2485,3 +2485,29 @@ Preesistente su ogni pin.
   (21 denti, 19 rossi su G112). Corpus 3.498 pass (+2: `unset/unset_cv03`, `unset_cv04`), 0 pass→fail, totale 5305.
 - **Cancello finale cura 119**: G112 → G113 0 morsi (4.371 sonde, uguali all'oracle 187.594 → 187.628); contro s192 0 morsi, fughe 0.
 - **CI di `a1b921b4`** (cura 119): `corpus-FAIL` atteso, «extra 8, mancanti 437» per modo (i due passanti nuovi); batteria passata.
+
+### Cura 120 — l'accesso per nome in un'unità inclusa raggiunge lo scope condiviso (mappa, 15/12)
+- **Forma**: `function f() { $x = 1; $y = 2; include "t.inc"; }` con `t.inc` che fa `var_dump(get_defined_vars())`: oracle `x` e `y`,
+  noi `array(0)`. Lo stesso per `compact("x")` («Undefined variable»), `$n = "x"; $$n` (NULL con avviso), e in scrittura:
+  `extract([...])` e `$$n = v` nell'unità non arrivavano a chi include. Già con UN livello di include, in funzione, metodo,
+  chiusura, `eval`. Difetto vecchio. Matrice di partenza: 1 forma uguale su 20.
+- **Radice**: il ponte lega solo i nomi che l'unità CITA nel sorgente; l'accesso per nome (`frame_local`, `var_dyn_read`,
+  `var_dyn_write`, `get_defined_vars`) guardava il solo frame dell'unità. In Zend la tabella dei simboli è una.
+- **Intervento** (vm/unset_bridge, file non al cap): `bridge_read` (lettura per nome risalendo la catena di chi include),
+  `scope_define` (scrittura: chi ha il nome lungo la catena, altrimenti il frame in cima; a scope globale resta com'era),
+  `defined_vars` (corpo di `get_defined_vars` spostato da `vm/mod.rs`, −46 righe: elenca dal frame in cima alla catena in giù).
+  Tre agganci a pari righe in `frame_local`, `var_dyn_read`, `var_dyn_write`.
+- **Impatti**: `get_defined_vars`, `compact`, `extract`, `$$n` in lettura e scrittura dentro include/require/eval. Fuori da
+  un'unità nulla cambia (la catena è il solo frame). Chiude la voce (2) della coda e la (h) della cura 119.
+- **Matrice** (copia in `s195-attrezzi/matrici/c120m`): 27 operazioni per nome × 8 contesti (include, include annidato, `eval`,
+  include dentro `eval`, metodo, chiusura, globale a 1 e 2 livelli): 60 → 144 uguali su 216, zero peggioramenti; i contesti in
+  funzione ora valgono quanto quelli globali (18 su 27 ciascuno).
+- **Radici distinte rimaste, preesistenti, in coda una per pin**: (i) `$$n[] = v`, `isset($$n)`, `unset($$n)`, `$r = &$$n`,
+  `$$n++` non compilano; (j) `extract(..., EXTR_REFS)` copia invece di legare; (k) `$$n .= v`: il temporaneo `@list0` compare
+  in `get_defined_vars`; (l) `func_get_args`/`func_num_args` in un'unità devono lanciare Error; (m) ORDINE dei nomi creati a
+  run-time in `get_defined_vars` (`dyn_vars` è una HashMap: ordine non deterministico con due o più nomi — i denti ne usano uno
+  solo) e ordine dei nomi di un `foreach ($a as $k => $v)` in un'unità; (n) `get_defined_vars` a scope globale: mancano i
+  superglobali e l'ordine di `argv`/`argc` è diverso.
+- **Esito cura 120** (pin G114 `cca23c342cc4eff8`): cancello di prova G113 → candidato 0 morsi. Batteria 146 gruppi (16 denti, 15
+  rossi su G113). Corpus 3.498 pass (invariato), 0 pass→fail, totale 5305.
+- **Cancello finale cura 120**: G113 → G114 0 morsi (4.387 sonde, uguali all'oracle 187.691 → 187.774); contro s192 0 morsi, fughe 0.

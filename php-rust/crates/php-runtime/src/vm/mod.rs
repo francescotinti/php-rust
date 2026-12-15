@@ -10847,8 +10847,8 @@ impl<'m> Vm<'m> {
             }
             return read_slot(&self.frames[top].slots[s]);
         }
-        if let Some(v) = self.frames[top].dyn_vars.as_deref().and_then(|d| d.get(name)) {
-            return read_slot(v);
+        if let Some(v) = self.frames[top].dyn_vars.as_deref().and_then(|d| d.get(name)).map(read_slot).or_else(|| self.bridge_read(top, name)) {
+            return v; // (cure 120: or the scope an included unit shares)
         }
         self.diags.push(Diag::Warning(format!(
             "Undefined variable ${}",
@@ -10880,7 +10880,7 @@ impl<'m> Vm<'m> {
             self.gc_note(&old);
             return Ok(());
         }
-        self.frames[top].dyn_vars_mut().insert(name.to_vec(), v);
+        self.scope_define(top, name, v); // (vm/unset_bridge, cure 120)
         Ok(())
     }
 
@@ -15167,53 +15167,7 @@ host_builtins! {
     // `get_defined_vars()`: the calling scope's named locals (in declaration
     // order, undefined slots omitted), values by snapshot — host builtins run
     // frameless, so the top frame IS the caller.
-    b"get_defined_vars" => {
-        let top = vm.frames.len() - 1;
-        // WP-65 slot_names v2: an elided unit main names its slots from the
-        // canonical seed prefix (declaration order preserved: seed order IS
-        // program.slots order for the unit).
-        // WP-66 H-66.2: names carry their slot index EXPLICITLY — the old
-        // `filter_map` + `enumerate` pairing desynced name↔value for every
-        // slot after a None (silent mislabeling, worse than a crash).
-        // WP-67 M-67.4 (infallibility): with the FATAL seed-prefix breach
-        // upstream, `unit_slot_name` can no longer return None here — for
-        // i<seed_slots, i<seed_slots≤seed.len(); for i≥seed_slots,
-        // i−seed_slots<slot_names.len(). The `filter_map` is a provable
-        // dead-path kept as belt-and-braces; the deliberate omission in
-        // this builtin is the `Undef` check on the VALUE below — do not
-        // "repair" undefined-variable handling in this name loop.
-        let names: Vec<(usize, Box<[u8]>)> = (0..unit_slot_count(vm.frames[top].func))
-            .filter_map(|i| {
-                unit_slot_name(&vm.seed_globals, vm.frames[top].func, i)
-                    .map(|n| (i, Box::from(n)))
-            })
-            .collect();
-        let mut arr = PhpArray::new();
-        for (i, name) in &names {
-            if let Some(v) = vm.frames[top].slots.get(*i) {
-                let v = v.deref_clone();
-                if !matches!(v, Zval::Undef) {
-                    arr.insert(Key::from_bytes(name), v);
-                }
-            }
-        }
-        // Dynamically-created names too: an eval'd unit publishing a NEW
-        // variable into this scope lands in dyn_vars (wp-cli reads
-        // wp-config.php's $table_prefix this way), as do $$name writes.
-        let dyn_pairs: Vec<(Vec<u8>, Zval)> = vm.frames[top]
-            .dyn_vars
-            .as_deref()
-            .into_iter()
-            .flatten()
-            .map(|(k, v)| (k.clone(), v.deref_clone()))
-            .collect();
-        for (k, v) in dyn_pairs {
-            if !matches!(v, Zval::Undef) && !arr.contains_key(&Key::from_bytes(&k)) {
-                arr.insert(Key::from_bytes(&k), v);
-            }
-        }
-        Ok(Zval::Array(Rc::new(arr)))
-    },
+    b"get_defined_vars" => Ok(Zval::Array(Rc::new(vm.defined_vars()))), // body in vm/unset_bridge (cure 120)
     b"error_clear_last" => {
         // Realize pending diags first (same move as error_get_last), then forget.
         let line = vm.cur_line(vm.frames.len() - 1);

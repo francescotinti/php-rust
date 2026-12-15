@@ -97,4 +97,79 @@ impl<'m> Vm<'m> {
             self.frames[top].slots[s] = Zval::Ref(fresh);
         }
     }
+
+    /// The value of `name` in the scope an included unit shares, for a by-name read (`$$n`, `compact`, `extract`) of
+    /// a name the unit itself does not mention: the includers up the chain are asked in turn (cure 120).
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn bridge_read(&self, top: usize, name: &[u8]) -> Option<Zval> {
+        let mut f = top;
+        while let Some(up) = self.frames[f].bridge_caller() {
+            let fr = &self.frames[up];
+            let slot = unit_slot_pos(&self.seed_globals, fr.func, name).and_then(|p| fr.slots.get(p)).filter(|z| !Self::slot_undef(z));
+            if let Some(z) = slot.or_else(|| fr.dyn_vars.as_deref().and_then(|d| d.get(name)).filter(|z| !Self::slot_undef(z))) {
+                return Some(z.deref_clone());
+            }
+            f = up;
+        }
+        None
+    }
+
+    /// A by-name write (`$$n = v`, `extract`) of a name the frame does not have. In a unit included from a function
+    /// it lands in the scope the unit shares: the includer that has the name, else the frame at the root of the chain
+    /// (cure 120). Anywhere else the name is created in the frame itself.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn scope_define(&mut self, top: usize, name: &[u8], v: Zval) {
+        let root = self.bridge_root(top);
+        if root == 0 || root == top {
+            self.frames[top].dyn_vars_mut().insert(name.to_vec(), v);
+            return;
+        }
+        let mut f = top;
+        while let Some(up) = self.frames[f].bridge_caller() {
+            let pos = unit_slot_pos(&self.seed_globals, self.frames[up].func, name).filter(|&p| p < self.frames[up].slots.len());
+            let cell = match pos {
+                Some(p) => Some(&mut self.frames[up].slots[p]),
+                None => self.frames[up].dyn_vars.as_deref_mut().and_then(|d| d.get_mut(name)),
+            };
+            if let Some(cell) = cell {
+                let old = store_slot(cell, v);
+                self.gc_note(&old);
+                return;
+            }
+            f = up;
+        }
+        self.frames[root].dyn_vars_mut().insert(name.to_vec(), v);
+    }
+
+    /// `get_defined_vars()`: the named locals of the calling scope in declaration order (undefined ones omitted,
+    /// values by snapshot), then the names created at run time. Host builtins run frameless, so the top frame IS the
+    /// caller. An elided unit main names its slots from the seed prefix (`unit_slot_name`, WP-65/66). In an included
+    /// unit the scope is the one it shares (cure 120): the frame at the root of the chain first, then what each unit
+    /// down the chain introduced.
+    pub(in crate::vm) fn defined_vars(&self) -> PhpArray {
+        let mut chain = vec![self.frames.len() - 1];
+        while let Some(up) = self.frames[chain[chain.len() - 1]].bridge_caller() {
+            chain.push(up);
+        }
+        let mut arr = PhpArray::new();
+        for &f in chain.iter().rev() {
+            let fr = &self.frames[f];
+            for i in 0..unit_slot_count(fr.func) {
+                let (Some(name), Some(v)) = (unit_slot_name(&self.seed_globals, fr.func, i), fr.slots.get(i)) else { continue };
+                let (key, v) = (Key::from_bytes(name), v.deref_clone());
+                if !matches!(v, Zval::Undef) && !arr.contains_key(&key) {
+                    arr.insert(key, v);
+                }
+            }
+            for (k, v) in fr.dyn_vars.as_deref().into_iter().flatten() {
+                let (key, v) = (Key::from_bytes(k), v.deref_clone());
+                if !matches!(v, Zval::Undef) && !arr.contains_key(&key) {
+                    arr.insert(key, v);
+                }
+            }
+        }
+        arr
+    }
 }

@@ -931,7 +931,7 @@ impl<'m> super::Vm<'m> {
                 return Some(v);
             }
         }
-        self.frames[top].dyn_vars.as_ref().and_then(|d| d.get(name)).map(|v| v.deref_clone())
+        self.frames[top].dyn_vars.as_ref().and_then(|d| d.get(name)).map(|v| v.deref_clone()).or_else(|| self.bridge_read(top, name))
     }
 
     /// One `compact()` argument: a variable name (added to `out` if set, else a
