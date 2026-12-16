@@ -150,6 +150,20 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   mai percorsi dello scratchpad dentro un dente (assert nel generatore).
 - Famiglie dei falliti: l'uscita del runner sul corpus ha già la prima divergenza di ogni test e il censimento degli
   skip ⇒ si raggruppa senza rilanciare nulla (`wp195-harness/s195-famiglie-fallimenti.md`, per sintomo).
+- Gamba ORM in ogni cura (i cancelli sonde+corpus non vedono i regressi su ORM): `ormleg.sh <binario> <tag>` (phpunit intero su
+  untar fresco, ~1 min) e `comm -13 ormleg-s192.names ormleg-<tag>.names` deve restare vuoto; `gates1NN.sh` lo fa in coda.
+  Attrezzi in `/Volumes/Extreme Pro/Claude/s195-attrezzi/scratch/`.
+- Classi SPL (`ArrayObject`, `ArrayIterator`, …) = PHP nel prelude (`lower/prelude/*.php`). Una closure dentro una FUNZIONE del
+  prelude non regge («closure from a trait used across files»): ciò che serve lo scope di un'altra classe va in una host nascosta.
+- `serialize`: gli oggetti sintetici di `prepare_serialize` (formato `C:`) hanno un NUL nel nome di classe come le classi anonime ⇒
+  mai giudicare il grafo RISCRITTO; i rifiuti si fanno dentro la riscrittura o sul grafo originale.
+- Fine di un'unità inclusa: il suo frame ha `ext` ⇒ torna SEMPRE da `ret_slow` (mai dal ritorno fuso) o muore in `kill_unwound`:
+  sono i due agganci freddi (`unit_rebind`, vm/unset_bridge). Le celle date all'inizio stanno in `FrameExt::bridge_cells` (deboli).
+- `FrameExt` è sensibile alla classe di allocazione: un campo nuovo prende il posto di uno di pari misura, non si aggiunge.
+- `Frame::dyn_vars` è una `IndexMap` (ordine di creazione): togliere con `shift_remove`, mai `swap_remove`.
+- Matrici: `${"x"}` con nome costante è per Zend una variabile COMPILATA (sta fra le CV): per provare i nomi a run-time usare
+  `$n = "x"; $$n`. In cima, `get_defined_vars()` dell'oracle elenca anche `_GET`…`_SERVER`.
+- L'hook blocca `grep` anche sui `Cargo.toml` sotto `crates/`: leggerli col tool Read (o `file().text()`), non da shell.
 ### Processi, finestre, commit
 - Script bash generati: mai `$this`/`$nome` PHP in doppi apici sotto `set -u` (muore a run-time,
   `bash -n` non lo vede): `\$this`, con assert nel generatore.
@@ -197,6 +211,9 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   modificato (codice della cura successiva, CLAUDE.md, criteri). Le modifiche si fanno dopo il push.
 - `error: non-monotonic index .git/objects/pack/._pack-*.idx` = AppleDouble dentro `.git`: `scripts/clean-appledouble.sh --git`
   (il commit è comunque riuscito: verificare con `git rev-parse HEAD origin/<branch>`).
+- Lo stesso errore con prefisso `remote:` viene dal repo della CI (`phpr-ci/repo.git`): il push è riuscito lo stesso, lo prova
+  uno `START <sha>` nuovo nel feed.
+- `fin85.sh` dura 45–60 minuti e la prima cartella scrive tardi: un `.out` fermo per 15 minuti non è un blocco.
 - Mai leggere il corpus file per file da uno script (999 `.phpt` dal volume esterno = 17 minuti): un solo
   `grep -l -r … --include=*.phpt` sulla cartella dei test.
 - L'hook blocca anche `grep` sul C di php-8.5.7 via Bash (solo Vexp); i `.phpt` restano leggibili. Morde pure
