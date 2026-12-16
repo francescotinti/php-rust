@@ -21,6 +21,11 @@ fn cell_of(z: &mut Zval) -> std::rc::Rc<std::cell::RefCell<Zval>> {
     cell
 }
 
+thread_local! {
+    /// (frame, hidden local, variable) of the arguments bound to an undefined variable (cure 128).
+    static ARG_NAMES: std::cell::RefCell<Vec<(usize, Vec<u8>, Vec<u8>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl<'m> Vm<'m> {
     fn var_name(&mut self, v: &Zval) -> Result<Vec<u8>, PhpError> {
         let v = v.deref_clone();
@@ -101,7 +106,7 @@ impl<'m> Vm<'m> {
             }
         };
         let undefined = matches!(*cell.borrow(), Zval::Undef);
-        if undefined && mode != 4 {
+        if undefined && mode != 4 && mode != 6 {
             if mode == 2 {
                 self.diags.push(Diag::Warning(format!("Undefined variable ${}", String::from_utf8_lossy(name))));
             }
@@ -121,9 +126,29 @@ impl<'m> Vm<'m> {
             let name = self.var_name(nv)?;
             self.var_fetch(top, &name, *mode)?
         };
+        if *mode == 5 || *mode == 6 {
+            // (cure 128) The name behind the hidden local of an argument, for the warning of an undefined variable.
+            let hidden = unit_slot_name(&self.seed_globals, self.frames[top].func, *slot as usize).unwrap_or(b"").to_vec();
+            ARG_NAMES.with(|a| a.borrow_mut().retain(|(f, h, _)| !(*f == top && *h == hidden)));
+            if *mode == 6 && Self::slot_undef(&bound) {
+                let name = self.var_name(nv)?;
+                ARG_NAMES.with(|a| a.borrow_mut().push((top, hidden, name)));
+            }
+        }
         let old = std::mem::replace(&mut self.frames[top].slots[*slot as usize], bound);
         self.gc_note(&old);
         Ok(Zval::Null)
+    }
+
+    /// The name a warning gives to the local `name` of frame `top`: that of the variable a hidden argument local
+    /// (`lower/arg_var_dyn`) stands for, else `name` itself.
+    pub(in crate::vm) fn arg_name(top: usize, name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+        if name.first() == Some(&b'@') {
+            if let Some(n) = ARG_NAMES.with(|a| a.borrow().iter().rev().find(|(f, h, _)| *f == top && h == name).map(|(_, _, n)| n.clone())) {
+                return std::borrow::Cow::Owned(n);
+            }
+        }
+        std::borrow::Cow::Borrowed(name)
     }
 
     /// The hidden __var_unset(name): `unset($$n)`.

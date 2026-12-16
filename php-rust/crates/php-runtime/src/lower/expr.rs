@@ -40,7 +40,7 @@ impl<'f> Lowerer<'f> {
         Ok(out)
     }
 
-    pub(super) fn lower_expr(&mut self, e: &Expression) -> Result<Expr, LowerError> {
+    pub(super) fn lower_expr_core(&mut self, e: &Expression) -> Result<Expr, LowerError> {
         // `( expr )` is transparent: keep the inner node (and its own line).
         if let Expression::Parenthesized(p) = e {
             return self.lower_expr(p.expression);
@@ -1266,7 +1266,7 @@ impl<'f> Lowerer<'f> {
                             line,
                         });
                     }
-                    args.push(self.lower_expr(p.value)?);
+                    args.push(self.lower_arg(p.value)?);
                 }
                 Argument::Named(n) => {
                     // Bound at run time, like `...['name' => value]` (lower/named_spread).
@@ -1380,10 +1380,10 @@ impl<'f> Lowerer<'f> {
                             line,
                         });
                     }
-                    args.push(self.lower_expr(p.value)?);
+                    args.push(self.lower_arg(p.value)?);
                 }
                 Argument::Named(n) => {
-                    named.push((n.name.value.into(), self.lower_expr(n.value)?));
+                    named.push((n.name.value.into(), self.lower_arg(n.value)?));
                 }
             }
         }

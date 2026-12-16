@@ -7,6 +7,8 @@ use mago_syntax::ast::{Argument, Expression, FunctionCall, Identifier, UnaryPref
 
 #[path = "float_default.rs"]
 mod float_default;
+#[path = "arg_var_dyn.rs"]
+mod arg_var_dyn;
 
 impl<'f> Lowerer<'f> {
     /// `clone($o, $with)`: the copy is made by the clone op (and its `__clone`), then the hidden `__clone_with`

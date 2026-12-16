@@ -807,7 +807,7 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn warn_undefined_var(&mut self, top: usize, name: u32) {
         if let crate::bytecode::Const::Str(b) = &self.frames[top].func.consts[name as usize] {
-            let msg = format!("Undefined variable ${}", String::from_utf8_lossy(b.as_bytes()));
+            let msg = format!("Undefined variable ${}", String::from_utf8_lossy(&Self::arg_name(top, b.as_bytes())));
             self.diag_stamped(top, Diag::Warning(msg));
         }
     }

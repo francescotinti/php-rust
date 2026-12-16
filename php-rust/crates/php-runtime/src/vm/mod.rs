@@ -10834,7 +10834,7 @@ impl<'m> Vm<'m> {
             }
             return read_slot(&self.frames[top].slots[s]);
         }
-        if let Some(v) = self.frames[top].dyn_vars.as_deref().and_then(|d| d.get(name)).map(read_slot).or_else(|| self.bridge_read(top, name)) {
+        if let Some(v) = self.frames[top].dyn_vars.as_deref().and_then(|d| d.get(name)).filter(|z| !Self::slot_undef(z)).map(read_slot).or_else(|| self.bridge_read(top, name)) {
             return v; // (cure 120: or the scope an included unit shares)
         }
         self.diags.push(Diag::Warning(format!(
@@ -11804,7 +11804,7 @@ impl<'m> Vm<'m> {
                 if Self::slot_undef(&self.frames[top].slots[s as usize]) && !p.name.is_empty() {
                     self.diags.push(Diag::Warning(format!(
                         "Undefined variable ${}",
-                        String::from_utf8_lossy(&p.name)
+                        String::from_utf8_lossy(&Self::arg_name(top, &p.name))
                     )));
                 }
                 arrays::read_slot(&self.frames[top].slots[s as usize])

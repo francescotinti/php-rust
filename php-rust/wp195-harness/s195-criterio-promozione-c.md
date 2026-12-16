@@ -2698,3 +2698,31 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
 - **Prossima radice (t), sondata su G121: 3 forme su 24.** `$$n` passato a un parametro per riferimento: «could not be passed by
   reference» su funzioni/metodi/costruttori utente, rifiuto di compilazione sui builtin (`sort($$n)`, `preg_match(.., $$n)`,
   `array_push`, `settype`, `end`), nessun effetto su chiusure e argomenti nominati, `foreach ($$n as &$v)` non scrive.
+
+## Cura 128 — `$$n` come argomento raggiunge i parametri per riferimento (16/12)
+
+- **Radice (t)** (vecchia: s192 9 forme su 46): un argomento con radice `$$n` / `${expr}` (anche `$$n["k"]`, `$$n->p`) non era
+  un posto per la macchina degli argomenti per riferimento: «could not be passed by reference» su funzioni, metodi e
+  costruttori utente, rifiuto di compilazione sui builtin (`sort($$n)`, `preg_match(.., $$n)`, `array_push`, `settype`, `end`),
+  nessun effetto su chiusure e argomenti nominati.
+- **Cura** (`lower/arg_var_dyn.rs`, nuovo): l'argomento diventa un locale nascosto, che tutti i percorsi di chiamata trattano
+  già come variabile semplice; `__var_bind(nome, slot, 6)` lo lega alla variabile subito prima degli argomenti (dopo il
+  ricevente: `mk()->m($$n)`) e il modo 5 lo svuota dopo la chiamata. Modo 6 nuovo in `var_fetch`: la cella, creata indefinita
+  se manca, senza avviso; una voce per nome ancora indefinita vale come assente nella lettura (`vm/mod.rs`), così il nome
+  non «esiste» finché nessuno lo scrive. Per il passaggio per valore l'avviso «Undefined variable» porta il nome vero:
+  `arg_name` (`vm/var_dyn_place.rs`) traduce il locale nascosto nei tre punti freddi dell'avviso.
+- **Limite dichiarato, non silenzioso**: la lega legge il nome prima degli argomenti. Se un argomento precedente esegue
+  codice (`two(first(), ${nm()})`, `f($n = "y", $$n)`) l'argomento NON si riscrive: per valore resta corretto come prima,
+  per riferimento resta il rifiuto esplicito del pin precedente. La prima stesura anticipava sempre e invertiva l'ordine
+  in silenzio (segnalato in corsa): ritirata prima del pin.
+- **Mappa degli impatti**: `lower_expr` è ora un involucro di `lower_expr_core` (due pile thread-local, costo solo in
+  compilazione); nessuna op nuova, nessun ramo nei percorsi caldi (gli avvisi sono già freddi).
+- **Matrice** (46 forme): candidato **42/46**, G121 10/46, s192 9/46; nessuna forma peggiora.
+- **Radici residue**: (ag) `$$n` per riferimento dopo un argomento che esegue codice (rifiuto esplicito); (ah)
+  `[&$$n]` in un letterale d'array non compila; (ai) `foreach ($$n as &$v)` non scrive; (aj) `$r = &f($$n)` non compila.
+- **Cancelli** (pin di lavoro **G122 `4ed802f06aea452d`**): prova G121→candidato 0 morsi (un morso alla prima stesura,
+  `r41_fz_echo_g5`: secondo avviso mancante, curato con la voce indefinita = assente); batteria rc 0, 154 gruppi (42 denti
+  `arg_var_dyn`, 42 sonde `r150_*`); corpus `total: 5305`, 3.508 pass: zero pass→fail, in più passa
+  `nullsafe_operator/025.phpt`; finale G121→G122, `fin85.sh` contro s192 e gamba ORM: finale 0 morsi
+  (4.691 sonde, 188.770 → 188.844); `fin85.sh` rc 0 (51 cartelle 0 morsi, BLOCK BITES 0); gamba ORM Errors 3, Failures 10,
+  nessun nome nuovo rispetto a s192. Disco 8,2 GB liberi (via libera dell'utente del 16/12).

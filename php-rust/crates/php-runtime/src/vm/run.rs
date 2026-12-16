@@ -372,7 +372,7 @@ impl<'m> super::Vm<'m> {
             let msg = format!(
                 "Undefined variable ${}",
                 String::from_utf8_lossy(
-                    super::unit_slot_name(&self.seed_globals, f, i).unwrap_or(b"")
+                    &Self::arg_name(top, super::unit_slot_name(&self.seed_globals, f, i).unwrap_or(b""))
                 )
             );
             self.diag_stamped(top, Diag::Warning(msg));
