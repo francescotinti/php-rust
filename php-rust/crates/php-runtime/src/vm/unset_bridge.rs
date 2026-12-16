@@ -99,6 +99,52 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// An included unit ends (S-195, cure 125): a variable it bound by reference (`$r = &$x`, `foreach (.. as &$v)`,
+    /// `[&$a] = ..`) left the cell it shared with its includers, which Zend would have rebound too — the unit runs on
+    /// their symbol table. Every includer up the chain takes the unit's cell; a name none of them has is created in
+    /// the frame at the root of the chain.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn unit_rebind(&mut self, top: usize) {
+        let n = unit_slot_count(self.frames[top].func).min(self.frames[top].slots.len());
+        let given = std::mem::take(&mut self.frames[top].ext_mut().bridge_cells);
+        for s in 0..n {
+            // (a plain value: the unit unset the name and wrote it again, with no includer sharing it)
+            let (cell, bound) = match &self.frames[top].slots[s] {
+                Zval::Ref(cell) => (Rc::clone(cell), true),
+                Zval::Undef => continue,
+                v => (php_types::zcell(v.clone()), false),
+            };
+            let Some(name) = unit_slot_name(&self.seed_globals, self.frames[top].func, s).map(|n| n.to_vec()) else { continue };
+            if name == b"this" || !name.first().is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_' || *c >= 0x80) {
+                continue;
+            }
+            // Only a slot the unit itself rebound moves its includers: the cell it was given may have left them by
+            // another hand (`$GLOBALS["q"] = &$w` in a function), and a holder that is no longer a reference was unset.
+            let moved = !given.get(s).is_some_and(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(&cell)));
+            let differs = |z: &Zval| moved && matches!(z, Zval::Ref(c) if !Rc::ptr_eq(c, &cell));
+            let (mut f, mut found) = (top, false);
+            while let Some(up) = self.frames[f].bridge_caller() {
+                let pos = unit_slot_pos(&self.seed_globals, self.frames[up].func, &name).filter(|&p| p < self.frames[up].slots.len());
+                let holder = match pos {
+                    Some(p) => Some(&mut self.frames[up].slots[p]),
+                    None => self.frames[up].dyn_vars.as_deref_mut().and_then(|d| d.get_mut(&name[..])),
+                };
+                if let Some(h) = holder {
+                    found = true;
+                    if bound && differs(h) {
+                        let old = std::mem::replace(h, Zval::Ref(Rc::clone(&cell)));
+                        self.gc_note(&old);
+                    }
+                }
+                f = up;
+            }
+            if !found && f != top && !matches!(&*cell.borrow(), Zval::Undef) {
+                self.frames[f].dyn_vars_mut().insert(name, Zval::Ref(cell));
+            }
+        }
+    }
+
     /// The value of `name` in the scope an included unit shares, for a by-name read (`$$n`, `compact`, `extract`) of
     /// a name the unit itself does not mention: the includers up the chain are asked in turn (cure 120).
     #[cold]

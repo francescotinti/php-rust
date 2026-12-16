@@ -606,6 +606,7 @@ impl<'m> Vm<'m> {
     /// The death of a frame an exception leaves — in `unwind`'s loop, or the floor frame of a nested run that its driver
     /// drops: its guards are released and what it held is noted in the order of Zend's cleanup (`gc_note_unwound`).
     pub(super) fn kill_unwound(&mut self, mut dead: super::Frame<'m>) {
+        if dead.bridge_caller().is_some() { self.frames.push(dead); self.unit_rebind(self.frames.len() - 1); dead = self.frames.pop().expect("the unit frame"); } // (cure 125)
         if let Some(e) = dead.ext() {
             for key in &e.guard_release {
                 self.magic_guard.remove(key);

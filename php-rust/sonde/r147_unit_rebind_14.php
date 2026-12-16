@@ -1,0 +1,2 @@
+<?php
+$F = sys_get_temp_dir() . "/c125_" . getmypid() . ".php"; file_put_contents($F, '<?php ' . "\$arr = [1, 2]; \$e = &\$arr[1]; \$e = 9;" . ''); register_shutdown_function(function () use ($F) { @unlink($F); }); $g = 0; function run($F) { include $F; foreach (["r","b","e","n","q","t","f","it","pre","la","z","w"] as $k) { if (isset($$k)) { $$k = "W"; } } foreach (get_defined_vars() as $k => $v) { if ($k !== "F" && $k !== "k") echo $k, "=", json_encode($v), " "; } } run($F); echo "| g=", json_encode($g);

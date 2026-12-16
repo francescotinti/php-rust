@@ -1,0 +1,2 @@
+<?php
+$F = sys_get_temp_dir() . "/c125_" . getmypid() . ".php"; file_put_contents($F, '<?php ' . "if (!function_exists(\"setr\")) { function setr(&\$p) { \$p = 12; } } setr(\$made);" . ''); register_shutdown_function(function () use ($F) { @unlink($F); }); $g = 0; $pre = 0; include $F; foreach (["x","r","b","g","arr","e","n","fresh","q","t","f","list","it","gg","pre","x2","src","la","lb","y","z","w","ex","cv","made","a1","b1","oth","tmp","pre2","keep","kr","ob","ob2","sv"] as $k) { if (isset($$k)) { echo $k, "=", json_encode($$k), " "; } }

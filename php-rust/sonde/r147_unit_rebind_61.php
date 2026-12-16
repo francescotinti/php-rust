@@ -1,0 +1,2 @@
+<?php
+$F = sys_get_temp_dir() . "/c125_" . getmypid() . ".php"; file_put_contents($F, '<?php ' . "\$keep = [1]; \$kr = &\$keep[0]; return 5;" . ''); register_shutdown_function(function () use ($F) { @unlink($F); }); $g = 0; function run($F) { include $F; include $F; echo implode(",", array_keys(get_defined_vars())), " "; foreach (get_defined_vars() as $k => $v) { if ($k !== "F") echo $k, "=", json_encode($v), " "; } } run($F);

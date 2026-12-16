@@ -2641,8 +2641,8 @@ struct FrameExt {
     /// which discards them. Behind one pointer, allocated on first use: a closure or generator frame has a
     /// `FrameExt` on every call and must not pay for this (S-195 p.60: two inline `Vec`s cost +5 % on callbacks).
     /// See `Vm::end_finally`, `Vm::park` and the landing in `Vm::unwind` (vm/exceptions.rs).
-    /// `_pad` keeps the allocation in the size class it had with the two inline fields: one class down cost +1.2 % on magic calls.
-    parked: Option<Box<exceptions::Parked>>, _pad: [u64; 3],
+    /// `bridge_cells` (the cells an included unit was given, cure 125) stands where a 3-word pad kept the allocation in its size class (one down: +1.2 % on magic calls).
+    parked: Option<Box<exceptions::Parked>>, bridge_cells: Vec<std::rc::Weak<RefCell<Zval>>>,
     /// The generator handle id this frame belongs to (GEN), or `None` for an
     /// ordinary frame. Set when a generator frame is created; read by
     /// [`Op::Yield`] to park the frame back into [`Vm::generators`] under its id.
@@ -6599,7 +6599,6 @@ impl<'m> Vm<'m> {
         // into the includer's dyn_vars after the run — but only if the unit
         // actually DEFINED it (an eval that merely reads `$x` must not create
         // `$x` in the caller).
-        let mut fresh_bridged: Vec<(Vec<u8>, Rc<RefCell<Zval>>)> = Vec::new();
         if let Some(caller) = scope_bridge {
             // Is the includer itself running at GLOBAL scope? Walk the bridge
             // chain: a top-level include-of-include bottoms out at frame 0
@@ -6667,8 +6666,8 @@ impl<'m> Vm<'m> {
                             Zval::Ref(make_cell_bridge(&mut self.frames[0].slots[slot]));
                     } else {
                         let name = name.to_vec();
-                        let (cell, fresh) = self.bridge_up(caller, &name); // (vm/unset_bridge, cure 118)
-                        frame.slots[i] = Zval::Ref(Rc::clone(&cell)); if fresh { fresh_bridged.push((name, cell)); }
+                        let (cell, _) = self.bridge_up(caller, &name); // (vm/unset_bridge, cure 118)
+                        frame.slots[i] = Zval::Ref(cell);
                     }
                 }
             }
@@ -6682,22 +6681,12 @@ impl<'m> Vm<'m> {
             frame.static_class = self.frames[caller].static_class;
             // A `global` statement in this unit rebinds the SHARED symbol —
             // record the includer so bind_global_dyn can walk the chain.
-            frame.ext_mut().bridge_caller = Some(caller);
+            frame.ext_mut().bridge_caller = Some(caller); frame.ext_mut().bridge_cells = frame.slots.iter().map(|z| match z { Zval::Ref(c) => Rc::downgrade(c), _ => std::rc::Weak::new() }).collect();
         }
         self.frames.push(frame);
         let outcome = self.drive_to_return(baseline);
         self.module = saved;
-        // Publish unit-introduced variables into the includer scope (see
-        // fresh_bridged above): only names the unit left DEFINED.
-        if let Some(caller) = scope_bridge {
-            if caller != 0 && caller < self.frames.len() {
-                for (name, cell) in fresh_bridged {
-                    if !matches!(&*cell.borrow(), Zval::Undef) {
-                        let root = self.bridge_root(caller); self.frames[root].dyn_vars_mut().insert(name, Zval::Ref(cell));
-                    }
-                }
-            }
-        }
+        // Variables the unit introduced or rebound reach the includer scope at its end (`unit_rebind`, vm/unset_bridge, cure 125).
         outcome
     }
 

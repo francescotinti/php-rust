@@ -2635,3 +2635,27 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   0 morsi (4.494 sonde, 188.351 → 188.363); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0).
 - **Gamba ORM**: G118 **Errors 3, Failures 10** (s192: 3 e 13): **nessun nome nuovo rispetto a s192**, 3 in meno. I 7 regressi misurati
   sulla punta `3c7aa446` sono chiusi (cure 123 e 124).
+
+## Cura 125 — un nome legato per riferimento in un'unità inclusa raggiunge lo scope condiviso (16/12)
+
+- **Radice (o)** (vecchia: s192 3 forme su 106): `run_linked` dà all'unità un alias delle celle di chi include; `$r = &$x`,
+  `foreach (… as &$v)`, `[&$a] = …`, `static`, `catch` rilegano lo SLOT dell'unità a un'altra cella e chi include resta con la
+  vecchia (nome mai visto se era nuovo, valore vecchio se esisteva). La pubblicazione a fine unità (`fresh_bridged`) usava la
+  cella data all'inizio: ripubblicava nomi tolti (`$r = &$x; unset($x)` lasciava `$x`) e il nome nascosto `@list0`.
+- **Cura**: `unit_rebind` (`vm/unset_bridge.rs`) alla fine dell'unità — ritorno (`ret_slow`, che i frame con `ext` già percorrono)
+  o eccezione (`kill_unwound`): ogni slot con nome che l'unità ha rilegato porta la sua cella a tutti gli includenti della catena;
+  un nome che nessuno ha nasce nel frame alla radice. Sostituisce `fresh_bridged` (tolto da `run_linked`). Le celle date
+  all'inizio stanno in `FrameExt::bridge_cells` come riferimenti deboli (al posto del pad di 3 parole: stessa classe di
+  allocazione): si muove chi include SOLO se lo slot l'ha cambiato l'unità (una funzione che fa `$GLOBALS["q"] = &$w` o
+  `unset($GLOBALS["q"])` mentre l'unità gira non viene annullata — primo tentativo: 1 morso su `r139_unset_in_include_3`).
+- **Mappa degli impatti**: ogni `include`/`eval` paga un vettore di riferimenti deboli lungo quanto i suoi slot (stesso ordine
+  di grandezza del ciclo di aggancio che già c'è); `ret_slow` ha un test in più su `ext`. Costo da misurare in fase 2.
+- **Matrice** (20 unità × 5 contesti + 6 forme: funzione, cima, incluso due volte, annidato, scrittura dopo; eccezione, `eval`,
+  `$GLOBALS`): candidato **84/106**, G118 9/106, s192 3/106, nessuna forma peggiorata. Le 22 restanti differiscono SOLO per
+  l'ordine dei nomi in `get_defined_vars()`: è la radice (m) (`dyn_vars` è una `HashMap`), prossima cura.
+  **Residuo dichiarato**: la visibilità DURANTE l'unità (una funzione chiamata dall'unità che legge il nome via `$GLOBALS` prima
+  della fine) resta quella vecchia; la riconciliazione è all'uscita.
+- **Cancelli** (pin di lavoro **G119 `5d72e088524b1cae`**): prova G118→candidato 0 morsi (4.494 sonde); batteria rc 0, 151 gruppi
+  (84 denti `unit_rebind`, 84 sonde `r147_*`); corpus `total: 5305`, 3.507 pass, falliti identici a G118; finale G118→G119
+  0 morsi (4.578 sonde, 188.461 → 188.534); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0); gamba ORM
+  Errors 3, Failures 10, nessun nome nuovo rispetto a s192.
