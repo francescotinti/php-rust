@@ -1574,6 +1574,7 @@ impl<'a> FnCompiler<'a> {
                 self.emit(Op::LoadSlot(*slot));
             }
             ExprKind::GlobalVar(s) => self.global_silent(*s),
+            ExprKind::VarDyn(name) => { self.expr(name)?; self.emit(Op::CallHostBuiltin { name: b"__var_peek"[..].into(), argc: 1 }); } // `$$n ?? d` (cure 127)
             ExprKind::StaticProp { class, name } => self.sp_get_silent(class, &assign::SpName::Lit(name.clone()))?,
             ExprKind::StaticPropDyn { class, name } => self.sp_get_silent(class, &assign::SpName::Dyn((**name).clone()))?,
             ExprKind::Index { base, index } => {

@@ -1,0 +1,2 @@
+<?php
+$k = "nope"; echo ($$k ?? null) ?? "dd", "\n"; echo $$k ?? $$k ?? "ee", "\n";

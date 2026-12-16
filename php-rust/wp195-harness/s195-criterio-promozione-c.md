@@ -2679,3 +2679,22 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   (43 denti `dyn_vars_order`, 43 sonde `r148_*`); corpus `total: 5305`, 3.507 pass, falliti identici a G119; finale G119→G120
   0 morsi (4.621 sonde, 188.590 → 188.631); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0); gamba ORM
   Errors 3, Failures 10, nessun nome nuovo rispetto a s192.
+
+## Cura 127 — `$$n ?? d` legge per nome senza avviso (16/12)
+
+- **Radice (p)** (vecchia: s192 5 forme su 28): sotto `??` l'operando sinistro si legge in silenzio lungo tutto il percorso, ma
+  `$$n` / `${expr}` passava dalla lettura ordinaria (`Op::LoadVarDyn`) e avvisava «Undefined variable», anche come base di
+  `$$n["k"] ?? d` e `$$n->p ?? d`; `$$n` con nome `this` non trovava l'oggetto.
+- **Cura**: braccio `VarDyn` in `coalesce_load` (`compile/mod.rs`) che emette la host nascosta `__var_peek(name)`
+  (`vm/var_dyn_place.rs`): la stessa lettura di `LoadVarDyn` senza l'avviso; `this` è l'oggetto del frame; un superglobale per
+  nome dentro una funzione non si raggiunge (come `var_loc`). Esclusa in `native_enter`, iscritta in `observes_scope` (12 → 13).
+- **Matrice** (28 forme: funzione, metodo, chiusura, generatore, include, indici e proprietà, catene `$$$a`, nome da
+  `__toString`, effetti collaterali del ramo destro, superglobali): candidato **28/28**, G120 8/28, s192 5/28.
+- **Cancelli** (pin di lavoro **G121 `a3468657d0797085`**): prova G120→candidato 0 morsi (4.621 sonde); batteria rc 0, 153 gruppi
+  (28 denti `var_dyn_coalesce`, 28 sonde `r149_*`); corpus `total: 5305`, 3.507 pass, falliti identici a G120; finale G120→G121
+  0 morsi (4.649 sonde, 188.697 → 188.701); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0); gamba ORM
+  Errors 3, Failures 10, nessun nome nuovo rispetto a s192. Cancelli lanciati con 8,2 GB liberi (sotto i 10 della regola) su
+  via libera dell'utente: disco rimasto stabile.
+- **Prossima radice (t), sondata su G121: 3 forme su 24.** `$$n` passato a un parametro per riferimento: «could not be passed by
+  reference» su funzioni/metodi/costruttori utente, rifiuto di compilazione sui builtin (`sort($$n)`, `preg_match(.., $$n)`,
+  `array_push`, `settype`, `end`), nessun effetto su chiusure e argomenti nominati, `foreach ($$n as &$v)` non scrive.

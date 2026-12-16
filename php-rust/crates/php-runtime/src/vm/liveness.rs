@@ -492,10 +492,11 @@ fn observes_scope(name: &[u8]) -> bool {
     // pur essendo nell'elenco F2 di design95-liveness.md — osserva il
     // refcount di un valore, che e' esattamente cio' che lo spostamento
     // cambia. `debug_zval_dump` per la stessa ragione.
-    const NAMES: [&[u8]; 12] = [
+    const NAMES: [&[u8]; 13] = [
         b"__var_bind", // (S-195, cure 122: `$$n` as a place reaches the variables by name)
         b"__var_unset",
         b"__var_setref",
+        b"__var_peek",
         b"compact",
         b"extract",
         b"get_defined_vars",

@@ -56,6 +56,23 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// The hidden __var_peek(name) (S-195, cure 127): the value of `$$name` under `??`, read as `Op::LoadVarDyn` reads
+    /// it but without the warning of an undefined variable; `$this` by name is the object of the frame.
+    pub(in crate::vm) fn ho_var_peek(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
+        let name = self.var_name(args.first().unwrap_or(&Zval::Null))?;
+        let top = self.frames.len() - 1;
+        if name == b"this" {
+            return Ok(self.frames[top].this.clone().unwrap_or(Zval::Null));
+        }
+        if crate::bytecode::superglobal_index(&name).is_some() && self.bridge_root(top) != 0 {
+            return Ok(Zval::Null); // (by name, a function does not reach a superglobal: see `var_loc`)
+        }
+        let mark = self.diags.len();
+        let v = self.var_dyn_read(top, &name);
+        self.diags.truncate(mark);
+        Ok(v)
+    }
+
     /// What the hidden local of the place is bound to (the modes are those of `compile/var_dyn_place`).
     fn var_fetch(&mut self, top: usize, name: &[u8], mode: i64) -> Result<Zval, PhpError> {
         if name == b"this" {
