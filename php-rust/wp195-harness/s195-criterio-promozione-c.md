@@ -2587,3 +2587,32 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   notte del 04/12: 1,558), punta **1,68**. La gamba ORM dell'oracle è finita in un Fatal dopo 4 s: NON è un dato.
 - **Lettura**: il costo della fase 1 è +12 % su WordPress e +16 % su ORM, da recuperare in fase 2 (bisezione per commit con
   `s194f-bisezione.py`). Il cancello delle cure (corpus Zend + sonde) non vede i regressi su ORM: serve la gamba ORM fra i cancelli.
+
+## Cura 123 — `ArrayObject`/`ArrayIterator`: `__serialize` e `__unserialize` (16/12)
+
+- **Radice** (vecchia, uguale su s192; scoperta su ORM dalla cura giusta di `(array) $arrayObject`): le due classi del prelude non
+  avevano `__serialize`/`__unserialize`; `serialize()` scriveva le proprietà interne (`\0ArrayObject\0__storage`) invece della
+  forma di PHP `[flags, storage, membri, iteratorClass]`, e chi le clona per stato (deep-clone di Symfony) non trovava lo storage.
+- **Cura**: i due metodi nel prelude (`lower/prelude/spl.php`) con gli stessi rifiuti di Zend («Incomplete or ill-typed serialization
+  data», «Passed variable is not an array or object», classe d'iteratore inesistente o non `Iterator`); funzione host nascosta
+  `__spl_members` (`vm/spl_members.rs`, file nuovo): legge i membri con le chiavi di Zend (`\0Classe\0n`, `\0*\0n`) senza lo
+  storage privato, e li ricarica sotto la chiave giusta; i nomi che l'oggetto non ha tornano al prelude, che li assegna (così la
+  proprietà dinamica nasce col suo «Deprecated», come in PHP).
+- **Mappa degli impatti**: `serialize`/`unserialize` di ogni `ArrayObject`/`ArrayIterator`/`RecursiveArrayIterator` e sottoclassi
+  (la forma scritta cambia: un serializzato prodotto da un phpr precedente non si rilegge più come `ArrayObject` valido — era già
+  illeggibile da PHP); `method_exists`/Reflection ora vedono i due metodi; nessun percorso caldo toccato.
+- **Matrice** (32 forme: serialize, giro completo, membri pubblici/protetti/privati/dinamici, annidati, riferimento a sé, `__sleep`
+  ignorato, dati guasti, sottoclasse che ridefinisce i metodi, stato dell'iteratore): candidato **26/32**, G116 7/32, s192 5/32,
+  nessuna forma peggiorata. **Residui (radici distinte, in fila)**: (u) costanti di classe `ArrayObject::ARRAY_AS_PROPS`/`STD_PROP_LIST`
+  e flag non conservati (il flag serializzato è sempre 0, `iteratorClass` sempre `N`); (v) `var_dump`/`var_export` mostrano
+  `__storage` invece di `storage`; (w) storage che è un oggetto viene copiato in array; (x) formato vecchio `C:11:"ArrayObject"`
+  e metodi `serialize()`/`unserialize()`/`__debugInfo()` assenti; (y) `get_mangled_object_vars()` non definita.
+- **Cancelli** (pin di lavoro **G117 `5a86d91a4acc50ef`**): prova G116→candidato 0 morsi (4.451 sonde); batteria rc 0, 149 gruppi
+  (26 denti nuovi `array_object_serialize`, 26 sonde `r145_*`); corpus `total: 5305`, 3.507 pass, insieme dei falliti **identico** a
+  G116 (0 pass→fail, 0 nomi nuovi); finale G116→G117 0 morsi (4.477 sonde, 188.184 → 188.327 righe uguali all'oracle); contro s192
+  `fin85.sh` rc 0 (51 cartelle 0 morsi, BLOCK BITES 0).
+- **Gamba ORM (cancello nuovo, da ora in ogni cura)**: `ormleg.sh` = phpunit intero su untar fresco, nomi dei falliti a confronto con
+  s192. s192: Errors 3, Failures 13 (16 nomi). G117: **Errors 4, Failures 10** (14 nomi): i 6 test `Cache\*RegionTest` tornano verdi;
+  unico nome nuovo rispetto a s192 `PersistentCollectionTest::testItCanBeSerializedAndUnserializedBack`. Forma minima trovata:
+  `serialize()` di un oggetto con `__sleep` rifiuta una classe anonima che sta in una proprietà NON elencata (il controllo percorre
+  il grafo grezzo prima di `__sleep`/`__serialize`): è la cura 124.

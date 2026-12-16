@@ -1,0 +1,2 @@
+<?php
+class M extends ArrayObject {} class P extends ArrayObject { public $a = 1; protected $b = 2; private $c = 3; } class I extends ArrayIterator { public $z = 9; } foreach ([[], [0, [], []], ["a", [], []], [0, 5, []], [0, [], 5], [0, [1], [], 5], [0, [1], [], "stdClass"]] as $d) { try { $o = new ArrayObject; $o->__unserialize($d); echo "ok ", count($o), "\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } }

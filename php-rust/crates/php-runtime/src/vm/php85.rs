@@ -22,6 +22,8 @@ mod closure_uses_this;
 mod unset_bridge;
 #[path = "var_dyn_place.rs"]
 mod var_dyn_place;
+#[path = "spl_members.rs"]
+mod spl_members;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the

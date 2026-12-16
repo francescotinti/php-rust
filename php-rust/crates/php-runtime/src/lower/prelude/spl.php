@@ -648,6 +648,15 @@ class ArrayIterator implements Iterator, ArrayAccess, Countable {
     public function count() { return count($this->__storage); }
     public function getArrayCopy() { return $this->__storage; }
     public function append($value) { $this->__storage[] = $value; }
+    public function __serialize() { return [0, $this->__storage, __spl_members($this), null]; }
+    public function __unserialize(array $data) {
+        $__m = $data[2] ?? null; $__ic = $data[3] ?? null;
+        if (!array_key_exists(0, $data) || !array_key_exists(1, $data) || !is_int($data[0]) || !is_array($__m) || ($__ic !== null && !is_string($__ic))) { throw new UnexpectedValueException('Incomplete or ill-typed serialization data'); }
+        if (!is_array($data[1]) && !is_object($data[1])) { throw new InvalidArgumentException('Passed variable is not an array or object'); }
+        $this->__storage = (array)$data[1];
+        $this->__keys = array_keys($this->__storage); $this->__pos = 0;
+        foreach (__spl_members($this, $__m) as $__k => $__v) { $this->$__k = $__v; }
+    }
 }
 // `RecursiveArrayIterator`: ArrayIterator whose array/object elements are
 // recursable children (WpOrg\Requests walks header data through
@@ -679,6 +688,16 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     public function count() { return count($this->__storage); }
     public function getArrayCopy() { return $this->__storage; }
     public function append($value) { $this->__storage[] = $value; }
+    public function __serialize() { return [0, $this->__storage, __spl_members($this), null]; }
+    public function __unserialize(array $data) {
+        $__m = $data[2] ?? null; $__ic = $data[3] ?? null;
+        if (!array_key_exists(0, $data) || !array_key_exists(1, $data) || !is_int($data[0]) || !is_array($__m) || ($__ic !== null && !is_string($__ic))) { throw new UnexpectedValueException('Incomplete or ill-typed serialization data'); }
+        if (!is_array($data[1]) && !is_object($data[1])) { throw new InvalidArgumentException('Passed variable is not an array or object'); }
+        $this->__storage = (array)$data[1];
+        foreach (__spl_members($this, $__m) as $__k => $__v) { $this->$__k = $__v; }
+        if ($__ic !== null && !class_exists($__ic)) { throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$__ic'; no such class exists"); }
+        if ($__ic !== null && !is_a($__ic, 'Iterator', true)) { throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$__ic'; this class does not implement the Iterator interface"); }
+    }
 }
 // `IteratorIterator` wraps any Traversable as a concrete `Iterator`, resolving an
 // `IteratorAggregate` to its inner iterator once at construction; protocol calls

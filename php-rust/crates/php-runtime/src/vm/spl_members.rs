@@ -1,0 +1,45 @@
+//! The hidden `__spl_members` (S-195, cure 123): the properties of an ArrayObject / ArrayIterator apart from the
+//! array it wraps, as `ArrayObject::__serialize` hands them over.
+
+use super::*;
+
+impl<'m> Vm<'m> {
+    /// `__spl_members($object)`: the object's own properties keyed as Zend keys them (a private as
+    /// `\0Class\0name`, a protected as `\0*\0name`), without the private storage of the prelude classes.
+    /// `__spl_members($object, $members)` loads them back, each under the key the object stores it by, and returns
+    /// the ones the object does not have: the caller assigns those, so that a new property is created as PHP does.
+    pub(in crate::vm) fn ho_spl_members(&mut self, args: &[Zval]) -> Zval {
+        let mut arr = PhpArray::new();
+        if let (Some(Zval::Object(o)), Some(Zval::Array(members))) = (args.first().map(|v| v.deref_clone()), args.get(1).map(|v| v.deref_clone())) {
+            let mut ob = o.borrow_mut();
+            for (key, val) in members.iter() {
+                let name = match &key {
+                    Key::Int(i) => i.to_string().into_bytes(),
+                    Key::Str(s) => s.as_bytes().to_vec(),
+                };
+                let stored = name.strip_prefix(b"\0*\0").unwrap_or(&name);
+                if name.starts_with(b"\0") || ob.props.contains(stored) {
+                    ob.props.set(stored, val.clone());
+                } else {
+                    arr.insert(key.clone(), val.clone());
+                }
+            }
+        } else if let Some(Zval::Object(o)) = args.first().map(|v| v.deref_clone()) {
+            let ob = o.borrow();
+            for (key, val) in ob.props.iter() {
+                if matches!(val, Zval::Undef) || key.starts_with(b"\0ArrayObject\0__") || key.starts_with(b"\0ArrayIterator\0__") {
+                    continue;
+                }
+                let (disp, vis) = php_types::unmangle_prop_key(key, &ob.info);
+                if matches!(vis, php_types::PropVis::Protected) {
+                    let mut k = b"\0*\0".to_vec();
+                    k.extend_from_slice(disp);
+                    arr.insert(Key::from_bytes(&k), val.deref_clone());
+                } else {
+                    arr.insert(Key::from_bytes(key), val.deref_clone());
+                }
+            }
+        }
+        Zval::Array(Rc::new(arr))
+    }
+}

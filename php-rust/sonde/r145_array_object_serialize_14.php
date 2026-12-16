@@ -1,0 +1,2 @@
+<?php
+class M extends ArrayObject {} class P extends ArrayObject { public $a = 1; protected $b = 2; private $c = 3; } class I extends ArrayIterator { public $z = 9; } $m = new ReflectionMethod("ArrayObject", "__serialize"); var_dump($m->isPublic(), (string) $m->getReturnType(), $m->getNumberOfParameters()); $m = new ReflectionMethod("ArrayObject", "__unserialize"); var_dump($m->getNumberOfParameters(), (string) $m->getParameters()[0]->getType());

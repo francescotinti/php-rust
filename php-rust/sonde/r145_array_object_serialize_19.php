@@ -1,0 +1,2 @@
+<?php
+class M extends ArrayObject {} class P extends ArrayObject { public $a = 1; protected $b = 2; private $c = 3; } class I extends ArrayIterator { public $z = 9; } class S extends ArrayObject { public $k = 1; function __serialize(): array { $d = parent::__serialize(); $d[9] = "x"; return $d; } function __unserialize(array $d): void { echo $d[9], "\n"; unset($d[9]); parent::__unserialize($d); } } $u = unserialize(serialize(new S([5]))); var_dump($u[0], $u->k);
