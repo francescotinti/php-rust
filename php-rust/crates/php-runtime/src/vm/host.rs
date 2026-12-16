@@ -4338,18 +4338,12 @@ impl<'m> super::Vm<'m> {
             ));
         };
         let v = first.deref_clone();
-        // Opaque handle classes (GdImage) refuse serialization anywhere in the
-        // value graph, like their internal PHP counterparts.
-        if let Some(cls) = find_opaque_in_graph(&v, &mut Vec::new()) {
-            let msg = format!("Serialization of '{}' is not allowed", cls);
-            if let Some(cid) = self.class_index.get(&b"exception"[..]).copied() {
-                let obj = self.synthesize_throwable(cid, &msg)?;
-                return Err(PhpError::Thrown(obj));
-            }
-            return Err(PhpError::Error(msg));
-        }
+        // Opaque handle classes (GdImage) and anonymous ones refuse serialization anywhere in the graph that is
+        // written (S-195, cure 124): with hooks the rewrite refuses each object it reaches, after `__sleep` / `__serialize`.
         let prepared = if self.has_serialize_hooks(&v, &mut Vec::new()) {
             self.prepare_serialize(v, &mut HashMap::default())?
+        } else if let Some(cls) = find_opaque_in_graph(&v, &mut Vec::new()) {
+            return Err(self.serialize_refused(&cls));
         } else {
             v
         };

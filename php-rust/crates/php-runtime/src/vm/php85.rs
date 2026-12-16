@@ -24,6 +24,8 @@ mod unset_bridge;
 mod var_dyn_place;
 #[path = "spl_members.rs"]
 mod spl_members;
+#[path = "serialize_refusal.rs"]
+mod serialize_refusal;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the

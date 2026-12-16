@@ -9981,7 +9981,7 @@ impl<'m> Vm<'m> {
                 }
                 Ok(Zval::Array(Rc::new(out)))
             }
-            Zval::Object(ref orc) => {
+            Zval::Object(ref orc) => { self.refuse_unserializable(&v)?;
                 // A lazy object's serialization (PHP 8.4). `__serialize` (the
                 // modern hook) always runs on the *raw* wrapper — no pre-init —
                 // and initializes only if its body observes object state

@@ -2616,3 +2616,22 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   unico nome nuovo rispetto a s192 `PersistentCollectionTest::testItCanBeSerializedAndUnserializedBack`. Forma minima trovata:
   `serialize()` di un oggetto con `__sleep` rifiuta una classe anonima che sta in una proprietà NON elencata (il controllo percorre
   il grafo grezzo prima di `__sleep`/`__serialize`): è la cura 124.
+
+## Cura 124 — `serialize()` rifiuta la classe anonima solo dove la raggiunge (16/12)
+
+- **Radice** (regresso di fase 1, s192 passava per caso: non rifiutava MAI la classe anonima): il rifiuto «Serialization of
+  'class@anonymous' is not allowed» percorreva il grafo GREZZO prima dei ganci, quindi lanciava anche per un oggetto anonimo dentro
+  una proprietà che `__sleep` non elenca o che `__serialize` non restituisce (`PersistentCollection::__sleep` di Doctrine).
+- **Cura**: con ganci nel grafo il rifiuto avviene nella riscrittura (`prepare_serialize`), oggetto per oggetto, PRIMA dei ganci
+  dell'oggetto rifiutato e dopo quelli degli oggetti che lo precedono, come Zend; senza ganci resta il controllo sul grafo. Il lancio
+  è in `vm/serialize_refusal.rs` (file nuovo); `vm/mod.rs` a saldo di righe.
+- **Matrice** (20 forme: proprietà esclusa/elencata, `__serialize` che esclude/include, anonima con ganci propri, ordine dei ganci,
+  annidati, riferimenti, `Serializable`): candidato **17/20**, G117 11/20, s192 6/20, nessuna forma peggiorata. Il primo tentativo
+  (controllo sul grafo riscritto) mordeva 2 righe di `z15_ser_serialize` (gli oggetti sintetici del formato `C:` scambiati per
+  anonimi): corretto prima dei denti. **Residui (radici distinte)**: (z) numerazione degli oggetti dopo `unserialize` con `__wakeup`
+  (`#3` invece di `#1`); (aa) `Closure` rifiutata con `Error` invece di `Exception`; (ab) `Serializable`: `R:` conta diverso.
+- **Cancelli** (pin di lavoro **G118 `d5046799c6e89ed8`**): prova G117→candidato 0 morsi (4.477 sonde); batteria rc 0, 150 gruppi
+  (17 denti `serialize_refusal`, 17 sonde `r146_*`); corpus `total: 5305`, 3.507 pass, falliti identici a G117; finale G117→G118
+  0 morsi (4.494 sonde, 188.351 → 188.363); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0).
+- **Gamba ORM**: G118 **Errors 3, Failures 10** (s192: 3 e 13): **nessun nome nuovo rispetto a s192**, 3 in meno. I 7 regressi misurati
+  sulla punta `3c7aa446` sono chiusi (cure 123 e 124).
