@@ -1,0 +1,88 @@
+valore/ordine diverso	int(N)  ⇒  int(N)	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	string(N) "…"  ⇒  string(N) "…"	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	bool(true)  ⇒  bool(false)	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	C::__destruct  ⇒  N	fiber: distruzione dei fiber sospesi allo spegnimento e forma/numero dei loro oggetti
+valore/ordine diverso	  ⇒  Failures:	matrice degli offset (`offsets/*_container_offset_behaviour`): il test conta i propri fallimenti — da leggere il primo
+valore/ordine diverso	array(N) {  ⇒  array(N) {	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	int(N)  ⇒  string(N) "…"	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	N  ⇒  N	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	bool(false)  ⇒  bool(true)	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	string(N) "…"  ⇒  int(N)	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	Cannot indirectly modify readonly property Foo::$v  ⇒  int(N)	enum: proprietà `name`/`value` per riferimento devono lanciare
+valore/ordine diverso	Exit status is: N  ⇒  Exit status is: N	stato d'uscita di `exit` nelle forme con argomenti nominati/valori
+valore/ordine diverso	int(N)  ⇒  NULL	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	string(N) "…"  ⇒  bool(false)	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	Cannot access offset of type Closure on array  ⇒  Illegal offset type	testo dell'errore per offset di tipo Closure
+valore/ordine diverso	Cannot use temporary expression in write context  ⇒  byRef(): Argument #N ($v) could not be passed by reference	temporaneo in contesto di scrittura per riferimento: Error (di compilazione o run-time) non modellato
+valore/ordine diverso	N: Start destruct  ⇒  Shutdown	fiber: distruzione dei fiber sospesi allo spegnimento e forma/numero dei loro oggetti
+valore/ordine diverso	NULL  ⇒  array(N) {	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	Unhandled match case N.N  ⇒  Unhandled match case N	testo di «Unhandled match case» per i float (manca `.0`)
+valore/ordine diverso	array(N) {  ⇒  NULL	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	func_get_args() cannot be called from the global scope  ⇒  func_get_args() must be called from a function context	testo dell'errore di `func_get_args()` a scope globale
+valore/ordine diverso	string(N) "…"  ⇒  NULL	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	string(N) "…"  ⇒  array(N) {	(firma generica: valori diversi — cause miste, da leggere test per test)
+valore/ordine diverso	thrown in Unknown on line N  ⇒  thrown in  on line N	file «Unknown» nel Fatal di un'eccezione lanciata allo spegnimento
+valore/ordine diverso	unexpected NAN value was coerced to array  ⇒  array(N) {	settype()/coercizioni di NAN: avviso «unexpected NAN value was coerced to T» non modellato e settype("object") rifiutato
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught Error: Class "…" not found in /Volumes/Extreme ProF	classe non trovata dove Zend la risolve (autoload/ordine di dichiarazione) — gruppo eterogeneo, da leggere
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught AssertionError: assert(false) in /Volumes/Extreme ProF	`assert()` con `zend.assertions`/`assert.exception` da INI del test non rispettati
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught Error: Closure::fromCallable(): Argument #N ($v) is not callable in /Volumes/Extreme Pro	callable di prima classe in espressioni costanti / su metodi non ancora risolvibili
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught Error: Undefined constant "…" in /Volumes/Extreme ProF	costante non definita dove Zend la risolve — da leggere
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught ValueError: settype(): Argument #N ($v) must be a valid type in /Volumes/Extreme ProF	settype()/coercizioni di NAN: avviso «unexpected NAN value was coerced to T» non modellato e settype("object") rifiutato
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught Error: Maximum call stack depth of N exceeded in /Volumes/Extreme ProF	profondità di ricorsione: limite nostro raggiunto dove Zend prosegue
+nostro Fatal/errore dove Zend prosegue	Fatal error: Cannot use [] for reading in /Volumes/Extreme ProF	`$a[]` in lettura dentro un argomento: rifiuto in compilazione dove Zend decide a run-time
+nostro Fatal/errore dove Zend prosegue	Fatal error: The "…" expression can only be used inside a function in /Volumes/Extreme ProF	`yield` dentro un hook di proprietà rifiutato
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught Error: Call to a member function getAttributes() on null in /Volumes/Extreme ProF	Reflection: metodi/forme mancanti
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught Error: Call to undefined method ReflectionFunction::getShortName() in /Volumes/Extreme P	Reflection: metodi/forme mancanti
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught Error: Object of class ReflectionAttribute could not be converted to string in /Volumes/	Reflection: metodi/forme mancanti
+nostro Fatal/errore dove Zend prosegue	Fatal error: Uncaught TypeError: Illegal offset type in /Volumes/Extreme ProF	risorsa come chiave d'array: avviso + cast a intero (noi TypeError o silenzio)
+uscita mancante o troncata	string(N) "…"	(firma generica: valori diversi — cause miste, da leggere test per test)
+uscita mancante o troncata	int(N)	(firma generica: valori diversi — cause miste, da leggere test per test)
+uscita mancante o troncata		(firma generica: valori diversi — cause miste, da leggere test per test)
+uscita mancante o troncata	unexpected NAN value was coerced to null	settype()/coercizioni di NAN: avviso «unexpected NAN value was coerced to T» non modellato e settype("object") rifiutato
+uscita mancante o troncata	Fiber stack size is too small, it needs to be at least N bytes	fiber: distruzione dei fiber sospesi allo spegnimento e forma/numero dei loro oggetti
+uscita mancante o troncata	The float N.NE+N is not representable as an int, cast occurred	avviso «float non rappresentabile come int, cast occurred» non emesso
+uscita mancante o troncata	The use statement with non-compound name 'Exception' has no effect	avviso sul `use` di nome non composto non emesso
+uscita mancante o troncata	foo(): Return value must be of type mixed, none returned	`return;` in funzione `: mixed`: errore non emesso
+uscita mancante o troncata	object(X)#N (N) {	varianza con autoload: ordine di caricamento delle classi durante il controllo di ereditarietà
+Deprecated atteso, non emesso	Deprecated: Automatic conversion of false to array is deprecated in F	Deprecated «Automatic conversion of false to array» non emesso su append/fetch annidati
+Deprecated atteso, non emesso	Deprecated: ArrayIterator::__construct(): Using an object as a backing array for ArrayIterator is deprecated, 	Deprecated di ArrayIterator su oggetto come array (legato al residuo (w) della cura 123)
+Deprecated atteso, non emesso	Deprecated: Trait DemoTraitA used by DemoClass is deprecated in F	`#[\Deprecated]` su trait: avviso all'uso non emesso
+Deprecated atteso, non emesso	Deprecated: foo(): Implicitly marking parameter $v as nullable is deprecated, the explicit nullable type must 	Deprecated «Implicitly marking parameter as nullable» non emesso per tipi non semplici (intersezione, iterable, true/false, null)
+Deprecated atteso, non emesso	Deprecated: test(): Implicitly marking parameter $v as nullable is deprecated, the explicit nullable type must	Deprecated «Implicitly marking parameter as nullable» non emesso per tipi non semplici (intersezione, iterable, true/false, null)
+Deprecated atteso, non emesso	Deprecated: Implicit conversion from float -N.N to int loses precision in F	Deprecated «Implicit conversion from float» non emesso su offset di stringa/array in isset/empty
+Deprecated atteso, non emesso	Deprecated: Implicit conversion from float N.N to int loses precision in F	Deprecated «Implicit conversion from float» non emesso su offset di stringa/array in isset/empty
+Deprecated atteso, non emesso	Deprecated: test(): Optional parameter $v declared before required parameter $v is implicitly treated as a req	Deprecated «Optional parameter before required» non emesso in queste forme
+forma del dump (id oggetto, chiavi, ricorsione)	NULL  ⇒  object(Test)#N (N) {	gh10168: il valore assegnato deve morire durante l'assegnazione (distruttore che riscrive la destinazione)
+forma del dump (id oggetto, chiavi, ricorsione)	object(Fiber)#N (N) {  ⇒  object(Fiber)#N (N) {	fiber: distruzione dei fiber sospesi allo spegnimento e forma/numero dei loro oggetti
+forma del dump (id oggetto, chiavi, ricorsione)	["…":"…":private]=>  ⇒  ["…":"…":private]=>	(firma generica: valori diversi — cause miste, da leggere test per test)
+forma del dump (id oggetto, chiavi, ricorsione)	object(X)#N (N) {  ⇒  object(B)#N (N) {	varianza con autoload: ordine di caricamento delle classi durante il controllo di ereditarietà
+forma del dump (id oggetto, chiavi, ricorsione)	object(stdClass)#N (N) {  ⇒  object(stdClass)#N (N) {	(firma generica: valori diversi — cause miste, da leggere test per test)
+forma del dump (id oggetto, chiavi, ricorsione)	object(B)#N (N) {  ⇒  object(B)#N (N) {	(firma generica: valori diversi — cause miste, da leggere test per test)
+nostro diagnostico in più	Warning: Undefined variable $v in /Volumes/Extreme ProF	avviso «Undefined variable» in più — gruppo eterogeneo (by-ref opzionali, arrow fn, residuo (s) di `$$n`)
+nostro diagnostico in più	Notice: Only variable references should be returned by reference in /Volumes/Extreme ProF	Notice in più sul ritorno per riferimento (`return f();` / espressione da funzione `&`): Zend non avvisa in queste forme
+nostro diagnostico in più	Warning: Undefined array key N in /Volumes/Extreme ProF	attributi: `getAttributes()[N]` vuoto (attributi non riportati in queste posizioni)
+nostro diagnostico in più	Warning: Object of class test could not be converted to string in /Volumes/Extreme ProF	conversione a stringa di oggetto: Warning nostro dove Zend lancia Error
+nostro diagnostico in più	Warning: Undefined property: B::$v in /Volumes/Extreme ProF	hook di proprietà: valore di default/ereditato non inizializzato
+nostro diagnostico in più	Warning: Undefined property: C::$v in /Volumes/Extreme ProF	hook di proprietà: valore di default/ereditato non inizializzato
+traccia dello stack diversa	#N F: function_declared_in_weak_mode(N.N)  ⇒  #N /Volumes/Extreme ProF: function_declared_in_weak_mode(N)	traccia: l'argomento mostrato è quello già convertito (Zend mostra l'originale)
+traccia dello stack diversa	#N F: takes_int(N.N)  ⇒  #N /Volumes/Extreme ProF: takes_int(N)	traccia: l'argomento mostrato è quello già convertito (Zend mostra l'originale)
+errore a run-time atteso, non lanciato	Fatal error: Uncaught Error: Cannot access property starting with "…" in F	nome di proprietà che inizia con NUL: Error non lanciato
+errore a run-time atteso, non lanciato	Fatal error: Uncaught Error: Fetching properties on non-enums in constant expressions is not allowed in F	espressioni costanti: `->` su non-enum deve lanciare
+errore a run-time atteso, non lanciato	Fatal error: Uncaught Error: Cannot use temporary expression in write context in F	temporaneo in contesto di scrittura per riferimento: Error (di compilazione o run-time) non modellato
+errore a run-time atteso, non lanciato	Fatal error: Uncaught Error: Object of class B could not be converted to string in F	espressioni costanti: `->` su non-enum deve lanciare
+Warning atteso, non emesso	Warning: Unsupported encoding [N] in Fdeclare_N.php on line N	`declare(encoding=…)`: avviso non emesso
+Warning atteso, non emesso	Warning: Resource ID#N used as offset, casting to integer (N) in F	risorsa come chiave d'array: avviso + cast a intero (noi TypeError o silenzio)
+Warning atteso, non emesso	Warning: Constant __COMPILER_HALT_OFFSET__ already defined, this will be an error in PHP N in F	`__halt_compiler`: costante `__COMPILER_HALT_OFFSET__` non modellata
+Warning atteso, non emesso	Warning: The magic method foo::__unset() must have public visibility in F	avviso di visibilità dei metodi magici non emesso
+Warning atteso, non emesso	Warning: ref(): Argument #N ($v) must be passed by reference, value given in F	callback con parametro per riferimento chiamata per valore: avviso non emesso
+Warning atteso, non emesso	Warning: unexpected NAN value was coerced to string in F	settype()/coercizioni di NAN: avviso «unexpected NAN value was coerced to T» non modellato e settype("object") rifiutato
+errore non catturato con testo diverso	Fatal error: Uncaught Error: A cannot use abc - it is not a trait in F  ⇒  Fatal error: Uncaught Error: Trait "…" not found in /Volumes/Extreme ProF	`use` di una classe/interfaccia come trait: messaggio «is not a trait» (noi «Trait not found»)
+errore non catturato con testo diverso	Fatal error: Uncaught Error: Cannot call abstract method Foo::bar() in F  ⇒  Fatal error: Uncaught Error: Call to undefined method Foo::bar() in /Volumes/Extreme ProF	chiamata statica a metodo astratto: testo «Cannot call abstract method»
+Fatal di compilazione con testo diverso	Fatal error: Cannot redeclare class Foo (F) in F : eval()'d code on line N  ⇒  Fatal error: Cannot redeclare class Foo (previously declared in eval()'d code:N) in eval()'d code on line N	testo di «Cannot redeclare class» dentro eval (forma del «previously declared»)
+Fatal di compilazione con testo diverso	Fatal error: Illegal class name in F  ⇒  Fatal error: Uncaught Error: Class name must be a valid object or a string in /Volumes/Extreme ProF	`$x::CONST` con nome di classe non valido: Fatal di compilazione
+diagnostico con testo/riga diversi	Warning: Undefined variable $v in F  ⇒  Warning: Undefined variable $v in /Volumes/Extreme ProF	avviso «Undefined variable» in più — gruppo eterogeneo (by-ref opzionali, arrow fn, residuo (s) di `$$n`)
+Fatal di compilazione atteso, non emesso	Fatal error: ComposingClass and TestTrait define the same constant (Constant) in the composition of ComposingC	trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione
+Fatal di compilazione atteso, non emesso	Fatal error: THelloN and THelloN define the same property ($v) in the composition of TraitsTest. However, the 	trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione
+Fatal di compilazione atteso, non emesso	Fatal error: TraitN and TraitN define the same constant (Constant) in the composition of TraitsTest. However, 	trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione
+Fatal di compilazione atteso, non emesso	Fatal error: TraitsTest and THelloN define the same property ($v) in the composition of TraitsTest. However, t	trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione
+Notice atteso, non emesso	Notice: Attempting to set reference to non referenceable value in F	`[&$a] = …` su valore non referenziabile: Notice non emesso
