@@ -2567,3 +2567,23 @@ Preesistente su ogni pin.
   ((s) NUOVA: il nome di `$$n` va letto DOPO chiavi e valore, come le chiavi tardive; vale anche per `$$n = v` e `$$n op= v`),
   `bug78182` (messaggio «modify» invece di «assign» per `$v->$p =& …` su null), `exceptions/exception_from_toString` (`include` di un
   oggetto il cui `__toString` lancia). La CI li conterà fra gli «extra».
+
+### Test e misura di ORM e WordPress sulla punta `3c7aa446` (cure 97–122) contro il pin s192 — 15-16/12, richiesta dell'utente
+Esito grezzo: `s195-misura-c122.out` (catena `mis122.sh` in `s195-attrezzi/scratch`: build della punta da archivio con la ricetta del pin,
+sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchiato, gamba di riscaldamento per WordPress).
+- **ORM (3.484 test)**: istruzioni 211,35 → 244,77 G, **+15,8 %** (giro specchiato: 211,48 / 244,75); cicli 60,5 → 67,7 G; user 27,6 → 30,9 s.
+  **Test: s192 3 errori + 13 fallimenti; punta 4 errori + 16 fallimenti** (asserzioni 11.989 → 11.985). 7 nomi nuovi, 3 che ora passano
+  (`EntityManagerTest` e `UnitOfWorkTest::testItPreservesTheOriginalExceptionOnRollbackFailure`,
+  `AbstractHydratorTest::testToIterableIfYieldAndBreakBeforeFinishAlwaysCleansUp`).
+  - 6 nuovi falliti (`Cache\DefaultRegionTest` ×4, `Cache\FileLockRegionTest` ×2): `CacheEntryMock extends ArrayObject` passa dal
+    deep-clone di Symfony; in PHP `ArrayObject` ha `__serialize`/`__unserialize`, in phpr no, e il polyfill ripiega su `(array) $o`. Una
+    cura (≤ 119: già su G113) ha reso `(array) $arrayObject` uguale a PHP (gli elementi), e il ripiego non trova più lo storage.
+    **Radice vecchia scoperta da una cura giusta: manca `ArrayObject::__serialize`/`__unserialize`** (anche `serialize()` dà una forma diversa).
+  - 1 nuovo errore (`PersistentCollectionTest::testItCanBeSerializedAndUnserializedBack`): «Serialization of '…@anonymous' is not
+    allowed»: da analizzare (già su G113).
+- **WordPress (phpunit full)**: test **identici** al pin (30.472 test, 2 fallimenti, 86 avvisi, 73 saltati). Istruzioni 3.435,6 → 3.852,0 G,
+  **+12,2 %** (specchiato +12,3 %); cicli 1.172,6 → 1.279,1 G (+9,1 %); user 646,9 → 700,8 s (+8,3 %).
+- **Oracle, una gamba indicativa**: WordPress 1.232,6 G, user 417,5 s (1 fallimento) ⇒ rapporto di tempo utente pin 1,55 (coerente con la
+  notte del 04/12: 1,558), punta **1,68**. La gamba ORM dell'oracle è finita in un Fatal dopo 4 s: NON è un dato.
+- **Lettura**: il costo della fase 1 è +12 % su WordPress e +16 % su ORM, da recuperare in fase 2 (bisezione per commit con
+  `s194f-bisezione.py`). Il cancello delle cure (corpus Zend + sonde) non vede i regressi su ORM: serve la gamba ORM fra i cancelli.

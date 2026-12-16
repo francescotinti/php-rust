@@ -1,0 +1,39 @@
+coda CI vuota, lock preso 2026-12-15 23:37:57
+ORM pin s192 contro punta: rc=0
+binario PIN = /Users/francescotinti/Claude/php-rust-output/release/phpr sha a560bec78a5d4f5f
+binario A = 3c7aa446d31c3e8c1ade0c90f4589f6e5667f2e4 sha 2a3e51d838c1cfbe
+PIN        istruzioni   211.351 G (dispersione 0.03 %)  vs PIN  +0.00 %  cicli   60.452 G  user  27.55 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+A          istruzioni   244.771 G (dispersione 0.06 %)  vs PIN +15.81 %  cicli   67.672 G  user  30.88 s  | Tests: 3484, Assertions: 11985, Errors: 4, Failures: 16, PHP
+fine rc=0 2026-12-15 23:43:03
+ORM giro specchiato punta,pin: rc=0
+binario PIN = /private/tmp/phpr-s195m-P sha a560bec78a5d4f5f
+A          istruzioni   244.752 G (dispersione 0.09 %)  vs A  +0.00 %  cicli   69.135 G  user  31.31 s  | Tests: 3484, Assertions: 11985, Errors: 4, Failures: 16, PHP
+PIN        istruzioni   211.481 G (dispersione 0.02 %)  vs A -13.59 %  cicli   61.533 G  user  27.82 s  | Tests: 3484, Assertions: 11989, Errors: 3, Failures: 13, PHP
+fine rc=0 2026-12-15 23:45:26
+ORM oracle (una gamba, indicativa; rc non giudicato)
+binario ORACLE = /opt/homebrew/opt/php/bin/php sha 07b0df8d63247695
+ORACLE     istruzioni    31.484 G (dispersione 0.00 %)  vs ORACLE  +0.00 %  cicli    9.624 G  user   4.16 s  | nessuna riga Tests
+fine rc=1 2026-12-15 23:45:35
+macchina ferma 2026-12-15 23:49:35 load=2.49
+WordPress giro W,pin,punta: rc=0
+binario PIN = /private/tmp/phpr-s195m-P sha a560bec78a5d4f5f
+binario A = /private/tmp/phpr-s195m-A sha 2a3e51d838c1cfbe
+W          istruzioni  3434.303 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1173.229 G  user 648.79 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+PIN        istruzioni  3435.632 G (dispersione 0.00 %)  vs W  +0.04 %  cicli 1172.583 G  user 646.94 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+A          istruzioni  3852.009 G (dispersione 0.00 %)  vs W +12.16 %  cicli 1279.108 G  user 700.78 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-12-16 00:30:20
+WordPress giro W,punta,pin: rc=0
+binario A = /private/tmp/phpr-s195m-A sha 2a3e51d838c1cfbe
+binario PIN = /private/tmp/phpr-s195m-P sha a560bec78a5d4f5f
+W          istruzioni  3436.791 G (dispersione 0.00 %)  vs W  +0.00 %  cicli 1203.629 G  user 651.28 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+A          istruzioni  3861.009 G (dispersione 0.00 %)  vs W +12.34 %  cicli 1313.599 G  user 703.07 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+PIN        istruzioni  3435.819 G (dispersione 0.00 %)  vs W  -0.03 %  cicli 1176.531 G  user 649.28 s  | Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-12-16 01:12:18
+WordPress oracle (una gamba, indicativa; rc non giudicato)
+binario ORACLE = /opt/homebrew/opt/php/bin/php sha 07b0df8d63247695
+ORACLE     istruzioni  1232.626 G (dispersione 0.00 %)  vs ORACLE  +0.00 %  cicli  731.816 G  user 417.54 s  | Tests: 30472, Assertions: 4558029, Failures: 1, Warnings: 86, Skipped: 73.
+uploads-guard restore rc=0
+fine rc=0 2026-12-16 01:21:15
+esito rc=0 2026-12-16 01:21:15
