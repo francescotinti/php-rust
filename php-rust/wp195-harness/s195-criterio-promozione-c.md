@@ -2659,3 +2659,23 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   (84 denti `unit_rebind`, 84 sonde `r147_*`); corpus `total: 5305`, 3.507 pass, falliti identici a G118; finale G118→G119
   0 morsi (4.578 sonde, 188.461 → 188.534); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0); gamba ORM
   Errors 3, Failures 10, nessun nome nuovo rispetto a s192.
+
+## Cura 126 — i nomi creati a run-time tengono l'ordine di creazione (16/12)
+
+- **Radice (m)** (vecchia: s192 5 forme su 30): `Frame::dyn_vars` (i nomi che un frame crea per nome: `$$n`, `extract`, ciò che
+  un include/`eval` pubblica) era una `HashMap`: `get_defined_vars()`, `compact`, `foreach` su di essa uscivano in ordine di
+  hash, e alla morte del frame gli oggetti erano notati in ordine di NOME (toppa del 22/10) invece che di creazione.
+- **Cura**: `dyn_vars` è una `IndexMap` (tipo `php85::DynVars`, hasher Fx): ordine d'inserimento, `unset` con `shift_remove`
+  (un nome tolto e riscritto va in coda, come nella tabella dei simboli di Zend); i distruttori alla morte del frame seguono
+  l'ordine della tabella. **Dipendenza diretta nuova**: `indexmap = "2"` in `php-runtime` (già nell'albero via mago, 2.14.0 nel
+  lock: nessun crate nuovo compilato) — da confermare all'utente; l'alternativa è una tabella ordinata scritta a mano.
+- **Matrice** (30 forme: `$$n`, `extract`, `unset`+riscrittura, chiusure, metodi, generatori, include/eval, distruttori):
+  candidato **22/30**, G119 5/30, s192 5/30, nessuna peggiorata; la matrice della 125 sale da 84 a **105/106**.
+  **Residui (radici distinte)**: (ac) `x` con nome costante è per Zend una variabile COMPILATA (sta fra le CV, non in coda);
+  (ad) i nomi di un'unità inclusa entrano nella tabella all'INIZIO dell'include (qui alla fine: ordine e visibilità durante
+  l'unità, vedi residuo della 125); (ae) `get_defined_vars()` in cima non elenca i superglobali `_GET`…`_SERVER`;
+  (af) `ref_chain__twice` della 125 (nome tolto e riscritto dall'unità, incluso due volte).
+- **Cancelli** (pin di lavoro **G120 `2c89c570d30a0ed4`**): prova G119→candidato 0 morsi (4.578 sonde); batteria rc 0, 152 gruppi
+  (43 denti `dyn_vars_order`, 43 sonde `r148_*`); corpus `total: 5305`, 3.507 pass, falliti identici a G119; finale G119→G120
+  0 morsi (4.621 sonde, 188.590 → 188.631); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0); gamba ORM
+  Errors 3, Failures 10, nessun nome nuovo rispetto a s192.

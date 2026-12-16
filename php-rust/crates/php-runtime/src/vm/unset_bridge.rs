@@ -80,7 +80,7 @@ impl<'m> Vm<'m> {
                 }
                 _ => {
                     if self.frames[caller].dyn_vars.as_deref().and_then(|d| d.get(&name[..])).is_some_and(same) {
-                        self.frames[caller].dyn_vars_mut().remove(&name[..]);
+                        self.frames[caller].dyn_vars_mut().shift_remove(&name[..]);
                     }
                 }
             }

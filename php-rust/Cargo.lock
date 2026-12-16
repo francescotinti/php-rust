@@ -1926,6 +1926,7 @@ dependencies = [
  "elsa",
  "fancy-regex",
  "getrandom 0.2.17",
+ "indexmap",
  "libc",
  "libmimalloc-sys",
  "log",

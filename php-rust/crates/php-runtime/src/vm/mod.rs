@@ -2576,7 +2576,7 @@ struct Frame<'m> {
     /// variable ops; `None` (8 bytes) for ordinary frames (WP-32 C3 — boxed
     /// IN PLACE: this field's declaration position is load-bearing for the
     /// Rc-release order of dying frames, so it slims without moving).
-    dyn_vars: Option<Box<HashMap<Vec<u8>, Zval>>>,
+    dyn_vars: Option<Box<php85::DynVars>>, // (insertion-ordered, cure 126: `get_defined_vars()` lists names as they were created)
     /// The object bound to `$this` while running a method, or `None` for the
     /// script body and free functions. Read by [`Op::This`]; set when a
     /// [`Op::MethodCall`] / [`Op::InvokeMethod`] pushes a method frame.
@@ -2806,7 +2806,7 @@ impl<'m> Frame<'m> {
 
     /// The `$$x` dynamic-variable table, boxing on first write.
     #[inline]
-    fn dyn_vars_mut(&mut self) -> &mut HashMap<Vec<u8>, Zval> {
+    fn dyn_vars_mut(&mut self) -> &mut php85::DynVars {
         self.dyn_vars.get_or_insert_with(Box::default)
     }
 }
@@ -4652,13 +4652,11 @@ impl<'m> Vm<'m> {
                 self.gc_note(v);
             }
         }
-        // `$$name` variables die with the frame too (Zend destroys the symbol table after the CVs: `[c2][c1]q`). The table is a HashMap, so
-        // they are noted in name order to keep the destructor order deterministic (§3.35 cure, 2026-10-22; was: never noted, freed at a later sweep).
+        // `$$name` variables die with the frame too (Zend destroys the symbol table after the CVs: `[c2][c1]q`), in the order
+        // they were created: the table keeps it (cure 126; before, a HashMap noted in name order — §3.35 cure, 2026-10-22).
         if let Some(dv) = frame.dyn_vars.as_deref() {
-            let mut names: Vec<&Vec<u8>> = dv.keys().collect();
-            names.sort();
-            for k in names {
-                self.gc_note(&dv[k]);
+            for v in dv.values() {
+                self.gc_note(v);
             }
         }
         if let Some(this) = &frame.this {

@@ -1,0 +1,2 @@
+<?php
+$F = sys_get_temp_dir() . "/c125_" . getmypid() . ".php"; file_put_contents($F, '<?php ' . "\$o = new stdClass; \$o->p = 1; \$q = &\$o->p; \$q = 4;" . ''); register_shutdown_function(function () use ($F) { @unlink($F); }); $g = 0; function run($F) { $pre = 0; include $F; foreach (["x","r","b","g","arr","e","n","fresh","q","t","f","list","it","gg","pre","x2","src","la","lb","y","z","w"] as $k) { if (isset($$k)) { echo $k, "=", json_encode($$k), " "; } } echo "| ", implode(",", array_keys(get_defined_vars())); } run($F); echo " | g=", $g;

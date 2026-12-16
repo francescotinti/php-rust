@@ -81,6 +81,8 @@ libc = "0.2"
 rusqlite = { version = "0.40.1", features = ["bundled", "column_decltype", "column_metadata", "functions"] }
 mysql = "28.0.0"
 elsa = "=1.11.2"
+# Insertion-ordered map for the variables a frame creates by name (S-195, cure 126); already in the tree through mago.
+indexmap = "2"
 static_assertions.workspace = true
 libmimalloc-sys = { version = "0.1", features = ["extended"], optional = true }
 

@@ -5,6 +5,8 @@ use super::*;
 /// Set once any compiled class declares a static property with an asymmetric write visibility: until then the
 /// static write ops skip the check altogether (S-195 p.78).
 pub(crate) static ANY_STATIC_ASET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The variables a frame creates by name at run time, in creation order as Zend's symbol table keeps them (cure 126).
+pub(in crate::vm) type DynVars = indexmap::IndexMap<Vec<u8>, Zval, std::hash::BuildHasherDefault<rustc_hash::FxHasher>>;
 /// Some class declares a typed static property (`static_typed`).
 pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

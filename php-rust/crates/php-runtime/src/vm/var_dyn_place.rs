@@ -116,7 +116,7 @@ impl<'m> Vm<'m> {
         let top = self.frames.len() - 1;
         let old = match self.var_loc(top, &name) {
             Some(VarLoc::Slot(f, p)) => Some(self.unset_local(f, p)),
-            Some(VarLoc::Dyn(f)) => self.frames[f].dyn_vars_mut().remove(&name[..]),
+            Some(VarLoc::Dyn(f)) => self.frames[f].dyn_vars_mut().shift_remove(&name[..]),
             Some(VarLoc::Super(_)) | None => None,
         };
         if let Some(old) = old {
