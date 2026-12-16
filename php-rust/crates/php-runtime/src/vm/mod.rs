@@ -1150,7 +1150,7 @@ pub fn run_module_with_hir<'m>(
         }
         rep.push(("static-props".into(), b));
         b = 0;
-        for c in vm.closure_statics.values() {
+        for (_, c) in vm.closure_statics.values().flatten() {
             b += census_walk_cell(c, &mut seen);
         }
         rep.push(("closure-statics".into(), b));
@@ -3278,7 +3278,7 @@ pub struct Vm<'m> {
     /// closure's static to the Closure *object*, so each fresh closure from the same
     /// literal starts its statics over (a shared `Vm::statics` slot would wrongly
     /// persist across instances). Grows only for closures that declare statics.
-    closure_statics: HashMap<(u32, u32), Rc<RefCell<Zval>>>,
+    closure_statics: HashMap<u32, Vec<(u32, Rc<RefCell<Zval>>)>>, // by closure handle (see `vm/closure_statics`)
     /// Active magic-accessor guards (object id, kind, property) — a magic method
     /// is not re-entered for the same access while it is running (OOP-3b).
     magic_guard: HashSet<(u32, MagicKind, Vec<u8>)>,
@@ -3702,7 +3702,7 @@ impl<'m> Vm<'m> {
     fn next_id(&mut self) -> u32 {
         if let Some(id) = php_types::take_freed_object_id() {
             if !self.destructed.is_empty() { self.destructed.remove(&id); }
-            if !self.lazy_init.is_empty() { self.lazy_init.remove(&id); }
+            if !self.lazy_init.is_empty() { self.lazy_init.remove(&id); } if !self.closure_statics.is_empty() { self.closure_statics_forget(id); }
             if !self.lazy_props.is_empty() { self.lazy_props.remove(&id); }
             if !self.lazy_options.is_empty() { self.lazy_options.remove(&id); }
             if !self.lazy_initializing.is_empty() { self.lazy_initializing.remove(&id); }

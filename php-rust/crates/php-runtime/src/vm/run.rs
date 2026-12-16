@@ -1731,7 +1731,7 @@ impl<'m> super::Vm<'m> {
                     // closure object); everything else the program-global `statics`.
                     let id = &self.rbs(*id);
                     let exists = match self.frames[top].closure_id() {
-                        Some(cid) => self.closure_statics.contains_key(&(cid, *id)),
+                        Some(cid) => self.closure_static(cid, *id).is_some(),
                         None => self.statics[*id as usize].is_some(),
                     };
                     if exists {
@@ -1743,7 +1743,7 @@ impl<'m> super::Vm<'m> {
                     let v = self.frames[top].stack.pop().expect("StaticStore on empty stack");
                     let cell = php_types::zcell(v);
                     let old = match self.frames[top].closure_id() {
-                        Some(cid) => self.closure_statics.insert((cid, *id), cell),
+                        Some(cid) => self.closure_static_set(cid, *id, cell),
                         None => self.statics[*id as usize].replace(cell),
                     };
                     if let Some(cell) = old {
@@ -1762,8 +1762,8 @@ impl<'m> super::Vm<'m> {
                     // followed by `read_slot`/`store_slot` like any reference).
                     let cell = match self.frames[top].closure_id() {
                         Some(cid) => Rc::clone(
-                            self.closure_statics
-                                .get(&(cid, *id))
+                            self.closure_static(cid, *id)
+
                                 .expect("StaticAlias reached before its StaticStore"),
                         ),
                         None => Rc::clone(

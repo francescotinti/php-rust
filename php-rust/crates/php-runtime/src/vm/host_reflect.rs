@@ -1095,7 +1095,7 @@ impl<'m> super::Vm<'m> {
         }
         let mut arr = php_types::PhpArray::new();
         for s in func.static_vars.iter() {
-            let cell = if own { self.closure_statics.get(&(c.id, s.id)).cloned() } else { self.statics.get(s.id as usize).and_then(|c| c.clone()) };
+            let cell = if own { self.closure_static(c.id, s.id).cloned() } else { self.statics.get(s.id as usize).and_then(|c| c.clone()) };
             arr.insert(Key::from_bytes(&s.name), cell.map_or_else(|| static_var_init(&s.init), |c| c.borrow().deref_clone()));
         }
         map.insert(c.id, Zval::Array(Rc::new(arr)));

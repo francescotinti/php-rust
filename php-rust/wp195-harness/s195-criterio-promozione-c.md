@@ -2726,3 +2726,26 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   `nullsafe_operator/025.phpt`; finale G121→G122, `fin85.sh` contro s192 e gamba ORM: finale 0 morsi
   (4.691 sonde, 188.770 → 188.844); `fin85.sh` rc 0 (51 cartelle 0 morsi, BLOCK BITES 0); gamba ORM Errors 3, Failures 10,
   nessun nome nuovo rispetto a s192. Disco 8,2 GB liberi (via libera dell'utente del 16/12).
+
+## Cura 129 — le `static` di una closure non sopravvivono al riuso del suo numero d'oggetto (16-17/12)
+
+- **Come è emersa**: sondando la radice (r) (numerazione degli oggetti nei `foreach` su `Traversable`, 8 forme su 45) la
+  cura dell'iteratore interno ha morso `r36l_m1_ctx_*`; il morso ha scoperto due radici vecchie, messe in fila una per pin
+  come nelle cure 104→107: questa (129), poi l'ordine di rilascio del numero di una closure (130), poi l'iteratore (131).
+  Le due cure accantonate stanno in `s195-attrezzi/scratch/c130-closure.patch` e `c130-iter.patch` (e negli stash git
+  `c130-closure`, `c130-iter`). La radice (q) risulta già chiusa: 20 forme su 20 su G122 (s192 6).
+- **Radice** (vecchia: s192 4 forme su 17): `Vm::closure_statics` era indicizzata per `(numero della closure, id della
+  static)` e mai svuotata; i numeri si riusano (LIFO), quindi una closure nuova dello stesso letterale ereditava le
+  `static` di una morta: `$a = mk(); $a(); $a(); unset($a); $b = mk(); echo $b();` stampava 3 (PHP: 1).
+- **Cura** (`vm/closure_statics.rs`, nuovo): la tabella è per numero (`HashMap<u32, Vec<(id, cella)>>`); `next_id`, quando
+  riconsegna un numero, rilascia le celle di chi lo aveva (`closure_statics_forget`, fuori linea, solo a tabella non
+  vuota) e ne annota i valori; `clone` copia con `closure_statics_copy`.
+- **Mappa degli impatti**: tre op (`StaticGuard`, `StaticStore`, `StaticAlias`), `clone_non_object`, la reflection delle
+  static, il censimento memoria. Costo: un test a tabella vuota per ogni numero riusato.
+- **Matrice** (17 forme): candidato **14/17**, G122 5/17, s192 4/17; nessuna forma peggiora.
+- **Radici residue**: (ak) le `static` muoiono al riuso del numero, non alla morte della closure (distruttore in ritardo);
+  (al) `bindTo` non copia le `static`; (am) `getStaticVariables()` di una closure mai chiamata è vuoto.
+- **Cancelli** (pin di lavoro **G123 `57e43677c6b07b85`**): prova G122→candidato 0 morsi (4.691 sonde); batteria rc 0, 155 gruppi
+  (14 denti `closure_statics`, 14 sonde `r151_*`); corpus `total: 5305`, 3.508 pass, falliti identici a G122; finale
+  G122→G123 0 morsi (4.705 sonde, 188.863 → 188.873); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0);
+  gamba ORM Errors 3, Failures 10, nessun nome nuovo rispetto a s192.

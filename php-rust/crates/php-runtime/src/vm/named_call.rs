@@ -321,10 +321,7 @@ impl<'m> Vm<'m> {
         match src {
             Zval::Closure(c) => {
                 let id = self.next_id();
-                let statics: Vec<(u32, Zval)> = self.closure_statics.iter().filter(|((cid, _), _)| *cid == c.id).map(|((_, sid), cell)| (*sid, cell.borrow().deref_clone())).collect();
-                for (sid, v) in statics {
-                    self.closure_statics.insert((id, sid), php_types::zcell(v));
-                }
+                self.closure_statics_copy(c.id, id);
                 Ok(Zval::Closure(Rc::new(Closure {
                     fn_idx: c.fn_idx,
                     captures: c.captures.clone(),

@@ -28,6 +28,8 @@ mod var_dyn_place;
 mod spl_members;
 #[path = "serialize_refusal.rs"]
 mod serialize_refusal;
+#[path = "closure_statics.rs"]
+mod closure_statics;
 
 impl<'m> Vm<'m> {
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the
