@@ -14927,7 +14927,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)),
+    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args),

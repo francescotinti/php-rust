@@ -1,0 +1,2 @@
+<?php
+class C { public $p = 1; function &get() { return $this->p; } function &via() { return $this->get(); } function &arg($x) { return $this->get(); } function val() { return 3; } function &bad() { return $this->val(); } static $s = 2; static function &sg() { return self::$s; } static function &sv() { return self::sg(); } } $o = new C; $r =& $o->via(); $r = 9; var_dump($o->p); $t =& $o->arg(1); $t = 10; var_dump($o->p); var_dump($o->bad());

@@ -1462,3 +1462,33 @@ impl<'a> super::FnCompiler<'a> {
         Ok((nkeys, append))
     }
 }
+
+/// `return f();` in a `function &g()`: Zend's RETURN_BY_REF with ZEND_RETURNS_FUNCTION judges at run time whether the
+/// call gave a reference (hidden `__ret_call`); every other non-lvalue operand is noticed where it is compiled.
+impl super::FnCompiler<'_> {
+    /// The operand of a `return`: in a by-reference function a call is compiled so that the reference it may give
+    /// stays raw on the stack for `__ret_call` (the method call without its `deref` bit, a known function without the
+    /// trailing `DerefTop`).
+    pub(super) fn ret_operand(&mut self, e: &Expr) -> R<()> {
+        if !self.returns_ref { return self.expr(e); }
+        if let ExprKind::MethodCall { object, method, args, named, nullsafe } = &e.kind {
+            let root = self.chain_enter();
+            self.expr(object)?;
+            let recv_class = match object.kind { ExprKind::This => self.cur_class, _ => None };
+            if *nullsafe {
+                let skip = self.emit(Op::JumpIfNull(Addr::MAX));
+                self.nullsafe_chain.as_mut().expect("chain open").push(skip);
+            }
+            self.chain_pause(|s| s.emit_method_call(method, args, named, recv_class, false))?;
+            self.chain_exit(root);
+            return Ok(());
+        }
+        self.expr(e)?;
+        if matches!(e.kind, ExprKind::Call { .. }) && matches!(self.ops.last(), Some(Op::DerefTop)) { self.ops.pop(); self.lines.pop(); }
+        Ok(())
+    }
+}
+
+pub(super) fn ret_is_call(opt: &Option<Expr>) -> bool {
+    matches!(opt, Some(Expr { kind: ExprKind::Call { .. } | ExprKind::CallDynamic { .. } | ExprKind::MethodCall { .. }, .. }))
+}

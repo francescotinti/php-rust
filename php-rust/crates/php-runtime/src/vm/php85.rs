@@ -59,6 +59,14 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// The hidden `__ret_call` (compile/assign `ret_is_call`): the call a by-reference function returns gave a
+    /// reference, which goes on as it is, or a value, which is noticed.
+    pub(in crate::vm) fn ho_ret_call(&mut self, mut args: Vec<Zval>) -> Zval {
+        let v = args.pop().unwrap_or(Zval::Null);
+        if !matches!(v, Zval::Ref(_)) { self.diags.push(Diag::Notice("Only variable references should be returned by reference".to_string())); }
+        v
+    }
+
     /// A discarded value dies. A generator never started that nobody else holds is the result of a call nobody
     /// reads: Zend does not create the Generator at all (ZEND_GENERATOR_CREATE without a return value), so its
     /// handle is not held past its frame (`gen_note_dying`).
