@@ -2868,3 +2868,33 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
 - **Attrezzi**: un file sorgente NUOVO va messo in stage prima di `pinbuild.py` (`git stash create` non vede i file
   non tracciati: la build del pin fallisce con rc 101 e `pin1NN.out` quasi vuoto). Le uscite dei comandi lette
   attraverso `rtk` perdono la riga vuota iniziale: per un atteso byte-fedele si ridirige su file.
+
+## Lotto 4 — altri diagnostici di compilazione, `get_parent_class()` (17/12, pin G127 `a38b01a11a02ec84`)
+
+- **Un commit per correzione** (richiamo del 17/12: i lotti 1–3 erano finiti in un commit ciascuno, contro quanto
+  annunciato; restano così perché già pubblicati, separarli vorrebbe dire riscrivere la storia). Da questo lotto i
+  cancelli girano una volta sull'albero finale e la chiusura è: un commit per correzione con i suoi denti e le sue
+  sonde, uno per criterio/stato/famiglie, un solo push.
+- **Correzioni** (difetti vecchi, presenti su s192):
+  1. Sei forme in più in `lower/compile_warns.rs`: cast non canonici «Non-canonical cast (boolean|double|integer|
+     binary) is deprecated, use the (bool|float|int|string) cast instead» (sono dello SCANNER: escono prima di ogni
+     nota di compilazione, qualunque sia la riga); «The backtick (`) operator is deprecated, use shell_exec() instead»;
+     «The use statement with non-compound name 'A' has no effect» (fuori da ogni namespace, senza alias);
+     «"continue" targeting switch is equivalent to "break"» con le varianti `continue N` e «Did you mean to use
+     "continue N+1"?» quando lo switch sta dentro un altro ciclo; «Private methods cannot be final as they are never
+     overridden by other classes» (non per `__construct`); «f(): Returning by reference from a void function is
+     deprecated» (prima delle note dei parametri).
+  2. `get_parent_class()` senza argomenti: «Calling get_parent_class() without arguments is deprecated», anche fuori
+     da una classe (`vm/host.rs`). Test unitario vecchio `get_parent_class_no_arg_uses_current_class` allineato
+     all'oracle.
+- **Cancelli**: sonde G126→dev 0 morsi; corpus `total: 5305`, 3.558 → **3.571** pass (+13: bug64677, bug69388,
+  bug69388_2, get_parent_class_001, get_parent_class_basic, ns_033, switch/continue_targeting_switch_warning,
+  type_casts/non_canonical_{binary,boolean,double,integer}_cast, use_function/ns_end_resets_seen_symbols_1/2), zero
+  pass→fail; batteria rc 0, 160 gruppi; sonde G126→G127 0 morsi (4.811 sonde, 190.972 → 191.120 righe uguali
+  all'oracle); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Tests: 3484, Assertions:
+  11991, Errors: 3, Failures: 10», nessun nome nuovo. Denti `php-cli/tests/lot4_compile.rs` (11) e `lot4_gpc.rs` (1),
+  sonde `sonde/r155_lot4*.php`.
+- **Radici residue viste nel lotto** (in coda): (bh) una nota di compilazione che precede un Fatal di compilazione
+  nella stessa unità va persa (il Fatal esce dal lowering prima che le note diventino istruzioni: gh15976/*-names,
+  iterable_002, 5 test); (bi) l'operatore backtick non esegue il comando (rende il testo); (bj) `fn &(): void =>`
+  è per l'oracle un Fatal «A void function must not return a value».
