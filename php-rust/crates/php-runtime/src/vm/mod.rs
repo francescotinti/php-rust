@@ -2867,12 +2867,12 @@ enum IterState {
     /// generator's current `(key, value)` and resumes it for the next. `primed`
     /// is false until the first `IterNext` (which starts the generator rather than
     /// advancing it), matching the tree-walker's read-then-resume order.
-    Gen { rc: Rc<RefCell<GenState>>, primed: bool },
+    Gen { rc: Rc<RefCell<GenState>>, primed: bool, h: Option<php85::IterHandle> }, // `h` last: given back after `rc`
     /// `foreach` over an object implementing `Iterator` / `IteratorAggregate`
     /// (step 51): the protocol methods are driven by a re-entrant state machine in
     /// `IterNext` (see [`ObjStage`]). `pending` is the cell the last protocol call
     /// wrote into; `cur_val` holds `current()` while `key()` is fetched.
-    Object { it: Zval, stage: ObjStage, pending: Option<Rc<RefCell<Zval>>>, cur_val: Option<Zval> },
+    Object { it: Zval, stage: ObjStage, pending: Option<Rc<RefCell<Zval>>>, cur_val: Option<Zval>, h: Option<php85::IterHandle> },
 }
 
 /// How one step of a live plain-object `foreach` ([`IterState::ObjVals`] /
@@ -4736,13 +4736,13 @@ impl<'m> Vm<'m> {
             IterState::ObjVals { obj, .. } | IterState::ObjRefs { obj, .. } => {
                 self.gc_note(obj);
             }
-            IterState::Object { it, cur_val, .. } => {
-                self.gc_note(it);
+            IterState::Object { it, cur_val, h, .. } => {
+                if let (Some(h), Zval::Object(o)) = (h, it) { h.after(o.borrow().id) } self.gc_note(it); // (cure 131)
                 if let Some(cv) = cur_val {
                     self.gc_note(cv);
                 }
             }
-            IterState::Gen { rc, .. } => if Rc::strong_count(rc) == 1 { self.gen_note_dying(rc) }, // the loop was its last holder
+            IterState::Gen { rc, h, .. } => if Rc::strong_count(rc) == 1 { if let Some(h) = h { h.after(rc.borrow().id) } self.gen_note_dying(rc) }, // the loop was its last holder
             // `ByRef` aliases a frame slot: it owns no value to release here.
             IterState::ByRef { .. } => {}
         }
@@ -9886,7 +9886,7 @@ impl<'m> Vm<'m> {
             }
         }
         // Drive the Iterator protocol to exhaustion.
-        let mut entries = Vec::new();
+        let _h = self.iter_handle(&it); let mut entries = Vec::new(); // (cure 131)
         self.call_method_sync(it.clone(), b"rewind", Vec::new())?;
         loop {
             let valid = self.call_method_sync(it.clone(), b"valid", Vec::new())?;
@@ -13461,7 +13461,7 @@ impl<'m> Vm<'m> {
     /// arguments). Any non-iterable is the PHP `TypeError`. Mirrors the
     /// array-merge logic of `Op::ArrayAppendSpread`.
     fn spread_pairs(&mut self, src: Zval) -> Result<Vec<(Key, Zval)>, PhpError> {
-        match src.deref_clone() {
+        let _h = self.iter_handle(&src); match src.deref_clone() { // (cure 131)
             // A reference element stays a live reference (Zend passes it by-ref
             // when the parameter is by-ref; frame binding decays it at a
             // by-value position) — `f(...[&$out, 'x'])` writes through.

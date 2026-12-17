@@ -151,6 +151,7 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn gen_note_dying(&mut self, g: &Rc<RefCell<GenState>>) {
         let (id, vals) = { let b = g.borrow(); (b.id, [b.cur_key.clone(), b.cur_val.clone(), b.ret.clone()]) };
+        php_types::hold_object_id(id); // its handle goes back after its frame (gen_reap_one)
         self.gen_dying.push((id, Rc::downgrade(g), vals));
         self.gc_refresh_idle();
     }
@@ -166,6 +167,8 @@ impl<'m> Vm<'m> {
             if w.strong_count() == 0 {
                 let x = self.gen_reap_one(id, vals);
                 r = r.and(x);
+            } else {
+                php_types::release_held_object_id(id, false);
             }
         }
         r
@@ -178,6 +181,7 @@ impl<'m> Vm<'m> {
             match frame.ext_opt_mut().and_then(|e| e.yield_from.take()) {
                 Some(super::YieldFromState::Gen { rc, .. }) if Rc::strong_count(&rc) == 1 => {
                     let (iid, ivals) = { let b = rc.borrow(); (b.id, [b.cur_key.clone(), b.cur_val.clone(), b.ret.clone()]) };
+                    php_types::hold_object_id(iid);
                     drop(rc);
                     r = self.gen_reap_one(iid, ivals);
                     own = false;
@@ -240,6 +244,7 @@ impl<'m> Vm<'m> {
                 self.gc_note_dying(&v);
             }
         }
+        php_types::release_held_object_id(id, true);
         r
     }
 

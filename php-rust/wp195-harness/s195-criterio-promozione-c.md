@@ -2822,3 +2822,49 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   («Access to undeclared static property»); (ax) «expects at most N arguments» per i costruttori del prelude chiamati
   con argomenti in più; (ay) `reset/next/current/key/end/prev` su oggetti (Deprecated e lavoro sulle proprietà, noi
   TypeError); (az) i metodi d'aiuto del prelude (`__sqlstate`, `PDO::__tname`, …) visibili a `get_class_methods`.
+
+## Lotto 3 — handle dei generatori e dell'iteratore interno, diagnostici di compilazione (17/12, pin G126 `636aad283505033d`)
+
+- **Correzioni** (difetti vecchi, presenti su s192):
+  1. **Handle di un generatore che muore** (radice scoperta dal morso del lotto 2): l'handle torna alla lista libera DOPO
+     ciò che il suo frame teneva (locali, oggetti creati nel `finally`, la closure da cui è nato), come in Zend dove il
+     frame si libera dentro `free_obj` e l'handle dopo. `php-types/object.rs`: `hold_object_id` /
+     `release_held_object_id`; `vm/gc_probe.rs`: `gen_note_dying` trattiene, `gen_reap_one` rilascia in coda.
+     Un generatore mai partito e scartato (`gen();`) in Zend non viene creato affatto (`ZEND_GENERATOR_CREATE` senza
+     valore di ritorno): `pop_note` (`vm/php85.rs`) toglie la trattenuta. Era il morso del primo giro
+     (`r99_closure_call_hold_14.php:1`, `#2` contro `#1`).
+  2. **Cura 131** — handle dell'iteratore interno del motore (`foreach` su Traversable, spread, `iterator_to_array`,
+     `yield from`): occupa un handle per la durata del giro, reso dopo quello dell'oggetto percorso
+     (`IterHandle`, `vm/php85.rs`; agganci in `vm/mod.rs`, `vm/run.rs`, `vm/gen_ref.rs` a saldo di righe).
+  3. **Diagnostici di compilazione** — non ne emettevamo nessuno tranne `${}`. File nuovo `lower/compile_warns.rs`:
+     una passata sull'AST prima del lowering, le note entrano nel canale di `dollar_brace` (prime istruzioni
+     dell'unità, host nascosta `__compile_deprecated`, ora anche Warning). Forme: «Using "_" as a class|an
+     interface|a trait|an enum name is deprecated since 8.4»; «f(): Implicitly marking parameter $x as nullable is
+     deprecated…»; «f(): Optional parameter $a declared before required parameter $b is implicitly treated as a
+     required parameter»; «The magic method C::__x() must have public visibility». Nome della funzione come
+     `get_function_or_method_name` (metodi, namespace, `{closure:ambito:riga}`, classi anonime tagliate al NUL),
+     riga del parametro, ordine di Zend (la visibilità dopo il corpo del metodo), niente dentro gli argomenti di
+     `assert()`. `class_alias(…, "_")`: «Using "_" as a class alias is deprecated since 8.4» (`vm/host.rs`).
+- **Dente vecchio emendato**: `named_callable.rs::the_fifteenth_review_roots_stay_cured` aveva l'atteso senza i tre
+  Deprecated «Optional parameter…» che l'oracle emette su quello script (allora non li sapevamo emettere): l'atteso
+  ora è l'uscita intera dell'oracle.
+- **Cancelli**: sonde G125→dev 0 morsi al secondo giro (primo giro 1 morso, curato sopra); corpus `total: 5305`,
+  3.536 → **3.558** pass (+22: autoload/bug65322, bug67436/bug67436_nohandler, call_user_func_005,
+  class/enum/interface/trait_underscore_as_name, errmsg_045, generators/generator_with_nonscalar_keys, gh11488,
+  magic_methods_002/004/009, ns_073, required_param_after_optional(_named_args), traits/bug60717, callable_003,
+  implicit_nullable_intersection_type, false/true_standalone_implicit_nullability, nullable_null), zero pass→fail
+  (al primo giro 5 pass→fail, curati: closure dentro `assert()` e `declare(encoding)`, vedi sotto); batteria rc 0,
+  158 gruppi; sonde G125→G126 0 morsi (4.797 sonde, 189.252 → 190.917 righe uguali all'oracle); `fin85.sh` contro s192
+  rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun
+  nome nuovo. Denti `php-cli/tests/lot3.rs` (22), sonde `sonde/r154_lot3_*.php` (da `-r` e da file).
+- **Radici residue viste nel lotto** (in coda): (ba) `declare(encoding=…)`: il Warning «ignored because Zend multibyte
+  feature is turned off by settings» dipende dall'INI `zend.multibyte`, che il lowering non conosce (ritirato dal
+  lotto: 3 pass→fail contro 1 pass); (bb) oggetti catturati o passati come argomento a un generatore che muore:
+  l'ordine dei loro handle resta diverso (`g_closure_use`, `g_unborn2`; 12/14 sulla sonda `lotto3g`); (bc) nota di
+  compilazione e `${}` sulla STESSA riga: l'ordine fra le due è per riga, non per colonna; (bd) `private
+  __toString()`: manca il Fatal «Access level to C::__toString() must be public (as in class Stringable)»; (be)
+  callable relativi `["B", "parent::who"]` (Deprecated + chiamata, 6 test); (bf) `#[\Deprecated]` su un trait
+  (7 test); (bg) una funzione utente di nome `_` (per l'oracle è «Cannot redeclare function _()», gettext).
+- **Attrezzi**: un file sorgente NUOVO va messo in stage prima di `pinbuild.py` (`git stash create` non vede i file
+  non tracciati: la build del pin fallisce con rc 101 e `pin1NN.out` quasi vuoto). Le uscite dei comandi lette
+  attraverso `rtk` perdono la riga vuota iniziale: per un atteso byte-fedele si ridirige su file.

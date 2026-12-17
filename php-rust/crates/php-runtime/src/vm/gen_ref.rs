@@ -251,14 +251,14 @@ impl<'m> Vm<'m> {
         if self.generators.get(&id).is_some_and(|f| !f.func.by_ref) {
             return Err(self.gen_exception("You can only iterate a generator by-reference if it declared that it yields by-reference"));
         }
-        self.frames[top].iters.push(IterState::Gen { rc: Rc::clone(rc), primed: false });
+        let h = self.iter_handle(&Zval::Generator(Rc::clone(rc))); self.frames[top].iters.push(IterState::Gen { rc: Rc::clone(rc), primed: false, h });
         Ok(())
     }
 
     /// One step of that loop: `$v` is bound to the reference the generator yielded (to a fresh one when it yielded
     /// a value). `true`: the generator is over.
     pub(super) fn gen_ref_next(&mut self, top: usize, value: Slot, key: Option<Slot>) -> Result<bool, PhpError> {
-        let Some(IterState::Gen { rc, primed }) = self.frames[top].iters.last_mut() else { return Ok(true) };
+        let Some(IterState::Gen { rc, primed, .. }) = self.frames[top].iters.last_mut() else { return Ok(true) };
         let (rc, was_primed) = (Rc::clone(rc), std::mem::replace(primed, true));
         if was_primed {
             self.resume_generator(&rc, Zval::Null)?;

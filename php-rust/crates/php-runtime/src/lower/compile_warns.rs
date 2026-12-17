@@ -1,0 +1,151 @@
+//! Deprecated / Warning diagnostics Zend raises while COMPILING a unit (S-195, lot 3): "_" as the name of a
+//! class-like, a parameter made nullable by its null default, an optional parameter before a required one, a
+//! magic method that is not public.
+//!
+//! One walk over the mago AST, before lowering. The notes join those of dollar_brace and become the first
+//! statements of the unit, in the order Zend compiles: a function's parameters where it starts, the visibility
+//! of a magic method once its body is compiled (zend_check_magic_method_implementation).
+
+use super::dollar_brace::note_compile;
+use mago_span::HasSpan;
+use mago_syntax::ast::*;
+
+/// The magic methods zend_check_magic_method_public judges.
+const PUBLIC: [&[u8]; 14] = [
+    b"__get", b"__set", b"__unset", b"__isset", b"__call", b"__callstatic", b"__tostring", b"__debuginfo",
+    b"__serialize", b"__unserialize", b"__set_state", b"__invoke", b"__sleep", b"__wakeup",
+];
+
+#[derive(Clone)]
+struct Scope<'a> {
+    ns: &'a [u8],
+    class: Option<String>,
+    /// The enclosing function as get_function_or_method_name prints it; a closure's own synthetic name.
+    func: Option<String>,
+}
+
+struct Walker<'f, 'a> {
+    file: &'f mago_database::file::File,
+    prog: &'f [u8],
+    s: Scope<'a>,
+}
+
+fn lossy(b: &[u8]) -> std::borrow::Cow<'_, str> { String::from_utf8_lossy(b) }
+
+fn is_null(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::Parenthesized(p) => is_null(p.expression),
+        Expression::Literal(Literal::Null(_)) => true,
+        Expression::ConstantAccess(c) => c.name.value().eq_ignore_ascii_case(b"null") || c.name.value().eq_ignore_ascii_case(b"\\null"),
+        _ => false,
+    }
+}
+
+/// The type already admits null (zend_compile_typename_ex forces nothing).
+fn nullable(h: &Hint<'_>) -> bool {
+    match h {
+        Hint::Nullable(_) | Hint::Null(_) | Hint::Mixed(_) => true,
+        Hint::Union(u) => nullable(u.left) || nullable(u.right),
+        Hint::Parenthesized(p) => nullable(p.hint),
+        _ => false,
+    }
+}
+
+impl<'f, 'a> Walker<'f, 'a> {
+    fn line(&self, off: u32) -> u32 { self.file.line_number(off) + 1 }
+
+    fn qualified(&self, name: &[u8]) -> String {
+        if self.s.ns.is_empty() { lossy(name).into_owned() } else { format!("{}\\{}", lossy(self.s.ns), lossy(name)) }
+    }
+
+    fn underscore(&self, name: &LocalIdentifier<'_>, what: &str) {
+        if name.value == b"_" {
+            let line = self.line(name.span.start.offset);
+            note_compile(line, line, false, format!("Using \"_\" as {what} name is deprecated since 8.4"));
+        }
+    }
+
+    fn closure_name(&self, line: u32) -> String {
+        match &self.s.func {
+            Some(f) if f.ends_with("@anonymous") => format!("{{closure:{f}"), // (cut at the NUL of the class name)
+            Some(f) if f.starts_with('{') => format!("{{closure:{f}:{line}}}"),
+            Some(f) => format!("{{closure:{f}():{line}}}"),
+            None => format!("{{closure:{}:{line}}}", lossy(self.prog)),
+        }
+    }
+
+    /// zend_compile_params: the two deprecations of a parameter with a default value.
+    fn params(&self, list: &FunctionLikeParameterList<'_>) {
+        let Some(func) = &self.s.func else { return };
+        let ps: Vec<&FunctionLikeParameter<'_>> = list.parameters.iter().collect();
+        let last_required = ps.iter().rposition(|p| p.default_value.is_none() && p.ellipsis.is_none());
+        for (i, p) in ps.iter().enumerate() {
+            let Some(d) = p.default_value.as_ref() else { continue };
+            let (null, hint) = (is_null(d.value), p.hint.as_ref());
+            let name = lossy(p.variable.name);
+            let line = self.line(p.span().start.offset); // each is dated at its own parameter
+            if let Some(last) = last_required.filter(|last| i < *last) {
+                // "Type $param = null" is the PHP 5 way of writing "?Type $param": not this deprecation.
+                if !(null && hint.is_some_and(|h| !nullable(h))) {
+                    note_compile(line, line, false, format!("{func}(): Optional parameter {name} declared before required parameter {} is implicitly treated as a required parameter", lossy(ps[last].variable.name)));
+                }
+            }
+            if null && p.modifiers.is_empty() && hint.is_some_and(|h| !nullable(h)) {
+                note_compile(line, line, false, format!("{func}(): Implicitly marking parameter {name} as nullable is deprecated, the explicit nullable type must be used instead"));
+            }
+        }
+    }
+
+    fn walk(&mut self, node: Node<'_, 'a>) {
+        let saved = self.s.clone();
+        let mut magic = None;
+        match node {
+            Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
+            Node::Class(c) => { self.underscore(&c.name, "a class"); self.s.class = Some(self.qualified(c.name.value)); }
+            Node::Interface(i) => { self.underscore(&i.name, "an interface"); self.s.class = Some(self.qualified(i.name.value)); }
+            Node::Trait(t) => { self.underscore(&t.name, "a trait"); self.s.class = Some(self.qualified(t.name.value)); }
+            Node::Enum(e) => { self.underscore(&e.name, "an enum"); self.s.class = Some(self.qualified(e.name.value)); }
+            // (Zend prints the generated name as a C string: it stops at the NUL after "@anonymous")
+            Node::AnonymousClass(c) => {
+                let base = c.extends.as_ref().and_then(|e| e.types.iter().next()).or_else(|| c.implements.as_ref().and_then(|i| i.types.iter().next()));
+                self.s.class = Some(format!("{}@anonymous", base.map_or("class".into(), |b| lossy(b.value().strip_prefix(b"\\").unwrap_or(b.value())).into_owned())));
+            }
+            Node::Method(m) => {
+                let line = self.line(m.function.span.start.offset);
+                let class = self.s.class.clone().unwrap_or_default();
+                self.s.func = Some(if class.ends_with("@anonymous") { class.clone() } else { format!("{class}::{}", lossy(m.name.value)) });
+                self.params(&m.parameter_list);
+                let public = !m.modifiers.iter().any(|x| matches!(x, Modifier::Private(_) | Modifier::Protected(_)));
+                if !public && PUBLIC.iter().any(|n| m.name.value.eq_ignore_ascii_case(n)) {
+                    magic = Some((self.line(m.span().end.offset.saturating_sub(1)), line, format!("The magic method {class}::{}() must have public visibility", lossy(m.name.value))));
+                }
+            }
+            Node::Function(f) => {
+                self.s.class = None;
+                self.s.func = Some(self.qualified(f.name.value));
+                self.params(&f.parameter_list);
+            }
+            Node::Closure(c) => {
+                let line = self.line(c.function.span.start.offset);
+                self.s.func = Some(self.closure_name(line));
+                self.params(&c.parameter_list);
+            }
+            Node::ArrowFunction(a) => {
+                let line = self.line(a.r#fn.span.start.offset);
+                self.s.func = Some(self.closure_name(line));
+                self.params(&a.parameter_list);
+            }
+            // Zend raises nothing for what is compiled inside the arguments of assert().
+            Node::FunctionCall(fc) if matches!(fc.function, Expression::Identifier(id) if id.value().rsplit(|b| *b == b'\\').next().is_some_and(|l| l.eq_ignore_ascii_case(b"assert"))) => return,
+            _ => {}
+        }
+        node.visit_children(|c| self.walk(c));
+        if let Some((sort, line, msg)) = magic { note_compile(sort, line, true, msg); }
+        self.s = saved;
+    }
+}
+
+pub(super) fn collect<'a>(program: &Program<'a>, file: &mago_database::file::File, prog: &[u8]) {
+    let mut w = Walker { file, prog, s: Scope { ns: b"", class: None, func: None } };
+    w.walk(Node::Program(program));
+}

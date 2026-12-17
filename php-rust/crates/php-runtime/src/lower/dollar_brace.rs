@@ -11,14 +11,19 @@ use mago_syntax::ast::{BracedExpressionStringPart, Expression, StringPart, Varia
 use std::cell::RefCell;
 
 thread_local! {
-    static NOTES: RefCell<Vec<(Line, &'static str)>> = const { RefCell::new(Vec::new()) };
+    static NOTES: RefCell<Vec<(Line, Line, bool, std::borrow::Cow<'static, str>)>> = const { RefCell::new(Vec::new()) };
 }
 
 const VAR: &str = "Using ${var} in strings is deprecated, use {$var} instead";
 const EXPR: &str = "Using ${expr} (variable variables) in strings is deprecated, use {${expr}} instead";
 
 fn note(line: Line, msg: &'static str) {
-    NOTES.with(|n| n.borrow_mut().push((line, msg)));
+    NOTES.with(|n| n.borrow_mut().push((line, line, false, msg.into())));
+}
+
+/// A note of compile_warns: raised at `line`, in the order of `sort` (the line where Zend compiles it); `warn`: a Warning.
+pub(super) fn note_compile(sort: Line, line: Line, warn: bool, msg: String) {
+    NOTES.with(|n| n.borrow_mut().push((sort, line, warn, msg.into())));
 }
 
 /// Zend raises nothing for the arguments of `assert()`: the notes taken since `mark` are dropped.
@@ -44,9 +49,10 @@ pub(super) fn with_deprecations(mut body: Vec<Stmt>) -> Vec<Stmt> {
     notes.sort_by_key(|n| n.0);
     let mut out: Vec<Stmt> = notes
         .into_iter()
-        .map(|(line, msg)| {
-            let arg = Expr { line, kind: ExprKind::Str(msg.as_bytes().into()) };
-            let call = ExprKind::Call { name: b"__compile_deprecated"[..].into(), fallback: None, args: vec![arg], named: Vec::new() };
+        .map(|(_, line, warn, msg)| {
+            let mut args = vec![Expr { line, kind: ExprKind::Str(msg.as_bytes().into()) }];
+            if warn { args.push(Expr { line, kind: ExprKind::Bool(true) }); }
+            let call = ExprKind::Call { name: b"__compile_deprecated"[..].into(), fallback: None, args, named: Vec::new() };
             Stmt { line, kind: StmtKind::Expr(Expr { line, kind: call }) }
         })
         .collect();

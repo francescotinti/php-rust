@@ -632,7 +632,7 @@ impl<'m> super::Vm<'m> {
     /// è il testo delle tre clausole, `gc_idle_set` l'unico store) — qui un
     /// solo byte letto, mai le tre clausole.
     #[inline(always)]
-    fn sweep_idle(&self, top: usize, main: bool) -> bool {
+    pub(super) fn sweep_idle(&self, top: usize, main: bool) -> bool {
         self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) || self.gc_idle[main as usize]
     }
 
@@ -1619,7 +1619,7 @@ impl<'m> super::Vm<'m> {
                         #[cfg(feature = "zval-census")]
                         super::zvalcensus::note_pop(&v);
                         dcn!(Pop: &v);
-                        if let Err(v) = super::hot::drop_scalar(v) { self.gc_note(&v); } // S-194 B2; il valore scartato muore a fine scope
+                        if let Err(v) = super::hot::drop_scalar(v) { self.pop_note(&v); } // S-194 B2; il valore scartato muore a fine scope
                     }
                 }
                 Op::Dup => {
@@ -2517,7 +2517,7 @@ impl<'m> super::Vm<'m> {
                     let src = self.frames[top].stack.pop().expect("ArrayAppendSpread source");
                     // Collect the (int-key → append, string-key → insert) pairs to merge. A generator is driven to completion (its keys are re-yielded verbatim).
                     let (args, mut named_here) = (matches!(op, Op::ArgsSpread), false); // S-195: call arguments refuse a positional after a named one of the SAME unpacking
-                    let pairs: Vec<(Key, Zval)> = match src.deref_clone() {
+                    let _h = self.iter_handle(&src); let pairs: Vec<(Key, Zval)> = match src.deref_clone() {
                         Zval::Array(s) => s.iter().map(|(k, v)| (k.clone(), if args { v.clone() } else { v.deref_clone() })).collect(), // (p.84: a call argument keeps its reference)
                         Zval::Generator(rc) => {
                             let mut out = Vec::new();
@@ -3264,13 +3264,13 @@ impl<'m> super::Vm<'m> {
                     // plain object is snapshotted by value (GEN).
                     let scope = self.frames[top].class;
                     let it_state = match &deref {
-                        Zval::Generator(gs) => IterState::Gen { rc: Rc::clone(gs), primed: false },
+                        Zval::Generator(gs) => IterState::Gen { rc: Rc::clone(gs), primed: false, h: self.iter_handle(&deref) },
                         Zval::Object(o) if self.is_traversable(o.borrow().class_id as usize) => {
                             IterState::Object {
                                 it: deref.clone(),
                                 stage: ObjStage::Start,
                                 pending: None,
-                                cur_val: None,
+                                cur_val: None, h: self.iter_handle(&deref),
                             }
                         }
                         // A plain (non-Traversable) object iterates its visible
@@ -3291,7 +3291,7 @@ impl<'m> super::Vm<'m> {
                     // to the next yield, then bind the current `(key, value)` or
                     // jump to `end` when the generator is done (GEN).
                     let gen = match self.frames[top].iters.last_mut() {
-                        Some(IterState::Gen { rc, primed }) => {
+                        Some(IterState::Gen { rc, primed, .. }) => {
                             let rc = Rc::clone(rc);
                             let was_primed = *primed;
                             *primed = true;
@@ -3312,10 +3312,9 @@ impl<'m> super::Vm<'m> {
                         if done {
                             self.frames[top].ip = *end as usize;
                         } else {
-                            store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
-                            if let Some(ks) = key {
-                                store_slot(&mut self.frames[top].slots[*ks as usize], k);
-                            }
+                            let old = store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
+                            let old_k = key.map(|ks| store_slot(&mut self.frames[top].slots[ks as usize], k));
+                            self.iter_step_release(top, old, old_k)?;
                         }
                         continue;
                     }
@@ -3401,9 +3400,9 @@ impl<'m> super::Vm<'m> {
                                 let inner = self.take_obj_pending(top).deref_clone();
                                 let it_obj_cid = object_class_id(&inner);
                                 let new_state = match &inner {
-                                    Zval::Generator(gs) => IterState::Gen { rc: Rc::clone(gs), primed: false },
+                                    Zval::Generator(gs) => IterState::Gen { rc: Rc::clone(gs), primed: false, h: self.iter_handle(&inner) },
                                     Zval::Object(_) if it_obj_cid.is_some_and(|c| self.is_traversable(c)) => {
-                                        IterState::Object { it: inner.clone(), stage: ObjStage::Start, pending: None, cur_val: None }
+                                        IterState::Object { it: inner.clone(), stage: ObjStage::Start, pending: None, cur_val: None, h: self.iter_handle(&inner) }
                                     }
                                     _ => {
                                         let cls = String::from_utf8_lossy(&self.classes[object_class_id(&self.obj_iter_value(top)).unwrap_or(0)].name).into_owned();
@@ -3461,10 +3460,9 @@ impl<'m> super::Vm<'m> {
                                     }
                                     _ => Zval::Null,
                                 };
-                                store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
-                                if let Some(ks) = key {
-                                    store_slot(&mut self.frames[top].slots[*ks as usize], k.deref_clone());
-                                }
+                                let old = store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
+                                let old_k = key.map(|ks| store_slot(&mut self.frames[top].slots[ks as usize], k.deref_clone()));
+                                self.iter_step_release(top, old, old_k)?;
                                 continue; // ip is already past IterNext: run the body
                             }
                             ObjStage::NeedNext => {

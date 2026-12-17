@@ -257,8 +257,8 @@ thread_local! {
     /// [`Drop`] pushes here when an `Object`/`Closure`/`GenState` is released;
     /// the VM pops on allocation so `#N` handles are REUSED newest-first,
     /// exactly like `zend_objects_store_put`. Reset per program run.
-    static FREED_OBJECT_IDS: std::cell::RefCell<(Vec<u32>, Vec<(u32, u32)>)> =
-        const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+    static FREED_OBJECT_IDS: std::cell::RefCell<(Vec<u32>, Vec<(u32, u32)>, Vec<u32>)> =
+        const { std::cell::RefCell::new((Vec::new(), Vec::new(), Vec::new())) };
 }
 
 /// Push a released handle id (0 = synthetic carrier, never pushed). A handle chained to it
@@ -267,6 +267,9 @@ pub fn free_object_id(id: u32) {
     if id != 0 {
         let chained = FREED_OBJECT_IDS.with(|f| {
             let mut f = f.borrow_mut();
+            if !f.2.is_empty() && f.2.contains(&id) {
+                return None; // held: its owner gives it back with `release_held_object_id`
+            }
             f.0.push(id);
             if f.1.is_empty() {
                 return None;
@@ -288,6 +291,30 @@ pub fn free_object_id_after(owner: u32, id: u32) {
     }
 }
 
+/// Hold the handle `id` past the drop of its object: a generator's handle goes back to the free list after what its
+/// suspended frame held (Zend frees the frame inside the generator's `free_obj`, the handle after it).
+pub fn hold_object_id(id: u32) {
+    FREED_OBJECT_IDS.with(|f| {
+        let mut f = f.borrow_mut();
+        if id != 0 && !f.2.contains(&id) {
+            f.2.push(id);
+        }
+    });
+}
+
+/// End the hold of `id`; `dead`: its object is gone, the handle is released now.
+pub fn release_held_object_id(id: u32, dead: bool) {
+    let held = FREED_OBJECT_IDS.with(|f| {
+        let mut f = f.borrow_mut();
+        let n = f.2.len();
+        f.2.retain(|h| *h != id);
+        f.2.len() != n
+    });
+    if held && dead {
+        free_object_id(id);
+    }
+}
+
 /// Pop the most recently freed handle id (Zend reuses newest-first).
 pub fn take_freed_object_id() -> Option<u32> {
     FREED_OBJECT_IDS.with(|f| f.borrow_mut().0.pop())
@@ -299,7 +326,7 @@ pub fn take_freed_object_id_with(dying: impl Fn(u32) -> bool) -> Option<u32> {
     FREED_OBJECT_IDS.with(|f| {
         let mut f = f.borrow_mut();
         if !f.1.is_empty() {
-            let (freed, chained) = &mut *f;
+            let (freed, chained, _) = &mut *f;
             chained.retain(|&(owner, id)| {
                 let keep = dying(owner);
                 if !keep {
@@ -318,6 +345,7 @@ pub fn reset_freed_object_ids() {
         let mut f = f.borrow_mut();
         f.0.clear();
         f.1.clear();
+        f.2.clear();
     });
 }
 

@@ -31,6 +31,24 @@ mod serialize_refusal;
 #[path = "closure_statics.rs"]
 mod closure_statics;
 
+/// The object handle Zend's internal iterator occupies while the engine walks a Traversable (`foreach`, argument
+/// and array unpacking, `iterator_to_array`, `yield from`): taken from the handle space, given back when dropped
+/// (cure 129). Objects created meanwhile are numbered after it, as in PHP.
+pub(in crate::vm) struct IterHandle(std::cell::Cell<u32>);
+
+impl IterHandle {
+    /// The loop was the last holder of the object `owner`: the handle goes back right after the object's own.
+    pub(in crate::vm) fn after(&self, owner: u32) {
+        php_types::free_object_id_after(owner, self.0.replace(0));
+    }
+}
+
+impl Drop for IterHandle {
+    fn drop(&mut self) {
+        php_types::free_object_id(self.0.get());
+    }
+}
+
 impl<'m> Vm<'m> {
     /// The hidden `__ret_none` (compile/func): a function with a declared return type ran off its end.
     pub(super) fn ho_ret_none(&mut self) -> PhpError {
@@ -39,6 +57,19 @@ impl<'m> Vm<'m> {
             Some(h) => self.return_type_error(func, h, "none"),
             None => PhpError::TypeError("Return value must be of a declared type, none returned".to_string()),
         }
+    }
+
+    /// A discarded value dies. A generator never started that nobody else holds is the result of a call nobody
+    /// reads: Zend does not create the Generator at all (ZEND_GENERATOR_CREATE without a return value), so its
+    /// handle is not held past its frame (`gen_note_dying`).
+    #[inline]
+    pub(in crate::vm) fn pop_note(&mut self, v: &Zval) {
+        let unborn = match v {
+            Zval::Generator(g) if Rc::strong_count(g) == 1 && g.borrow().status == php_types::GenStatus::NotStarted => Some(g.borrow().id),
+            _ => None,
+        };
+        self.gc_note(v);
+        if let Some(id) = unborn { php_types::release_held_object_id(id, false); }
     }
 
     /// A prelude function stands in for an internal one: in weak mode `null` given to a scalar parameter that does
@@ -54,6 +85,34 @@ impl<'m> Vm<'m> {
             ScalarType::String => Zval::Str(PhpStr::new(Vec::new())),
             ScalarType::Bool => Zval::Bool(false),
         }
+    }
+
+    /// A `foreach` step over a generator or an `Iterator` wrote the loop variables: what they held dies here,
+    /// before the body runs (cure 131; `frames[top].ip` is already past the `IterNext`).
+    pub(in crate::vm) fn iter_step_release(&mut self, top: usize, old: Zval, old_k: Option<Zval>) -> Result<(), PhpError> {
+        let (a, b) = (super::hot::drop_scalar(old).err(), old_k.and_then(|k| super::hot::drop_scalar(k).err()));
+        if a.is_none() && b.is_none() { return Ok(()); }
+        for z in [a, b].into_iter().flatten() { self.gc_note(&z); }
+        if !self.frames[top].flags.get(FrameFlags::IN_DESTRUCTOR) && !self.sweep_idle(top, false) {
+            let ip = self.frames[top].ip;
+            self.gc_sweep(top, ip, false)?;
+        }
+        Ok(())
+    }
+
+    /// The handle of the walk over `v`: a generator or an `Iterator` object takes one; an `IteratorAggregate` does
+    /// not (the iterator it returns will), nor does an array or a plain object.
+    pub(in crate::vm) fn iter_handle(&mut self, v: &Zval) -> Option<IterHandle> {
+        let walked = match v {
+            Zval::Ref(c) => return { let inner = c.borrow().clone(); self.iter_handle(&inner) },
+            Zval::Generator(_) => true,
+            Zval::Object(o) => {
+                let cid = o.borrow().class_id as usize;
+                self.is_traversable(cid) && !self.is_aggregate(cid)
+            }
+            _ => false,
+        };
+        walked.then(|| IterHandle(std::cell::Cell::new(self.next_id())))
     }
 
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the

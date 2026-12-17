@@ -359,7 +359,13 @@ t(fn()=>[...['x'=>1,2]]);"##;
         .stdin(Stdio::null())
         .output()
         .expect("spawn phpr");
-    let expected = r##"#1 TypeError: r3(): Argument #1 ($a) must be of type int, string given, called
+    let expected = r##"
+Deprecated: o1(): Optional parameter $a declared before required parameter $b is implicitly treated as a required parameter in Command line code on line 7
+
+Deprecated: o3(): Optional parameter $b declared before required parameter $c is implicitly treated as a required parameter in Command line code on line 8
+
+Deprecated: O::m(): Optional parameter $a declared before required parameter $b is implicitly treated as a required parameter in Command line code on line 9
+#1 TypeError: r3(): Argument #1 ($a) must be of type int, string given, called
 #2 TypeError: r3(): Argument #1 ($a) must be of type int, string given, called
 #3 ArgumentCountError: Too few arguments to function r3(), 2 passed and exactly 3 expected
 #4 ArgumentCountError: Too few arguments to function o1(), 1 passed and exactly 2 expected

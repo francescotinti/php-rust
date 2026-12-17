@@ -3172,7 +3172,7 @@ impl<'m> super::Vm<'m> {
             )));
             return Ok(Zval::Bool(false));
         };
-        let alias_key = alias.to_ascii_lowercase();
+        let alias_key = alias.to_ascii_lowercase(); if alias_key == b"_" { self.diags.push(Diag::Deprecated("Using \"_\" as a class alias is deprecated since 8.4".to_string())); }
         if self.class_index.contains_key(&alias_key) {
             // S-70.3 (WP-70, oracle-pinned): Zend's class_alias collision is
             // `Cannot redeclare class %s` with the ALIAS argument's spelling
