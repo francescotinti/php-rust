@@ -2749,3 +2749,37 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   (14 denti `closure_statics`, 14 sonde `r151_*`); corpus `total: 5305`, 3.508 pass, falliti identici a G122; finale
   G122→G123 0 morsi (4.705 sonde, 188.863 → 188.873); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0);
   gamba ORM Errors 3, Failures 10, nessun nome nuovo rispetto a s192.
+
+## Lotto 1 — sette correzioni scollegate, un solo giro di cancelli (17/12)
+
+- **Cambio di metodo** (decisione dell'utente del 17/12, sostituisce «una radice per pin»): la coda dei falliti è una
+  «long tail» (566 test su 951 con firma isolata), quindi si procede a lotti di correzioni senza rapporti fra loro. Dentro
+  il lotto girano i cancelli veloci (sonde contro il pin precedente, corpus Zend); batteria, pin, `fin85.sh` e gamba ORM
+  una volta a lotto chiuso. Il dente di ogni correzione è il test `.phpt` che passa più una sonda piccola contro l'oracle.
+- **Correzioni** (tutte difetti vecchi, presenti su s192):
+  1. `func_get_args()` / `func_get_arg()` a scope globale: testo «cannot be called from the global scope» (`vm/host.rs`).
+  2. `UnhandledMatchError` su float: `5.0`, `-0.0` (mancava il `.0`; `match_case_repr`).
+  3. Offset di tipo non valido in scrittura e nei letterali: «Cannot access offset of type T on array» al posto di
+     «Illegal offset type» (sette punti: `vm/mod.rs`, `vm/run.rs`, `vm/arrays.rs`).
+  4. `settype($nan, "null"|"array")`: avviso «unexpected NAN value was coerced to null|array» (`php-builtins/array.rs`).
+  5. Errori di proprietà su `true`/`false`: «on true», «on false» come `zend_zval_value_name` (`vm/oop.rs`,
+     `vm/rw_fetch.rs`, `vm/arrays.rs`).
+  6. Funzione con tipo di ritorno dichiarato che arriva in fondo senza `return`: TypeError «none returned» alla riga
+     della graffa di chiusura (host nascosta `__ret_none` emessa nell'epilogo, `compile/func.rs`, `vm/php85.rs`).
+  7. Cura 130 (accantonata dal 16/12): il numero d'oggetto di una closure si rilascia dopo il suo contenuto e dopo
+     l'oggetto legato che le sopravvive (`php-types/object.rs`, `zval.rs`, `next_id`); matrice 37/42 (G123 4, s192 4).
+- **Sonde del lotto** (10 forme più le 42 della closure): 6/10 e 37/42; su G123 1/10 e 4/42. Nessuna forma peggiora.
+- **Radici residue** (vecchie, in fila per i lotti successivi): (an) lettura, `isset` e `unset` con offset di tipo non
+  valido restano silenziosi; (ao) risorsa come chiave d'array (Zend avvisa e converte a intero); (ap) «none returned»
+  non coperto per `: mixed`, `: self` e per le funzioni `&` (tipo non modellato nell'hint); (aq) `settype` su NAN con un
+  gestore d'errore che riscrive la variabile: il gestore gira dopo la scrittura (consegna tardiva dei diagnostici);
+  (ar) `(string)`/`(array)` di NAN senza avviso; (as) `return f();` in funzione `&`: Notice in più e riferimento perso
+  (sonda 8/18, 8 test del corpus); (at) `settype(…, "object")` rifiutato.
+- **Cancelli** (pin di lavoro **G124 `a39dcef31d77306c`**): prova G123→candidato 0 morsi (4.705 sonde); corpus `total: 5305`,
+  **3.522 pass** (+14: `bug79947`, `closures/closure_array_key_error`, `closures/closure_array_offset_error`,
+  `constexpr/constant_expressions_invalid_offset_type_error`, `func_get_arg_invalid`, `func_get_args`,
+  `func_get_args_basic`, `gh8962`, `init_array_illegal_offset_type`, `return_types/001`,
+  `settype_array_nan_with_error_handler2`, `settype_null_nan_with_error_handler2`, `iterable/or_null`,
+  `typehints/or_null`), zero pass→fail; batteria rc 0, 156 gruppi (41 denti `lot1`, 41 sonde `r152_*`); finale
+  G123→G124 0 morsi (4.746 sonde, 188.946 → 188.986); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0);
+  gamba ORM Errors 3, Failures 10, nessun nome nuovo rispetto a s192. Un solo commit per il lotto.

@@ -368,7 +368,7 @@ fn field_write_walk(
                     "Attempt to {} property \"{}\" on {}",
                     if rest.is_empty() { "assign" } else { "modify" },
                     String::from_utf8_lossy(name),
-                    other.type_name_for_error()
+                    other.value_name_for_error()
                 )))
             }
         },
@@ -406,7 +406,7 @@ fn field_write_walk(
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                .ok_or_else(|| PhpError::TypeError(format!("Cannot access offset of type {} on array", key.type_name_for_error())))?;
             if rest.is_empty() {
                 // Overwrite a plain element, but write *through* an existing
                 // reference element (the continued walk derefs at its top —

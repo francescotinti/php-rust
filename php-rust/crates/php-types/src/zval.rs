@@ -174,16 +174,25 @@ pub enum ArgPlaceStep {
 /// a `Zval::Ref` to the shared cell (D-18.3).
 impl Drop for Closure {
     fn drop(&mut self) {
-        // Handle freed first (the pre-existing observable order: the id was
-        // released before the implicit field drop); the captured environment
-        // and bound $this can chain through further closures/objects, so they
-        // unwind via the bounded-drop trampoline (see `object::drop_bounded`).
-        crate::object::free_object_id(self.id);
+        // As for `Object` (Zend's zend_objects_store_del): what the closure holds — the captured environment, then
+        // the bound $this — gives back its handles first, the closure's own goes back last (S-195, cure 129). They
+        // can chain through further closures/objects, so they unwind via the bounded-drop trampoline (see
+        // `object::drop_bounded`).
+        // A bound object someone else still holds (the collector's buffer, until the next sweep) outlives this drop:
+        // the closure's handle is chained to it, and goes back right after the object's.
+        let outlives = match &self.bound_this {
+            Some(Zval::Object(o)) if Rc::strong_count(o) > 1 => o.try_borrow().ok().map(|b| b.id),
+            _ => None,
+        };
         crate::object::drop_bounded(crate::object::DeepDrop::Captures(std::mem::take(
             &mut self.captures,
         )));
         if let Some(t) = self.bound_this.take() {
             crate::object::drop_bounded(crate::object::DeepDrop::Val(t));
+        }
+        match outlives {
+            Some(owner) => crate::object::free_object_id_after(owner, self.id),
+            None => crate::object::free_object_id(self.id),
         }
     }
 }

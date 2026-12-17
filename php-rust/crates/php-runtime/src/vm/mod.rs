@@ -3700,7 +3700,7 @@ impl<'m> Vm<'m> {
     /// a reused id must not inherit a "destructor already ran" mark or a
     /// dead lazy-object state.
     fn next_id(&mut self) -> u32 {
-        if let Some(id) = php_types::take_freed_object_id() {
+        if let Some(id) = php_types::take_freed_object_id_with(|owner| self.destructed.contains(&owner)) {
             if !self.destructed.is_empty() { self.destructed.remove(&id); }
             if !self.lazy_init.is_empty() { self.lazy_init.remove(&id); } if !self.closure_statics.is_empty() { self.closure_statics_forget(id); }
             if !self.lazy_props.is_empty() { self.lazy_props.remove(&id); }
@@ -14927,7 +14927,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)),
+    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args),
@@ -17424,7 +17424,7 @@ fn path_walk(cell: &mut Zval, keys: &[Zval], i: usize, last: Last, diags: &mut D
             let Zval::Array(rc) = cell else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let key = coerce_key_diag(k, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                .ok_or_else(|| PhpError::TypeError(format!("Cannot access offset of type {} on array", k.type_name_for_error())))?;
             // ONE lookup, no key clone (WP-32 B2) — semantics identical to
             // the old contains_key + insert(Null) + get_mut composite.
             let child = arr.slot_or_vivify(key);
@@ -17485,7 +17485,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
     match last {
         Last::Set { key, value } => {
             let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                .ok_or_else(|| PhpError::TypeError(format!("Cannot access offset of type {} on array", key.type_name_for_error())))?;
             // Write *through* an existing reference element (REF-4) so an alias
             // sees the update; otherwise overwrite / insert — ONE lookup on
             // the hit path (WP-32 B3). The displaced element is handed back
@@ -17517,7 +17517,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
         }
         Last::OpSet { key, op, rhs } => {
             let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                .ok_or_else(|| PhpError::TypeError(format!("Cannot access offset of type {} on array", key.type_name_for_error())))?;
             // A ref element whose cell is mid-write on this very statement
             // (cycle, H-70.1) has an unreadable old value — park the whole
             // compound for `path_op`'s drain, which supplies the expression
@@ -17558,7 +17558,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
         }
         Last::IncDec { key, inc, pre } => {
             let k = coerce_key_diag(&key, diags)
-                .ok_or_else(|| PhpError::TypeError("Illegal offset type".to_string()))?;
+                .ok_or_else(|| PhpError::TypeError(format!("Cannot access offset of type {} on array", key.type_name_for_error())))?;
             // Operate through a reference element (REF-4) so an alias updates
             // too — ONE lookup, no key clone (WP-32 B2).
             let slot = arr.slot_or_vivify(k);
@@ -18690,7 +18690,7 @@ fn match_case_repr(v: &Zval) -> String {
         Zval::Bool(false) => "false".to_string(),
         Zval::Null | Zval::Undef | Zval::ArgPlace(_) => "NULL".to_string(),
         Zval::Double(d) => {
-            String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned()
+            let s = String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned(); if s.bytes().all(|b| b.is_ascii_digit() || b == b'-') { s + ".0" } else { s } // zero_frac
         }
         Zval::Str(s) => format!("'{}{}'", String::from_utf8_lossy(&s.as_bytes()[..s.as_bytes().len().min(15)]), if s.as_bytes().len() > 15 { "..." } else { "" }),
         Zval::Array(_) => "of type array".to_string(),

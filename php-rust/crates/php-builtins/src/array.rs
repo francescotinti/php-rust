@@ -401,12 +401,12 @@ pub fn settype(var: &mut Zval, args: &[Zval], ctx: &mut Ctx) -> Result<Zval, Php
             arr @ Zval::Array(_) => arr,
             Zval::Null | Zval::Undef => Zval::Array(Rc::new(PhpArray::new())),
             scalar => {
-                let mut arr = PhpArray::new();
+                let mut arr = PhpArray::new(); if matches!(var.deref_clone(), Zval::Double(d) if d.is_nan()) { ctx.diags.push(php_types::Diag::Warning("unexpected NAN value was coerced to array".to_string())); }
                 arr.insert(Key::Int(0), scalar);
                 Zval::Array(Rc::new(arr))
             }
         },
-        b"null" => Zval::Null,
+        b"null" => { if matches!(var.deref_clone(), Zval::Double(d) if d.is_nan()) { ctx.diags.push(php_types::Diag::Warning("unexpected NAN value was coerced to null".to_string())); } Zval::Null }
         _ => {
             return Err(PhpError::ValueError(
                 "settype(): Argument #2 ($type) must be a valid type".into(),

@@ -6949,7 +6949,7 @@ impl<'m> super::Vm<'m> {
         let top = self.frames.len() - 1;
         if top == 0 {
             return Err(PhpError::Error(
-                "func_get_args() must be called from a function context".to_string(),
+                "func_get_args() cannot be called from the global scope".to_string(),
             ));
         }
         let mut arr = PhpArray::new();
@@ -6964,7 +6964,7 @@ impl<'m> super::Vm<'m> {
         let top = self.frames.len() - 1;
         if top == 0 {
             return Err(PhpError::Error(
-                "func_get_arg() must be called from a function context".to_string(),
+                "func_get_arg() cannot be called from the global scope".to_string(),
             ));
         }
         let Some(a0) = args.first() else {

@@ -34,7 +34,7 @@ pub use array::{ArrayAppendError, Key, LeafWrite, PhpArray};
 pub use diag::{anon_scrub, Diag, Diags, PhpError};
 pub use generator::{GenKey, GenState, GenStatus};
 pub use object::{is_opaque_handle_class, mangle_prop_key, prop_display_name, unmangle_prop_key, GcMark, LazyKind, ObjRare, Object, ObjectInfo, PropVis, Props, PropsLayout, WalkMark};
-pub use object::{free_object_id, reset_freed_object_ids, take_freed_object_id};
+pub use object::{free_object_id, free_object_id_after, reset_freed_object_ids, take_freed_object_id, take_freed_object_id_with};
 pub use stream::{
     open_data_stream, open_file_stream, open_php_stream, DirHandle, ResKind, Resource, Stream, StreamBackend,
 };

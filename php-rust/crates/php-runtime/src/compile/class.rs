@@ -209,7 +209,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             mark_deprecated(&mut func);
             func.ret_reflect_type = m.decl.ret_reflect_type.clone();
             func.doc = m.decl.doc.clone();
-            func.end_line = m.decl.end_line;
+            func.end_line = m.decl.end_line; super::func::ret_none_line(&mut func);
             CompiledMethod {
                 name: m.decl.name.clone(),
                 visibility: m.visibility,
@@ -298,7 +298,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             mark_deprecated(&mut func);
             func.ret_reflect_type = m.decl.ret_reflect_type.clone();
             func.doc = m.decl.doc.clone();
-            func.end_line = m.decl.end_line;
+            func.end_line = m.decl.end_line; super::func::ret_none_line(&mut func);
             CompiledMethod {
                 name: m.decl.name.clone(),
                 visibility: m.visibility,

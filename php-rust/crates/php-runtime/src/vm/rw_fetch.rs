@@ -38,7 +38,7 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn rw_non_object(recv: &Zval, name: &[u8], verb: &str) -> PhpError {
-        PhpError::Error(format!("Attempt to {verb} property \"{}\" on {}", String::from_utf8_lossy(name), recv.type_name_for_error()))
+        PhpError::Error(format!("Attempt to {verb} property \"{}\" on {}", String::from_utf8_lossy(name), recv.value_name_for_error()))
     }
 
     /// `PropGet` met a receiver that is not an object. When it is the read of `$n->p OP= x` — the only emitter of

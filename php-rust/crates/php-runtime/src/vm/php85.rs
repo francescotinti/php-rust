@@ -32,6 +32,15 @@ mod serialize_refusal;
 mod closure_statics;
 
 impl<'m> Vm<'m> {
+    /// The hidden `__ret_none` (compile/func): a function with a declared return type ran off its end.
+    pub(super) fn ho_ret_none(&mut self) -> PhpError {
+        let func = self.frames[self.frames.len() - 1].func;
+        match func.ret_hint.as_ref() {
+            Some(h) => self.return_type_error(func, h, "none"),
+            None => PhpError::TypeError("Return value must be of a declared type, none returned".to_string()),
+        }
+    }
+
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the
     /// scope of the call; a readonly property may be written once more, as inside `__clone`.
     pub(super) fn ho_clone_with(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {

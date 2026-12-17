@@ -257,25 +257,68 @@ thread_local! {
     /// [`Drop`] pushes here when an `Object`/`Closure`/`GenState` is released;
     /// the VM pops on allocation so `#N` handles are REUSED newest-first,
     /// exactly like `zend_objects_store_put`. Reset per program run.
-    static FREED_OBJECT_IDS: std::cell::RefCell<Vec<u32>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    static FREED_OBJECT_IDS: std::cell::RefCell<(Vec<u32>, Vec<(u32, u32)>)> =
+        const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
 }
 
-/// Push a released handle id (0 = synthetic carrier, never pushed).
+/// Push a released handle id (0 = synthetic carrier, never pushed). A handle chained to it
+/// ([`free_object_id_after`]) is released right after.
 pub fn free_object_id(id: u32) {
     if id != 0 {
-        FREED_OBJECT_IDS.with(|f| f.borrow_mut().push(id));
+        let chained = FREED_OBJECT_IDS.with(|f| {
+            let mut f = f.borrow_mut();
+            f.0.push(id);
+            if f.1.is_empty() {
+                return None;
+            }
+            let at = f.1.iter().position(|(owner, _)| *owner == id)?;
+            Some(f.1.swap_remove(at).1)
+        });
+        if let Some(next) = chained {
+            free_object_id(next);
+        }
+    }
+}
+
+/// Release the handle `id` right after the object `owner` gives back its own: Zend's internal iterator holds the
+/// object it walks, so its handle goes back to the free list after the object's.
+pub fn free_object_id_after(owner: u32, id: u32) {
+    if id != 0 {
+        FREED_OBJECT_IDS.with(|f| f.borrow_mut().1.push((owner, id)));
     }
 }
 
 /// Pop the most recently freed handle id (Zend reuses newest-first).
 pub fn take_freed_object_id() -> Option<u32> {
-    FREED_OBJECT_IDS.with(|f| f.borrow_mut().pop())
+    FREED_OBJECT_IDS.with(|f| f.borrow_mut().0.pop())
+}
+
+/// [`take_freed_object_id`], after releasing the chained handles whose owner outlived its walk: those the walk
+/// was not the last holder of. `dying(owner)` keeps the handle of an object whose destructor is running.
+pub fn take_freed_object_id_with(dying: impl Fn(u32) -> bool) -> Option<u32> {
+    FREED_OBJECT_IDS.with(|f| {
+        let mut f = f.borrow_mut();
+        if !f.1.is_empty() {
+            let (freed, chained) = &mut *f;
+            chained.retain(|&(owner, id)| {
+                let keep = dying(owner);
+                if !keep {
+                    freed.push(id);
+                }
+                keep
+            });
+        }
+        f.0.pop()
+    })
 }
 
 /// Clear the freed-id list (a new program run starts a fresh handle space).
 pub fn reset_freed_object_ids() {
-    FREED_OBJECT_IDS.with(|f| f.borrow_mut().clear());
+    FREED_OBJECT_IDS.with(|f| {
+        let mut f = f.borrow_mut();
+        f.0.clear();
+        f.1.clear();
+    });
 }
 
 /// Payloads whose teardown may recurse through further objects — an object's

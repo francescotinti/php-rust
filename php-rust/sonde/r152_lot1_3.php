@@ -1,0 +1,2 @@
+<?php
+function v(): void {} function g(): iterable { yield 1; } function &r(): array { static $a = []; return $a; } function n() {} function m(): mixed { return null; } function t(): ?int { try { return null; } finally { } } function w(int $x): int { while (true) { return $x; } } function sw(int $x): string { switch ($x) { case 1: return "a"; default: return "b"; } } var_dump(v(), iterator_to_array(g()), r(), n(), m(), t(), w(3), sw(1));

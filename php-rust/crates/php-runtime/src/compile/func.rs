@@ -54,7 +54,7 @@ pub(super) fn compile_fndecl(fd: &FnDecl, ctx: &ProgramCtx, is_closure: bool) ->
         mark_deprecated(&mut f);
         f.ret_reflect_type = fd.ret_reflect_type.clone();
         f.doc = fd.doc.clone();
-        f.end_line = fd.end_line;
+        f.end_line = fd.end_line; ret_none_line(&mut f);
         f
     })
 }
@@ -66,6 +66,12 @@ pub(super) fn mark_deprecated(f: &mut Func) {
     if f.attributes.iter().any(|a| n(a, b"Deprecated") || n(a, b"NoDiscard")) {
         (f.simple_call, f.hints_only) = (false, false);
     }
+}
+
+/// The implicit "none returned" (`__ret_none`) is reported at the closing brace, like Zend.
+pub(super) fn ret_none_line(f: &mut Func) {
+    let at = f.ops.iter().rposition(|op| matches!(op, Op::CallHostBuiltin { name, .. } if &name[..] == b"__ret_none"));
+    if let (Some(i), true) = (at, f.end_line != 0) { f.lines[i] = f.end_line; }
 }
 
 /// Compile one body (the script's, a function's, or a method's) into a [`Func`].
@@ -106,7 +112,8 @@ pub(super) fn compile_body(
     }
     c.block(body)?;
     c.resolve_gotos()?;
-    // A body that runs off the end returns NULL (PHP's implicit return).
+    // A body that runs off the end returns NULL (PHP's implicit return) — with a declared type: "none returned".
+    if ret_hint.is_some() && !is_generator && !by_ref { let at = c.emit(Op::CallHostBuiltin { name: b"__ret_none"[..].into(), argc: 0 }) as usize; if c.lines[at] == 0 { c.lines[at] = def_line; } }
     let null = c.konst(Const::Null);
     c.emit(Op::PushConst(null));
     c.emit(Op::Ret);

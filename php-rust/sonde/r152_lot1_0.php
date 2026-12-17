@@ -1,0 +1,2 @@
+<?php
+try { echo match(5.0) { 1 => "a" }; } catch (\UnhandledMatchError $e) { echo $e->getMessage(), "\n"; } try { echo match(1.5) { 1 => "a" }; } catch (\UnhandledMatchError $e) { echo $e->getMessage(), "\n"; } try { echo match(-0.0) { 1 => "a" }; } catch (\UnhandledMatchError $e) { echo $e->getMessage(), "\n"; } try { echo match(1e100) { 1 => "a" }; } catch (\UnhandledMatchError $e) { echo $e->getMessage(), "\n"; } try { echo match(NAN) { 1 => "a" }; } catch (\UnhandledMatchError $e) { echo $e->getMessage(), "\n"; }
