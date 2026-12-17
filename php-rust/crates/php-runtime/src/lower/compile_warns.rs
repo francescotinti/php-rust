@@ -1,6 +1,7 @@
 //! Deprecated / Warning diagnostics Zend raises while COMPILING a unit (S-195, lot 3): "_" as the name of a
 //! class-like, a parameter made nullable by its null default, an optional parameter before a required one, a
-//! magic method that is not public.
+//! magic method that is not public, a private final method, "&" on a void function, continue targeting a switch,
+//! a use of a non-compound name, the backtick operator, the non-canonical casts (those are the scanner's).
 //!
 //! One walk over the mago AST, before lowering. The notes join those of dollar_brace and become the first
 //! statements of the unit, in the order Zend compiles: a function's parameters where it starts, the visibility
@@ -28,6 +29,8 @@ struct Walker<'f, 'a> {
     file: &'f mago_database::file::File,
     prog: &'f [u8],
     s: Scope<'a>,
+    /// The loops around the current statement, innermost last; true: a switch (zend_compile_break_continue).
+    loops: Vec<bool>,
 }
 
 fn lossy(b: &[u8]) -> std::borrow::Cow<'_, str> { String::from_utf8_lossy(b) }
@@ -96,10 +99,67 @@ impl<'f, 'a> Walker<'f, 'a> {
         }
     }
 
+    /// "(boolean)" and its like: the SCANNER deprecates them, before anything is compiled.
+    fn cast(&self, op: &UnaryPrefixOperator<'_>) {
+        let (old, new, span) = match op {
+            UnaryPrefixOperator::BooleanCast(s, _) => ("boolean", "bool", s),
+            UnaryPrefixOperator::DoubleCast(s, _) => ("double", "float", s),
+            UnaryPrefixOperator::IntegerCast(s, _) => ("integer", "int", s),
+            UnaryPrefixOperator::BinaryCast(s, _) => ("binary", "string", s),
+            _ => return,
+        };
+        note_compile(0, self.line(span.start.offset), false, format!("Non-canonical cast ({old}) is deprecated, use the ({new}) cast instead"));
+    }
+
+    /// The return type is compiled first: "&" on a void function.
+    fn void_ref(&self, by_ref: bool, ret: Option<&FunctionLikeReturnTypeHint<'_>>, line: u32) {
+        if let (true, Some(Hint::Void(_)), Some(func)) = (by_ref, ret.map(|r| &r.hint), &self.s.func) {
+            note_compile(line, line, false, format!("{func}(): Returning by reference from a void function is deprecated"));
+        }
+    }
+
+    /// zend_compile_break_continue: a continue whose target is a switch.
+    fn continues(&self, c: &Continue<'_>) {
+        let depth = match c.level { None => 1, Some(Expression::Literal(Literal::Integer(i))) => i.value.unwrap_or(1) as usize, Some(_) => return };
+        if depth == 0 || depth > self.loops.len() || !self.loops[self.loops.len() - depth] { return; }
+        let line = self.line(c.span().start.offset);
+        let (what, with) = if depth == 1 { ("\"continue\"".to_string(), "\"break\"".to_string()) } else { (format!("\"continue {depth}\""), format!("\"break {depth}\"")) };
+        let hint = if self.loops.len() > depth { format!(". Did you mean to use \"continue {}\"?", depth + 1) } else { String::new() };
+        note_compile(line, line, true, format!("{what} targeting switch is equivalent to {with}{hint}"));
+    }
+
+    /// zend_compile_use: an import without alias of a name without separator, outside any namespace.
+    fn uses(&self, u: &Use<'_>) {
+        if !self.s.ns.is_empty() { return; }
+        let mut names: Vec<&Identifier<'_>> = Vec::new();
+        match &u.items {
+            UseItems::Sequence(s) => names.extend(s.items.iter().filter(|i| i.alias.is_none()).map(|i| &i.name)),
+            UseItems::TypedSequence(s) => names.extend(s.items.iter().filter(|i| i.alias.is_none()).map(|i| &i.name)),
+            _ => {}
+        }
+        for id in names {
+            let name = id.value().strip_prefix(b"\\").unwrap_or(id.value());
+            if !name.contains(&b'\\') {
+                let line = self.line(id.span().start.offset);
+                note_compile(line, line, true, format!("The use statement with non-compound name '{}' has no effect", lossy(name)));
+            }
+        }
+    }
+
     fn walk(&mut self, node: Node<'_, 'a>) {
         let saved = self.s.clone();
         let mut magic = None;
+        let (mut looped, mut outer) = (false, None);
         match node {
+            Node::UnaryPrefix(u) => self.cast(&u.operator),
+            Node::CompositeString(CompositeString::ShellExecute(s)) => {
+                let line = self.line(s.span().start.offset);
+                note_compile(line, line, false, "The backtick (`) operator is deprecated, use shell_exec() instead".to_string());
+            }
+            Node::Use(u) => self.uses(u),
+            Node::Continue(c) => self.continues(c),
+            Node::While(_) | Node::DoWhile(_) | Node::For(_) | Node::Foreach(_) => { self.loops.push(false); looped = true; }
+            Node::Switch(_) => { self.loops.push(true); looped = true; }
             Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
             Node::Class(c) => { self.underscore(&c.name, "a class"); self.s.class = Some(self.qualified(c.name.value)); }
             Node::Interface(i) => { self.underscore(&i.name, "an interface"); self.s.class = Some(self.qualified(i.name.value)); }
@@ -114,6 +174,12 @@ impl<'f, 'a> Walker<'f, 'a> {
                 let line = self.line(m.function.span.start.offset);
                 let class = self.s.class.clone().unwrap_or_default();
                 self.s.func = Some(if class.ends_with("@anonymous") { class.clone() } else { format!("{class}::{}", lossy(m.name.value)) });
+                outer = Some(std::mem::take(&mut self.loops));
+                let (private, fin) = (m.modifiers.iter().any(|x| matches!(x, Modifier::Private(_))), m.modifiers.iter().any(|x| matches!(x, Modifier::Final(_))));
+                if private && fin && !m.name.value.eq_ignore_ascii_case(b"__construct") {
+                    note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string());
+                }
+                self.void_ref(m.ampersand.is_some(), m.return_type_hint.as_ref(), line);
                 self.params(&m.parameter_list);
                 let public = !m.modifiers.iter().any(|x| matches!(x, Modifier::Private(_) | Modifier::Protected(_)));
                 if !public && PUBLIC.iter().any(|n| m.name.value.eq_ignore_ascii_case(n)) {
@@ -123,16 +189,22 @@ impl<'f, 'a> Walker<'f, 'a> {
             Node::Function(f) => {
                 self.s.class = None;
                 self.s.func = Some(self.qualified(f.name.value));
+                outer = Some(std::mem::take(&mut self.loops));
+                self.void_ref(f.ampersand.is_some(), f.return_type_hint.as_ref(), self.line(f.function.span.start.offset));
                 self.params(&f.parameter_list);
             }
             Node::Closure(c) => {
                 let line = self.line(c.function.span.start.offset);
                 self.s.func = Some(self.closure_name(line));
+                outer = Some(std::mem::take(&mut self.loops));
+                self.void_ref(c.ampersand.is_some(), c.return_type_hint.as_ref(), line);
                 self.params(&c.parameter_list);
             }
             Node::ArrowFunction(a) => {
                 let line = self.line(a.r#fn.span.start.offset);
                 self.s.func = Some(self.closure_name(line));
+                outer = Some(std::mem::take(&mut self.loops));
+                self.void_ref(a.ampersand.is_some(), a.return_type_hint.as_ref(), line);
                 self.params(&a.parameter_list);
             }
             // Zend raises nothing for what is compiled inside the arguments of assert().
@@ -140,12 +212,14 @@ impl<'f, 'a> Walker<'f, 'a> {
             _ => {}
         }
         node.visit_children(|c| self.walk(c));
+        if looped { self.loops.pop(); }
+        if let Some(outer) = outer { self.loops = outer; }
         if let Some((sort, line, msg)) = magic { note_compile(sort, line, true, msg); }
         self.s = saved;
     }
 }
 
 pub(super) fn collect<'a>(program: &Program<'a>, file: &mago_database::file::File, prog: &[u8]) {
-    let mut w = Walker { file, prog, s: Scope { ns: b"", class: None, func: None } };
+    let mut w = Walker { file, prog, s: Scope { ns: b"", class: None, func: None }, loops: Vec::new() };
     w.walk(Node::Program(program));
 }
