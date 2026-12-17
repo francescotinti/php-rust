@@ -61,6 +61,17 @@ const SPECIAL: [&[u8]; 24] = [
 ];
 const BUILTIN: &str = "Cannot use result of built-in function in write context";
 
+/// A class reference Zend folds to a constant that is not a string (zend_compile_class_ref).
+fn illegal_class(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::Parenthesized(p) => illegal_class(p.expression),
+        Expression::Literal(Literal::Integer(_) | Literal::Float(_) | Literal::Null(_) | Literal::True(_) | Literal::False(_)) => true,
+        Expression::UnaryPrefix(u) => matches!(u.operator, UnaryPrefixOperator::Negation(_) | UnaryPrefixOperator::Plus(_)) && matches!(u.operand, Expression::Literal(Literal::Integer(_) | Literal::Float(_))),
+        Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. }) => elements.is_empty(),
+        _ => false,
+    }
+}
+
 struct Checker<'ast, 'arena> {
     /// Start offsets of nodes judged where they were met: the [] / list()
     /// expressions that are assignment patterns, the parent of a hook call.
@@ -780,12 +791,13 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Node::Expression(Expression::Parent(_)) | Node::Hint(Hint::Parent(_)) if !self.s.constexpr && !self.lists.contains(&off) => self.class_ref("parent", off),
             // parent::$prop::get() is a parent hook call: its own errors come first (lowering).
             Node::Expression(Expression::Call(Call::StaticMethod(c))) => {
+                if illegal_class(c.class) { self.fail("Illegal class name".into(), off); }
                 if let Expression::Access(Access::StaticProperty(p)) = c.class {
                     if matches!(p.class, Expression::Parent(_)) { self.lists.push(p.class.span().start.offset); }
                 }
             }
             Node::Hint(Hint::Identifier(id)) => self.qualified(id),
-            Node::Instantiation(i) => { if let Expression::Identifier(id) = i.class { self.qualified(id); } }
+            Node::Instantiation(i) => { if illegal_class(i.class) { self.fail("Illegal class name".into(), off); } if let Expression::Identifier(id) = i.class { self.qualified(id); } }
             Node::PropertyConcreteItem(_) => self.s.constexpr = true,
             Node::Constant(c) => self.s.decl = c.items.iter().next().map_or(off, |i| i.name.span.start.offset),
             Node::ClassLikeConstantItem(i) => { self.s.constexpr = true; self.cexpr(i.value, false, self.s.decl); }
@@ -798,6 +810,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 if let Some(args) = &a.argument_list { self.cargs(args, "Cannot use unpacking in attribute argument list", at); }
             }
             Node::Expression(Expression::Access(Access::ClassConstant(c))) if self.s.constexpr => self.const_class(c, off),
+            Node::Expression(Expression::Access(Access::ClassConstant(ClassConstantAccess { class, .. }) | Access::StaticProperty(StaticPropertyAccess { class, .. }))) if illegal_class(class) => self.fail("Illegal class name".into(), off),
             Node::Use(u) => {
                 if let UseItems::Sequence(seq) = &u.items {
                     for item in seq.items.iter() {
