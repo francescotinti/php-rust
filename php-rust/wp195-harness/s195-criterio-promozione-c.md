@@ -2926,3 +2926,28 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   (bn) `settype($v, "object")` è un ValueError (serve la VM per coniare lo stdClass; 5 test settype_*_nan);
   (bo) `use` di una non-trait dentro un TRAIT in un namespace esce come «Parse error … line 0»; (bp) risorsa come
   chiave d'array: manca il Warning «Resource ID#N used as offset, casting to integer (N)» (2 test).
+
+## Lotto 6 — costanti di trait in conflitto, argomenti `?string` di `#[\Deprecated]`/`#[\NoDiscard]` (17/12, pin G129 `8ffe89c4f0d775cf`)
+
+- **Correzioni** (due radici slegate, difetti vecchi presenti su s192; un commit ciascuna, file distinti):
+  1. Costante portata da un trait già presente nella classe o in un trait precedente: se differiscono visibilità,
+     finalità o valore letterale è il Fatal «A and T define the same constant (C) in the composition of A. However,
+     the definition differs and is considered incompatible. Class was composed» (`lower/php85.rs`
+     `trait_const_clash`, chiamata da classi, classi anonime ed enum in `lower/class.rs` a saldo di righe). Zend lega
+     i trait quando la dichiarazione ESEGUE: il primo lowering rinvia la dichiarazione (stesso canale del supertipo
+     mancante) e il Fatal esce al suo posto nell'esecuzione. I valori si confrontano solo se entrambi letterali.
+  2. `Deprecated::__construct` / `NoDiscard::__construct`: gli argomenti `?string` (`message`, `since`) seguono il
+     modo del file dell'attributo — in modo debole uno scalare è convertito («is deprecated, 1234»), ogni altro
+     valore (e ogni non-stringa sotto `strict_types`) è il TypeError «…: Argument #1 ($message) must be of type
+     ?string, int given» (`vm/deprecated_attr.rs` `attr_strings`).
+- **Cancelli**: ORM sul dev pulita; sonde G128→dev 0 morsi; corpus `total: 5305`, 3.582 → **3.590** pass
+  (traits/constant_005…010, attributes/deprecated/type_validation_001, attributes/nodiscard/type_validation_001), zero
+  pass→fail; batteria rc 0, 165 gruppi; sonde G128→G129 0 morsi (4.861 sonde, 191.358 → 191.418); `fin85.sh` contro
+  s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3, Failures: 10», nessun nome nuovo. Denti
+  `php-cli/tests/lot6_trait_const.rs` e `lot6_attr_strings.rs`; sonde `sonde/r157_lot6*.php`.
+- **Radici residue viste nel lotto** (in coda): (bq) conflitto di costanti fra un trait e il trait che lo usa (per
+  Zend è un Fatal di compilazione), costanti TIPIZZATE (`const int C` contro `const C`) e valori non letterali;
+  (br) «A::C cannot override final constant P::C» quando la costante finale viene dal genitore e il trait la
+  riporta; (bs) il TypeError degli attributi non ha nella traccia il frame `Deprecated->__construct(1234)`
+  (type_validation_002…004, 6 test); (bt) `(1+1)::class` è per Zend un Fatal di compilazione «Cannot use "::class"
+  on int».
