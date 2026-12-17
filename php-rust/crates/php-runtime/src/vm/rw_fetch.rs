@@ -38,6 +38,7 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn rw_non_object(recv: &Zval, name: &[u8], verb: &str) -> PhpError {
+        if matches!(recv, Zval::Closure(_)) { return PhpError::Error(format!("Cannot create dynamic property Closure::${}", String::from_utf8_lossy(name))); }
         PhpError::Error(format!("Attempt to {verb} property \"{}\" on {}", String::from_utf8_lossy(name), recv.value_name_for_error()))
     }
 

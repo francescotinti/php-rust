@@ -1685,7 +1685,7 @@ impl<'m> Vm<'m> {
                     (Zval::ArgPlace(_), true) => continue,
                     (v, _) => v.clone(), // S-195: a plain value a dynamic call left on a by-reference parameter is checked like any other
                 };
-                match self.coerce_or_check_hint(val, &hint, strict) {
+                let val = if strict { val } else { self.internal_null_arg(func, i, hint, val) }; match self.coerce_or_check_hint(val, &hint, strict) {
                     // The frame stays pushed on the error path so the unwind's trace
                     // capture includes this call; unwind then pops it.
                     Ok(mut c) if by_ref => {
@@ -1889,7 +1889,7 @@ impl<'m> Vm<'m> {
     /// The callee's name as PHP renders it in a type error: `Class::method` for a
     /// method (the running callee frame's class), or the bare function name
     /// otherwise. The callee frame is the current top frame at both error sites.
-    fn qualified_callee_name(&self, f: &Func) -> String {
+    pub(super) fn qualified_callee_name(&self, f: &Func) -> String {
         let fname = String::from_utf8_lossy(&f.name);
         match self.frames.last().and_then(|fr| fr.class) {
             Some(cid) => format!(

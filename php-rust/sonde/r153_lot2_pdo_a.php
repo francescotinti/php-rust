@@ -1,0 +1,2 @@
+<?php
+$p = new PDO("sqlite::memory:"); try { $p->exec("SELEC 1"); } catch (PDOException $e) { var_dump($e->getCode(), $e->errorInfo[0], $e->getLine(), $e->getTraceAsString()); } try { $s = $p->prepare("SELECT * FROM nope"); } catch (PDOException $e) { var_dump($e->getCode(), $e->getLine()); } try { new PDO("nodriver:x"); } catch (PDOException $e) { var_dump($e->getCode(), $e->getMessage()); } try { new PDOException("m", "HY000"); } catch (TypeError $e) { echo $e->getMessage(), "\n"; } var_dump((new PDOException("m", 7))->getCode());

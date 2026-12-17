@@ -3179,10 +3179,10 @@ impl<'m> super::Vm<'m> {
             // and the literal "class" kind (even when the existing entry is
             // an interface/enum — h_alias3); the "name is already in use"
             // wording belongs to other Zend sites only.
-            self.diags.push(Diag::Warning(format!(
-                "Cannot redeclare class {}",
-                String::from_utf8_lossy(&alias)
-            )));
+            let cc = self.classes[cid]; // Zend 8.5: the kind and the site are those of the class being aliased
+            let kind = match cc.instantiable { crate::bytecode::Instantiable::Interface => "interface", crate::bytecode::Instantiable::Enum => "enum", _ => "class" };
+            let at = if cc.file.as_ref() == b"prelude" { String::new() } else { format!(" (previously declared in {}:{})", String::from_utf8_lossy(&cc.file), cc.line) };
+            self.diags.push(Diag::Warning(format!("Cannot redeclare {kind} {}{at}", String::from_utf8_lossy(alias_s.as_bytes()))));
             return Ok(Zval::Bool(false));
         }
         self.class_index_put(alias_key, cid);

@@ -364,12 +364,12 @@ fn field_write_walk(
                 // (zend_throw_non_object_error's verb split). The incdec
                 // funnel shares this arm and PHP's dedicated
                 // "increment/decrement" verb is a residual divergence.
-                Err(PhpError::Error(format!(
+                Err(if matches!(other, Zval::Closure(_)) { PhpError::Error(format!("Cannot create dynamic property Closure::${}", String::from_utf8_lossy(name))) } else { PhpError::Error(format!(
                     "Attempt to {} property \"{}\" on {}",
                     if rest.is_empty() { "assign" } else { "modify" },
                     String::from_utf8_lossy(name),
                     other.value_name_for_error()
-                )))
+                )) })
             }
         },
         FieldStep::Index => {

@@ -41,6 +41,21 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// A prelude function stands in for an internal one: in weak mode `null` given to a scalar parameter that does
+    /// not admit it is deprecated and converted, not refused (Zend's zpp).
+    pub(in crate::vm) fn internal_null_arg(&mut self, func: &Func, i: usize, hint: &TypeHint, val: Zval) -> Zval {
+        if !matches!(val, Zval::Null) || hint.nullable || func.file.as_ref() != b"prelude" { return val; }
+        let HintKind::Scalar(st) = &hint.kind else { return val };
+        let name = func.param_names.get(i).map(|n| format!(" (${})", String::from_utf8_lossy(n))).unwrap_or_default();
+        self.diags.push(Diag::Deprecated(format!("{}(): Passing null to parameter #{}{name} of type {} is deprecated", self.qualified_callee_name(func), i + 1, hint.display_name())));
+        match st {
+            ScalarType::Int => Zval::Long(0),
+            ScalarType::Float => Zval::Double(0.0),
+            ScalarType::String => Zval::Str(PhpStr::new(Vec::new())),
+            ScalarType::Bool => Zval::Bool(false),
+        }
+    }
+
     /// `__clone_with($copy, $with)` (see `lower/php85`): each entry is assigned as `$copy->name = value` from the
     /// scope of the call; a readonly property may be written once more, as inside `__clone`.
     pub(super) fn ho_clone_with(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {

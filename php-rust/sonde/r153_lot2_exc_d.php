@@ -1,0 +1,2 @@
+<?php
+class E1 extends Exception { protected $code = "abc"; protected $message = "dflt"; } class E2 extends Exception { function __construct($x) { parent::__construct("got " . $x); } } $e = new E1; var_dump($e->getMessage(), $e->getCode()); $e = new E1("m"); var_dump($e->getMessage(), $e->getCode()); $e = new E2(5); var_dump($e->getMessage()); try { throw new E2("t"); } catch (Exception $x) { echo get_class($x), ":", $x->getMessage(), "\n"; }

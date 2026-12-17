@@ -1,0 +1,2 @@
+<?php
+declare(strict_types=1); $t = [fn() => new Exception(123), fn() => new Exception("m", "5"), fn() => new Exception("m", 1.0), fn() => new Error(null), fn() => new ErrorException("m", 0, "1"), fn() => new Exception("ok", 2)]; foreach ($t as $i => $f) { try { $e = $f(); echo $i, " ok ", is_object($e) && $e instanceof Throwable ? var_export($e->getMessage(), true) . " " . var_export($e->getCode(), true) : json_encode($e), "\n"; } catch (\Throwable $e) { echo $i, " ", get_class($e), ": ", $e->getMessage(), "\n"; } }

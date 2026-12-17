@@ -1,0 +1,2 @@
+<?php
+set_error_handler(function ($n, $s) { echo "[$n] $s\n"; return true; }); $c = function () {}; try { $c->a = 1; } catch (\Error $e) { echo $e->getMessage(), "\n"; } echo $c->a; var_dump(isset($c->a)); try { unset($c->a); echo "u\n"; } catch (\Error $e) { echo $e->getMessage(), "\n"; } try { $c->a++; } catch (\Error $e) { echo $e->getMessage(), "\n"; } try { $c->a[] = 1; } catch (\Error $e) { echo $e->getMessage(), "\n"; } try { $c->a .= "x"; } catch (\Error $e) { echo $e->getMessage(), "\n"; } var_dump(property_exists($c, "a"));

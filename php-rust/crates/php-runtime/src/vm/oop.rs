@@ -21,6 +21,7 @@ pub(super) fn read_property(recv: &Zval, name: &[u8], diags: &mut Diags) -> Zval
             diags.push(Diag::Warning(format!("Attempt to read property \"{prop}\" on null")));
             Zval::Null
         }
+        Zval::Closure(_) => { diags.push(Diag::Warning(format!("Undefined property: Closure::${}", String::from_utf8_lossy(name)))); Zval::Null }
         other => {
             let prop = String::from_utf8_lossy(name).into_owned();
             diags.push(Diag::Warning(format!(
@@ -54,6 +55,7 @@ pub(super) fn write_property(recv: &Zval, name: &[u8], value: Zval) -> Result<Op
             Ok(o.borrow_mut().props.replace(name, value))
         }
         Zval::Ref(rc) => write_property(&rc.borrow(), name, value),
+        Zval::Closure(_) => Err(PhpError::Error(format!("Cannot create dynamic property Closure::${}", String::from_utf8_lossy(name)))),
         other => Err(PhpError::Error(format!(
             "Attempt to assign property \"{}\" on {}",
             String::from_utf8_lossy(name),
@@ -280,6 +282,15 @@ pub(super) fn find_const_runtime(classes: &[&CompiledClass], start: ClassId, nam
 
 /// The "call to undefined method" fatal, shared by instance and static dispatch.
 pub(super) fn undefined_method(classes: &[&CompiledClass], cid: ClassId, method: &[u8]) -> PhpError {
+    // A method that exists but is abstract: Zend names the class that declares it, in the declared spelling.
+    fn declarer<'a>(classes: &[&'a CompiledClass], x: ClassId, m: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+        let c = classes[x];
+        let own = c.abstract_methods.iter().find(|a| a.eq_ignore_ascii_case(m))?;
+        c.parent.and_then(|p| declarer(classes, p, m)).or_else(|| c.interfaces.iter().find_map(|&i| declarer(classes, i, m))).or(Some((&c.name[..], &own[..])))
+    }
+    if let Some((c, m)) = declarer(classes, cid, method) {
+        return PhpError::Error(format!("Cannot call abstract method {}::{}()", String::from_utf8_lossy(c), String::from_utf8_lossy(m)));
+    }
     PhpError::Error(format!(
         "Call to undefined method {}::{}()",
         String::from_utf8_lossy(&classes[cid].name),

@@ -2783,3 +2783,42 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   `typehints/or_null`), zero pass→fail; batteria rc 0, 156 gruppi (41 denti `lot1`, 41 sonde `r152_*`); finale
   G123→G124 0 morsi (4.746 sonde, 188.946 → 188.986); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, BLOCK BITES 0);
   gamba ORM Errors 3, Failures 10, nessun nome nuovo rispetto a s192. Un solo commit per il lotto.
+
+## Lotto 2 — cinque correzioni scollegate (17/12, pin G125 `3fd5413f88eaa51b`)
+
+- **Correzioni** (tutte difetti vecchi, presenti su s192):
+  1. `class_alias()` su un nome già dichiarato: «Cannot redeclare class|interface|enum X (previously declared in
+     file:riga)» col genere e il sito della classe che si sta rinominando, il nome come scritto (`vm/host.rs`).
+  2. Chiamata di un metodo astratto: «Cannot call abstract method Dichiarante::nome()» col dichiarante vero (classe
+     madre o interfaccia) e il nome come dichiarato (`vm/oop.rs`, `undefined_method`).
+  3. Proprietà su una `Closure`: lettura = Warning «Undefined property: Closure::$x», scrittura in ogni forma = Error
+     «Cannot create dynamic property Closure::$x» (`vm/oop.rs`, `vm/rw_fetch.rs`, `vm/arrays.rs`).
+  4. Costruttori di `Exception`, `Error`, `ErrorException` tipizzati nel prelude (`string $message`, `int $code`,
+     `?Throwable $previous`; `int $severity`, `?string $filename`, `?int $line`): TypeError sugli argomenti sbagliati,
+     conversione in modo debole, rifiuto in modo stretto.
+  5. Funzione del prelude con parametro scalare non annullabile che riceve `null` in modo debole: Deprecated «Passing
+     null to parameter #N ($nome) of type T is deprecated» e valore convertito, come zpp di Zend
+     (`internal_null_arg`, `vm/php85.rs`, agganciata in `vm/calls.rs`).
+- **Regresso preso dalla gamba ORM e curato nel lotto**: col costruttore tipizzato il primo pin G125 (`c3f0e42d5b8a422d`,
+  scartato) dava tre nomi nuovi su ORM (`DatabaseDriverTest`: «Exception::__construct(): Argument #2 ($code) must be
+  of type int, string given»), perché il driver PDO del prelude passava lo SQLSTATE (stringa) al costruttore. Sonde,
+  corpus e `fin85` erano verdi: lo vede solo la gamba ORM. L'oracle rifiuta `new PDOException("m", "HY000")` dal
+  codice utente e scrive il codice stringa da dentro il driver ⇒ il costruttore resta tipizzato e i tre siti del
+  driver scrivono il codice con `PDOException::__sqlstate()` (`lower/prelude/pdo.php`).
+- **Cura 131 tolta dal lotto** (handle dell'iteratore interno, `c131-iter-v2.patch` negli attrezzi): con lei il cancello
+  sonde dava 2 morsi (`r36l_m1_ctx_echo.php:46`, `r36l_m1_ctx_none.php:168`, `object(DI)#4` contro `#3`). Bisezione a
+  tre (oracle / G124 / candidato) per blocco: il `foreach` su un oggetto Iterator va a posto (4/3/4), ma un generatore
+  sospeso in `try/finally` e distrutto con `unset` resta sbagliato (4/3/3): difetto vecchio e distinto che prima si
+  compensava. Va nel lotto 3 insieme a quella radice (sonda `lotto3g`: 4 forme su 12 uguali all'oracle su G124;
+  l'handle del generatore torna libero prima di quelli creati nel suo `finally` e delle sue catture).
+- **Cancelli**: sonde G124→dev 0 morsi; corpus `total: 5305`, 3.522 → **3.536** pass (+14: bug63111,
+  call_to_abstract_method_args, class_alias_002/004/010/019, closures/closure_022, closure_031, closure_write_prop,
+  exceptions/exception_003/017/019/022, first_class_callable/constexpr/error_abstract), zero pass→fail; batteria rc 0,
+  157 gruppi; sonde G124→G125 0 morsi (4.755 sonde, 189.026 → 189.140 righe uguali all'oracle); `fin85.sh` contro
+  s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10»,
+  nessun nome nuovo. Denti `php-cli/tests/lot2.rs` (9), sonde `sonde/r153_lot2_*.php`.
+- **Radici residue viste nel lotto** (in coda): (au) `class_alias()` su un nome di trait non rilevato e «X cannot use
+  Y - it is not a trait»; (av) testo di `call_user_func`/Reflection per i metodi astratti; (aw) `Closure::$x` statico
+  («Access to undeclared static property»); (ax) «expects at most N arguments» per i costruttori del prelude chiamati
+  con argomenti in più; (ay) `reset/next/current/key/end/prev` su oggetti (Deprecated e lavoro sulle proprietà, noi
+  TypeError); (az) i metodi d'aiuto del prelude (`__sqlstate`, `PDO::__tname`, …) visibili a `get_class_methods`.
