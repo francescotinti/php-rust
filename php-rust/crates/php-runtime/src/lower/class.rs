@@ -844,7 +844,7 @@ impl<'f> Lowerer<'f> {
         // Flatten any `use TraitName;` members into this class (step 21). The class's own declarations take
         // precedence and come first; trait members follow, so the instance layout / dump order matches PHP's
         // (own props before trait props).
-        if !uses.is_empty() {
+        if !uses.is_empty() { self.trait_const_clash(&uses, &name, &consts, line)?;
             let (own_m, own_p, own_s, own_c) =
                 member_name_sets(&methods, &props, &static_props, &consts);
             let mut t_methods = Vec::new();
@@ -1163,7 +1163,7 @@ impl<'f> Lowerer<'f> {
             }
         }
         self.cur_class = saved_cls;
-        if !uses.is_empty() {
+        if !uses.is_empty() { self.trait_const_clash(&uses, &name, &consts, line)?;
             let props: Vec<crate::hir::PropDecl> = Vec::new();
             let static_props: Vec<crate::hir::StaticPropDecl> = Vec::new();
             let (own_m, own_p, own_s, own_c) =

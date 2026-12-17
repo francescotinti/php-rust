@@ -11,6 +11,33 @@ mod float_default;
 mod arg_var_dyn;
 
 impl<'f> Lowerer<'f> {
+    /// zend_do_traits_constant_binding: a constant a used trait brings must agree with the one the class (or an
+    /// earlier trait) already has — same visibility, same finality, same value. Values are compared only when both
+    /// are literals: what Zend evaluates first is taken as agreeing.
+    pub(super) fn trait_const_clash(&self, uses: &[&mago_syntax::ast::TraitUse], class: &[u8], own: &[crate::hir::ClassConstDecl], line: Line) -> Result<(), LowerError> {
+        let lit = |e: &Expr| matches!(e.kind, ExprKind::Null | ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str(_));
+        let mut seen: Vec<(Vec<u8>, &crate::hir::ClassConstDecl)> = own.iter().map(|c| (class.to_vec(), c)).collect();
+        for u in uses {
+            for tn in u.trait_names.iter() {
+                let full = self.resolve_class(tn);
+                let Some(lt) = self.traits.get(&full.to_ascii_lowercase()) else { continue };
+                for c in &lt.consts {
+                    match seen.iter().find(|(_, o)| o.name == c.name) {
+                        Some((who, o)) if o.visibility != c.visibility || o.is_final != c.is_final || (lit(&o.value) && lit(&c.value) && o.value.kind != c.value.kind) => {
+                            // Zend binds the traits when the declaration executes: the first lowering defers it.
+                            if self.deferrable(&full) { return Err(LowerError::UndefinedClass { name: full.clone(), kind: MissingSym::Trait, line }); }
+                            let s = |b: &[u8]| String::from_utf8_lossy(b.split(|c| *c == 0).next().unwrap_or(b)).into_owned();
+                            return Err(LowerError::Fatal { message: format!("{} and {} define the same constant ({}) in the composition of {}. However, the definition differs and is considered incompatible. Class was composed", s(who), s(&full), s(&c.name), s(class)), line });
+                        }
+                        Some(_) => {}
+                        None => seen.push((full.to_vec(), c)),
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// `clone($o, $with)`: the copy is made by the clone op (and its `__clone`), then the hidden `__clone_with`
     /// assigns the properties from the scope of the call.
     pub(super) fn clone_with(&mut self, fc: &FunctionCall, line: Line) -> Result<Option<ExprKind>, LowerError> {
