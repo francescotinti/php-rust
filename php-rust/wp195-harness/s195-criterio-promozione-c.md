@@ -2898,3 +2898,31 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   nella stessa unità va persa (il Fatal esce dal lowering prima che le note diventino istruzioni: gh15976/*-names,
   iterable_002, 5 test); (bi) l'operatore backtick non esegue il comando (rende il testo); (bj) `fn &(): void =>`
   è per l'oracle un Fatal «A void function must not return a value».
+
+## Lotto 5 — ritorno per riferimento di una chiamata, «Illegal class name», «is not a trait» (17/12, pin G128 `f0726ad5ba0f811b`)
+
+- **Correzioni** (tre radici slegate, difetti vecchi presenti su s192; un commit ciascuna):
+  1. `return f();` in una funzione `&g()`: Zend giudica A RUN TIME se la chiamata ha dato un riferimento
+     (RETURN_BY_REF con ZEND_RETURNS_FUNCTION); noi emettevamo sempre il Notice «Only variable references should be
+     returned by reference» in compilazione e perdevamo l'alias. Ora la chiamata si compila grezza (metodo senza bit
+     `deref`, funzione nota senza `DerefTop`, nullsafe compreso) e la host nascosta `__ret_call` lascia passare il
+     riferimento o avvisa (`compile/assign.rs` `ret_operand`/`ret_is_call`, `vm/php85.rs` `ho_ret_call`).
+  2. «Illegal class name»: un riferimento di classe che è una costante non stringa (`(-0)::$p`, `[]::X`,
+     `(1.5)::f()`, `(null)::X`, `new (1)`) è un Fatal di compilazione (`lower/compile_checks.rs`).
+  3. `use` di una classe/interfaccia/enum come trait: «A cannot use abc - it is not a trait» invece di «Trait "abc"
+     not found» (`vm/php85.rs` `missing_sym_msg`, anche per le classi anonime: «class@anonymous cannot use …»).
+- **Cancelli**: ORM sul dev pulita; sonde G127→dev 0 morsi; corpus `total: 5305`, 3.571 → **3.582** pass (bug33558,
+  bug70782, class_name/bug77530, invalid_const_class_name, nullsafe_operator/028 e 040, traits/error_003…006), zero
+  pass→fail; batteria rc 0, 163 gruppi; sonde G127→G128 0 morsi (4.841 sonde, 191.263 → 191.303); `fin85.sh` contro
+  s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3, Failures: 10», nessun nome nuovo. Denti
+  `php-cli/tests/lot5_retref.rs`, `lot5_illegal_class.rs`, `lot5_not_a_trait.rs`; sonde `sonde/r156_lot5*.php`.
+- **Nota sui commit**: le correzioni 1 e 3 toccano gli stessi due file (`vm/mod.rs`, `vm/php85.rs`); il commit della 1
+  porta di quei file la versione senza la 3 (costruita dall'indice): i cancelli hanno girato sull'albero finale, il
+  commit intermedio non è stato costruito da solo.
+- **Radici residue viste nel lotto** (in coda): (bk) `return self::f();` / `static::f()` e `$o->$m()` in una funzione
+  per riferimento restano col Notice di compilazione (le op statiche non hanno il bit `deref`), e `return self::$s;`
+  avvisa a torto; (bl) `$x =& C::f()` non compila («reference assignment from a non-call»); (bm) «Illegal class
+  name» per le forme che Zend PIEGA a costante (`(1 + 2)::X`, `([1])::X`, `x instanceof (1)`) e `("a" . "b")::class`;
+  (bn) `settype($v, "object")` è un ValueError (serve la VM per coniare lo stdClass; 5 test settype_*_nan);
+  (bo) `use` di una non-trait dentro un TRAIT in un namespace esce come «Parse error … line 0»; (bp) risorsa come
+  chiave d'array: manca il Warning «Resource ID#N used as offset, casting to integer (N)» (2 test).

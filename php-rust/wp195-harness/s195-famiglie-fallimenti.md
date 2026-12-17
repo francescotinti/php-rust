@@ -2,12 +2,12 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 3571 pass, 888 fail, 846 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 3582 pass, 878 fail, 845 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (888 falliti)
+## Famiglie (878 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
@@ -16,12 +16,12 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | uscita mancante o troncata | 78 | 60 | 7 | 53 |
 | traccia dello stack diversa | 57 | 52 | 5 | 47 |
 | forma del dump (id oggetto, chiavi, ricorsione) | 56 | 34 | 7 | 27 |
-| nostro diagnostico in più | 55 | 30 | 6 | 24 |
 | errore a run-time atteso, non lanciato | 53 | 44 | 5 | 39 |
+| nostro diagnostico in più | 52 | 30 | 6 | 24 |
 | Warning atteso, non emesso | 39 | 30 | 6 | 24 |
-| errore non catturato con testo diverso | 37 | 33 | 2 | 31 |
-| Fatal di compilazione con testo diverso | 33 | 30 | 2 | 28 |
+| errore non catturato con testo diverso | 33 | 32 | 1 | 31 |
 | Deprecated atteso, non emesso | 33 | 24 | 5 | 19 |
+| Fatal di compilazione con testo diverso | 30 | 28 | 1 | 27 |
 | diagnostico con testo/riga diversi | 22 | 21 | 1 | 20 |
 | Fatal di compilazione atteso, non emesso | 14 | 8 | 4 | 4 |
 | Notice atteso, non emesso | 6 | 4 | 2 | 2 |
@@ -122,19 +122,6 @@ Firme singole (47): access_modifiers/access_modifiers_010.phpt · attributes/031
 
 Firme singole (27): attributes/022_attribute_flags_value_is_validated.phpt · attributes/023_ast_node_in_validation.phpt · clone/clone_with_011.phpt · clone/clone_with_013.phpt · constexpr/constant_expressions_cast.phpt · constexpr/new.phpt · debug_info/debug_info.phpt · disable_classes_warning.phpt · dynamic_call/bug77877.phpt · dynamic_call/dynamic_call_005.phpt · enum/gh8176.phpt · generators/generator_closure_collection.phpt · list/list_reference_006.phpt · list/list_reference_007.phpt · magic_methods/bug75420.5.phpt · readonly_props/readonly_containing_object.phpt · type_declarations/dnf_types/dnf_intersection_and_null.phpt · type_declarations/dnf_types/dnf_intersection_and_single.phpt · type_declarations/intersection_types/missing_interface_intersection_type.phpt · type_declarations/intersection_types/parameter.phpt · type_declarations/iterable/iterable_001.phpt · type_declarations/typed_class_constants_type_error3.phpt · type_declarations/typed_class_constants_type_error9.phpt · type_declarations/typed_properties_107.phpt · type_declarations/variance/class_order_autoload_error9.phpt · unset/unset_prop_recursion.phpt · zend_operators.phpt
 
-## nostro diagnostico in più (55)
-
-| Test | Firma | Causa | Esempi |
-|---:|---|---|---|
-| 11 | `Warning: Undefined variable $v in /Volumes/Extreme ProF` | avviso «Undefined variable» in più — gruppo eterogeneo (by-ref opzionali, arrow fn, residuo (s) di `$$n`) | add_optional_by_ref_arg.phpt · arrow_functions/005.phpt · assign_dim_ref_free.phpt · bug71300.phpt |
-| 8 | `Notice: Only variable references should be returned by reference in /Volumes/Extreme ProF` | Notice in più sul ritorno per riferimento (`return f();` / espressione da funzione `&`): Zend non avvisa in queste forme | bug33558.phpt · bug75573.phpt · dereference/dereference_012.phpt · gc/bug65372.phpt |
-| 6 | `Warning: Undefined array key N in /Volumes/Extreme ProF` | attributi: `getAttributes()[N]` vuoto (attributi non riportati in queste posizioni) | attributes/017_closure_scope.phpt · attributes/gh8421.phpt · autoload/bug78868.phpt · enum/case-attributes.phpt |
-| 2 | `Warning: Object of class test could not be converted to string in /Volumes/Extreme ProF` | conversione a stringa di oggetto: Warning nostro dove Zend lancia Error | bug60825.phpt · type_coercion/settype/settype_string.phpt |
-| 2 | `Warning: Undefined property: B::$v in /Volumes/Extreme ProF` | hook di proprietà: valore di default/ereditato non inizializzato | property_hooks/no_default_value_untyped_002.phpt · property_hooks/override_plain_set.phpt |
-| 2 | `Warning: Undefined property: C::$v in /Volumes/Extreme ProF` | hook di proprietà: valore di default/ereditato non inizializzato | property_hooks/default_value_inheritance.phpt · property_hooks/parent_get_plain_untyped_uninitialized.phpt |
-
-Firme singole (24): assign_ref_error_var_handling.phpt · attributes/deprecated/class_constants/deprecated_constant_as_message_001.phpt · attributes/deprecated/class_constants/gh17711.phpt · bug39542.phpt · bug70083.phpt · enum/unserialize.phpt · exception_stream_wrapper.phpt · exceptions/exception_during_include_stat.phpt · exceptions/exception_from_toString.phpt · exceptions/gh10695_7.phpt · generators/yield_ref_function_call_by_reference.phpt · get_defined_vars.phpt · gh17162.phpt · gh8548_2.phpt · list/list_keyed_non_literals.phpt · magic_methods/bug30889.phpt · magic_methods/bug36214.phpt · magic_methods/bug39449.phpt · magic_methods/bug50394.phpt · magic_methods/bug70223.phpt · offset_string.phpt · traits/bug76773-deprecated.phpt · traits/get_declared_traits_004.phpt · weakrefs/weakmap_basic_map_behavior.phpt
-
 ## errore a run-time atteso, non lanciato (53)
 
 | Test | Firma | Causa | Esempi |
@@ -146,6 +133,19 @@ Firme singole (24): assign_ref_error_var_handling.phpt · attributes/deprecated/
 | 2 | `Fatal error: Uncaught Error: Object of class B could not be converted to string in F` | espressioni costanti: `->` su non-enum deve lanciare | prop_const_expr/rhs_object.phpt · prop_const_expr/rhs_object_nullsafe.phpt |
 
 Firme singole (39): array_multisort_exception.phpt · array_unpack/gh9769.phpt · array_unpack/undef_var.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · attributes/deprecated/traits/throwing_error_handler.phpt · attributes/deprecated/type_validation_002.phpt · attributes/deprecated/type_validation_003.phpt · attributes/deprecated/type_validation_004.phpt · attributes/nodiscard/type_validation_002.phpt · attributes/nodiscard/type_validation_003.phpt · attributes/nodiscard/type_validation_004.phpt · bug47572.phpt · bug71221.phpt · bug79790.phpt · closures/closure_019.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/get-return-after-throwing.phpt · fibers/gh9916-009.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · generators/gh11028_2.phpt · generators/yield_from_aborted_generator_with_children.phpt · inheritance/bug78344.phpt · inheritance/gh15907.phpt · line_numbers/gh8821.phpt · magic_methods/bug38624.phpt · magic_methods/bug48248.phpt · magic_methods/call_static_006.phpt · match/027.phpt · objects/objects_025.phpt · oss_fuzz_438780145.phpt · return_types/010.phpt · return_types/never_disallowed3.phpt · serialize/bug70121.phpt · type_declarations/typed_properties_030.phpt · type_declarations/typed_properties_040.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt · unset/bug24773.phpt
+
+## nostro diagnostico in più (52)
+
+| Test | Firma | Causa | Esempi |
+|---:|---|---|---|
+| 11 | `Warning: Undefined variable $v in /Volumes/Extreme ProF` | avviso «Undefined variable» in più — gruppo eterogeneo (by-ref opzionali, arrow fn, residuo (s) di `$$n`) | add_optional_by_ref_arg.phpt · arrow_functions/005.phpt · assign_dim_ref_free.phpt · bug71300.phpt |
+| 6 | `Warning: Undefined array key N in /Volumes/Extreme ProF` | attributi: `getAttributes()[N]` vuoto (attributi non riportati in queste posizioni) | attributes/017_closure_scope.phpt · attributes/gh8421.phpt · autoload/bug78868.phpt · enum/case-attributes.phpt |
+| 5 | `Notice: Only variable references should be returned by reference in /Volumes/Extreme ProF` | Notice in più sul ritorno per riferimento (`return f();` / espressione da funzione `&`): Zend non avvisa in queste forme | bug75573.phpt · dereference/dereference_012.phpt · gc/bug65372.phpt · generators/get_return.phpt |
+| 2 | `Warning: Object of class test could not be converted to string in /Volumes/Extreme ProF` | conversione a stringa di oggetto: Warning nostro dove Zend lancia Error | bug60825.phpt · type_coercion/settype/settype_string.phpt |
+| 2 | `Warning: Undefined property: B::$v in /Volumes/Extreme ProF` | hook di proprietà: valore di default/ereditato non inizializzato | property_hooks/no_default_value_untyped_002.phpt · property_hooks/override_plain_set.phpt |
+| 2 | `Warning: Undefined property: C::$v in /Volumes/Extreme ProF` | hook di proprietà: valore di default/ereditato non inizializzato | property_hooks/default_value_inheritance.phpt · property_hooks/parent_get_plain_untyped_uninitialized.phpt |
+
+Firme singole (24): assign_ref_error_var_handling.phpt · attributes/deprecated/class_constants/deprecated_constant_as_message_001.phpt · attributes/deprecated/class_constants/gh17711.phpt · bug39542.phpt · bug70083.phpt · enum/unserialize.phpt · exception_stream_wrapper.phpt · exceptions/exception_during_include_stat.phpt · exceptions/exception_from_toString.phpt · exceptions/gh10695_7.phpt · generators/yield_ref_function_call_by_reference.phpt · get_defined_vars.phpt · gh17162.phpt · gh8548_2.phpt · list/list_keyed_non_literals.phpt · magic_methods/bug30889.phpt · magic_methods/bug36214.phpt · magic_methods/bug39449.phpt · magic_methods/bug50394.phpt · magic_methods/bug70223.phpt · offset_string.phpt · traits/bug76773-deprecated.phpt · traits/get_declared_traits_004.phpt · weakrefs/weakmap_basic_map_behavior.phpt
 
 ## Warning atteso, non emesso (39)
 
@@ -160,23 +160,13 @@ Firme singole (39): array_multisort_exception.phpt · array_unpack/gh9769.phpt �
 
 Firme singole (24): attributes/nodiscard/002.phpt · attributes/nodiscard/005.phpt · bug67856.phpt · bug79792.phpt · bug79979.phpt · class_properties_const.phpt · closures/bug78658.phpt · declare/bug69092.2.phpt · enum/unserialize-missing-colon.phpt · enum/unserialize-non-enum.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · fibers/negative_stack_size.phpt · foreach/bug73792.phpt · frameless_bug_001.phpt · generators/errors/resume_running_generator_error_003.phpt · heredoc_nowdoc/warning_during_heredoc_scan_ahead.phpt · multibyte/multibyte_encoding_007.phpt · oct_overflow_char.phpt · offsets/array_offset.phpt · property_hooks/unserialize.phpt · traits/gh12854.phpt · type_declarations/confusable_type_warning.phpt
 
-## errore non catturato con testo diverso (37)
+## errore non catturato con testo diverso (33)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
-| 4 | `Fatal error: Uncaught Error: A cannot use abc - it is not a trait in F  ⇒  Fatal error: Uncaught Error: Trait "…" not found in /Volumes/Extreme ProF` | `use` di una classe/interfaccia come trait: messaggio «is not a trait» (noi «Trait not found») | traits/error_003.phpt · traits/error_004.phpt · traits/error_005.phpt · traits/error_006.phpt |
 | 2 | `Fatal error: Uncaught Error: Cannot call abstract method Foo::bar() in F  ⇒  Fatal error: Uncaught Error: Call to undefined method Foo::bar() in /Volumes/Extreme ProF` | chiamata statica a metodo astratto: testo «Cannot call abstract method» | gh_17718_001.phpt · gh_17718_002.phpt |
 
 Firme singole (31): assign_ref_to_overloaded_prop.phpt · attributes/030_strict_types.phpt · bug51827.phpt · bug75241.phpt · bug76534.phpt · bug80781.phpt · class_name/parent_class_name_without_parent.phpt · closures/closure_static_property_error.phpt · constants/bug41633_2.phpt · constants/bug41633_3.phpt · constants/bug74657.phpt · constexpr/constant_expressions_self_referencing_array.phpt · dynamic_call/bug63173.phpt · exception_with_by_ref_message.phpt · exceptions/exception_008.phpt · exceptions/exception_009.phpt · exceptions/exception_delayed_message.phpt · fibers/call-to-ctor-of-terminated-fiber.phpt · fibers/destructors_008.phpt · fibers/multiple-calls-to-ctor.phpt · fibers/start-arguments.phpt · fibers/throw-in-multiple-destroyed-fibers-after-shutdown.phpt · first_class_callable/constexpr/error_unknown_class.phpt · generators/errors/generator_instantiate_error.phpt · inheritance/bug70873.phpt · lazy_objects/gh20085.phpt · traits/bug60173.phpt · traits/constant_004.phpt · traits/constant_018.phpt · traits/error_007.phpt · type_declarations/scalar_constant_defaults_error.phpt
-
-## Fatal di compilazione con testo diverso (33)
-
-| Test | Firma | Causa | Esempi |
-|---:|---|---|---|
-| 3 | `Fatal error: Cannot redeclare class Foo (F) in F : eval()'d code on line N  ⇒  Fatal error: Cannot redeclare class Foo (previously declared in eval()'d code:N) in eval()'d code on line N` | testo di «Cannot redeclare class» dentro eval (forma del «previously declared») | backtrace/fatal_error_backtraces_001.phpt · backtrace/fatal_error_backtraces_002.phpt · backtrace/fatal_error_backtraces_003.phpt |
-| 2 | `Fatal error: Illegal class name in F  ⇒  Fatal error: Uncaught Error: Class name must be a valid object or a string in /Volumes/Extreme ProF` | `$x::CONST` con nome di classe non valido: Fatal di compilazione | bug70782.phpt · invalid_const_class_name.phpt |
-
-Firme singole (28): anon/gh13097_a.phpt · attributes/nodiscard/unsupported_property_hook_set.phpt · bug38779_1.phpt · bug60611.phpt · bug69640.phpt · class_name/bug77530.phpt · class_name/class_on_constant_evaluated_expression.phpt · fibers/fatal-error-in-fiber.phpt · fibers/fatal-error-in-nested-fiber.phpt · fibers/fatal-error-with-multiple-fibers.phpt · fibers/gh10437.phpt · first_class_callable/constexpr/error_dynamic_005.phpt · generators/errors/generator_extend_error.phpt · namespaces/ns_029.phpt · namespaces/ns_030.phpt · namespaces/ns_084.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · oss_fuzz_59764.phpt · property_hooks/bug003.phpt · property_hooks/readonly.phpt · traits/bug61052.phpt · traits/bug62069.phpt · traits/error_008.phpt · traits/error_009.phpt · traits/error_010.phpt · traits/inheritance003.phpt · type_declarations/variance/infinite_recursion.phpt · typehints/bug62441.phpt
 
 ## Deprecated atteso, non emesso (33)
 
@@ -189,6 +179,14 @@ Firme singole (28): anon/gh13097_a.phpt · attributes/nodiscard/unsupported_prop
 | 2 | `Deprecated: Implicit conversion from float N.N to int loses precision in F` | Deprecated «Implicit conversion from float» non emesso su offset di stringa/array in isset/empty | bug72347.phpt · isset/isset_array.phpt |
 
 Firme singole (19): attributes/delayed_target_validation/with_Deprecated.phpt · attributes/delayed_target_validation/with_ReturnTypeWillChange.phpt · attributes/deprecated/functions/001.phpt · attributes/deprecated/functions/magic_call.phpt · attributes/deprecated/traits/basic.phpt · attributes/deprecated/traits/inheritance.phpt · attributes/deprecated/traits/trait_using_trait.phpt · bug48899-deprecated.phpt · gh15976/class-names.phpt · gh15976/enum-names.phpt · gh15976/interface-names.phpt · gh15976/trait-names.phpt · nullsafe_operator/013.phpt · tentative_type_early_binding.phpt · type_declarations/callable/callable_002.phpt · type_declarations/iterable/iterable_002.phpt · type_declarations/typed_properties_043.phpt · type_declarations/variance/internal_parent/incompatible_return_type.phpt · type_declarations/variance/internal_parent/missing_return_type.phpt
+
+## Fatal di compilazione con testo diverso (30)
+
+| Test | Firma | Causa | Esempi |
+|---:|---|---|---|
+| 3 | `Fatal error: Cannot redeclare class Foo (F) in F : eval()'d code on line N  ⇒  Fatal error: Cannot redeclare class Foo (previously declared in eval()'d code:N) in eval()'d code on line N` | testo di «Cannot redeclare class» dentro eval (forma del «previously declared») | backtrace/fatal_error_backtraces_001.phpt · backtrace/fatal_error_backtraces_002.phpt · backtrace/fatal_error_backtraces_003.phpt |
+
+Firme singole (27): anon/gh13097_a.phpt · attributes/nodiscard/unsupported_property_hook_set.phpt · bug38779_1.phpt · bug60611.phpt · bug69640.phpt · class_name/class_on_constant_evaluated_expression.phpt · fibers/fatal-error-in-fiber.phpt · fibers/fatal-error-in-nested-fiber.phpt · fibers/fatal-error-with-multiple-fibers.phpt · fibers/gh10437.phpt · first_class_callable/constexpr/error_dynamic_005.phpt · generators/errors/generator_extend_error.phpt · namespaces/ns_029.phpt · namespaces/ns_030.phpt · namespaces/ns_084.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · oss_fuzz_59764.phpt · property_hooks/bug003.phpt · property_hooks/readonly.phpt · traits/bug61052.phpt · traits/bug62069.phpt · traits/error_008.phpt · traits/error_009.phpt · traits/error_010.phpt · traits/inheritance003.phpt · type_declarations/variance/infinite_recursion.phpt · typehints/bug62441.phpt
 
 ## diagnostico con testo/riga diversi (22)
 
