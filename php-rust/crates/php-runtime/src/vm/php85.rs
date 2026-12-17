@@ -263,6 +263,7 @@ impl<'m> Vm<'m> {
         let baseline = self.frames.len();
         self.frames.push(Frame::new(&attr.args_thunk, module));
         let args = self.drive_to_return(baseline)?;
+        let args = self.attr_strings("NoDiscard", args, module.strict)?;
         let name = String::from_utf8_lossy(&func.name);
         let mut msg = match class {
             Some(cid) => format!("The return value of method {}::{}()", String::from_utf8_lossy(&self.classes[cid].name), name),

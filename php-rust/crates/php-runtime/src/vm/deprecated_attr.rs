@@ -14,6 +14,39 @@
 use super::*;
 
 impl<'m> Vm<'m> {
+    /// What `Deprecated::__construct` / `NoDiscard::__construct` do to their `?string` arguments: the file of the
+    /// attribute decides — weak mode coerces a scalar, anything else (and every non-string in strict mode) is a TypeError.
+    pub(super) fn attr_strings(&mut self, attr: &str, args: Zval, strict: bool) -> Result<Zval, PhpError> {
+        let Zval::Array(a) = args.deref_clone() else { return Ok(args) };
+        let mut out = (*a).clone();
+        for (k, v) in a.iter() {
+            let (n, pname) = match &k {
+                Key::Int(0) => (1, "message"),
+                Key::Int(1) if attr == "Deprecated" => (2, "since"),
+                Key::Str(s) if s.as_bytes() == b"message" => (1, "message"),
+                Key::Str(s) if s.as_bytes() == b"since" && attr == "Deprecated" => (2, "since"),
+                _ => continue,
+            };
+            let v = v.deref_clone();
+            let given = match &v {
+                Zval::Str(_) | Zval::Null => continue,
+                Zval::Long(_) | Zval::Double(_) | Zval::Bool(_) if !strict => {
+                    out.insert(k.clone(), Zval::Str(php_types::convert::to_zstr(&v, &mut self.diags)));
+                    continue;
+                }
+                Zval::Long(_) => "int".to_string(),
+                Zval::Double(_) => "float".to_string(),
+                Zval::Bool(_) => "bool".to_string(),
+                Zval::Array(_) => "array".to_string(),
+                Zval::Object(o) => String::from_utf8_lossy(o.borrow().class_name.as_bytes()).into_owned(),
+                Zval::Closure(_) => "Closure".to_string(),
+                _ => "mixed".to_string(),
+            };
+            return Err(PhpError::TypeError(format!("{attr}::__construct(): Argument #{n} (${pname}) must be of type ?string, {given} given")));
+        }
+        Ok(Zval::Array(Rc::new(out)))
+    }
+
     #[cold]
     #[inline(never)]
     pub(super) fn deprecated_notice(&mut self, func: &'m Func, module: &'m Module, class: Option<ClassId>, line: Line) -> Result<(), PhpError> {
@@ -23,6 +56,7 @@ impl<'m> Vm<'m> {
         let baseline = self.frames.len();
         self.frames.push(Frame::new(&attr.args_thunk, module));
         let args = self.drive_to_return(baseline)?;
+        let args = self.attr_strings("Deprecated", args, module.strict)?;
         let name = String::from_utf8_lossy(&func.name);
         let mut msg = match class {
             Some(cid) if !name.starts_with("{closure") => {
