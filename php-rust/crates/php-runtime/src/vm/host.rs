@@ -2482,7 +2482,7 @@ impl<'m> super::Vm<'m> {
         let top = self.frames.len() - 1;
         let cid: Option<ClassId> = match args.into_iter().next() {
             Some(a) => Some(self.class_arg_to_id(a.deref_clone(), "get_parent_class")?),
-            None => self.frames[top].class,
+            None => { self.diags.push(Diag::Deprecated("Calling get_parent_class() without arguments is deprecated".to_string())); self.frames[top].class }
         };
         match cid.and_then(|c| self.classes[c].parent) {
             Some(p) => Ok(Zval::Str(PhpStr::new(self.classes[p].name.to_vec()))),

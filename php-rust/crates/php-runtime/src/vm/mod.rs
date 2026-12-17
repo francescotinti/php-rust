@@ -25014,7 +25014,7 @@ mod tests {
     fn get_parent_class_no_arg_uses_current_class() {
         assert_eq!(
             vm_stdout(b"<?php class A{} class B extends A{ function p(){ return get_parent_class(); } } echo (new B)->p();"),
-            b"A"
+            b"\nDeprecated: Calling get_parent_class() without arguments is deprecated in test.php on line 1\nA"
         );
     }
 
