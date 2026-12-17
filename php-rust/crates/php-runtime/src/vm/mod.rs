@@ -6879,10 +6879,10 @@ impl<'m> Vm<'m> {
                         continue;
                     }
                     self.fatal_line = if eline > 0 { eline } else { line };
-                    return Err(PhpError::Error(format!(
-                        "{} \"{}\" not found",
+                    return Err(PhpError::Error(self.missing_sym_msg(
                         kind.word(),
-                        String::from_utf8_lossy(&missing)
+                        if expr { b"class@anonymous" } else { &unit.deferred[idx].name },
+                        &missing,
                     )));
                 }
                 Err(crate::LowerError::Fatal { message, line: fline }) => {

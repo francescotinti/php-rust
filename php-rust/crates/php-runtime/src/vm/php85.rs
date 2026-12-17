@@ -59,6 +59,15 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// What a late-bound declaration says of a supertype it cannot bind: not found, or — for a `use` — found and
+    /// not a trait (zend_do_bind_traits).
+    pub(in crate::vm) fn missing_sym_msg(&self, word: &str, decl: &[u8], missing: &[u8]) -> String {
+        match self.class_index.get(&missing.to_ascii_lowercase()) {
+            Some(&cid) if word == "Trait" => format!("{} cannot use {} - it is not a trait", String::from_utf8_lossy(decl), String::from_utf8_lossy(&self.classes[cid].name)),
+            _ => format!("{word} \"{}\" not found", String::from_utf8_lossy(missing)),
+        }
+    }
+
     /// The hidden `__ret_call` (compile/assign `ret_is_call`): the call a by-reference function returns gave a
     /// reference, which goes on as it is, or a value, which is noticed.
     pub(in crate::vm) fn ho_ret_call(&mut self, mut args: Vec<Zval>) -> Zval {
