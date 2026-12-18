@@ -3047,3 +3047,30 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   silenzioso); (ce) `call_user_func('I::bar')`/`is_callable` con `__callStatic` astratto: testo diverso da Zend;
   (cf) il gemello con argomenti nominati della callable ad array (`vm/named_call.rs`) ha ancora il messaggio generico;
   (cg) `error_get_last()` dopo un ParseError non catturato non riporta il tipo E_PARSE.
+
+## Lotto 10 — quattro correzioni dalla classificazione dei sotto-agenti (18/12, pin G133 `be69a358c5fab059`)
+
+- **Correzioni** (difetti vecchi, file distinti, un commit ciascuna; punti del sorgente riletti prima dell'edit):
+  1. Voci ini `arg_separator.output` (INI_ALL) e `arg_separator.input` (non modificabile a run-time), default «&»;
+     un separatore vuoto è rifiutato e il valore resta (`vm/ini.rs`). `http_build_query` non lo legge ancora (ch).
+  2. `get_declared_classes()`/`get_declared_interfaces()` elencano anche i nomi di `class_alias()`, in minuscolo come
+     li tiene Zend, dopo le dichiarazioni (`vm/host.rs`).
+  3. Chiave d'array float fuori intervallo o non finita: Warning «The float X is not representable as an int, cast
+     occurred» (NAN: Warning e poi Deprecated); la frazione in intervallo resta il Deprecated (`vm/arrays.rs`
+     `coerce_key_diag`, ora su `convert::dval_to_lval_safe`).
+  4. `error_get_last()` dopo un'eccezione non catturata: le shutdown function leggono il fatal (tipo 1, messaggio
+     «Uncaught … thrown», riga del throwable), che sostituisce l'errore precedente (`vm/exceptions.rs`).
+- **Sonde corrette prima dei cancelli** (nessun giro sprecato): `arg_separator.input` l'avevo dato modificabile,
+  l'oracle no; l'alias va elencato in minuscolo.
+- **Cancelli** (un solo giro): ORM sul dev pulita; sonde G132→dev 0 morsi; corpus `total: 5305`, 3.630 → **3.635**
+  pass (bug46811, bug61767, class_alias/bug62343, falsetoarray_003,
+  type_coercion/float_to_int/warning_float_does_not_fit_zend_long_arrays), zero pass→fail; batteria rc 0, 187 gruppi;
+  sonde G132→G133 0 morsi (4.928 sonde, 192.239 → 192.276); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32
+  BLOCK BITES 0); ORM «Errors: 3, Failures: 10», nessun nome nuovo. Denti `php-cli/tests/lot10_*.rs` (4 file), sonde
+  `sonde/r161_lot10*.php`.
+- **Radici residue viste nel lotto**: (ch) `http_build_query` ignora `arg_separator.output`; (ci)
+  `ini_set('precision', …)` risponde `false` e non cambia il valore (la voce è dichiarata non modificabile) — difetto
+  vecchio, da curare a parte perché tocca la resa dei float; (cj) chiave float nei contesti quieti (`??`, `??=`,
+  `isset`, `unset`, `array_key_exists`): nessun diagnostico; (ck) `getIterator()` che non torna un Traversable deve
+  lanciare `\Exception`, non `Error` (manca una variante per costruirla in `vm/run.rs`); (cl) `error_get_last()`
+  non porta il file del throwable quando è diverso dallo script.
