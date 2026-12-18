@@ -1893,6 +1893,9 @@ impl<'m> super::Vm<'m> {
         if let Some((cid, ci)) = self.enum_case_ref(&cname) {
             self.enum_case_deprecated(cid, ci, self.frames.len().saturating_sub(1))?; return Ok(Zval::Object(self.enum_case(cid, ci as u32)));
         }
+        if let Some(p) = cname.windows(2).position(|w| w == b"::") { // `Class::NAME`: an unknown class first, else the unquoted name
+            let cls = String::from_utf8_lossy(&cname[..p]).into_owned(); let known = self.class_index.contains_key(LcKey::new(cls.trim_start_matches('\\').as_bytes()).as_slice());
+            return Err(PhpError::Error(if known { format!("Undefined constant {}", String::from_utf8_lossy(cname.strip_prefix(b"\\").unwrap_or(&cname))) } else { format!("Class \"{cls}\" not found") })); }
         Err(PhpError::Error(format!(
             "Undefined constant \"{}\"",
             String::from_utf8_lossy(&cname)
