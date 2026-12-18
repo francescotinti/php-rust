@@ -1,0 +1,2 @@
+<?php
+interface I { public static function __callStatic($m, $a); } try { I::bar(); } catch (Error $e) { echo $e->getMessage(), "\n"; } abstract class Ab { abstract static function __callStatic($m, $a); abstract static function real(); } try { Ab::bar(); } catch (Error $e) { echo $e->getMessage(), "\n"; } try { Ab::real(); } catch (Error $e) { echo $e->getMessage(), "\n"; } try { I::__callStatic("x", []); } catch (Error $e) { echo $e->getMessage(), "\n"; }

@@ -1,0 +1,2 @@
+<?php
+abstract class Ab { abstract static function __callStatic($m, $a); } class Co extends Ab { static function __callStatic($m, $a) { return "t:$m"; } } var_dump(Co::bar()); class N {} try { N::zip(); } catch (Error $e) { echo $e->getMessage(), "\n"; } try { (new N)->zip(); } catch (Error $e) { echo $e->getMessage(), "\n"; } try { (new Co)->inst(); } catch (Error $e) { echo $e->getMessage(), "\n"; }

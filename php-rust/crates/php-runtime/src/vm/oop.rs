@@ -291,6 +291,10 @@ pub(super) fn undefined_method(classes: &[&CompiledClass], cid: ClassId, method:
     if let Some((c, m)) = declarer(classes, cid, method) {
         return PhpError::Error(format!("Cannot call abstract method {}::{}()", String::from_utf8_lossy(c), String::from_utf8_lossy(m)));
     }
+    // An abstract __callStatic cannot stand in for the missing method: Zend names the called class and the written name.
+    if declarer(classes, cid, b"__callstatic").is_some() {
+        return PhpError::Error(format!("Cannot call abstract method {}::{}()", String::from_utf8_lossy(&classes[cid].name), String::from_utf8_lossy(method)));
+    }
     PhpError::Error(format!(
         "Call to undefined method {}::{}()",
         String::from_utf8_lossy(&classes[cid].name),
