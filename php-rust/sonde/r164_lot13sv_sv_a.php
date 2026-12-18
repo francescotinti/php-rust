@@ -1,0 +1,2 @@
+<?php
+class A { private static $x=1; protected static $pr=2; } class B extends A { function bar(){ foreach ([fn() => self::$x, fn() => static::$x, fn() => B::$x, fn() => A::$x, fn() => parent::$x, function(){ self::$x = 2; }] as $f) { try { var_dump($f()); } catch (Error $e) { echo $e->getMessage(), "\n"; } } } } class D extends B {} (new B)->bar(); foreach ([fn() => B::$x, fn() => D::$x, fn() => B::$pr, fn() => A::$x] as $f) { try { var_dump($f()); } catch (Error $e) { echo $e->getMessage(), "\n"; } }
