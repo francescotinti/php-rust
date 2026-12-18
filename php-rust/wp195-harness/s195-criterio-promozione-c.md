@@ -2984,3 +2984,37 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   di `Error` (op dinamiche di `vm/run.rs`); (bv) dopo un fatal i distruttori girano ancora («dtor» in coda) — vale
   per ogni fatal, non solo E_USER_ERROR; (bw) un fatal con `error_reporting(0)` viene stampato lo stesso; (bx)
   «Hooked properties cannot be readonly» per una `readonly class`.
+
+## Lotto 8 — sette correzioni dalla classificazione dei sotto-agenti (18/12, pin G131 `6ff586d14b763bb9`)
+
+- **Correzioni** (difetti vecchi, file distinti, un commit ciascuna; ogni punto del sorgente riletto prima dell'edit):
+  1. Attributi scritti su una arrow function: erano scartati al lowering (`lower/class.rs`), ora Reflection li vede.
+  2. Nome di metodo letterale non stringa (`$c->{0}()`, `C::{1.0}()`, `$c?->{null}()`): Fatal di compilazione «Method
+     name must be a string» (`lower/compile_checks.rs`). La metà a run-time (`$c->$n()` con `$n` non stringa) resta (by).
+  3. Proprietà privata di una classe anonima: lo smontaggio del nome si fermava al primo NUL, che sta DENTRO il nome
+     della classe anonima, e il percorso del file finiva nel nome della proprietà in `var_dump`/`print_r`/
+     `var_export` (`php-types/src/object.rs`, come `zend_unmangle_property_name_ex`).
+  4. `#[Attribute(flags)]` giudicato a `newInstance()`: non-int → `Error` «Attribute::__construct(): Argument #1
+     ($flags) must be of type int, T given» (senza coercizione, `true`/`false` per i bool), bit fuori da 255 →
+     «Invalid attribute flags specified», l'eccezione dell'espressione si propaga; prima tutto ricadeva su 127. Si
+     legge il PRIMO argomento qualunque nome abbia, come Zend (`vm/mod.rs` `attr_flags`, a saldo di righe).
+  5. `Closure::bind`/`bindTo`, argomento `$newScope`: classe ignota (dopo l'autoload) → Warning «Class "X" not found»
+     e `null`; array → `TypeError`; gli scalari si leggono come nome di classe; `static` è riconosciuto solo
+     minuscolo come in Zend (`vm/calls.rs`). Un trait resta il legame senza scope che era (residuo bz).
+  6. `define()`: nome con «::» → `ValueError` «cannot be a class constant»; array ricorsivo → `ValueError`; i
+     riferimenti dentro un array non sopravvivono nel valore memorizzato (`vm/host.rs`, aiutante in `vm/php85.rs`).
+  7. clone-with: rifiuta un nome che inizia per NUL («Cannot access property starting with "\0"») e una voce per
+     riferimento («Cannot assign by reference when cloning with updated properties») (`vm/php85.rs`).
+- **Primo giro dei cancelli veloci: 15 morsi e un pass→fail, corretti nel lotto prima del pin.** I morsi (sonde
+  `r34j_k1_scope_arg`, `r35k_fw_hydrate`) venivano dalla 5: un trait come scope dava il Warning; il pass→fail
+  (`named_params/attributes_named_flags_incorrect`) dalla 4: leggevo l'argomento per nome `flags`, Zend prende il primo.
+- **Cancelli** (secondo giro): ORM sul dev pulita; sonde G130→dev 0 morsi; corpus `total: 5305`, 3.605 → **3.619**
+  pass (anon/012, attributes/001_placement, 021–023, gh8421, bug60611, clone_with_011/013, closures/bug78658,
+  closure_040, constant_arrays, constants/bug44827), zero pass→fail; batteria rc 0, 177 gruppi; sonde G130→G131 0
+  morsi (4.903 sonde, 191.739 → 192.021); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM
+  «Errors: 3, Failures: 10», nessun nome nuovo. Denti `php-cli/tests/lot8_*.rs` (7 file), sonde `sonde/r159_lot8*.php`.
+- **Radici residue viste nel lotto**: (by) nome di metodo non stringa a run-time: chiamiamo `__call` invece di
+  lanciare; (bz) scope a trait: nessuno scope vero (e la traccia nomina la classe d'uso, non il trait); (ca) la
+  traccia di un errore di clone-with nomina `__clone_with` invece di `clone` e gli id d'oggetto dopo l'errore
+  differiscono; (cb) `serialize` di una classe anonima: l'argomento in traccia mostra il nome col NUL e il percorso;
+  (cc) clone di enum e di `Random\Engine\Secure` non rifiutato (`vm/run.rs`, al tetto).
