@@ -923,15 +923,8 @@ pub(super) fn coerce_key_diag(v: &Zval, diags: &mut Diags) -> Option<Key> {
     }
     if matches!(v, Zval::Null | Zval::Undef) { diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string())); }
     if let Zval::Double(d) = v {
-        let l = convert::dval_to_lval(*d);
-        if !convert::is_long_compatible(*d, l) {
-            let rendered = convert::to_zstr(&Zval::Double(*d), diags);
-            diags.push(Diag::Deprecated(format!(
-                "Implicit conversion from float {} to int loses precision",
-                String::from_utf8_lossy(rendered.as_bytes())
-            )));
-        }
-        return Some(Key::Int(l));
+        // S-195: out of range / non-finite is the Warning "not representable as an int", a fraction the Deprecated (NAN both).
+        return Some(Key::Int(convert::dval_to_lval_safe(*d, diags)));
     }
     if let Zval::Resource(r) = v {
         let id = r.borrow().id;
