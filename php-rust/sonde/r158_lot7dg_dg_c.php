@@ -1,0 +1,2 @@
+<?php
+set_error_handler(function ($n, $s) { throw new Exception($s); }); #[\Deprecated(TEST)] const TEST = "from itself"; try { echo TEST; } catch (Exception $e) { echo "Caught: ", $e->getMessage(), "\n"; } try { echo TEST; } catch (Exception $e) { echo "Caught: ", $e->getMessage(), "\n"; } class C { #[\Deprecated(self::K)] const K = "k"; } try { echo C::K; } catch (Exception $e) { echo "Caught: ", $e->getMessage(), "\n"; } try { echo C::K; } catch (Exception $e) { echo "Caught: ", $e->getMessage(), "\n"; }

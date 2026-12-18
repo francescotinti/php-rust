@@ -129,11 +129,14 @@ impl<'m> Vm<'m> {
         let hit = if self.constants.contains_key(name) { Some(name) } else { fallback };
         let Some((key, module)) = hit.and_then(|n| self.dep_consts.get_key_value(n)).map(|(k, m)| (k.clone(), *m)) else { return Ok(()) };
         let Some(attr) = module.const_attributes.get(&key[..]).and_then(|a| a.iter().find(is_deprecated)) else { return Ok(()) };
+        if !reporting(key.to_vec()) { return Ok(()); }
         let line = self.cur_line(top);
-        self.flush_diags(line)?;
+        if let Err(e) = self.flush_diags(line) { reported(); return Err(e); }
         let baseline = self.frames.len();
         self.frames.push(Frame::new(&attr.args_thunk, module));
-        let args = self.drive_to_return(baseline)?;
+        let args = self.drive_to_return(baseline);
+        reported();
+        let args = args?;
         let mut msg = format!("Constant {} is deprecated", String::from_utf8_lossy(&key));
         finish(&mut msg, &args);
         self.flush_diags(line)?;
@@ -147,6 +150,13 @@ impl<'m> Vm<'m> {
         let c = &class.consts[idx];
         let is = |a: &&crate::bytecode::CompiledAttribute| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Deprecated");
         let Some(attr) = c.attributes.iter().find(is) else { return Ok(()) };
+        if !reporting(format!("\0{decl}:{idx}").into_bytes()) { return Ok(()); }
+        let r = self.const_deprecated_guarded(decl, idx, top, class, c, attr);
+        reported();
+        r
+    }
+
+    fn const_deprecated_guarded(&mut self, decl: ClassId, idx: usize, top: usize, class: &'m crate::bytecode::CompiledClass, c: &'m crate::bytecode::CompiledConst, attr: &'m crate::bytecode::CompiledAttribute) -> Result<(), PhpError> {
         // A constant expression (another constant's value, a default) is evaluated ONCE by Zend: its thunk — a
         // function of no file — reports each read of a deprecated constant only the first time it runs. Reflection
         // (the prelude) reads without a notice.
@@ -168,6 +178,19 @@ impl<'m> Vm<'m> {
         self.raise_diagnostic(16384, &msg, line)
     }
 }
+
+thread_local! {
+    /// The constants whose deprecation is being produced: Zend protects a constant against recursion while the
+    /// arguments of its own `#[\Deprecated]` are evaluated (a read of it in there reports nothing).
+    static REPORTING: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Enter the report of `key`; false when it is already being produced.
+fn reporting(key: Vec<u8>) -> bool {
+    REPORTING.with(|r| { let mut r = r.borrow_mut(); if r.contains(&key) { false } else { r.push(key); true } })
+}
+
+fn reported() { REPORTING.with(|r| { r.borrow_mut().pop(); }); }
 
 fn is_deprecated(a: &&crate::bytecode::CompiledAttribute) -> bool {
     a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Deprecated")
