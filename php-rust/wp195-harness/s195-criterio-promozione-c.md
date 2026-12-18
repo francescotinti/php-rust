@@ -3106,3 +3106,34 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
 - **Radici residue viste nel lotto**: (cm) `serialize()` di una Closure lancia `Error` invece di `\Exception`;
   (cn) metodo statico chiamato da un `eval` dentro un metodo d'istanza: la traccia mostra `A->q()` invece di
   `A::q()`; (co) `constant('A::P')` su costante privata da fuori torna il valore invece dell'Error.
+
+## Lotto 12 — cinque correzioni scollegate (18/12, pin G135 `47be50b90b949245`)
+
+- **Correzioni** (difetti vecchi, un commit ciascuna; punti del sorgente riletti prima dell'edit):
+  1. Il Warning «must be passed by reference» di `call_user_func[_array]` nomina la classe che DICHIARA il metodo
+     (`P::bar()`, non `M::bar()`) (`vm/mod.rs` `callee_byref_sig`).
+  2. `C::{$nome}` con un nome non stringa: TypeError «Cannot use value of type T as class constant name», dopo la
+     risoluzione della classe (`vm/run.rs` `Op::ClassConstDynamic`).
+  3. `__METHOD__` nel metodo di un trait è «Trait::metodo»; `__TRAIT__` e `__METHOD__` portano il namespace
+     (`lower/class.rs` `lower_magic_constant`).
+  4. `include`/`require` di un oggetto: chiama `__toString()`; senza, è l'Error «could not be converted to string»
+     (`vm/mod.rs` `run_include`).
+  5. Chiave di un generatore che non è int|string in `[...$g]` e `f(...$g)`: Error «Keys must be of type int|string
+     during array/argument unpacking»; il generatore viene chiuso lanciando l'errore sul suo `yield`, così i
+     `finally` girano e ciò che lanciano vince (`vm/run.rs`, `vm/named_call.rs` `spread_key_of`/`spread_args`,
+     `gen_throw` reso visibile in `vm/coroutines.rs`).
+- **Primo giro dei cancelli veloci rosso** (1 morso, 2 pass→fail), curato prima del pin: in (2) il giudizio sul tipo
+  precedeva la risoluzione della classe (`gh10486`, sonda `r76_class_scope_84`); in (5) il generatore abbandonato
+  non eseguiva il suo `finally` (`generators/gh11028_3`). Secondo giro pulito.
+- **Cancelli**: matrice 12/12 uguale all'oracle; ORM sul dev pulita; sonde G134→dev 0 morsi; corpus `total: 5305`,
+  3.642 → **3.654** pass (arg_unpack/non_integer_keys, array_unpack/non_integer_keys, backtrace/bug69180-backtrace,
+  bug72101, generators/gh11028_1, generators/gh11028_2, grammar/semi_reserved_006/008/009/010, property_hooks/traits,
+  traits/gh14009_001), zero pass→fail; batteria rc 0; sonde G134→G135 0 morsi (4.957 sonde, 192.477 → 192.525);
+  `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3, Failures: 10», nessun nome
+  nuovo. Denti `php-cli/tests/lot12_*.rs` (5 file, 12 test), sonde `sonde/r163_lot12*.php`. Vale l'avvertenza del
+  lotto 11: i commit singoli non sono compilati da soli.
+- **Radici residue viste nel lotto**: (cp) `C::{$n}` con `$n = 'class'` a run-time deve dare il nome della classe
+  (il letterale `C::{'class'}` no: serve distinguere i due casi in compilazione); (cq) in (5) un `catch (Error)`
+  dentro il generatore intercetta l'errore di chiave, Zend lo distrugge soltanto; (cr) `iterator_to_array` e
+  `yield from` con chiavi non valide non sono toccati; (cs) `__CLASS__` in un trait resta "" (D-49); (ct)
+  `{closure:T::g():N}` nei trait non porta ancora il nome del trait.
