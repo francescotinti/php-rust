@@ -174,8 +174,13 @@ pub fn to_long_cast(v: &Zval, diags: &mut Diags) -> i64 {
 /// (zend_std_cast_object_tostring's failure branch). `ty` is "int" or "float". Classes with a cast or compare handler
 /// of their own are left to their callers. Returns whether `v` was such an object.
 pub fn object_num_warn(v: &Zval, ty: &str, diags: &mut Diags) -> bool {
+    object_num_diag(v, ty, diags, false)
+}
+
+/// [`object_num_warn`] with the level chosen: a comparison (`$o == 1`, `$o < 2.0`) raises a Notice, a cast a Warning.
+pub fn object_num_diag(v: &Zval, ty: &str, diags: &mut Diags, notice: bool) -> bool {
     let class = match v {
-        Zval::Ref(c) => return object_num_warn(&c.borrow(), ty, diags),
+        Zval::Ref(c) => return object_num_diag(&c.borrow(), ty, diags, notice),
         Zval::Object(o) => {
             let o = o.borrow();
             let n = o.class_name.as_bytes();
@@ -188,7 +193,8 @@ pub fn object_num_warn(v: &Zval, ty: &str, diags: &mut Diags) -> bool {
         Zval::Generator(_) => "Generator".to_string(),
         _ => return false,
     };
-    diags.push(Diag::Warning(format!("Object of class {class} could not be converted to {ty}")));
+    let msg = format!("Object of class {class} could not be converted to {ty}");
+    diags.push(if notice { Diag::Notice(msg) } else { Diag::Warning(msg) });
     true
 }
 

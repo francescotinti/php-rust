@@ -1006,10 +1006,10 @@ pub fn object_number_operands(a: &Zval, b: &Zval, d: &mut Diags) -> Option<(Zval
         _ => None,
     };
     if let Some((x, ty)) = one(&b) {
-        return crate::convert::object_num_warn(&a, ty, d).then(|| (x, b));
+        return crate::convert::object_num_diag(&a, ty, d, true).then(|| (x, b));
     }
     let (x, ty) = one(&a)?;
-    crate::convert::object_num_warn(&b, ty, d).then(|| (a, x))
+    crate::convert::object_num_diag(&b, ty, d, true).then(|| (a, x))
 }
 
 /// `==` for the VM: the recursion guard surfaces as the catchable `Error`.
