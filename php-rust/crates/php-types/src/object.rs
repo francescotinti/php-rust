@@ -591,6 +591,8 @@ pub fn unmangle_prop_key<'a>(key: &'a [u8], info: &ObjectInfo) -> (&'a [u8], Pro
         if let Some(sep) = rest.iter().position(|&b| b == 0) {
             let class = &rest[..sep];
             let prop = &rest[sep + 1..];
+            // (an anonymous class carries a NUL inside its own name: the property follows the second one, as Zend unmangles)
+            let prop = prop.iter().position(|&b| b == 0).map_or(prop, |s| &prop[s + 1..]);
             if class == b"*" {
                 return (prop, PropVis::Protected);
             }
