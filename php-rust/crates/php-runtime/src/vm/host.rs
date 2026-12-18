@@ -4217,7 +4217,9 @@ impl<'m> super::Vm<'m> {
                 return Ok(Zval::Bool(true));
             }
             self.last_error = Some((level, msg.clone(), line));
-            return Err(PhpError::Error(message));
+            // An E_USER_ERROR nobody handled is Zend's fatal: no catch, no finally.
+            let top = self.frames.len() - 1;
+            return Err(PhpError::FatalAt { msg: message, file: Box::from(self.frame_file(top)), line, trace: String::from_utf8_lossy(&self.capture_trace().1).into_owned() });
         }
         // Flush any pending built-in diagnostics, then route this user diagnostic
         // through the shared chokepoint so a `set_error_handler` callback sees it.
