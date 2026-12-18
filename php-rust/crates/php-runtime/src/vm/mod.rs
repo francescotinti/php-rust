@@ -9404,23 +9404,23 @@ impl<'m> Vm<'m> {
     /// carries no `#[Attribute]` — i.e. it is being used as an attribute but is
     /// not one (a "non-attribute class" error). An unknown class is permissive
     /// (`Some(127)`): the `new X()` thunk fails on its own with class-not-found.
-    fn attr_flags(&mut self, attr_class: &[u8]) -> Option<i64> {
+    fn attr_flags(&mut self, attr_class: &[u8]) -> Result<Option<i64>, PhpError> {
         let lc = attr_class.strip_prefix(b"\\").unwrap_or(attr_class).to_ascii_lowercase();
-        let Some(&cid) = self.class_index.get(&lc) else { return Some(127) };
+        let Some(&cid) = self.class_index.get(&lc) else { return Ok(Some(127)) };
         let cc = self.classes[cid];
-        let pos = cc.attributes.iter().position(|a| {
+        let Some(pos) = cc.attributes.iter().position(|a| {
             a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Attribute")
-        })?;
+        }) else { return Ok(None) };
         let thunk = &cc.attributes[pos].args_thunk;
         let baseline = self.frames.len();
         self.frames.push(Frame::new(thunk, self.class_mod(cid)));
-        Some(match self.drive_to_return(baseline) {
-            Ok(Zval::Array(a)) => match a.iter().next() {
-                Some((_, Zval::Long(n))) => *n,
-                _ => 127,
-            },
-            _ => 127,
-        })
+        let Zval::Array(a) = self.drive_to_return(baseline)? else { return Ok(Some(127)) }; // S-195: the flags are judged, not defaulted
+        match a.iter().next().map(|(_, v)| v.deref_clone()) { // (the first argument whatever its name, as Zend reads it)
+            None => Ok(Some(127)),
+            Some(Zval::Long(n)) if n & !255 == 0 => Ok(Some(n)),
+            Some(Zval::Long(_)) => Err(PhpError::Error("Invalid attribute flags specified".to_string())),
+            Some(v) => Err(PhpError::Error(format!("Attribute::__construct(): Argument #1 ($flags) must be of type int, {} given", if let Zval::Bool(b) = v { b.to_string() } else { v.type_name_for_error().to_string() }))),
+        }
     }
 
     /// Validate that attribute `attr_class` may be instantiated on its target
@@ -9437,7 +9437,7 @@ impl<'m> Vm<'m> {
         if self.resolve_class_autoload(&bare.to_vec())?.is_none() {
             return Err(PhpError::Error(format!("Attribute class \"{}\" not found", name)));
         }
-        let Some(flags) = self.attr_flags(attr_class) else {
+        let Some(flags) = self.attr_flags(attr_class)? else {
             return Err(PhpError::Error(format!(
                 "Attempting to use non-attribute class \"{}\" as attribute", name
             )));
