@@ -4439,8 +4439,11 @@ impl<'m> super::Vm<'m> {
             Ok(Zval::Array(Rc::new(outer)))
         })
     }
-    pub(super) fn ho_debug_print_backtrace(&mut self) -> Result<Zval, PhpError> {
-        let frames = self.collect_backtrace();
+    pub(super) fn ho_debug_print_backtrace(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
+        // S-195: $options (IGNORE_ARGS = 2) and $limit are honoured; a negative limit prints nothing.
+        let long_at = |i: usize| match args.get(i).map(|v| v.deref_clone()) { Some(Zval::Long(n)) => n, _ => 0 };
+        let (ignore_args, limit) = (long_at(0) & 2 != 0, long_at(1));
+        let frames = if limit < 0 { Vec::new() } else if limit == 0 && !ignore_args { self.collect_backtrace() } else { self.collect_backtrace_opt(limit as usize, ignore_args) };
         let mut s = String::new();
         for (n, bt) in frames.iter().enumerate() {
             let file = String::from_utf8_lossy(bt.file.as_bytes());
@@ -4453,7 +4456,7 @@ impl<'m> super::Vm<'m> {
                 ),
                 None => String::from_utf8_lossy(bt.function.as_bytes()).into_owned(),
             };
-            let argstr = bt.args.joined();
+            let argstr = if ignore_args { String::new() } else { bt.args.joined().to_string() };
             let site = if bt.internal || (self.final_flush && n + 1 == frames.len()) { "[internal function]".to_string() } else { format!("{file}({})", bt.line) };
             s.push_str(&format!("#{n} {site}: {callee}({argstr})\n"));
         }

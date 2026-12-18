@@ -15243,7 +15243,7 @@ host_builtins! {
     b"strtok" => vm.ho_strtok(args),
     b"random_int" => vm.ho_random_int(args),
     b"random_bytes" => vm.ho_random_bytes(args),
-    b"debug_print_backtrace" => vm.ho_debug_print_backtrace(),
+    b"debug_print_backtrace" => vm.ho_debug_print_backtrace(&args),
     b"preg_replace_callback" => vm.ho_preg_replace_callback(args),
     b"json_decode" => vm.ho_json_decode(args),
     b"json_validate" => vm.ho_json_validate(args),
