@@ -423,7 +423,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 match p {
                     PartialApplication::Method(_) => self.fail(INVALID.into(), off),
                     PartialApplication::Function(f) if fcc(&f.argument_list) => {
-                        if !matches!(f.function, Expression::Identifier(_)) { self.fail("Cannot use dynamic function name in constant expression".into(), off); }
+                        if !matches!(f.function, Expression::Identifier(_)) { let mut e = f.function; while let Expression::Parenthesized(p) = e { e = p.expression; } let lit = matches!(e, Expression::Literal(Literal::Integer(_) | Literal::Float(_))); self.fail(if lit { "Illegal function name" } else { "Cannot use dynamic function name in constant expression" }.into(), off); }
                     }
                     PartialApplication::StaticMethod(m) if fcc(&m.argument_list) => match m.class {
                         Expression::Identifier(_) | Expression::Self_(_) | Expression::Parent(_) => {
