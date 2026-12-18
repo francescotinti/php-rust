@@ -737,12 +737,21 @@ impl<'m> Vm<'m> {
     pub(super) fn invoke_array_callable(&mut self, arr: &PhpArray, args: Vec<Zval>) -> Result<(), PhpError> {
         let not_callable =
             || PhpError::Error("Value of type array is not callable".to_string());
-        let elems: Vec<Zval> = arr.iter().map(|(_, v)| v.deref_clone()).collect();
-        if elems.len() != 2 {
-            return Err(not_callable());
+        // S-195: Zend's four refusals of a malformed array callable called directly.
+        let refuse = |m: &str| Err(PhpError::Error(m.to_string()));
+        if arr.len() != 2 {
+            return refuse("Array callback must have exactly two elements");
+        }
+        let (Some(first), Some(second)) = (arr.get(&Key::Int(0)), arr.get(&Key::Int(1))) else {
+            return refuse("Array callback has to contain indices 0 and 1");
+        };
+        let elems: Vec<Zval> = vec![first.deref_clone(), second.deref_clone()];
+        if matches!(elems[0], Zval::Long(_) | Zval::Double(_) | Zval::Bool(_) | Zval::Null | Zval::Array(_)) {
+            return refuse("First array member is not a valid class name or object");
         }
         let method = match &elems[1] {
             Zval::Str(s) => s.as_bytes().to_vec(),
+            _ if matches!(elems[0], Zval::Object(_)) => return refuse("Second array member is not a valid method"),
             _ => return Err(not_callable()),
         };
 

@@ -1,0 +1,2 @@
+<?php
+class K { function m($x) { return "m$x"; } static function s($x) { return "s$x"; } function __invoke($x) { return "i$x"; } } $o = new K; $c = [$o, "m"]; var_dump($c(1)); $d = ["K", "s"]; var_dump($d(2)); $e = [$o, "__invoke"]; var_dump($e(3)); $f = ["K", "K::s"]; try { var_dump($f(4)); } catch (Error $x) { echo $x->getMessage(), "\n"; } var_dump(call_user_func([$o, "m"], 5), array_map(["K", "s"], [6]));
