@@ -13,6 +13,42 @@ use super::*;
 /// Named arguments in source order.
 pub(super) type Named = Vec<(Box<[u8]>, Zval)>;
 
+/// The key a generator yields into an unpacking (`[...$g]`, `f(...$g)`): only int and string are allowed.
+fn spread_key(k: &Zval) -> Option<Key> {
+    matches!(k.deref_clone(), Zval::Long(_) | Zval::Str(_)).then(|| coerce_key_silent(k).unwrap_or(Key::Int(0)))
+}
+
+impl<'m> Vm<'m> {
+    /// The key `k` of generator `rc` inside an unpacking. A refused key ends the walk: the error is thrown at the
+    /// `yield` the generator is parked on, so its `finally` blocks run as when Zend destroys it, and what they throw
+    /// wins.
+    pub(super) fn spread_key_of(&mut self, rc: &Rc<RefCell<GenState>>, k: &Zval, args: bool) -> Result<Key, PhpError> {
+        if let Some(key) = spread_key(k) { return Ok(key); }
+        let err = || PhpError::Error(format!("Keys must be of type int|string during {} unpacking", if args { "argument" } else { "array" }));
+        self.gen_throw(rc, err())?;
+        Err(err())
+    }
+
+    /// The pairs of an argument unpacking `f(...$src)`: [`Vm::spread_pairs`], but a generator's keys are judged.
+    pub(super) fn spread_args(&mut self, src: Zval) -> Result<Vec<(Key, Zval)>, PhpError> {
+        let Zval::Generator(rc) = src.deref_clone() else { return self.spread_pairs(src) };
+        let _h = self.iter_handle(&src);
+        let mut out = Vec::new();
+        self.gen_rewind(&rc)?;
+        loop {
+            let (k, v, done) = {
+                let g = rc.borrow();
+                (g.cur_key.clone(), g.cur_val.clone(), matches!(g.status, GenStatus::Done))
+            };
+            if done {
+                return Ok(out);
+            }
+            out.push((self.spread_key_of(&rc, &k, true)?, v));
+            self.resume_generator(&rc, Zval::Null)?;
+        }
+    }
+}
+
 /// Split a spread array for a dynamic call: values as [`args_from_array_value`]
 /// yields them, string-keyed ones apart as named arguments. An integer key
 /// after a string key (a later spread) stays in order, as [`POS_AFTER_NAMED`].

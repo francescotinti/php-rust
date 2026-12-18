@@ -59,7 +59,7 @@ impl<'m> Vm<'m> {
     /// `Generator::throw()` (S-195 p.63): the exception is raised inside the generator, at the `yield` it is suspended
     /// on (a `try` around it catches), and the generator runs on to its next `yield`. Thrown into a generator that
     /// delegates (`yield from`), it goes to the innermost one first; one that is over throws at the caller.
-    fn gen_throw(&mut self, gs_rc: &Rc<RefCell<GenState>>, e: PhpError) -> Result<(), PhpError> {
+    pub(super) fn gen_throw(&mut self, gs_rc: &Rc<RefCell<GenState>>, e: PhpError) -> Result<(), PhpError> {
         let (id, status) = { let gs = gs_rc.borrow(); (gs.id, gs.status) };
         if matches!(status, GenStatus::Done) {
             return Err(e);

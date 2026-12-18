@@ -2530,7 +2530,7 @@ impl<'m> super::Vm<'m> {
                                 if done {
                                     break;
                                 }
-                                let key = coerce_key_silent(&k).unwrap_or(Key::Int(0));
+                                let key = self.spread_key_of(&rc, &k, args)?;
                                 out.push((key, v));
                                 self.resume_generator(&rc, Zval::Null)?;
                             }
@@ -3821,7 +3821,7 @@ impl<'m> super::Vm<'m> {
                             // positional after a named (within the unpacking) is an
                             // error, a non-iterable a TypeError.
                             let mut here = false; // S-195: Zend checks the order inside ONE unpacking; a later spread is positional again
-                            for (k, v) in self.spread_pairs(val)? {
+                            for (k, v) in self.spread_args(val)? {
                                 match k {
                                     Key::Int(_) if here => {
                                         named.push((super::calls::POS_ORDER.into(), Zval::Null)); // S-195: the binder raises it, after the names before it
@@ -3928,7 +3928,7 @@ impl<'m> super::Vm<'m> {
                     let mut named: Vec<(Box<[u8]>, Zval)> = Vec::new();
                     for (&is_spread, val) in spreads.iter().zip(comp_vals) {
                         if is_spread {
-                            for (k, v) in self.spread_pairs(val)? {
+                            for (k, v) in self.spread_args(val)? {
                                 match k {
                                     Key::Int(_) => {
                                         if !named.is_empty() {
@@ -4182,7 +4182,7 @@ impl<'m> super::Vm<'m> {
                     let mut rest: Vec<Zval> = Vec::new();
                     for (&is_spread, val) in spreads.iter().zip(comp_vals) {
                         if is_spread {
-                            for (k, v) in self.spread_pairs(val)? {
+                            for (k, v) in self.spread_args(val)? {
                                 match k {
                                     Key::Int(_) => rest.push(v),
                                     Key::Str(_) => {

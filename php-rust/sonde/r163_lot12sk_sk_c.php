@@ -1,0 +1,2 @@
+<?php
+function g(){ try { yield null => 0; } finally { echo "fin\n"; } } try { [...g()]; } catch (Error $e) { echo $e->getMessage(), "\n"; } function h(){ try { yield null => 0; } finally { throw new Exception("exception"); } } try { var_dump([...h()]); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } function r(){ try { yield 1.5 => 0; } finally { return []; } } function f(...$a){} try { f(...r()); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } echo "end\n";

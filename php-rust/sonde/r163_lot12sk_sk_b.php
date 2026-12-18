@@ -1,0 +1,2 @@
+<?php
+function g(){ yield null => 0; } function f(...$a){ var_dump($a); } try { f(...g()); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } function k(){ yield "a" => 1; } f(...k()); function t(){ yield true => 0; } try { [...t()]; } catch (Error $e) { echo $e->getMessage(), "\n"; } $c = "f"; try { $c(...g()); } catch (Error $e) { echo $e->getMessage(), "\n"; } class Q { static function s(...$a){ var_dump(count($a)); } } try { Q::s(...g()); } catch (Error $e) { echo $e->getMessage(), "\n"; } Q::s(...k()); echo "end\n";
