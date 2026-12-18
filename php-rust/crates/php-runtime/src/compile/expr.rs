@@ -2195,7 +2195,7 @@ impl<'a> super::FnCompiler<'a> {
             };
             self.emit(Op::InvokeMethod { class: defc, method_idx: midx as u32, argc });
             self.emit(Op::Pop); // discard the constructor's return value
-        }
+        } else { for a in args { self.expr(a)?; self.emit(Op::Pop); } } // no constructor: the arguments are still evaluated
         Ok(())
     }
 
