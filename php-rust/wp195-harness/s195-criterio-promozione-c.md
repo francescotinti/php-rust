@@ -3137,3 +3137,29 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   dentro il generatore intercetta l'errore di chiave, Zend lo distrugge soltanto; (cr) `iterator_to_array` e
   `yield from` con chiavi non valide non sono toccati; (cs) `__CLASS__` in un trait resta "" (D-49); (ct)
   `{closure:T::g():N}` nei trait non porta ancora il nome del trait.
+
+## Lotto 13 — quattro correzioni scollegate (18/12, pin G136 `2bd6978937c5042d`)
+
+- **Correzioni** (difetti vecchi, un commit ciascuna; punti del sorgente riletti prima dell'edit):
+  1. L'Error di visibilità di una proprietà statica nomina la classe da cui parte l'accesso (`B::$x` per
+     `self::$x` in B), non quella che la dichiara (`vm/mod.rs` `ensure_static`).
+  2. La traccia di un'eccezione nomina la classe che DICHIARA il metodo (`d->who()` chiamato su un `c extends d`;
+     per un trait, la classe che lo usa), come già `debug_backtrace` (`vm/mod.rs` `capture_trace`).
+  3. Costante globale ridichiarata: la ridichiarazione fallita non cambia nulla, attributi compresi — restano quelli
+     della prima (`compile/mod.rs`).
+  4. `new C(args)` su una classe senza costruttore valuta comunque gli argomenti (effetti, errori)
+     (`compile/expr.rs` `new_obj_cid`).
+- **Correzione ritirata prima dei cancelli**: l'ordine Deprecated/Warning dell'assegnazione composta su proprietà
+  dinamica (blocco 2 R7). Il sito indicato (`Op::PropOpSet`) non è quello percorso: `+=` è lettura + `PropSet`;
+  la matrice non si è mossa e l'edit è stato tolto (residuo cu).
+- **Cancelli** (un solo giro): matrice 6/6 uguale all'oracle; ORM sul dev pulita; sonde G135→dev 0 morsi; corpus
+  `total: 5305`, 3.654 → **3.668** pass (access_modifiers/access_modifiers_010, assert/expect_010, assert/expect_011,
+  attributes/constants/constant_redefined_change, constexpr/new, exceptions/exception_018/020/021,
+  inheritance/bug29674, inheritance/bug70873, magic_methods/bug38461, new_args_without_ctor, throw/leaks,
+  type_declarations/static_type_trait), zero pass→fail; batteria rc 0; sonde G135→G136 0 morsi (4.963 sonde,
+  192.556 → 192.634); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3,
+  Failures: 10», nessun nome nuovo. Denti `php-cli/tests/lot13_*.rs` (4 file, 6 test), sonde
+  `sonde/r164_lot13*.php`. Vale l'avvertenza del lotto 11 sui commit singoli.
+- **Radici residue viste nel lotto**: (cu) assegnazione composta su proprietà dinamica nuova: Warning prima del
+  Deprecated (Zend: Deprecated prima); serve una lettura «per scrittura» distinta dal `PropGet`; (cv) costante
+  privata del genitore leggibile via `self::` dal figlio (nota del sotto-agente, non sondata).
