@@ -136,6 +136,8 @@ impl<'m> Vm<'m> {
         let joiner = if arg_type_err { " and defined in" } else { " in" };
         // (S-195 cure 92) everything between "Fatal error: " and "\n  thrown": Zend prints the exception's `__toString()`.
         let head = custom.map_or_else(|| format!("{label}{joiner} {file}:{line}\nStack trace:\n{trace}"), |s| format!("Uncaught {s}"));
+        // S-195: the fatal replaces whatever error_get_last() held (the shutdown functions read it).
+        self.last_error = Some((1, format!("{head}\n  thrown").into_bytes(), line as _));
         // Web SAPI: the log_errors line for the host's stderr (multiline —
         // continuation lines stay unstamped, like the oracle).
         if self.web && self.ini.get_bool(b"log_errors") {
