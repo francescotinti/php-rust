@@ -719,7 +719,14 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 // A hooked property has errors of its own that come first: left to the lowering.
                 for item in p.items.iter() { if let PropertyItem::Concrete(c) = item { self.cexpr(c.value, false, self.s.decl); } }
             }
-            Node::HookedProperty(p) => self.member_mods(p.modifiers.iter(), Target::Property),
+            Node::HookedProperty(p) => {
+                self.member_mods(p.modifiers.iter(), Target::Property);
+                if p.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_))) { self.fail("Hooked properties cannot be readonly".into(), off); }
+                for h in p.hook_list.hooks.iter() {
+                    let has = |n: &[u8]| h.attribute_lists.iter().flat_map(|l| l.attributes.iter()).any(|a| a.name.value().strip_prefix(b"\\").unwrap_or(a.name.value()).eq_ignore_ascii_case(n));
+                    if has(b"NoDiscard") && !has(b"DelayedTargetValidation") { self.fail("#[\\NoDiscard] is not supported for property hooks".into(), h.span().start.offset); }
+                }
+            }
             Node::ClassLikeConstant(c) => {
                 self.member_mods(c.modifiers.iter(), Target::Constant);
                 self.s.decl = c.items.iter().next().map_or(off, |i| i.name.span.start.offset);
