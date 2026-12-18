@@ -933,6 +933,11 @@ pub(super) fn coerce_key_diag(v: &Zval, diags: &mut Diags) -> Option<Key> {
         }
         return Some(Key::Int(l));
     }
+    if let Zval::Resource(r) = v {
+        let id = r.borrow().id;
+        diags.push(Diag::Warning(format!("Resource ID#{id} used as offset, casting to integer ({id})")));
+        return Some(Key::Int(id as i64));
+    }
     coerce_key_silent(v)
 }
 
