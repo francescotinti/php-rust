@@ -125,6 +125,8 @@ impl IniTable {
         add("max_input_vars", "1000", INI_PERDIR | INI_SYSTEM, false, false);
         add("default_socket_timeout", "60", INI_ALL, false, false);
         add("precision", "14", INI_ALL, false, false);
+        add("arg_separator.output", "&", INI_ALL, true, false);
+        add("arg_separator.input", "&", INI_PERDIR | INI_SYSTEM, false, false);
         add("serialize_precision", "-1", INI_ALL, false, false);
         // phpr resolves includes against the working directory only; ".:" is
         // the value its include-failure messages always embedded. Settable
@@ -449,8 +451,8 @@ impl<'m> Vm<'m> {
         else {
             return Ok(Zval::Bool(false));
         };
-        if !user_settable {
-            return Ok(Zval::Bool(false));
+        if !user_settable || (value.is_empty() && name.starts_with(b"arg_separator.")) {
+            return Ok(Zval::Bool(false)); // (an empty argument separator is refused, the value stays)
         }
         if !self.ini_session_value_ok("ini_set()", &name, &value) {
             return Ok(Zval::Bool(false));
