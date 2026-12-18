@@ -443,7 +443,7 @@ fn compile_program_impl_mode(
     // so `cur_class = None`).
     let const_attributes = program
         .const_attributes
-        .iter()
+        .iter().rev() // a failed redeclaration changes nothing: the FIRST declaration's attributes stay
         .map(|(name, attrs)| (name.clone(), compile_attrs(attrs, &ctx, None)))
         .collect();
     #[cfg(feature = "mem-census")]
