@@ -4666,6 +4666,13 @@ impl<'m> super::Vm<'m> {
                 let _ = arr.append(Zval::Str(PhpStr::new(c.name.to_vec())));
             }
         }
+        // S-195: a class_alias() name is listed too, lower-cased as Zend keeps it, after the declarations.
+        for (alias, orig) in self.seed_aliases.iter() {
+            let kind = self.class_index.get(&orig.to_ascii_lowercase()[..]).map(|&c| matches!(self.classes[c].instantiable, crate::bytecode::Instantiable::Interface));
+            if kind == Some(which == 1) {
+                let _ = arr.append(Zval::Str(PhpStr::new(alias.to_ascii_lowercase())));
+            }
+        }
         Ok(Zval::Array(Rc::new(arr)))
     }
     /// `array_diff($array, ...$arrays)` as a HOST builtin: PHP compares by the
