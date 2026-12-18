@@ -3074,3 +3074,35 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   `isset`, `unset`, `array_key_exists`): nessun diagnostico; (ck) `getIterator()` che non torna un Traversable deve
   lanciare `\Exception`, non `Error` (manca una variante per costruirla in `vm/run.rs`); (cl) `error_get_last()`
   non porta il file del throwable quando è diverso dallo script.
+
+## Lotto 11 — sette correzioni scollegate (18/12, pin G134 `7856202915dbcf7a`)
+
+- **Correzioni** (difetti vecchi, un commit ciascuna; punti del sorgente riletti prima dell'edit):
+  1. `+` unario = `x * 1`, non `0 + x`: il segno dello zero float resta (`+(-0.0)`, `+"-0.0"`) (`vm/mod.rs`
+     `apply_unop`).
+  2. `(float)"-0"` è -0.0, come lo legge `strtod`; solo il cast, le altre conversioni restano
+     (`php-types` `convert::to_double_cast`).
+  3. `getIterator()` che non torna un Traversable lancia `\Exception`, non `Error` — chiude (ck)
+     (`vm/run.rs`, aiutante `plain_exception` in `vm/serialize_refusal.rs`).
+  4. `constant("Classe::NOME")`: classe ignota → «Class "X" not found»; costante ignota → «Undefined constant
+     A::B1» senza virgolette (`vm/host.rs` `ho_constant`).
+  5. Il frame di `eval()` non porta classe, oggetto né tipo, in `debug_backtrace`/`debug_print_backtrace` e
+     nella traccia delle eccezioni, dove ora si chiama «eval» (`vm/mod.rs`, due siti).
+  6. Gli argomenti stringa di una traccia sono resi con le sequenze di Zend (`\\`, `\n`, `\xHH` per i byte non
+     stampabili), sui primi 15 byte (`vm/mod.rs` `format_bt_arg`).
+  7. `call_user_func()` scritto senza barra dentro un namespace appare nelle tracce col nome non qualificato
+     (`vm/native_trace.rs`).
+- **Sonde corrette prima dei cancelli**: il sito gemello della traccia delle eccezioni (5) e la barra iniziale in
+  «Undefined constant \A::Z» (4) sono usciti dalla matrice; (2) e (6) sono radici scoperte dalla matrice di (1) e (7).
+- **Cancelli** (un solo giro): matrice 17/17 uguale all'oracle; ORM sul dev pulita; sonde G133→dev 0 morsi; corpus
+  `total: 5305`, 3.635 → **3.642** pass (bug26229, bug70804, bug73156, bug74164, constants/bug51791,
+  exceptions/bug61362, numeric_strings/invalid_numeric_strings_must_generate_warning), zero pass→fail; batteria rc 0;
+  sonde G133→G134 0 morsi (4.945 sonde, 192.372 → 192.418); `fin85.sh` contro s192 rc 0 (0 morsi); ORM «Errors: 3,
+  Failures: 10», nessun nome nuovo. Denti `php-cli/tests/lot11_*.rs` (7 file, 17 test), sonde
+  `sonde/r162_lot11*.php`.
+- **Avvertenza sui commit dei lotti** (vale dal lotto 2): i cancelli girano una volta sull'albero completo del lotto;
+  i commit «uno per correzione» sono ritagliati dopo e NON sono stati compilati né provati da soli. Un revert o una
+  bisezione fra quei commit dà un albero mai verificato: prima di fidarsi vanno ripassati i cancelli.
+- **Radici residue viste nel lotto**: (cm) `serialize()` di una Closure lancia `Error` invece di `\Exception`;
+  (cn) metodo statico chiamato da un `eval` dentro un metodo d'istanza: la traccia mostra `A->q()` invece di
+  `A::q()`; (co) `constant('A::P')` su costante privata da fuori torna il valore invece dell'Error.
