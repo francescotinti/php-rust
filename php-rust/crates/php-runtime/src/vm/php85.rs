@@ -333,3 +333,17 @@ pub(in crate::vm) fn define_value(v: &Zval, seen: &mut Vec<*const std::cell::Ref
 pub(in crate::vm) fn occupied() -> PhpError {
     PhpError::Error("Cannot add element to the array as the next element is already occupied".to_string())
 }
+
+/// `new Closure` / `new Generator`: the two engine classes have no class-table entry; `e` is the "not found" of
+/// the lookup, replaced by Zend's refusal.
+pub(in crate::vm) fn new_refused(class: &Zval, e: PhpError) -> PhpError {
+    let Zval::Str(s) = class.deref_clone() else { return e };
+    let name = s.as_bytes().strip_prefix(b"\\").unwrap_or(s.as_bytes());
+    if name.eq_ignore_ascii_case(b"closure") {
+        PhpError::Error("Instantiation of class Closure is not allowed".to_string())
+    } else if name.eq_ignore_ascii_case(b"generator") {
+        PhpError::Error("The \"Generator\" class is reserved for internal use and cannot be manually instantiated".to_string())
+    } else {
+        e
+    }
+}
