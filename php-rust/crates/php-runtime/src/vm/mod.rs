@@ -8600,12 +8600,12 @@ impl<'m> Vm<'m> {
                 f.param_names.iter().map(|n| n.to_vec()).collect(),
             )
         };
-        let method_sig = |cid: usize, method: &[u8], display_class: &[u8]| {
+        let method_sig = |cid: usize, method: &[u8], _display_class: &[u8]| {
             let (rcid, idx) = resolve_method_runtime(&self.classes, cid, method)?;
             let m = &self.classes[rcid].methods[idx];
             let display = format!(
                 "{}::{}",
-                String::from_utf8_lossy(display_class),
+                String::from_utf8_lossy(&self.classes[rcid].name), // the DECLARING class, as Zend names it
                 String::from_utf8_lossy(&m.name)
             );
             Some(pack(display, &m.func))
