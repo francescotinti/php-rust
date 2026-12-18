@@ -152,6 +152,17 @@ impl<'m> Vm<'m> {
                 Key::Int(i) => i.to_string().into_bytes().into(),
                 Key::Str(s) => s.as_bytes().into(),
             };
+            let refused = if name.first() == Some(&0) {
+                Some("Cannot access property starting with \"\\0\"")
+            } else if matches!(v, Zval::Ref(c) if Rc::strong_count(c) > 1) {
+                Some("Cannot assign by reference when cloning with updated properties")
+            } else {
+                None
+            };
+            if let Some(m) = refused {
+                res = Err(PhpError::Error(m.to_string()));
+                break;
+            }
             if let Some(decl) = prop_readonly_decl(&self.classes, cid, &name) {
                 // (the grant below lifts "already initialised", not the scope a readonly property is written from)
                 let (cur, pi) = (self.frames[top].class, prop_info(&self.classes, cid, &name));
