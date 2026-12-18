@@ -1164,12 +1164,14 @@ pub(super) fn string_offset_write(
             diags.push(Diag::Warning("String offset cast occurred".to_string()));
             0
         }
-        Zval::Str(k) => match std::str::from_utf8(k.as_bytes())
-            .ok()
-            .and_then(|t| t.trim().parse::<i64>().ok())
-        {
-            Some(i) => i,
-            None => {
+        // As the read path: a leading-numeric key ("2a") warns and uses its integer prefix.
+        Zval::Str(k) => match php_types::numstr::parse_numeric_ex(k.as_bytes(), true) {
+            Some(info) if matches!(info.num, php_types::numstr::Num::Long(_)) => {
+                let php_types::numstr::Num::Long(l) = info.num else { unreachable!() };
+                if info.trailing { diags.push(Diag::Warning(format!("Illegal string offset \"{}\"", String::from_utf8_lossy(k.as_bytes())))); }
+                l
+            }
+            _ => {
                 return Err(PhpError::TypeError(
                     "Cannot access offset of type string on string".to_string(),
                 ))
@@ -1197,7 +1199,7 @@ pub(super) fn string_offset_write(
     let idx = if off < 0 { bytes.len() as i64 + off } else { off };
     if idx < 0 {
         diags.push(Diag::Warning(format!("Illegal string offset {off}")));
-        return Ok(target.clone());
+        return Ok(Zval::Null);
     }
     let idx = idx as usize;
     if idx >= bytes.len() {
