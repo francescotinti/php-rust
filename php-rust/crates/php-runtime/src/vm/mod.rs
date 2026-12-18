@@ -10479,8 +10479,8 @@ impl<'m> Vm<'m> {
             let (class, object) = match f.class {
                 // Resolve the class id in the frame's own module (an eval'd /
                 // included frame may differ from `self.module`).
-                Some(cid) => (Some(PhpStr::new(&self.classes[cid].name[..])), f.this.clone()),
-                None => (None, None),
+                Some(cid) if f.eval_origin().is_none() => (Some(PhpStr::new(&self.classes[cid].name[..])), f.this.clone()),
+                _ => (None, None),
             };
             out.push(BtFrame {
                 function,
@@ -13594,7 +13594,7 @@ impl<'m> Vm<'m> {
             // the frame's own module (an eval'd/included frame may differ from the
             // currently executing `self.module`).
             let class: Option<&[u8]> = frame
-                .static_class
+                .static_class.filter(|_| frame.eval_origin().is_none()) // an `eval()` frame carries no class
                 .map(|cid| self.classes[cid].name.as_ref());
             let is_static = frame.this.is_none();
 
@@ -13617,7 +13617,7 @@ impl<'m> Vm<'m> {
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {
                 Some(kw) if frame.func.name.is_empty() => kw.as_bytes(),
-                _ => &frame.func.name,
+                _ => if frame.eval_origin().is_some() { b"eval" } else { &frame.func.name },
             };
             s.extend_from_slice(fname);
             s.push(b'(');
