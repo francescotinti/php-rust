@@ -1,0 +1,2 @@
+<?php
+class d { function who() { throw new Exception("x"); } static function sm() { throw new Exception("y"); } function im() { return function () { throw new Exception("z"); }; } function __call($n, $a) { throw new Exception("c"); } } class c extends d {} foreach ([fn() => (new c)->who(), fn() => c::sm(), fn() => ((new c)->im())(), fn() => (new c)->zz(1)] as $f) { try { $f(); } catch (Exception $e) { echo $e->getTraceAsString(), "\n"; var_dump($e->getTrace()[0]["class"]); } }

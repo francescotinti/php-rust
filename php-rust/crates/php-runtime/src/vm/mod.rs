@@ -13594,7 +13594,7 @@ impl<'m> Vm<'m> {
             // the frame's own module (an eval'd/included frame may differ from the
             // currently executing `self.module`).
             let class: Option<&[u8]> = frame
-                .static_class.filter(|_| frame.eval_origin().is_none()) // an `eval()` frame carries no class
+                .class.filter(|_| frame.eval_origin().is_none()) // the DECLARING class; an `eval()` frame carries none
                 .map(|cid| self.classes[cid].name.as_ref());
             let is_static = frame.this.is_none();
 
