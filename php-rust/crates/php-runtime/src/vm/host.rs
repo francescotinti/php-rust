@@ -1840,7 +1840,13 @@ impl<'m> super::Vm<'m> {
             ));
         };
         let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec();
-        let value = args.get(1).cloned().unwrap_or(Zval::Null);
+        if cname.windows(2).any(|w| w == b"::") {
+            return Err(PhpError::ValueError("define(): Argument #1 ($constant_name) cannot be a class constant".to_string()));
+        }
+        let value = match args.get(1) {
+            Some(v @ Zval::Array(_)) => super::php85::define_value(v, &mut Vec::new())?,
+            v => v.cloned().unwrap_or(Zval::Null),
+        };
         if self.constant_known(&cname) {
             self.diags.push(Diag::Warning(format!(
                 "Constant {} already defined, this will be an error in PHP 9",

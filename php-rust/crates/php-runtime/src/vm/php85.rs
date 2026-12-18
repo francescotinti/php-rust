@@ -293,3 +293,27 @@ pub(super) fn float_default(args: &[Zval]) -> Zval {
         None => Zval::Null,
     }
 }
+
+/// The value `define()` stores: no reference survives inside an array, and a recursive array is refused.
+pub(in crate::vm) fn define_value(v: &Zval, seen: &mut Vec<*const std::cell::RefCell<Zval>>) -> Result<Zval, PhpError> {
+    match v {
+        Zval::Ref(c) => {
+            let p = std::rc::Rc::as_ptr(c);
+            if seen.contains(&p) {
+                return Err(PhpError::ValueError("define(): Argument #2 ($value) cannot be a recursive array".to_string()));
+            }
+            seen.push(p);
+            let r = define_value(&c.borrow(), seen);
+            seen.pop();
+            r
+        }
+        Zval::Array(a) if a.iter().any(|(_, e)| matches!(e, Zval::Ref(_) | Zval::Array(_))) => {
+            let mut out = PhpArray::new();
+            for (k, e) in a.iter() {
+                out.insert(k.clone(), define_value(e, seen)?);
+            }
+            Ok(Zval::Array(out.into()))
+        }
+        other => Ok(other.clone()),
+    }
+}
