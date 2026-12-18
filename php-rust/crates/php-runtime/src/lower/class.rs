@@ -2152,8 +2152,9 @@ impl<'f> Lowerer<'f> {
             .return_type_hint
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
+        let attributes = self.lower_attributes(&af.attribute_lists, line)?;
         let fn_idx =
-            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, Vec::new(), line);
+            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
         // S-195: a `static fn` does not bind `$this`, like a `static function`
         // (a callable naming the class made inside it must not find an object).
         Ok(ExprKind::Closure {
