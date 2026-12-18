@@ -221,9 +221,9 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   o pathspec di directory; LOC con `python3 -c 'import sys; print(sum(1 for _ in open(sys.argv[1],"rb")))' "$C/…"`.
 - Disco interno prima di OGNI cancello lungo, non solo delle misure: `df -h /System/Volumes/Data` e
   `sysctl -n vm.swapusage` (lo swap mangia il disco: 7,7 GB di swap = 149 MB liberi il 14/12). A disco pieno (ENOSPC) la shell
-  non parte e le scritture falliscono: riprovare dopo qualche secondo. Recupero senza rischi: `uv cache prune`
-  (ricresce di ~1,4 GB in 7 ore), i pin `/private/tmp/phpr-s<N>X-G*` tranne gli ultimi due, le cartelle
-  `/private/tmp/claude-501/rev*` dei giri di revisione conclusi.
+  non parte e le scritture falliscono: riprovare dopo qualche secondo. Recupero senza rischi, SOLO ciò che la
+  sessione ha creato: i pin `/private/tmp/phpr-s<N>X-G*` tranne gli ultimi due, le cartelle `/private/tmp/claude-501/rev*` dei giri di
+  revisione conclusi. Le cache fuori dal progetto (`uv cache prune` e simili) non si toccano senza il via dell'utente (decisione 18/12).
 - Prima di un riavvio: `/private/tmp` e lo scratchpad si svuotano ⇒ copiare script, pin e `phpr-s<N>r` su un
   percorso durevole fuori dal repo e annotarlo nel criterio (S-195: `/Volumes/Extreme Pro/Claude/s195-attrezzi/`).
 - NEXT_SESSION al tetto (8.000 caratteri): le sostituzioni si fanno a pari lunghezza, poi `scripts/next-budget.sh`.
