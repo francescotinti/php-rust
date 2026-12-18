@@ -3018,3 +3018,32 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   traccia di un errore di clone-with nomina `__clone_with` invece di `clone` e gli id d'oggetto dopo l'errore
   differiscono; (cb) `serialize` di una classe anonima: l'argomento in traccia mostra il nome col NUL e il percorso;
   (cc) clone di enum e di `Random\Engine\Secure` non rifiutato (`vm/run.rs`, al tetto).
+
+## Lotto 9 — sei correzioni dalla classificazione dei sotto-agenti (18/12, pin G132 `d96e1f9fd43b9180`)
+
+- **Correzioni** (difetti vecchi, file distinti, un commit ciascuna; punti del sorgente riletti prima dell'edit):
+  1. Chiamata statica a un metodo assente quando `__callStatic` è astratto (interfaccia o classe astratta): «Cannot
+     call abstract method C::nome()» con la classe chiamata e il nome scritto, non «Call to undefined method»
+     (`vm/oop.rs` `undefined_method`).
+  2. Throwable non catturato di classe ESATTA `ParseError`/`CompileError`: il diagnostico nudo («Parse error: msg in
+     F on line N» / «Fatal error: msg in F on line N»), senza «Uncaught», traccia, catena dei precedenti né «thrown in»;
+     le sottoclassi restano nella forma ordinaria (`vm/exceptions.rs`).
+  3. Risorsa come chiave d'array in scrittura e nei letterali: Warning «Resource ID#N used as offset, casting to
+     integer (N)» e chiave intera, non `TypeError` (`vm/arrays.rs` `coerce_key_diag`).
+  4. Oggetto confrontato con un numero (`==`, `!=`, `<`, `<=>` con int o float): Notice, non Warning; i cast
+     (`(int)$o`, `intval`, `(float)$o`) tengono il Warning (`php-types` `convert.rs`/`ops.rs`).
+  5. Callable ad array malformata chiamata direttamente: i quattro rifiuti di Zend («Array callback must have exactly
+     two elements», «…has to contain indices 0 and 1», «First array member is not a valid class name or object»,
+     «Second array member is not a valid method») e lettura per chiavi 0 e 1, non per posizione (`vm/calls.rs`).
+  6. `debug_print_backtrace()` onora `$options` (IGNORE_ARGS → parentesi vuote) e `$limit` (negativo = nulla)
+     (`vm/host.rs`, braccio di dispatch in `vm/mod.rs` a saldo di righe).
+- **Cancelli** (un solo giro): ORM sul dev pulita; sonde G131→dev 0 morsi; corpus `total: 5305`, 3.619 → **3.630**
+  pass (backtrace/debug_backtrace_options, debug_print_backtrace_limit, bug69640, const_array_with_resource_key,
+  dynamic_call/bug63173, dynamic_call_freeing, gh_17718_001/002, list/list_keyed_conversions, objects/objects_001,
+  strict_001), zero pass→fail; batteria rc 0, 183 gruppi; sonde G131→G132 0 morsi (4.917 sonde, 192.104 →
+  192.154); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3, Failures: 10»,
+  nessun nome nuovo. Denti `php-cli/tests/lot9_*.rs` (6 file), sonde `sonde/r160_lot9*.php`.
+- **Radici residue viste nel lotto**: (cd) risorsa come chiave in LETTURA/`isset`/`unset`: nessun Warning (imbuto
+  silenzioso); (ce) `call_user_func('I::bar')`/`is_callable` con `__callStatic` astratto: testo diverso da Zend;
+  (cf) il gemello con argomenti nominati della callable ad array (`vm/named_call.rs`) ha ancora il messaggio generico;
+  (cg) `error_get_last()` dopo un ParseError non catturato non riporta il tipo E_PARSE.
