@@ -988,19 +988,37 @@ impl<'m> Vm<'m> {
     /// `None` to *keep* the closure's current scope (argument omitted, or the
     /// sentinel string `"static"`); `Some(None)` for an explicit unscoped binding;
     /// and `Some(Some(class_id))` for an object (its class) or a class-name string.
-    fn resolve_scope_arg(&self, v: Option<Zval>) -> Option<Option<usize>> {
-        match v.map(|v| v.deref_clone()) {
-            None => None,
-            Some(Zval::Str(s)) if s.as_bytes().eq_ignore_ascii_case(b"static") => None,
-            Some(Zval::Str(s)) if s.as_bytes().eq_ignore_ascii_case(b"closure") => Some(Some(usize::MAX)), // refused by `reject_static_bind`
-            Some(Zval::Null) => Some(None),
-            Some(Zval::Object(o)) => Some(Some(o.borrow().class_id as usize)),
-            Some(Zval::Str(s)) => {
-                let b = s.as_bytes();
-                let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
-                Some(self.class_index.get(&lc[..]).copied())
+    /// S-195: `Ok(None)` = the class is unknown (after autoload), the Warning is raised and the caller answers null; an
+    /// array is a TypeError (`who` names the method and the argument), any other scalar is read as a class name.
+    fn resolve_scope_arg(&mut self, v: Option<Zval>, who: &str) -> Result<Option<Option<Option<usize>>>, PhpError> {
+        let v = match v.map(|v| v.deref_clone()) {
+            None | Some(Zval::Closure(_)) => return Ok(Some(None)),
+            Some(Zval::Null) => return Ok(Some(Some(None))),
+            Some(Zval::Object(o)) => return Ok(Some(Some(Some(o.borrow().class_id as usize)))),
+            Some(Zval::Array(_)) => return Err(PhpError::TypeError(format!("Closure::{who} ($newScope) must be of type object|string|null, array given"))),
+            Some(v) => v,
+        };
+        let s = convert::to_zstr_cast(&v, &mut self.diags);
+        let b = s.as_bytes();
+        if b == b"static" {
+            return Ok(Some(None));
+        }
+        if b.eq_ignore_ascii_case(b"closure") {
+            return Ok(Some(Some(Some(usize::MAX)))); // refused by `reject_static_bind`
+        }
+        let bare = b.strip_prefix(b"\\").unwrap_or(b);
+        let known = match self.class_index.get(&bare.to_ascii_lowercase()[..]).copied() {
+            Some(cid) => Some(cid),
+            None => self.resolve_class_autoload(&bare.to_vec())?,
+        };
+        match known {
+            Some(cid) => Ok(Some(Some(Some(cid)))),
+            // (a trait has no class id here: it stays the unscoped binding it was, without the Warning)
+            None if self.seed_traits.iter().any(|(_, t)| t.name.eq_ignore_ascii_case(bare)) => Ok(Some(Some(None))),
+            None => {
+                self.diags.push(Diag::Warning(format!("Class \"{}\" not found", String::from_utf8_lossy(b))));
+                Ok(None)
             }
-            Some(_) => None,
         }
     }
 
@@ -1209,7 +1227,7 @@ impl<'m> Vm<'m> {
         if method.eq_ignore_ascii_case(b"bindTo") {
             let mut it = args.into_iter();
             let mut new_this = Self::closure_this_arg(it.next());
-            let scope = self.resolve_scope_arg(it.next());
+            let Some(scope) = self.resolve_scope_arg(it.next(), "bindTo(): Argument #2")? else { return Ok(Zval::Null) };
             if self.reject_static_bind(cl, &mut new_this, scope)? {
                 return Ok(Zval::Null);
             }
@@ -1245,7 +1263,7 @@ impl<'m> Vm<'m> {
             let mut it = args.into_iter();
             let target = it.next().map(|v| v.deref_clone());
             let mut new_this = Self::closure_this_arg(it.next());
-            let scope = self.resolve_scope_arg(it.next());
+            let Some(scope) = self.resolve_scope_arg(it.next(), "bind(): Argument #3")? else { return Ok(Zval::Null) };
             match target {
                 Some(Zval::Closure(cl)) => {
                     if self.reject_static_bind(&cl, &mut new_this, scope)? {
