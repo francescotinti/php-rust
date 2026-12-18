@@ -1,0 +1,2 @@
+<?php
+function invalid($x = new self) {} try { invalid(); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } class A { static function invalid($x = new parent) {} static function ok($x = new self) { var_dump($x); } } try { A::invalid(); } catch (Error $e) { echo $e->getMessage(), "\n"; } A::ok(); function g() { return new self; } try { g(); } catch (Error $e) { echo $e->getMessage(), "\n"; } function h() { return new parent(1); } try { h(); } catch (Error $e) { echo $e->getMessage(), "\n"; }

@@ -2079,19 +2079,18 @@ impl<'a> super::FnCompiler<'a> {
                 self.emit(Op::ClassNameScope { parent: true });
                 self.emit_dynamic_new(args, named)
             }
-            ClassRef::SelfClass => {
-                let cid = self
-                    .cur_class
-                    .ok_or_else(|| CompileError::Unsupported("`new self` outside class context".into()))?;
-                self.new_obj_cid(cid, args, named)
-            }
-            ClassRef::Parent => {
-                let cid = self
-                    .cur_class
-                    .and_then(|c| self.ctx.classes[c].parent)
-                    .ok_or_else(|| CompileError::Unsupported("`new parent` without a parent class".into()))?;
-                self.new_obj_cid(cid, args, named)
-            }
+            ClassRef::SelfClass => match self.cur_class {
+                Some(cid) => self.new_obj_cid(cid, args, named),
+                None => {
+                    self.emit(Op::ClassNameScope { parent: false }); // no class scope: the Error is raised when the `new` runs
+                    self.emit_dynamic_new(args, named) }
+            },
+            ClassRef::Parent => match self.cur_class.and_then(|c| self.ctx.classes[c].parent) {
+                Some(cid) => self.new_obj_cid(cid, args, named),
+                None => {
+                    self.emit(Op::ClassNameScope { parent: true }); // (same: "has no parent" at run time)
+                    self.emit_dynamic_new(args, named) }
+            },
             ClassRef::Static => {
                 // The actual class (hence the constructor) is only known at run
                 // time, so allocate the LSB class and dispatch `__construct`
