@@ -18632,7 +18632,7 @@ fn is_objectish(v: &Zval) -> bool {
 fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
     match kind {
         CastKind::Int => { convert::object_num_warn(a, "int", d); Zval::Long(convert::to_long_cast(a, d)) }
-        CastKind::Float => { convert::object_num_warn(a, "float", d); Zval::Double(convert::to_double(a)) }
+        CastKind::Float => { convert::object_num_warn(a, "float", d); Zval::Double(convert::to_double_cast(a)) }
         CastKind::String => Zval::Str(convert::to_zstr_cast(a, d)),
         CastKind::Bool => Zval::Bool(convert::to_bool(a, d)),
         // `(array)`: an array passes through, null/unset → empty, an object's

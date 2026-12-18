@@ -219,6 +219,20 @@ pub fn to_double(v: &Zval) -> f64 {
     }
 }
 
+/// The `(float)` cast: [`to_double`], but an integer-looking string keeps the sign of its zero (`(float)"-0"` is -0.0,
+/// as `strtod` reads it).
+pub fn to_double_cast(v: &Zval) -> f64 {
+    let d = to_double(v);
+    match v {
+        Zval::Str(s) if d == 0.0 => match s.as_bytes().trim_ascii_start() {
+            [b'-', b'0'..=b'9', ..] | [b'-', b'.', b'0'..=b'9', ..] => -0.0,
+            _ => d,
+        },
+        Zval::Ref(c) => to_double_cast(&c.borrow()),
+        _ => d,
+    }
+}
+
 /// String conversion for echo/concat. Arrays convert to "Array" with a
 /// warning (they only TypeError in stricter contexts handled elsewhere).
 pub fn to_zstr(v: &Zval, diags: &mut Diags) -> ZStr {
