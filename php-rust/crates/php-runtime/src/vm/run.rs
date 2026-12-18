@@ -6075,13 +6075,13 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::ClassConstDynamic => {
                     // `C::{$expr}`: class beneath, runtime constant name on top.
-                    let nv = self.frames[top].stack.pop().expect("ClassConstDynamic name");
-                    let name = convert::to_zstr_cast(&nv, &mut self.diags).as_bytes().to_vec();
+                    let nv = self.frames[top].stack.pop().expect("ClassConstDynamic name").deref_clone();
                     let classval =
                         self.frames[top].stack.pop().expect("ClassConstDynamic class");
                     let cid = self.resolve_dynamic_class(&classval)?;
-                    // NB: the magic `::class` is compile-time only — a dynamic
-                    // `C::{'class'}` is an Undefined constant in PHP.
+                    if !matches!(nv, Zval::Str(_)) { return Err(PhpError::TypeError(format!("Cannot use value of type {} as class constant name", nv.error_type_name()))); }
+                    let name = convert::to_zstr_cast(&nv, &mut self.diags).as_bytes().to_vec();
+                    // NB: a literal `C::{'class'}` is an Undefined constant in PHP; a run-time "class" should be the class name (residual).
                     if let Some((decl, idx)) = find_const_runtime(&self.classes, cid, &name) {
                         self.const_deprecated(decl, idx, top)?; let thunk: &'m Func = &self.classes[decl].consts[idx].func;
                         let v = self.run_value_thunk(thunk, Some(decl))?;
