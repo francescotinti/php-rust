@@ -170,9 +170,12 @@ impl<'m> Vm<'m> {
                 self.rendered.extend_from_slice(block.as_bytes());
             }
         } else {
-            let block = format!(
-                "\nFatal error: {head}\n  thrown in {file} on line {line}\n"
-            );
+            // An uncaught throwable of the exact class ParseError / CompileError is the plain diagnostic: no "Uncaught", no trace.
+            let block = match class.as_str() {
+                "ParseError" => format!("\nParse error: {message} in {file} on line {line}\n"),
+                "CompileError" => format!("\nFatal error: {message} in {file} on line {line}\n"),
+                _ => format!("\nFatal error: {head}\n  thrown in {file} on line {line}\n"),
+            };
             if to_stderr {
                 // Zend's stderr display drops the leading blank line of the
                 // stdout form (oracle-probed, cure319-stderr).
