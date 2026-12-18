@@ -849,7 +849,18 @@ class ReflectionEnum extends ReflectionClass {
         return $out;
     }
 }
-abstract class ReflectionFunctionAbstract implements Reflector {}
+abstract class ReflectionFunctionAbstract implements Reflector {
+    // A closure's whole synthetic name is its short name, whatever it contains.
+    public function getShortName() {
+        $p = strncmp($this->name, '{closure', 8) === 0 ? false : strrpos($this->name, '\\');
+        return $p === false ? $this->name : substr($this->name, $p + 1);
+    }
+    public function getNamespaceName() {
+        $p = strncmp($this->name, '{closure', 8) === 0 ? false : strrpos($this->name, '\\');
+        return $p === false ? '' : substr($this->name, 0, $p);
+    }
+    public function inNamespace() { return $this->getNamespaceName() !== ''; }
+}
 class ReflectionFunction extends ReflectionFunctionAbstract {
     public $name;
     public $__info;
