@@ -1819,9 +1819,9 @@ impl<'f> Lowerer<'f> {
                     v.extend_from_slice(func);
                     ExprKind::Str(v.into_boxed_slice())
                 }
-                (Some(_), None) => s(func),
+                (Some(_), None) => match &self.cur_trait { Some(t) if self.cur_namespace.is_empty() => s(&[&t[..], b"::", func].concat()), Some(t) => s(&[&self.cur_namespace[..], b"\\", &t[..], b"::", func].concat()), None => s(func) }, // `T::f` in a trait
             },
-            MagicConstant::Trait(_) => s(self.cur_trait.as_deref().unwrap_or(b"")),
+            MagicConstant::Trait(_) => match &self.cur_trait { Some(t) if !self.cur_namespace.is_empty() => s(&[&self.cur_namespace[..], b"\\", &t[..]].concat()), t => s(t.as_deref().unwrap_or(b"")) },
             // `__NAMESPACE__` is the current namespace name without separators
             // (`""` in the global namespace), resolved at compile time (step 50).
             MagicConstant::Namespace(_) => s(&self.cur_namespace),
