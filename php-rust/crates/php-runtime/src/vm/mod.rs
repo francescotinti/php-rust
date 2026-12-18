@@ -18619,7 +18619,7 @@ fn apply_unop(op: UnOp, a: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
         // Unary `+` is numeric identity-with-coercion; `0 + a` reproduces it
         // (incl. the PHP 8 TypeError on a non-numeric string). TODO: mirror
         // eval's exact path once the call/full-operator coverage is ported.
-        Plus => ops::add(&Zval::Long(0), a, d)?,
+        Plus => ops::mul(a, &Zval::Long(1), d)?,
         Not => Zval::Bool(!convert::to_bool(a, d)),
         BitNot => ops::bw_not(a, d)?,
     })
