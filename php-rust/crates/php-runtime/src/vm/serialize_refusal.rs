@@ -6,7 +6,10 @@ use super::*;
 impl<'m> Vm<'m> {
     /// The exception of `serialize()` on an object of class `cls`.
     pub(in crate::vm) fn serialize_refused(&mut self, cls: &str) -> PhpError {
-        let msg = format!("Serialization of '{}' is not allowed", cls);
+        self.plain_exception(format!("Serialization of '{}' is not allowed", cls))
+    }
+    /// A plain `\Exception` carrying `msg`, thrown by the engine itself.
+    pub(in crate::vm) fn plain_exception(&mut self, msg: String) -> PhpError {
         match self.class_index.get(&b"exception"[..]).copied().map(|cid| self.synthesize_throwable(cid, &msg)) {
             Some(Ok(obj)) => PhpError::Thrown(obj),
             Some(Err(e)) => e,

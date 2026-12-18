@@ -3406,7 +3406,7 @@ impl<'m> super::Vm<'m> {
                                     }
                                     _ => {
                                         let cls = String::from_utf8_lossy(&self.classes[object_class_id(&self.obj_iter_value(top)).unwrap_or(0)].name).into_owned();
-                                        return Err(PhpError::Error(format!(
+                                        return Err(self.plain_exception(format!(
                                             "Objects returned by {cls}::getIterator() must be traversable or implement interface Iterator"
                                         )));
                                     }
