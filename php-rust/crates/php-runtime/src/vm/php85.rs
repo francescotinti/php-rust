@@ -328,3 +328,8 @@ pub(in crate::vm) fn define_value(v: &Zval, seen: &mut Vec<*const std::cell::Ref
         other => Ok(other.clone()),
     }
 }
+
+/// The Error of an append past `PHP_INT_MAX` (array literal, spread).
+pub(in crate::vm) fn occupied() -> PhpError {
+    PhpError::Error("Cannot add element to the array as the next element is already occupied".to_string())
+}

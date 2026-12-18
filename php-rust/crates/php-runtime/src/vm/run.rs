@@ -2498,7 +2498,7 @@ impl<'m> super::Vm<'m> {
                     let value = self.frames[top].stack.pop().expect("ArrayPush value");
                     let mut arr = self.frames[top].stack.pop().expect("ArrayPush array");
                     if let Zval::Array(rc) = &mut arr {
-                        let _ = Rc::make_mut(rc).append(value);
+                        if Rc::make_mut(rc).append(value).is_err() { return Err(super::php85::occupied()); }
                     }
                     self.frames[top].stack.push(arr);
                 }
@@ -2549,7 +2549,7 @@ impl<'m> super::Vm<'m> {
                         for (k, v) in pairs {
                             if matches!(k, Key::Int(_)) {
                                 if named_here { super::named_call::spread_order(dest); break; }
-                                let _ = dest.append(v);
+                                if dest.append(v).is_err() { return Err(super::php85::occupied()); }
                             } else {
                                 named_here = args;
                                 if args { super::named_call::spread_name(dest, k, v) } else { dest.insert(k, v); }

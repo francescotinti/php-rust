@@ -1,0 +1,2 @@
+<?php
+$i = PHP_INT_MAX; try { $a = [$i => 42, new stdClass]; var_dump($a); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $a = [PHP_INT_MAX => 42, "foo"]; var_dump($a); } catch (Error $e) { echo $e->getMessage(), "\n"; } try { $a = [$i => 42, ...[1]]; var_dump($a); } catch (Error $e) { echo $e->getMessage(), "\n"; } function t($x = [PHP_INT_MAX => 42, "foo"]) { var_dump($x); } try { t(); } catch (Error $e) { echo $e->getMessage(), "\n"; }
