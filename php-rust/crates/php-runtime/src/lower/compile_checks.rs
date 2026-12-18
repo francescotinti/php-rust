@@ -72,6 +72,11 @@ fn illegal_class(e: &Expression<'_>) -> bool {
     }
 }
 
+/// A method name Zend folds to a constant that is not a string.
+fn nonstring_name(m: &ClassLikeMemberSelector<'_>) -> bool {
+    matches!(m, ClassLikeMemberSelector::Expression(x) if matches!(x.expression, Expression::Literal(Literal::Integer(_) | Literal::Float(_) | Literal::Null(_) | Literal::True(_) | Literal::False(_))))
+}
+
 struct Checker<'ast, 'arena> {
     /// Start offsets of nodes judged where they were met: the [] / list()
     /// expressions that are assignment patterns, the parent of a hook call.
@@ -797,8 +802,10 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Node::Expression(Expression::Static(_)) | Node::Hint(Hint::Static(_)) if !self.s.constexpr => self.class_ref("static", off),
             Node::Expression(Expression::Parent(_)) | Node::Hint(Hint::Parent(_)) if !self.s.constexpr && !self.lists.contains(&off) => self.class_ref("parent", off),
             // parent::$prop::get() is a parent hook call: its own errors come first (lowering).
+            Node::Expression(Expression::Call(Call::Method(MethodCall { method, .. }) | Call::NullSafeMethod(NullSafeMethodCall { method, .. }))) if nonstring_name(method) => self.fail("Method name must be a string".into(), off),
             Node::Expression(Expression::Call(Call::StaticMethod(c))) => {
                 if illegal_class(c.class) { self.fail("Illegal class name".into(), off); }
+                if nonstring_name(&c.method) { self.fail("Method name must be a string".into(), off); }
                 if let Expression::Access(Access::StaticProperty(p)) = c.class {
                     if matches!(p.class, Expression::Parent(_)) { self.lists.push(p.class.span().start.offset); }
                 }
