@@ -44,7 +44,7 @@ impl<'m> Vm<'m> {
             shown.extend(f.slots.get(s as usize).map(|v| v.deref_clone()));
         }
         shown.extend(args.iter().cloned());
-        self.native_calls.push(NativeCall { depth: self.frames.len(), name: NativeName::Host(Rc::clone(name)), args: shown });
+        self.native_calls.push(NativeCall { depth: self.frames.len(), name: NativeName::Host(match name.strip_prefix(b"\\") { Some(n) => n.into(), None => Rc::clone(name) }), args: shown }); // the weak alias `\call_user_func` shows unqualified
         at
     }
 
