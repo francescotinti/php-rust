@@ -3163,3 +3163,21 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
 - **Radici residue viste nel lotto**: (cu) assegnazione composta su proprietà dinamica nuova: Warning prima del
   Deprecated (Zend: Deprecated prima); serve una lettura «per scrittura» distinta dal `PropGet`; (cv) costante
   privata del genitore leggibile via `self::` dal figlio (nota del sotto-agente, non sondata).
+
+## Lotto 14 — due correzioni scollegate (18/12, pin G137 `20549f08da2f25de`)
+
+- **Correzioni** (difetti vecchi, un commit ciascuna):
+  1. Letterale d'array o spread che accoda oltre `PHP_INT_MAX`: Error «Cannot add element to the array as the next
+     element is already occupied» (prima l'elemento spariva in silenzio) (`vm/run.rs` `Op::ArrayPush` e
+     `Op::ArrayAppendSpread`, aiutante `occupied` in `vm/php85.rs`).
+  2. `new Closure` → «Instantiation of class Closure is not allowed»; `new Generator` → «The "Generator" class is
+     reserved for internal use and cannot be manually instantiated» (prima «Class … not found») (`vm/run.rs`
+     `Op::AllocDynamic`, aiutante `new_refused` in `vm/php85.rs`).
+- **Cancelli** (un solo giro): matrice 3/3 uguale all'oracle; ORM sul dev pulita; sonde G136→dev 0 morsi; corpus
+  `total: 5305`, 3.668 → **3.671** pass (array_literal_next_element_error, closures/closure_instantiate,
+  generators/errors/generator_instantiate_error), zero pass→fail; batteria rc 0; sonde G136→G137 0 morsi (4.966
+  sonde, 192.659 → 192.671); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3,
+  Failures: 10», nessun nome nuovo. Denti `php-cli/tests/lot14_*.rs` (2 file, 3 test), sonde
+  `sonde/r165_lot14*.php`. Vale l'avvertenza del lotto 11 sui commit singoli.
+- **Radici residue viste nel lotto**: (cw) `$b = &$a[];` e `array_merge_recursive` oltre `PHP_INT_MAX` restano
+  silenziosi; (cx) `ReflectionClass('Closure')->isInstantiable()` e `newInstanceWithoutConstructor` non toccati.
