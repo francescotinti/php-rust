@@ -7170,7 +7170,7 @@ impl<'m> Vm<'m> {
     /// fatal for `require*` and a warning + `false` for `include*`.
     fn run_include(&mut self, path_val: Zval, mode: IncludeMode) -> Result<Zval, PhpError> {
         use std::os::unix::ffi::OsStrExt;
-        let pstr = convert::to_zstr(&path_val, &mut self.diags);
+        let pstr = match path_val.deref_clone() { o @ Zval::Object(_) => self.vm_stringify(&o)?, _ => convert::to_zstr(&path_val, &mut self.diags) };
         let path = pstr.as_bytes().to_vec();
         let Some(real) = self.resolve_include_path(&path) else {
             return self.include_open_failed(&path, mode);
