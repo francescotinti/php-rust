@@ -2951,3 +2951,36 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   riporta; (bs) il TypeError degli attributi non ha nella traccia il frame `Deprecated->__construct(1234)`
   (type_validation_002…004, 6 test); (bt) `(1+1)::class` è per Zend un Fatal di compilazione «Cannot use "::class"
   on int».
+
+## Lotto 7 — cinque correzioni scelte dalla classificazione dei sotto-agenti (18/12, pin G130 `a66e8004522fb33e`)
+
+- **Metodo**: il 17/12 sera sei sotto-agenti in sola lettura hanno ricondotto 253 falliti (i 118 «solo testo» e 135 a
+  firma singola) a 174 radici con costo A/B/C, riproduzione minima e uscita dell'oracle (`s195-attrezzi/classi/
+  esito-1…6.md`). Il lotto prende cinque radici A in file distinti; ogni punto del sorgente è stato riletto prima
+  dell'edit (una sesta, l'oggetto come nome di proprietà dinamico, è stata RITIRATA dal lotto: il punto indicato,
+  `dyn_prop_name_value`, serve solo i legami per riferimento — le letture passano dalle op `PropGetDynamic` di
+  `vm/run.rs`; resta residuo (bu)).
+- **Correzioni** (difetti vecchi, un commit ciascuna):
+  1. `ReflectionFunctionAbstract`: `getShortName()`, `getNamespaceName()`, `inNamespace()` (prelude; il nome
+     sintetico di una closure è per intero il nome corto).
+  2. Guardia di ricorsione sul `#[\Deprecated]` di una costante: la lettura della costante DENTRO gli argomenti del
+     suo stesso attributo non riporta nulla (prima: avviso doppio per le costanti di classe, overflow dello stack
+     nativo e abort del processo per quelle globali). `vm/deprecated_attr.rs`, insieme thread-local rilasciato anche
+     sull'errore.
+  3. Scrittura su offset di stringa: NULL (non la stringa) su un offset negativo illegale; una chiave con prefisso
+     numerico («2a») avvisa «Illegal string offset "2a"» e usa il prefisso, come la lettura (`vm/arrays.rs`).
+  4. Fatal di compilazione delle proprietà con hook: «Hooked properties cannot be readonly» e «#[\NoDiscard] is not
+     supported for property hooks» (non se l'hook porta `#[\DelayedTargetValidation]`: quel caso è emerso come
+     pass→fail al primo giro dei cancelli veloci ed è stato corretto nel lotto). `lower/compile_checks.rs`.
+  5. `trigger_error(…, E_USER_ERROR)` non gestito è il fatal di Zend («Fatal error: msg in F on line N»): niente
+     `catch`, niente `finally`; prima era un `Error` catturabile (`vm/host.rs`).
+- **Cancelli**: ORM sul dev pulita; sonde G129→dev 0 morsi; corpus `total: 5305`, 3.590 → **3.605** pass (+15:
+  anon/gh13097_a, i quattro deprecated_constant_as_message/gh17711, nodiscard/unsupported_property_hook_set,
+  bug53432, bug64578, closure_067/068, tre fibers/fatal-error-*, gh10437, property_hooks/readonly), zero pass→fail
+  (secondo giro del corpus sull'albero corretto); batteria rc 0, 170 gruppi; sonde G129→G130 0 morsi (4.880 sonde,
+  191.483 → 191.582); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3,
+  Failures: 10», nessun nome nuovo. Denti `php-cli/tests/lot7_*.rs` (5 file), sonde `sonde/r158_lot7*.php`.
+- **Radici residue viste nel lotto**: (bu) oggetto senza `__toString` come nome di proprietà dinamico: Warning invece
+  di `Error` (op dinamiche di `vm/run.rs`); (bv) dopo un fatal i distruttori girano ancora («dtor» in coda) — vale
+  per ogni fatal, non solo E_USER_ERROR; (bw) un fatal con `error_reporting(0)` viene stampato lo stesso; (bx)
+  «Hooked properties cannot be readonly» per una `readonly class`.
