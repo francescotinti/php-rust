@@ -3181,3 +3181,21 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
   `sonde/r165_lot14*.php`. Vale l'avvertenza del lotto 11 sui commit singoli.
 - **Radici residue viste nel lotto**: (cw) `$b = &$a[];` e `array_merge_recursive` oltre `PHP_INT_MAX` restano
   silenziosi; (cx) `ReflectionClass('Closure')->isInstantiable()` e `newInstanceWithoutConstructor` non toccati.
+
+## Lotto 15 — due correzioni scollegate (18/12, pin G138 `9d902563eb9d54e0`)
+
+- **Correzioni** (difetti vecchi, file distinti, un commit ciascuna):
+  1. `new self` / `new parent` senza classe corrente (default di un parametro di funzione, corpo di funzione) o senza
+     genitore: non è più un rifiuto di compilazione («not yet ported»), è l'Error di Zend quando il `new` gira:
+     «Cannot access "self" when no class scope is active», «Cannot access "parent" when current class scope has no
+     parent» (`compile/expr.rs`).
+  2. `(0)(...)` / `(1.5)(...)` in un'espressione costante: «Illegal function name» (`lower/compile_checks.rs`).
+- **Cancelli** (un solo giro): matrice 6/6 uguale all'oracle; ORM sul dev pulita; sonde G137→dev 0 morsi; corpus
+  `total: 5305`, 3.671 → **3.673** pass (constexpr/new_self_parent, first_class_callable/constexpr/error_dynamic_005),
+  zero pass→fail; batteria rc 0; sonde G137→G138 0 morsi (4.972 sonde, 192.718 → 192.725); `fin85.sh` contro s192
+  rc 0 (51 cartelle 0 morsi, 32 BLOCK BITES 0); ORM «Errors: 3, Failures: 10», nessun nome nuovo. Denti
+  `php-cli/tests/lot15_*.rs` (2 file, 6 test), sonde `sonde/r166_lot15*.php`. I due commit toccano file distinti
+  ma, come sempre, non sono compilati da soli.
+- **Radici residue viste nel lotto**: (cy) `('strlen')(...)` e `("a"."b")(...)` in espressione costante sono
+  legali per Zend, qui danno ancora il Fatal «dynamic function name»; (cz) `eval('return new self;')` in cima non
+  stampa nulla (nota del sotto-agente, non sondata).
