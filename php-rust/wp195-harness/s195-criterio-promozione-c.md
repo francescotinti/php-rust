@@ -3345,3 +3345,45 @@ test saltati nel censimento di G140 per «Call to undefined function» (categori
   (fc) `token_get_all` e commento non chiuso; (fd) `(array)` di `ArrayObject`; (fe) fiber dentro una funzione di tick.
 - **Nota di processo**: `pinbuild.py` parte da `git stash create`, che non vede i file NON tracciati: i moduli nuovi
   vanno messi in indice (`git add` con pathspec costruito) PRIMA dei cancelli pesanti (primo giro: build rc 101).
+
+## Lotto 19 — builtin per riferimento chiamate per nome, `get_resources`, `get_extension_funcs` (19/12, pin G142 `1a710f564dae026c`)
+
+Generato con assistenza AI (Claude Fable 5.2). Sono le tre voci che il lotto 18 aveva lasciato fuori fra le «builtin
+mancanti» (nota del 19/12 sera): rientrano nel mandato dell'utente e sono state fatte subito dopo.
+
+- **Builtin per riferimento raggiunte per NOME (radice fb del lotto 18)**: `$f = 'sort'; $f($a)`, `$f = 'next'; $f($a)`,
+  `$m = 'preg_match'; $m($p, $s, $out)`, `next(...)`, `sscanf` per nome, `call_user_func_array` con riferimenti morivano
+  («Call to undefined function next()», «dynamic call to by-reference builtin sort() is out of slice») o perdevano il
+  valore d'uscita (`&$count` di `str_replace`). File nuovo `vm/dyn_ref_builtin.rs`, agganciato in `invoke_named` prima
+  delle strade per valore: il posto differito dell'argomento (`Zval::ArgPlace`) è legato come riferimento, come fa
+  SEND_VAR_EX contro l'arginfo; un valore dove serve un riferimento dà il Warning «must be passed by reference, value
+  given» e la chiamata prosegue su una copia (trampolino di `call_user_func`). Quattro famiglie: registro «ref-first»
+  (`sort`, `array_push`, …), host «ref-first» (`usort`, `array_walk`, `reset`, `end`, `next`, `prev`), host con parametri
+  d'uscita (`preg_match`, `exec`, `parse_str`, …), `sscanf` / `fscanf`. Variabili locali, globali, proprietà, elementi
+  annidati, `$this->p`; le tracce portano il frame della builtin.
+- **Stessa radice, trovata dal cancello sonde di prova (1 morso su `r11m_f01_builtin_named`)**: con argomenti
+  nominati (`call_user_func_array('usort', ['callback' => f, 'array' => &$a])`) la builtin riceveva i valori in ordine
+  d'array (era un BUG(port) annotato in `vm/named_call.rs`); `named_layout()` ora dispone anche un riferimento su un
+  parametro per riferimento quando la chiamata passa per il nome. Quella sonda ora coincide con l'oracle tranne una
+  riga già diversa (`max()` con nomi).
+- **`get_resources()`**: registro di maniglie deboli annotate dove nasce una risorsa (otto punti, in linea a saldo zero
+  nei file al tetto); STDIN/STDOUT/STDERR dalle costanti; una risorsa chiusa ancora tenuta è «Unknown»; tipo
+  sconosciuto = ValueError. **Divergenza nota**: il contesto di default di Zend (risorsa #4, nasce al primo stream
+  aperto senza contesto) non è elencato.
+- **`get_extension_funcs()`**: tabella generata da PHP 8.5.7 (`vm/extension_funcs.tsv`, 2.143 righe), tenuta dove la
+  funzione esiste da noi, nell'ordine di Zend; `false` per un'estensione senza funzioni qui; «zend» è il core.
+- **Cancelli sul pin G142**: batteria rc 0 (265 gruppi); sonde G141 → G142 **0 morsi** (5.078 sonde, uguali
+  all'oracle 194.806 → 195.233); `fin85` contro s192 rc 0 (0 morsi); gamba ORM «Errors: 3, Failures: 10», nessun nome
+  nuovo. Denti: 3 file `lot19_*.rs` (10 forme, 10 sonde `r170_lot19*`).
+- **Corpus Zend** (`total: 5305`): 3.777 → **3.781** pass (736 fail, 788 skip): `bug38808`, `bug68887`,
+  `builtin_functions_basic` (saltati) e `call_user_functions/call_user_func_009` (fallito) ora passano; **zero
+  pass→fail, zero skip→fail**. CI sulla punta del lotto 18 (`1c6b3b7d`): `corpus-FAIL` atteso (gli 8 skip→fail dichiarati).
+- **Residui dichiarati**: (ga) un letterale o il risultato di una chiamata su un parametro per riferimento
+  (`$f([3, 1])`, `$f(g())`) dà il Warning dove Zend lancia «could not be passed by reference» / emette il Notice «Only
+  variables should be passed by reference» — lo stesso rifiuto manca per le funzioni utente (BUG(port) in
+  `vm/calls.rs`); (gb) `array_push` con nome sconosciuto: testo giusto, manca il frame nella traccia.
+- **`debug_zval_dump` resta NON implementata** (7 test saltati): stampa `refcount(N)` e `interned` di Zend; i nostri
+  conteggi `Rc` non coincidono con quelli di Zend e una versione con numeri diversi trasformerebbe 7 skip in 7 fail
+  con uscita sbagliata (principio corretto-o-assente). Serve una decisione dell'utente: emulazione dei conteggi di
+  Zend (cura a sé) oppure lasciarla assente. Gli altri 14 saltati della categoria `builtin` sono nomi volutamente
+  indefiniti o con namespace (attendono un esito di compilazione), non builtin da creare.
