@@ -754,6 +754,11 @@ function preg_replace_callback_array($pattern, $subject, $limit = -1, &$count = 
     return $subject;
 }
 function is_countable($value) { return is_array($value) || $value instanceof Countable; }
+// S-195 lot 18: builtins the Zend corpus calls and we did not have.
+function get_resource_id($resource): int {
+    if (!str_starts_with(gettype($resource), 'resource')) { throw new TypeError('get_resource_id(): Argument #1 ($resource) must be of type resource, ' . get_debug_type($resource) . ' given'); }
+    return (int) $resource;
+}
 
 // ext/intl's Normalizer (subset): the FORM_* constants use ICU's values and
 // the static methods delegate to the normalizer_* builtins (idn.rs).
