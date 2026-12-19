@@ -1014,7 +1014,7 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
                     Ok(Zval::Null)
                 }
             },
-            None => Ok(Zval::Null),
+            None => if matches!(key.deref_clone(), Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) { Err(PhpError::TypeError(format!("Cannot access offset of type {} on array", key.deref_clone().type_name_for_error()))) } else { Ok(Zval::Null) },
         },
         Zval::Ref(rc) => read_dim_warn(&rc.borrow(), key, diags),
         // `$false[0]` & co.: PHP 7.4+ warns naming the value (false/null/…)
