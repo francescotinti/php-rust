@@ -5767,7 +5767,7 @@ impl<'m> super::Vm<'m> {
                     // `$obj->$m(args)`: the method name sits on top, the positional
                     // args beneath it, the receiver at the bottom (step 51).
                     let nameval = self.frames[top].stack.pop().expect("MethodCallDynamic name");
-                    let method = convert::to_zstr(&nameval, &mut self.diags).as_bytes().to_vec();
+                    let method = super::dyn_method_name(&nameval)?;
                     let args = self.pop_keys(top, *argc);
                     let recv = self.frames[top].stack.pop().expect("MethodCallDynamic receiver");
                     let this = recv.deref_clone();
@@ -5778,7 +5778,7 @@ impl<'m> super::Vm<'m> {
                     // Spread `$obj->$m(...$a)`: name on top, args array beneath it;
                     // string keys bind as named arguments (PHP 8.1).
                     let nameval = self.frames[top].stack.pop().expect("MethodCallDynamicArgs name");
-                    let method = convert::to_zstr(&nameval, &mut self.diags).as_bytes().to_vec();
+                    let method = super::dyn_method_name(&nameval)?;
                     let argsval = self.frames[top].stack.pop().expect("MethodCallDynamicArgs array");
                     let (args, named) = split_args_from_array_value(argsval);
                     let recv = self.frames[top].stack.pop().expect("MethodCallDynamicArgs receiver");
