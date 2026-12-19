@@ -1,0 +1,2 @@
+<?php
+$str = "x"; try { $str[0]->bar = "xyz"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $str[0]->bar[1] = "bang"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $str[0]->bar += 1; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { ++$str[0]->bar; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $str[0][1] = "q"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }

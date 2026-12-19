@@ -386,7 +386,7 @@ fn field_write_walk(
             if matches!(target, Zval::Str(_)) {
                 if !rest.is_empty() {
                     return Err(PhpError::Error(
-                        "Cannot use string offset as an array".to_string(),
+                        if matches!(rest.first(), Some(FieldStep::Prop(_) | FieldStep::PropDyn)) { "Cannot use string offset as an object" } else { "Cannot use string offset as an array" }.to_string(),
                     ));
                 }
                 return string_offset_write(target, &key, &value, diags).map(|_| WriteWalk::Done);
