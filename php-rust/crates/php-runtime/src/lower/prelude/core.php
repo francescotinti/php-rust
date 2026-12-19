@@ -759,6 +759,7 @@ function get_resource_id($resource): int {
     if (!str_starts_with(gettype($resource), 'resource')) { throw new TypeError('get_resource_id(): Argument #1 ($resource) must be of type resource, ' . get_debug_type($resource) . ' given'); }
     return (int) $resource;
 }
+function mb_parse_str(string $string, &$result) { parse_str($string, $result); return true; }
 
 // ext/intl's Normalizer (subset): the FORM_* constants use ICU's values and
 // the static methods delegate to the normalizer_* builtins (idn.rs).
