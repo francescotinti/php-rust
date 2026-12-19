@@ -3238,7 +3238,7 @@ impl<'m> super::Vm<'m> {
                 "property_exists() expects exactly 2 arguments".to_string(),
             ));
         };
-        let v = a0.deref_clone();
+        let v = a0.deref_clone(); if !matches!(v, Zval::Object(_) | Zval::Str(_) | Zval::Closure(_) | Zval::Generator(_)) { return Err(PhpError::TypeError(format!("property_exists(): Argument #1 ($object_or_class) must be of type object|string, {} given", v.value_name_for_error()))); }
         let Some(cid) = self.class_id_from_value_autoload(&v)? else {
             return Ok(Zval::Bool(false));
         };
