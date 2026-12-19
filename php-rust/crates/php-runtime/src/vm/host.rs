@@ -1076,6 +1076,7 @@ impl<'m> super::Vm<'m> {
                 n.extend_from_slice(&key_bytes);
                 n
             };
+            let extr_type = if key_bytes == b"this" { match extr_type { EXTR_OVERWRITE => return Err(PhpError::Error("Cannot re-assign $this".to_string())), EXTR_PREFIX_SAME | EXTR_PREFIX_ALL | EXTR_PREFIX_INVALID => EXTR_PREFIX_ALL, _ => -1 } } else { extr_type }; // Zend: `this` always counts as taken
             let target: Option<Vec<u8>> = match extr_type {
                 EXTR_OVERWRITE => key_is_valid.then(|| key_bytes.clone()),
                 EXTR_SKIP => (key_is_valid && !exists).then(|| key_bytes.clone()),
