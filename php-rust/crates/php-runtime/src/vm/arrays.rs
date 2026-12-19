@@ -1064,13 +1064,7 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
                     )))
                 }
                 Zval::Long(l) => *l,
-                Zval::Resource(r) => {
-                    let id = r.borrow().id;
-                    diags.push(Diag::Warning(format!(
-                        "Resource ID#{id} used as offset, casting to integer ({id})"
-                    )));
-                    id as i64
-                }
+                Zval::Resource(_) => return Err(PhpError::TypeError("Cannot access offset of type resource on string".to_string())),
                 _ => {
                     diags.push(Diag::Warning("String offset cast occurred".to_string()));
                     convert::to_long_cast(&kd, &mut Diags::new())
