@@ -145,6 +145,7 @@ impl<'m> Vm<'m> {
                         // The handler threw: the generator is over, like one whose body threw (the arm below).
                         let mut gs = gs_rc.borrow_mut();
                         gs.status = GenStatus::Done;
+                        gs.ret = Zval::Undef;
                         let (k, v) = (std::mem::replace(&mut gs.cur_key, Zval::Null), std::mem::replace(&mut gs.cur_val, Zval::Null));
                         drop(gs);
                         self.gc_note(&k);
@@ -179,7 +180,7 @@ impl<'m> Vm<'m> {
                 // delivered while the generator still runs (S-195 p.65).
                 let r = if self.diags_pending() && !self.in_error_handler { let line = self.frames.len().checked_sub(1).map_or(0, |t| self.cur_line(t)); self.flush_diags(line) } else { Ok(()) };
                 let mut gs = gs_rc.borrow_mut();
-                gs.ret = v;
+                gs.ret = if matches!(v, Zval::Undef) { Zval::Null } else { v }; // (Undef is the mark of a generator that ended without returning)
                 let old = (std::mem::replace(&mut gs.cur_key, Zval::Null), std::mem::replace(&mut gs.cur_val, Zval::Null));
                 gs.status = GenStatus::Done;
                 drop(gs);
@@ -203,10 +204,13 @@ impl<'m> Vm<'m> {
                 // the baseline; drop it (noting what it held) and surface the
                 // exception at the resumer.
                 let dead = self.frames.pop().expect("dead generator frame");
+                // Zend's `return $undefined` has its NULL in place when the error handler throws: that generator did return.
+                let at_ret = dead.ip == dead.func.ops.len() + 1; // (the mark `gen_ret_diags` leaves when the handler throws at the Ret op)
                 self.kill_unwound(dead);
                 let (k, v) = {
                     let mut gs = gs_rc.borrow_mut();
                     gs.status = GenStatus::Done;
+                    gs.ret = if at_ret { Zval::Null } else { Zval::Undef }; // Undef: over without a return, getReturn() and `yield from` refuse it
                     (
                         std::mem::replace(&mut gs.cur_key, Zval::Null),
                         std::mem::replace(&mut gs.cur_val, Zval::Null),
@@ -327,7 +331,7 @@ impl<'m> Vm<'m> {
                 // body that returns before any yield exposes its value); before the
                 // body has returned, it is an error (GEN-2).
                 self.ensure_started(&gs_rc)?;
-                if !matches!(gs_rc.borrow().status, GenStatus::Done) {
+                if !matches!(gs_rc.borrow().status, GenStatus::Done) || matches!(gs_rc.borrow().ret, Zval::Undef) {
                     return Err(self
                         .gen_exception("Cannot get return value of a generator that hasn't returned"));
                 }

@@ -4429,7 +4429,7 @@ impl<'m> super::Vm<'m> {
                                 // opaque (PHP: only a DIRECT generator delegate
                                 // propagates getReturn()).
                                 YieldFromState::Gen { opaque: true, .. } => Zval::Null,
-                                YieldFromState::Gen { rc, .. } => rc.borrow().ret.clone(),
+                                YieldFromState::Gen { rc, .. } => { let r = rc.borrow().ret.clone(); if matches!(r, Zval::Undef) { return Err(PhpError::Error("Generator passed to yield from was aborted without proper return and is unable to continue".to_string())); } r }
                             };
                             self.frames[top].stack.push(value);
                         }
