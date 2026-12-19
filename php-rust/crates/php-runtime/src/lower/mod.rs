@@ -257,7 +257,7 @@ fn lower_source_impl(
         return Err(LowerError::Parse(msg));
     }
     if matches!(defer, DeferPolicy::All) { compile_warns::collect(program, &file, name); } // first: what a Fatal leaves behind is printed before it (vm::compile_fatal_outcome)
-    if let (DeferPolicy::All, Some((message, off))) = (&defer, compile_checks::check(program)) { return Err(LowerError::Fatal { message, line: file.line_number(off) + 1 }); } let mut low = Lowerer::new(&file, name);
+    if let (DeferPolicy::All, Some((message, off))) = (&defer, compile_checks::check(program)) { return Err(LowerError::Fatal { message, line: file.line_number(off) + 1 }); } let mut low = Lowerer::new(&file, name); php85::ticks::set(0);
     low.defer = match defer {
         DeferPolicy::All => DeferConf::All,
         DeferPolicy::No => DeferConf::No,
@@ -273,7 +273,7 @@ fn lower_source_impl(
                     if let Expression::Literal(Literal::Integer(i)) = item.value {
                         low.strict = i.value == Some(1);
                     }
-                }
+                } else if item.name.value.eq_ignore_ascii_case(b"ticks") && matches!(&node.body, mago_syntax::ast::DeclareBody::Statement(Statement::Noop(_))) { if let Expression::Literal(Literal::Integer(i)) = item.value { php85::ticks::set(i.value.unwrap_or(0) as u32); } } // (S-195 lot 18: hoisted bodies tick too)
             }
         }
     }
@@ -1594,7 +1594,7 @@ impl<'f> Lowerer<'f> {
         let mut snippet = b"<?php ".to_vec();
         if self.strict {
             snippet.extend_from_slice(b"declare(strict_types=1); ");
-        }
+        } if php85::ticks::get() > 0 { snippet.extend_from_slice(format!("declare(ticks={}); ", php85::ticks::get()).as_bytes()); }
         if !self.cur_namespace.is_empty() {
             snippet.extend_from_slice(b"namespace ");
             snippet.extend_from_slice(&self.cur_namespace);

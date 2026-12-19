@@ -18,7 +18,21 @@ impl<'f> Lowerer<'f> {
         let mut out = Vec::with_capacity(stmts.len());
         for s in stmts {
             if let Some(st) = self.lower_stmt(s)? {
-                out.push(st);
+                // (under ticks a bare `$x;` leaves no opcode: its tick folds into the one before, if any)
+                let bare = matches!(s, Statement::Expression(es) if matches!(es.expression, Expression::Variable(Variable::Direct(_))));
+                if super::php85::ticks::get() == 0 { out.push(st) } else if !bare { super::php85::ticks::split_echo(st, &mut out) }
+            }
+            // declare(ticks): a tick after every statement but blocks and labels (S-195 lot 18).
+            if super::php85::ticks::get() > 0
+                && self.unit_file().as_ref() != &b"prelude"[..] // the prelude is seeded while a unit is being lowered
+                && !matches!(s, Statement::OpeningTag(_) | Statement::ClosingTag(_) | Statement::Block(_) | Statement::Noop(_) | Statement::Label(_))
+                // declarations and imports leave no opcode: their tick always folds into the one before
+                && !matches!(s, Statement::Function(_) | Statement::Class(_) | Statement::Interface(_) | Statement::Trait(_) | Statement::Enum(_) | Statement::Use(_) | Statement::Namespace(_))
+                // a deferred declaration is re-lowered from a snippet that repeats the directive: not a statement of the file
+                && !(matches!(s, Statement::Declare(_)) && matches!(self.defer, DeferConf::No))
+                && !out.last().is_some_and(super::php85::ticks::ends_in_tick)
+            {
+                out.push(super::php85::ticks::stmt(self.line_of(s.span())));
             }
         }
         Ok(out)
@@ -216,17 +230,28 @@ impl<'f> Lowerer<'f> {
             Statement::Declare(node) => {
                 // Pick up `strict_types=N`; other directives (ticks/encoding) have
                 // no observable effect in this runtime (D-16.1).
+                let ticks_before = super::php85::ticks::get();
                 for item in node.items.iter() {
                     if item.name.value.eq_ignore_ascii_case(b"strict_types") {
                         if let Expression::Literal(Literal::Integer(i)) = item.value {
                             self.strict = i.value == Some(1);
+                        }
+                    } else if item.name.value.eq_ignore_ascii_case(b"ticks") {
+                        if let Expression::Literal(Literal::Integer(i)) = item.value {
+                            super::php85::ticks::set(i.value.unwrap_or(0) as u32);
                         }
                     }
                 }
                 // `declare(...);` carries the following statement as its body (for
                 // `strict_types` that is the `;` → a no-op); lower it through.
                 match &node.body {
-                    DeclareBody::Statement(s) => return self.lower_stmt(s),
+                    DeclareBody::Statement(s) => {
+                        let r = self.lower_stmt(s);
+                        if matches!(s, Statement::Block(_)) {
+                            super::php85::ticks::set(ticks_before); // the block form scopes the directive
+                        }
+                        return r;
+                    }
                     DeclareBody::ColonDelimited(_) => {
                         return Err(LowerError::Unsupported {
                             what: "declare block body",

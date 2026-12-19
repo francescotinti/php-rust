@@ -761,6 +761,19 @@ function get_resource_id($resource): int {
     return (int) $resource;
 }
 function mb_parse_str(string $string, &$result) { parse_str($string, $result); return true; }
+// declare(ticks): the tick itself, and the store behind register_tick_function() / unregister_tick_function().
+function __tick(int $n, $reg = null, $args = null, $unreg = null) {
+    static $fns = [], $count = 0;
+    if ($reg !== null) { $fns[] = [$reg, $args, false]; return; }
+    if ($unreg !== null) { foreach ($fns as $i => $f) { if ($f[0] == $unreg) { unset($fns[$i]); } } return; }
+    if (++$count < $n) { return; }
+    $count = 0;
+    foreach (array_keys($fns) as $i) {
+        if (!isset($fns[$i]) || $fns[$i][2]) { continue; }
+        $fns[$i][2] = true;
+        try { ($fns[$i][0])(...$fns[$i][1]); } finally { if (isset($fns[$i])) { $fns[$i][2] = false; } }
+    }
+}
 // zend_highlight(): one colour per token class, a span only when the colour changes.
 function highlight_string(string $string, bool $return = false): string|bool {
     $c = ['html' => '#000000', 'comment' => '#FF8000', 'default' => '#0000BB', 'string' => '#DD0000', 'keyword' => '#007700'];

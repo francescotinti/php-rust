@@ -71,4 +71,26 @@ impl<'m> Vm<'m> {
         }
         Ok(Zval::Array(Rc::new(out)))
     }
+
+    /// `register_tick_function($callback, ...$args)` / `unregister_tick_function($callback)`: the list lives in
+    /// the prelude's `__tick` (which the lowering calls after every statement under `declare(ticks)`).
+    pub(in crate::vm) fn ho_tick_function(&mut self, register: bool, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let mut it = args.into_iter().map(|a| a.deref_clone());
+        let Some(cb) = it.next() else {
+            let f = if register { "register_tick_function() expects at least 1 argument" } else { "unregister_tick_function() expects exactly 1 argument" };
+            return Err(PhpError::ArgumentCountError(format!("{f}, 0 given")));
+        };
+        let tick = Zval::Str(PhpStr::new(b"__tick".to_vec()));
+        if register {
+            let mut extra = PhpArray::new();
+            for (i, a) in it.enumerate() {
+                extra.insert(Key::Int(i as i64), a);
+            }
+            self.call_callable(tick, vec![Zval::Long(0), cb, Zval::Array(Rc::new(extra))])?;
+            Ok(Zval::Bool(true))
+        } else {
+            self.call_callable(tick, vec![Zval::Long(0), Zval::Null, Zval::Null, cb])?;
+            Ok(Zval::Null)
+        }
+    }
 }
