@@ -734,6 +734,7 @@ pub fn ord(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             PhpError::ArgumentCountError("ord() expects exactly 1 argument, 0 given".to_string())
         })?,
     );
+    if s.as_bytes().is_empty() { ctx.diags.push(php_types::Diag::Deprecated("ord(): Providing an empty string is deprecated".to_string())); }
     Ok(Zval::Long(s.as_bytes().first().copied().unwrap_or(0) as i64))
 }
 
