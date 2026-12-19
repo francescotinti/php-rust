@@ -7127,7 +7127,7 @@ impl<'m> super::Vm<'m> {
                     .collect();
                 for key in keys {
                     let display = php_types::prop_display_name(&key).to_vec();
-                    let key_z = Zval::Str(PhpStr::new(display.clone()));
+                    let key_z = { let b = o.borrow(); let (d, vis) = php_types::unmangle_prop_key(&key, &b.info); Zval::Str(PhpStr::new(match vis { php_types::PropVis::Protected => php_types::mangle_prop_key(b"*", d), php_types::PropVis::Private(c) => php_types::mangle_prop_key(c.as_bytes(), d), _ => key.to_vec() })) }; // (the mangled key, as Zend's property table has it)
                     if by_ref {
                         let cell = prop_ref_cell(&o, &key);
                         if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &display) {
