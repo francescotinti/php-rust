@@ -18705,9 +18705,10 @@ fn match_case_repr(v: &Zval) -> String {
         Zval::Double(d) => {
             let s = String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned(); if s.bytes().all(|b| b.is_ascii_digit() || b == b'-') { s + ".0" } else { s } // zero_frac
         }
-        Zval::Str(s) => format!("'{}{}'", String::from_utf8_lossy(&s.as_bytes()[..s.as_bytes().len().min(15)]), if s.as_bytes().len() > 15 { "..." } else { "" }),
+        Zval::Str(s) => bt_quoted(s.as_bytes()),
         Zval::Array(_) => "of type array".to_string(),
         Zval::Closure(_) => "of type Closure".to_string(),
+        Zval::Object(_) if enum_case_text(v).is_some() => enum_case_text(v).unwrap_or_default(),
         Zval::Object(o) => format!(
             "of type {}",
             String::from_utf8_lossy(o.borrow().class_name.as_bytes())
