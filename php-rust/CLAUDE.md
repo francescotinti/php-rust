@@ -213,7 +213,18 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   (il commit è comunque riuscito: verificare con `git rev-parse HEAD origin/<branch>`).
 - Lo stesso errore con prefisso `remote:` viene dal repo della CI (`phpr-ci/repo.git`): il push è riuscito lo stesso, lo prova
   uno `START <sha>` nuovo nel feed.
-- `fin85.sh` dura 45–60 minuti e la prima cartella scrive tardi: un `.out` fermo per 15 minuti non è un blocco.
+- `fin85.sh` (con `--jobs`/`--cache`): ~5 min a cache piena, ~32 al primo giro dopo un riavvio (la cache sta in `/private/tmp`;
+  s192 si blocca davvero su 17 sonde di `sonde/`, 30 s l'una). Attesi 17 `TIMEOUT previous` contro s192, zero contro i pin G1NN.
+- Uccidere un cancello sonde lascia orfani i binari figli (girano a vuoto): `pkill -f "^/private/tmp/phpr-s195"`. Timeout presi
+  sotto carico: `grep -rl '^\["\[timeout\]"\]$' /private/tmp/phpr-sonde-cache | xargs rm -f`, poi rilanciare a macchina ferma.
+- Lotti (decisione 17/12): più correzioni SCOLLEGATE per pin, cancelli veloci nel lotto (`lot-fast.sh`), pesanti una volta
+  (`lot-heavy.sh`); alla chiusura UN commit per correzione ritagliato a posteriori (solo la punta è compilata e provata: dirlo
+  nel messaggio). Costo fisso ~2 h a lotto ⇒ lotti grandi, ordinati per classe di rischio (testo → errore nuovo → forma compilata).
+- Prima di un lotto: per ogni test coperto, `diff` dell'uscita INTERA oracle↔pin (sezione `--FILE--` in un file, solo stdout,
+  `diff -a`): il runner registra solo la prima divergenza e una seconda radice nascosta toglie il test dalla resa.
+- Sotto-agenti di classificazione (sola lettura, esiti in `s195-attrezzi/classi/`): blocchi da ~40 test ordinati per percorso,
+  obbligo di citare 1–3 righe del punto di sorgente o scrivere «site not found». La citazione si verifica a macchina (cercarla
+  nel file); le righe indicate sono spostate di +1.
 - Mai leggere il corpus file per file da uno script (999 `.phpt` dal volume esterno = 17 minuti): un solo
   `grep -l -r … --include=*.phpt` sulla cartella dei test.
 - L'hook blocca anche `grep` sul C di php-8.5.7 via Bash (solo Vexp); i `.phpt` restano leggibili. Morde pure
