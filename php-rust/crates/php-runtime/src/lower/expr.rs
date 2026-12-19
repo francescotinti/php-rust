@@ -104,7 +104,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
 
-            Expression::UnaryPrefix(u) => self.lower_unary_prefix(&u.operator, u.operand, line)?,
+            Expression::UnaryPrefix(u) => match low_prec::over_instanceof(u) { Some(b) => { let inner = self.lower_unary_prefix(&u.operator, b.lhs, line)?; ExprKind::InstanceOf { expr: Box::new(Expr { line, kind: inner }), class: self.class_ref_of(b.rhs, line)? } } None => self.lower_unary_prefix(&u.operator, u.operand, line)? },
             Expression::UnaryPostfix(u) => match u.operator {
                 UnaryPostfixOperator::PostIncrement(_) => self.lower_incdec(u.operand, true, false, line)?,
                 UnaryPostfixOperator::PostDecrement(_) => self.lower_incdec(u.operand, false, false, line)?,

@@ -4,8 +4,16 @@
 //! re-associate: the low binary found as the unparenthesized operand of a trailing `print` / `yield` is CUT — the
 //! construct keeps only its left side, and the binary is rebuilt around the whole expression.
 
-use mago_syntax::ast::{Binary, BinaryOperator, Construct, Expression, Yield};
+use mago_syntax::ast::{Binary, BinaryOperator, Construct, Expression, UnaryPrefix, UnaryPrefixOperator, Yield};
 use std::cell::RefCell;
+
+/// S-195 lot 16 — a cast, unary `-`, `+` and `~` bind tighter than `instanceof` (Zend grammar), but the parser hands
+/// `(int)$a instanceof B` over as `(int)($a instanceof B)`: the instanceof to rebuild AROUND the unary, if any.
+pub(super) fn over_instanceof<'a>(u: &'a UnaryPrefix<'a>) -> Option<&'a Binary<'a>> {
+    use UnaryPrefixOperator as P;
+    if matches!(u.operator, P::Not(_) | P::ErrorControl(_) | P::PreIncrement(_) | P::PreDecrement(_)) { return None; }
+    match u.operand { Expression::Binary(b) if matches!(b.operator, BinaryOperator::Instanceof(_)) => Some(b), _ => None }
+}
 
 thread_local! {
     /// The low binaries being cut, innermost last (addresses of `Binary` nodes of the arena).
