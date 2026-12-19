@@ -1,0 +1,2 @@
+<?php
+$f = sys_get_temp_dir() . "/phpr_l18_" . getmypid() . ".tmp"; register_shutdown_function(function () use ($f) { @unlink($f); }); file_put_contents($f, "[sec]\na = 1\nb[] = x\n"); var_dump(parse_ini_file($f, true, INI_SCANNER_TYPED), parse_ini_file($f)); try { parse_ini_file(""); } catch (ValueError $e) { echo $e->getMessage(), "\n"; } var_dump(@parse_ini_file($f . ".none"), @parse_ini_file($f, false, 7));
