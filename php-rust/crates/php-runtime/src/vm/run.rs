@@ -4552,10 +4552,10 @@ impl<'m> super::Vm<'m> {
                             // A clone keeps the source's readonly props
                             // initialised; the clone-write grants come below
                             // (if `__clone` runs) and typed-unset starts clean.
-                            rare: match b.readonly_init_slice() {
-                                [] => None,
-                                ro => Some(Box::new(php_types::ObjRare {
-                                    readonly_init: ro.to_vec(),
+                            rare: match (b.readonly_init_slice(), b.rare.as_deref().map_or(&[][..], |r| &r.typed_unset[..])) {
+                                ([], []) => None,
+                                (ro, tu) => Some(Box::new(php_types::ObjRare {
+                                    readonly_init: ro.to_vec(), typed_unset: tu.to_vec(), // an unset typed property stays unset in the clone
                                     ..Default::default()
                                 })),
                             },

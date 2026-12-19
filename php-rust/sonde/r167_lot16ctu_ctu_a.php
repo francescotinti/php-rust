@@ -1,0 +1,2 @@
+<?php
+class Test { public int $foo; public $u; public readonly int $r; function __construct(){ $this->r = 1; } public function __set($n,$v){ echo "__set $n "; } public function __get($n){ echo "__get $n "; return 1; } } $t = new Test; unset($t->foo); unset($t->u); $c = clone $t; $c->foo = 42; $c->u = 1; $c->foo; $c->u; var_dump($c); $t2 = new Test; $c2 = clone $t2; try { $c2->foo; } catch (Error $e) { echo $e->getMessage(), " "; } $c2->foo = 5; var_dump($c2); try { $c2->r = 9; } catch (Error $e) { echo $e->getMessage(), " "; }
