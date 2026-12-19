@@ -55,6 +55,7 @@ impl<'m> Vm<'m> {
         let func = self.frames[self.frames.len() - 1].func;
         match func.ret_hint.as_ref() {
             Some(h) => self.return_type_error(func, h, "none"),
+            None if matches!(&func.ret_reflect_type, Some(crate::hir::ReflectType::Single(t, _)) if &t.name[..] == b"never") => { let name = self.qualified_callee_name(func); PhpError::TypeError(format!("{name}(): never-returning {} must not implicitly return", if name.contains("::") { "method" } else { "function" })) }
             None => PhpError::TypeError("Return value must be of a declared type, none returned".to_string()),
         }
     }
