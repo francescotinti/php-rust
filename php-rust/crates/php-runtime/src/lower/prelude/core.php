@@ -755,6 +755,7 @@ function preg_replace_callback_array($pattern, $subject, $limit = -1, &$count = 
 }
 function is_countable($value) { return is_array($value) || $value instanceof Countable; }
 // S-195 lot 18: builtins the Zend corpus calls and we did not have.
+function get_mangled_object_vars(object $object): array { return (array) $object; }
 function get_resource_id($resource): int {
     if (!str_starts_with(gettype($resource), 'resource')) { throw new TypeError('get_resource_id(): Argument #1 ($resource) must be of type resource, ' . get_debug_type($resource) . ' given'); }
     return (int) $resource;
