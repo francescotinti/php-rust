@@ -1,0 +1,2 @@
+<?php
+class R { public function __construct(public readonly int $a, public int $c = 3) {} function in(){ try { foreach ($this as $k => &$v) { echo "$k\n"; } } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } } } $r = new R(1); try { foreach ($r as $k => &$v) { echo "$k\n"; } } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } unset($v); $r->in(); class U { public readonly int $u; public int $z = 1; } $u = new U; foreach ($u as $k => &$v) { echo "$k\n"; $v = 5; } unset($v); var_dump($u->z);

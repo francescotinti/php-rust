@@ -3563,7 +3563,7 @@ impl<'m> super::Vm<'m> {
                                             let cell = prop_ref_cell(&o, &k);
                                             // A typed property's cell keeps
                                             // enforcing its type through `$v`.
-                                            let cid = o.borrow().class_id as usize;
+                                            let cid = o.borrow().class_id as usize; if let Some(pi) = prop_info(&self.classes, cid, &display).filter(|pi| pi.readonly) { return Err(PhpError::Error(format!("Cannot acquire reference to readonly property {}::${}", String::from_utf8_lossy(&self.classes[pi.declaring_class].name), String::from_utf8_lossy(&display)))); }
                                             if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &display) {
                                                 self.register_typed_ref(&cell, &o, decl, &display, hint);
                                             }
