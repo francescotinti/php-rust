@@ -181,9 +181,14 @@ pub(crate) fn dump(
                     match key {
                         Key::Int(i) => out.extend_from_slice(format!("[{i}]=>\n").as_bytes()),
                         Key::Str(s) => {
+                            // A mangled key names its visibility, as a declared property does (S-195 lot 17).
                             out.extend_from_slice(b"[\"");
-                            out.extend_from_slice(s.as_bytes());
-                            out.extend_from_slice(b"\"]=>\n");
+                            match mangled_parts(s.as_bytes()) {
+                                Some((b"*", n)) => { out.extend_from_slice(n); out.extend_from_slice(b"\":protected"); }
+                                Some((c, n)) => { out.extend_from_slice(n); out.extend_from_slice(b"\":\""); out.extend_from_slice(c); out.extend_from_slice(b"\":private"); }
+                                None => { out.extend_from_slice(s.as_bytes()); out.push(b'"'); }
+                            }
+                            out.extend_from_slice(b"]=>\n");
                         }
                     }
                     spaces(out, indent + 2);
@@ -751,7 +756,11 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
                 out.push(b'[');
                 match k {
                     Key::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
-                    Key::Str(s) => out.extend_from_slice(s.as_bytes()),
+                    Key::Str(s) => match mangled_parts(s.as_bytes()) {
+                        Some((b"*", n)) => { out.extend_from_slice(n); out.extend_from_slice(b":protected"); }
+                        Some((c, n)) => { out.extend_from_slice(n); out.push(b':'); out.extend_from_slice(c); out.extend_from_slice(b":private"); }
+                        None => out.extend_from_slice(s.as_bytes()),
+                    },
                 }
                 out.extend_from_slice(b"] => ");
                 print_r_into(out, &val, indent + 8, ctx, seen);
@@ -1643,4 +1652,11 @@ pub(crate) fn setlocale(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
         }
     }
     Ok(Zval::str_from("C"))
+}
+
+/// The class part and the name of a mangled property key (`\0*\0name`, `\0Class\0name`).
+fn mangled_parts(key: &[u8]) -> Option<(&[u8], &[u8])> {
+    let rest = key.strip_prefix(b"\0")?;
+    let p = rest.iter().position(|c| *c == 0)?;
+    Some((&rest[..p], &rest[p + 1..]))
 }
