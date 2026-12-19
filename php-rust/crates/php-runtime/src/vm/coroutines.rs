@@ -426,6 +426,7 @@ impl<'m> Vm<'m> {
                 }
                 if let Some(st) = self.fibers.get_mut(&id) {
                     st.status = FiberStatus::Terminated;
+                    st.ret = Zval::Undef; // threw: getReturn() refuses
                 }
                 Err(e)
             }
@@ -685,6 +686,7 @@ impl<'m> Vm<'m> {
             b"start" => self.fiber_start(obj, args),
             b"resume" => self.fiber_resume(obj, args, false),
             b"getreturn" => match self.fiber_status(id) {
+                Some(FiberStatus::Terminated) if self.fibers.get(&id).is_some_and(|st| matches!(st.ret, Zval::Undef)) => Err(self.fiber_error("Cannot get fiber return value: The fiber threw an exception")),
                 Some(FiberStatus::Terminated) => Ok(self.fibers.get(&id).map_or(Zval::Null, |st| st.ret.clone())),
                 None => Err(self.fiber_error("Cannot get fiber return value: The fiber has not been started")),
                 Some(_) => Err(self.fiber_error("Cannot get fiber return value: The fiber has not returned")),

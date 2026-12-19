@@ -1,0 +1,2 @@
+<?php
+$f = new Fiber(function(){ throw new Exception("boom"); }); try { $f->start(); } catch (Exception $e) { echo "caught "; } try { var_dump($f->getReturn()); } catch (Error $e) { echo get_class($e),": ",$e->getMessage()," "; } $f2 = new Fiber(function(){ Fiber::suspend(1); return 5; }); try { var_dump($f2->getReturn()); } catch (Error $e) { echo get_class($e),": ",$e->getMessage()," "; } $f2->start(); try { var_dump($f2->getReturn()); } catch (Error $e) { echo get_class($e),": ",$e->getMessage()," "; } $f2->resume(); var_dump($f2->getReturn(), $f->isTerminated());
