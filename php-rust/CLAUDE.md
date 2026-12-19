@@ -131,7 +131,7 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   (cambia il messaggio del commit e la priorità, non la cura).
 - File al cap LOC: spostare un ciclo intero in un file nuovo libera righe (S-195 cura 91: −8 in `vm/mod.rs`),
   invece di comprimere commenti a ogni aggancio.
-- Cancello sonde di PROVA prima dei denti: `python3 scripts/sonde-gate.py <pin precedente> <binario dev> sonde` (~10 min,
+- Cancello sonde di PROVA prima dei denti: `python3 scripts/sonde-gate.py --jobs 6 --cache /private/tmp/phpr-sonde-cache <pin precedente> <binario dev> sonde` (~1–3 min; senza opzioni ~13, stesso verdetto; MAI con cargo altrui in corso: i timeout sotto carico finiscono in cache,
   riga finale `bites N`); solo a 0 morsi si scrivono denti, batteria, pin e corpus. Una cura che RITIRA un rifiuto
   prudente si prova sempre così (S-195 cura 113: 98 morsi al primo tentativo).
 - Corpus valido solo se la testa dice `total: 5305`: un totale diverso (percorso sbagliato, variabile sovrascritta)
