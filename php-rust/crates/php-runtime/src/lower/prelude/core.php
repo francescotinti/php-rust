@@ -761,6 +761,40 @@ function get_resource_id($resource): int {
     return (int) $resource;
 }
 function mb_parse_str(string $string, &$result) { parse_str($string, $result); return true; }
+// zend_highlight(): one colour per token class, a span only when the colour changes.
+function highlight_string(string $string, bool $return = false): string|bool {
+    $c = ['html' => '#000000', 'comment' => '#FF8000', 'default' => '#0000BB', 'string' => '#DD0000', 'keyword' => '#007700'];
+    foreach ($c as $k => $d) { $v = ini_get('highlight.' . $k); if ($v !== false && $v !== '') { $c[$k] = $v; } }
+    $esc = ['<' => '&lt;', '>' => '&gt;', '&' => '&amp;', "\t" => '    '];
+    $last = 'html';
+    $out = '<pre><code style="color: ' . $c['html'] . '">';
+    foreach (token_get_all($string) as $t) {
+        if (is_array($t)) { $id = $t[0]; $text = $t[1]; } else { $id = -1; $text = $t; }
+        switch ($id) {
+            case T_INLINE_HTML: $next = 'html'; break;
+            case T_COMMENT: case T_DOC_COMMENT: $next = 'comment'; break;
+            case T_OPEN_TAG: case T_OPEN_TAG_WITH_ECHO: case T_CLOSE_TAG: case T_LINE: case T_FILE: case T_DIR:
+            case T_TRAIT_C: case T_METHOD_C: case T_FUNC_C: case T_PROPERTY_C: case T_NS_C: case T_CLASS_C:
+            case T_LNUMBER: case T_DNUMBER: case T_STRING: case T_NAME_FULLY_QUALIFIED: case T_NAME_RELATIVE:
+            case T_NAME_QUALIFIED: case T_VARIABLE: case T_STRING_VARNAME: case T_NUM_STRING:
+                $next = 'default'; break;
+            case T_ENCAPSED_AND_WHITESPACE: case T_CONSTANT_ENCAPSED_STRING: $next = 'string'; break;
+            case T_WHITESPACE: $out .= strtr($text, $esc); continue 2;
+            default: $next = $text === '"' ? 'string' : 'keyword';
+        }
+        if ($last !== $next) {
+            if ($last !== 'html') { $out .= '</span>'; }
+            $last = $next;
+            if ($last !== 'html') { $out .= '<span style="color: ' . $c[$last] . '">'; }
+        }
+        $out .= strtr($text, $esc);
+    }
+    if ($last !== 'html') { $out .= '</span>'; }
+    $out .= '</code></pre>';
+    if ($return) { return $out; }
+    echo $out;
+    return true;
+}
 
 // ext/intl's Normalizer (subset): the FORM_* constants use ICU's values and
 // the static methods delegate to the normalizer_* builtins (idn.rs).
