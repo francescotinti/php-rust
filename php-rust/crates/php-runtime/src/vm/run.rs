@@ -5382,6 +5382,7 @@ impl<'m> super::Vm<'m> {
                                 self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
                                 continue;
                             }
+                            if self.virtual_hooked_for(cur, cid, &name, false) { return Err(PhpError::Error(format!("Property {}::${} is write-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name)))); }
                         }
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Isset, b"__isset")
@@ -5420,6 +5421,7 @@ impl<'m> super::Vm<'m> {
                                 self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
                                 continue;
                             }
+                            if self.virtual_hooked_for(cur, cid, &name, false) { return Err(PhpError::Error(format!("Property {}::${} is write-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name)))); }
                         }
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Isset, b"__isset")
@@ -5509,6 +5511,7 @@ impl<'m> super::Vm<'m> {
                                 self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
                                 continue;
                             }
+                            if self.virtual_hooked_for(cur, cid, &name, false) { return Err(PhpError::Error(format!("Property {}::${} is write-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name)))); }
                         }
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Isset, b"__isset")
