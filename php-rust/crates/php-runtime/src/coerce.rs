@@ -144,7 +144,7 @@ fn coerce_to_string(value: Zval, diags: &mut Diags) -> Option<Zval> {
     match value {
         Zval::Str(_) => Some(value),
         Zval::Long(_) | Zval::Double(_) | Zval::Bool(_) => {
-            Some(Zval::Str(convert::to_zstr(&value, diags)))
+            Some(Zval::Str(convert::to_zstr_cast(&value, diags))) // the cast flavour: NAN warns
         }
         _ => None,
     }
