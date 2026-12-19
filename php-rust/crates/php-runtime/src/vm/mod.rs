@@ -12024,9 +12024,9 @@ impl<'m> Vm<'m> {
                 self.enter_callee(frame)?;
             }
             None => {
-                // In object context (a `$this` in the hierarchy) a missing /
-                // inaccessible static target routes to `__call` on `$this`;
-                // otherwise to `__callStatic` on the class.
+                // In object context (a `$this` in the hierarchy) a missing / inaccessible static target routes to
+                // `__call` on `$this`; otherwise to `__callStatic` on the class. A literal `C::__construct()` without one: Zend's own refusal.
+                if ic.is_some() && method.eq_ignore_ascii_case(b"__construct") && resolve_method_runtime(&self.classes, start, b"__construct").is_none() { return Err(PhpError::Error("Cannot call constructor".to_string())); }
                 let via_call = this
                     .as_ref()
                     .and_then(|t| object_class_id(t).map(|oc| (t.clone(), oc)))

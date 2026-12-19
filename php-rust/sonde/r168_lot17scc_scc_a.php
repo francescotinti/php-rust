@@ -1,0 +1,2 @@
+<?php
+class A { static function __callStatic($n, $a) { echo "cs:$n\n"; } function t() { A::__construct(); } } try { A::__construct(); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { (new A)->t(); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $m = "__construct"; A::$m(); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }
