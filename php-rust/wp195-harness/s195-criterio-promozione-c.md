@@ -3246,3 +3246,48 @@ diff dell'uscita intera oracle↔G138 sui test coperti prima degli edit. Difetti
   il Deprecated non esce (le note portano solo la riga); (dg) `parent::$prop::get()` e `parent::class` in un metodo
   di classe senza genitore: «Cannot access» dove Zend dice «Cannot use»; (dh) `(string)NAN` letterale non avvisa a
   compilazione.
+
+
+## Lotto 17 — sedici correzioni scollegate (19/12, pin G140 `40c0aaefbb331dc8`)
+
+Generato con assistenza AI (Claude Fable 5.2). Candidati presi dalle radici A/B del secondo giro di classificazione
+ancora fallite su G139; ognuna confermata prima con il `diff` dell'uscita intera oracle↔dev.
+
+- **Solo testo (5)**: `assert` raggiunto senza descrizione compilata (`'assert'(...)`, callable, pipe) lancia un
+  messaggio VUOTO; `$v(...)` su un valore non richiamabile usa i testi della chiamata dinamica («Value of type int is
+  not callable», «Array callback must have exactly two elements», …) e non quelli di `Closure::fromCallable()`; una
+  chiave «mangled» resa da `__debugInfo()` stampa la visibilità (`var_dump` e `print_r`); scrittura di proprietà
+  attraverso un offset di stringa: «as an object»; `serialize(SensitiveParameterValue)` è rifiutato dal serializzatore
+  (niente frame `__serialize` nella traccia).
+- **Errore dove c'era silenzio (6)**: `serialize()` di Closure/Generator lancia `Exception` (era `Error`) e
+  `unserialize()` li rifiuta; `class_alias()` verso un nome riservato è un Fatal; `isset()` di una proprietà con
+  hook di sola scrittura lancia «is write-only» (tre op); una funzione `never` che arriva in fondo lancia il TypeError
+  («function» / «method»); `C::__construct()` letterale su classe senza costruttore: «Cannot call constructor» (prima
+  di `__callStatic`); `__toString()` senza tipo di ritorno ha lo `: string` implicito di Zend (conversione debole,
+  TypeError, `hasReturnType()`).
+- **Diagnostici nuovi (3)**: Deprecated di `ReflectionParameter::isCallable()` / `isArray()` (attributo nel
+  prelude); Warning di compilazione per i nomi di tipo confondibili (`integer`, `double`, `boolean`, `resource`
+  non qualificati e non importati; ordine di Zend: tipo di ritorno, poi ogni parametro); Warning dello scanner per
+  l'escape ottale oltre `\377` (stringhe fra doppi apici e heredoc: era «fuori dal lotto» nel 16, ora sta in
+  `lower/compile_warns.rs`, non al tetto).
+- **Forma compilata (2)**: `use T { m as final; }` rende finale il metodo importato (il parser legge `as final`
+  come un alias di nome «final»: prima nasceva un metodo `final()`), con il Warning dei metodi privati finali;
+  `array_walk()` su un oggetto passa le chiavi «mangled» (`\0*\0b`, `\0C\0c`).
+- **Cancelli sul pin G140**: batteria rc 0 (249 gruppi); sonde G139 → G140 **0 morsi** (5.045 sonde, uguali
+  all'oracle 194.140 → 194.280); `fin85` contro s192 rc 0 (0 morsi); gamba ORM «Errors: 3, Failures: 10», nessun
+  nome nuovo. Cancello di prova sul binario dev: 0 morsi al primo giro.
+- **Corpus Zend** (`total: 5305`): 3.711 → **3.735** pass (733 fail, 837 skip): 19 falliti ora passano, 5 saltati
+  ora passano (`gh418106144`, `heredoc_nowdoc/warning_during_heredoc_scan_ahead`, `oss_fuzz_434346548` fra i
+  guadagni non cercati); **zero pass→fail, zero skip→fail**.
+- **Fuori dal lotto** (candidati visti e rinviati): `string_offset_as_object` non passa ancora — `--$str[0]->p` e
+  `$str[0]->p--` emettono prima «Decrement on type null has no effect» (il valore vecchio è calcolato prima del
+  rifiuto); la famiglia «Cannot indirectly modify readonly property» (`$r = &$enum->value`, `$o->ro = &$x`,
+  `foreach (… as &$o->ro)`, `$enum->value++` silenzioso) è una radice sola a più percorsi (6.B2 + 1.A10): da fare
+  come cura a sé; `WeakMap` «Cannot append» (il prelude non distingue `$m[] =` da `$m[null] =`).
+- **Radici residue viste nel lotto**: (ea) `use T { m as final nome; }` non è accettato dal parser; (eb) una classe
+  che usa un trait è legata a compilazione: «Cannot override final method» esce prima dell'uscita che in Zend lo
+  precede, e il Warning dei privati finali esce fra le note di compilazione invece che al legame della classe;
+  (ec) `call_user_func(['A','__construct'])` su classe senza costruttore passa da `__callStatic` (Zend: TypeError
+  «does not have a method»); (ed) `C::__construct()` con costruttore privato: «Call to private method» dove Zend
+  dice «Non-static method … cannot be called statically»; (ee) un Fatal di compilazione sulla STESSA riga di un
+  Warning dei tipi confondibili lo nasconde (è la radice (df) del lotto 16).
