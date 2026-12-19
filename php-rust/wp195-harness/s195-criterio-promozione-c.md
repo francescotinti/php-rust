@@ -3291,3 +3291,57 @@ ancora fallite su G139; ognuna confermata prima con il `diff` dell'uscita intera
   «does not have a method»); (ed) `C::__construct()` con costruttore privato: «Call to private method» dove Zend
   dice «Non-static method … cannot be called statically»; (ee) un Fatal di compilazione sulla STESSA riga di un
   Warning dei tipi confondibili lo nasconde (è la radice (df) del lotto 16).
+
+## Lotto 18 — builtin mancanti e `reflection` nel runner (19/12, pin G141 `949ea40ca026a1b9`)
+
+Generato con assistenza AI (Claude Fable 5.2). Mandato dell'utente (19/12): `--run-skipif` resta com'è (spento),
+`reflection` va dichiarata fra le estensioni del runner, le builtin mancanti si implementano. Fonte dei candidati: i 60
+test saltati nel censimento di G140 per «Call to undefined function» (categoria `builtin`) e i 9 saltati per
+`--EXTENSIONS-- reflection`.
+
+- **Runner**: `SUPPORTED_EXTENSIONS` dichiara `reflection` (9 test ora girano: 8 passano, 1 fallisce — sotto).
+- **Builtin nuove (13 commit)**: `chop` (alias di `rtrim`); `get_resource_id`; `mb_parse_str`;
+  `get_mangled_object_vars`; `highlight_string` (port di `zend_highlight` su `token_get_all`);
+  `ini_parse_quantity` (port di `zend_ini_parse_quantity_internal`, file nuovo `php-builtins/src/ini.rs`);
+  `get_included_files` / `get_required_files` (`Vm::included_files` diventa `IndexSet`: ordine di caricamento);
+  `array_multisort` raggiunta per nome (`call_user_func_array` con riferimenti); `get_defined_constants`
+  (`Vm::constants` diventa `IndexMap`; nomi e categorie da una tabella generata da PHP 8.5.7,
+  `vm/defined_constants.tsv`: un nome compare solo dove lo risolviamo, le costanti a run-time fuori tabella sono «user»);
+  `declare(ticks=N)` con `register_tick_function` / `unregister_tick_function` (abbassamento in `lower/ticks.rs`:
+  chiamata a `__tick()` del prelude dopo ogni istruzione, con la piegatura di Zend per if / switch / try-catch, un tick
+  per operando di `echo a, b`, nessuno per dichiarazioni, import e `$x;` nudo; le dichiarazioni issate e rinviate
+  vedono la direttiva); `forward_static_call` / `forward_static_call_array` (la classe chiamata passa alla callback
+  quando è sottoclasse della sua: bandiera letta da `call_callable_site`); `parse_ini_string` / `parse_ini_file`
+  (file nuovo `vm/ini_parse.rs`: i tre modi dello scanner, sezioni, offset, operatori, costanti, `${VAR:-dflt}`, testi e
+  righe degli errori di sintassi; matrice di 322 righe — 46 ingressi × sezioni × modi — identica all'oracle).
+- **Radice a sé scoperta dai tick**: un'istruzione fatta di una sola variabile (`$x;`) non legge nulla (niente
+  «Undefined variable»): commit separato.
+- **Cancelli sul pin G141**: batteria rc 0 (262 gruppi); sonde G140 → G141 **0 morsi** (5.068 sonde, uguali
+  all'oracle 194.291 → 194.802); `fin85` contro s192 rc 0 (0 morsi); gamba ORM «Errors: 3, Failures: 10», nessun
+  nome nuovo. Cancello di prova sul binario dev: 0 morsi al primo giro. Denti: 13 file `lot18_*.rs` (22 forme, 23 sonde
+  `r169_lot18*`), tutti uguali all'oracle alla prima generazione.
+- **Corpus Zend** (`total: 5305`): 3.735 → **3.777** pass (737 fail, 791 skip): 38 saltati ora passano, 4 falliti ora
+  passano (`declare/gh18033_1`, `first_class_callable/first_class_callable_dynamic`, `named_params/gh17216`,
+  `pipe_operator/call_prefer_by_ref`); **zero pass→fail**.
+- **Skip→fail dichiarati (8)** — tutti saltati su G140 (verificato sul censimento `skips-G140.out`), ognuno ora arriva
+  a una radice vecchia e distinta: `bug42767` (`token_get_all` perde un commento `/*` non chiuso);
+  `constants/bug65291` (`__CLASS__` dentro un metodo di trait vale «» invece della classe che usa il trait: è
+  risolto a compilazione sul trait); `fibers/ticks` («Cannot switch fibers in current execution context» dentro una
+  funzione di tick: non modellato); `get_mangled_object_vars` (su un `ArrayObject` il cast `(array)` rende lo
+  storage, non la tabella delle proprietà); `magic_methods/bug43201` (ordine/numero dei Notice «Indirect modification
+  of overloaded property»: radice vecchia); `named_params/call_user_func_array_variadic` (argomento nominato dentro
+  `array_multisort`: testo dell'errore e traccia); `property_hooks/dump` (proprietà con hook nel dump: radice
+  vecchia); `first_class_callable/constexpr/attributes_scope_002` (traccia: frame `[internal function]: C::Attr()` in
+  più sotto `ReflectionAttribute->newInstance()`). La CI li conterà fra gli «extra» della lista congelata.
+- **Non implementate in questo lotto** (restano saltate, 22 test in categoria `builtin`): `debug_zval_dump` (7 test:
+  stampa refcount e `interned`, serve un'emulazione dei conteggi di Zend); `get_resources` (non c'è un registro delle
+  risorse); `get_extension_funcs`; `$f = 'next'; $f($a)` — le builtin per riferimento (`next`, `reset`, `end`, …)
+  chiamate attraverso una stringa danno «Call to undefined function»: radice a sé, più larga (la chiamata dinamica
+  passa gli argomenti per valore); il resto sono nomi volutamente indefiniti o con namespace (`Foo\strrev`, `bar`, …)
+  il cui test attende un esito di compilazione che non modelliamo.
+- **Divergenze note dei tick**: una chiamata a builtin costante che Zend piega a compilazione (`namespace\strlen("x");`)
+  da noi fa tick; l'istruzione `declare` di un'unità senza dichiarazioni rinviate non fa tick.
+- **Radici residue viste nel lotto**: (fa) `__CLASS__` nei trait; (fb) builtin per riferimento chiamate per stringa;
+  (fc) `token_get_all` e commento non chiuso; (fd) `(array)` di `ArrayObject`; (fe) fiber dentro una funzione di tick.
+- **Nota di processo**: `pinbuild.py` parte da `git stash create`, che non vede i file NON tracciati: i moduli nuovi
+  vanno messi in indice (`git add` con pathspec costruito) PRIMA dei cancelli pesanti (primo giro: build rc 101).
