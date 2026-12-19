@@ -833,7 +833,7 @@ pub fn vm_new<'m>(
         filtered_streams: Vec::new(),
         json_active: Vec::new(),
         enum_cache: HashMap::default(),
-        constants: HashMap::default(),
+        constants: Default::default(),
         mb_regex: crate::mbregex::MbRegexState::default(),
         strtok: None,
         signal_handlers: HashMap::default(),
@@ -3544,7 +3544,7 @@ pub struct Vm<'m> {
     /// User-defined constants from `define()` (B3), mirror of
     /// `eval::Evaluator::constants`. Read by [`Op::ConstFetch`] and `constant()`;
     /// engine constants (`PHP_INT_MAX`, …) are folded at lowering and not stored here.
-    constants: HashMap<Vec<u8>, Zval>,
+    constants: indexmap::IndexMap<Vec<u8>, Zval, std::hash::BuildHasherDefault<rustc_hash::FxHasher>>,
     /// Persistent mbregex state (step 43), mirror of `eval::Evaluator::mb_regex`:
     /// the global `mb_regex_encoding`/`mb_regex_set_options` and the `mb_ereg_search`
     /// cursor. Survives across `mb_*` calls for the whole run.
@@ -15094,7 +15094,7 @@ host_builtins! {
     b"func_get_args" => vm.ho_func_get_args(),
     b"func_get_arg" => vm.ho_func_get_arg(args),
     b"sprintf" | b"printf" | b"vsprintf" | b"vprintf" | b"fprintf" | b"vfprintf" => vm.ho_format(name, args),
-    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(),
+    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(), b"get_defined_constants" => vm.ho_get_defined_constants(args),
     b"class_alias" => vm.ho_class_alias(args),
     b"property_exists" => vm.ho_property_exists(args),
     b"get_called_class" => vm.ho_get_called_class(),
