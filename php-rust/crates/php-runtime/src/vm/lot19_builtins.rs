@@ -1,4 +1,4 @@
-//! S-195 lot 19 — get_resources().
+//! S-195 lot 19 — get_resources() and get_extension_funcs().
 //!
 //! The live resources are known through weak handles noted where a resource is minted ([`noted`]); the three
 //! standard streams are the values of STDIN / STDOUT / STDERR. Known divergence: Zend's default stream context (the
@@ -65,5 +65,25 @@ impl<'m> Vm<'m> {
             }
         }
         Ok(Zval::Array(Rc::new(out)))
+    }
+
+    /// The functions of an extension, from the list of PHP 8.5.7 (`extension_funcs.tsv`), kept where we define them;
+    /// `false` for an extension that has none here. "zend" is the core, as in Zend.
+    pub(in crate::vm) fn ho_get_extension_funcs(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let Some(a0) = args.first() else {
+            return Err(PhpError::ArgumentCountError("get_extension_funcs() expects exactly 1 argument, 0 given".to_string()));
+        };
+        let mut ext = convert::to_zstr_cast(&a0.deref_clone(), &mut self.diags).as_bytes().to_ascii_lowercase();
+        if ext == b"zend" {
+            ext = b"core".to_vec();
+        }
+        let mut out = PhpArray::new();
+        for line in include_str!("extension_funcs.tsv").lines() {
+            let Some((e, f)) = line.split_once('\t') else { continue };
+            if e.as_bytes() == &ext[..] && self.is_name_callable(f.as_bytes()) {
+                let _ = out.append(Zval::Str(PhpStr::new(f.as_bytes().to_vec())));
+            }
+        }
+        Ok(if out.is_empty() { Zval::Bool(false) } else { Zval::Array(Rc::new(out)) })
     }
 }
