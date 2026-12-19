@@ -726,7 +726,7 @@ pub fn vm_new<'m>(
         seed_globals: main_hir.map(|p| p.slots.clone()).unwrap_or_default(),
         linked_functions: HashMap::default(),
         bound_fns: Vec::new(), ic_epoch: crate::bytecode::ic_epoch(),
-        included_files: HashSet::default(),
+        included_files: Default::default(),
         #[cfg(feature = "relbase-probe")]
         relbase_remap: (0..module.classes.len().max(65536)).collect(),
         #[cfg(feature = "relbase-probe")]
@@ -3121,7 +3121,7 @@ pub struct Vm<'m> {
     /// Resolved (canonical) paths already loaded by `include_once`/`require_once`
     /// (step 57, Phase 2), so a repeat `_once` of the same file no-ops and returns
     /// `true` without re-running it.
-    included_files: HashSet<Vec<u8>>,
+    included_files: indexmap::IndexSet<Vec<u8>, std::hash::BuildHasherDefault<rustc_hash::FxHasher>>,
     /// Hash chain of every unit-load event so far (main identity, then each
     /// include's path+mtime+size and each eval's source): part of the unit-cache
     /// fingerprint ([`Vm::unit_fp`]) — two VMs with equal chains loaded the same
@@ -15094,7 +15094,7 @@ host_builtins! {
     b"func_get_args" => vm.ho_func_get_args(),
     b"func_get_arg" => vm.ho_func_get_arg(args),
     b"sprintf" | b"printf" | b"vsprintf" | b"vprintf" | b"fprintf" | b"vfprintf" => vm.ho_format(name, args),
-    b"get_defined_functions" => vm.ho_get_defined_functions(),
+    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(),
     b"class_alias" => vm.ho_class_alias(args),
     b"property_exists" => vm.ho_property_exists(args),
     b"get_called_class" => vm.ho_get_called_class(),
