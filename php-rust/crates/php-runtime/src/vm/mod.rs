@@ -15094,7 +15094,7 @@ host_builtins! {
     b"func_get_args" => vm.ho_func_get_args(),
     b"func_get_arg" => vm.ho_func_get_arg(args),
     b"sprintf" | b"printf" | b"vsprintf" | b"vprintf" | b"fprintf" | b"vfprintf" => vm.ho_format(name, args),
-    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(), b"get_defined_constants" => vm.ho_get_defined_constants(args), b"register_tick_function" => vm.ho_tick_function(true, args), b"unregister_tick_function" => vm.ho_tick_function(false, args),
+    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(), b"get_defined_constants" => vm.ho_get_defined_constants(args), b"forward_static_call" => vm.ho_forward_static_call(false, args), b"forward_static_call_array" => vm.ho_forward_static_call(true, args), b"register_tick_function" => vm.ho_tick_function(true, args), b"unregister_tick_function" => vm.ho_tick_function(false, args),
     b"class_alias" => vm.ho_class_alias(args),
     b"property_exists" => vm.ho_property_exists(args),
     b"get_called_class" => vm.ho_get_called_class(),

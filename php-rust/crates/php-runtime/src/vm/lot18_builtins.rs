@@ -2,6 +2,11 @@
 
 use super::*;
 
+thread_local! {
+    /// Set by `forward_static_call()` for the one callable it is about to call (taken by [`Vm::forwarded_callee`]).
+    static FORWARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl<'m> Vm<'m> {
     /// `get_included_files()` / `get_required_files()`: the main script, then every file loaded, in load order.
     pub(in crate::vm) fn ho_get_included_files(&mut self) -> Result<Zval, PhpError> {
@@ -92,5 +97,59 @@ impl<'m> Vm<'m> {
             self.call_callable(tick, vec![Zval::Long(0), Zval::Null, Zval::Null, cb])?;
             Ok(Zval::Null)
         }
+    }
+
+    /// `forward_static_call($callback, ...$args)` / `forward_static_call_array($callback, $args)`: a
+    /// `call_user_func` that hands the caller's called class on when it is the callback's class or a child.
+    pub(in crate::vm) fn ho_forward_static_call(&mut self, array: bool, mut args: Vec<Zval>) -> Result<Zval, PhpError> {
+        // (Only the plain form refuses a caller without a class scope.)
+        if !array && self.frames.last().is_none_or(|fr| fr.class.is_none()) {
+            return Err(PhpError::Error("Cannot call forward_static_call() when no class scope is active".to_string()));
+        }
+        if array {
+            // Positional members only take the forwarding route; named ones keep `call_user_func_array`.
+            match args.get(1).map(|a| a.deref_clone()) {
+                Some(Zval::Array(a)) if args.len() == 2 && a.iter().all(|(k, _)| matches!(k, Key::Int(_))) => {
+                    args.truncate(1);
+                    args.extend(a.iter().map(|(_, v)| v.clone()));
+                }
+                _ => {
+                    FORWARD.with(|c| c.set(true));
+                    let r = self.ho_call_user_func_array(args);
+                    FORWARD.with(|c| c.set(false));
+                    return r;
+                }
+            }
+        }
+        FORWARD.with(|c| c.set(true));
+        let r = self.ho_call_user_func(args);
+        FORWARD.with(|c| c.set(false));
+        r
+    }
+
+    /// The class and method of the callable `forward_static_call()` is calling, when the running frame's
+    /// called class is that class or a child of it (Zend: `instanceof_function(called_scope, fcc.called_scope)`).
+    pub(in crate::vm) fn forwarded_callee(&self, callee: &Zval) -> Option<(ClassId, Vec<u8>)> {
+        if !FORWARD.with(|c| c.replace(false)) {
+            return None;
+        }
+        let (class, method) = match callee {
+            Zval::Str(s) => {
+                let b = s.as_bytes();
+                let at = b.windows(2).position(|w| w == b"::")?;
+                (b[..at].to_vec(), b[at + 2..].to_vec())
+            }
+            Zval::Array(a) if a.len() == 2 => {
+                let mut it = a.iter().map(|(_, v)| v.deref_clone());
+                match (it.next()?, it.next()?) {
+                    (Zval::Str(c), Zval::Str(m)) => (c.as_bytes().to_vec(), m.as_bytes().to_vec()),
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        let cid = self.class_id_from_value(&Zval::Str(PhpStr::new(class)))?;
+        let called = self.frames.last()?.static_class?;
+        self.instance_of(called, cid).then_some((cid, method))
     }
 }

@@ -1,0 +1,2 @@
+<?php
+class A { static function t($x = 0) { return "A::t " . static::class . " $x"; } static function v() { return forward_static_call("O::t"); } } class O { static function t() { return "O::t " . static::class; } } class B extends A { static function t($x = 0) { return "B::t"; } static function u() { return forward_static_call(["A", "t"], 1) . "|" . forward_static_call_array("A::t", [2]) . "|" . forward_static_call(fn() => static::class) . "|" . forward_static_call("strtoupper", "x") . "|" . call_user_func(["A", "t"], 3); } } echo B::u(), "\n", B::v(), "\n", A::v(), "\n";

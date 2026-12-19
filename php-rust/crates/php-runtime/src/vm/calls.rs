@@ -846,7 +846,7 @@ impl<'m> Vm<'m> {
     pub(super) fn call_callable_site(&mut self, callee: Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let baseline = self.frames.len();
         // S-195 cure 74: `self::m`, `[parent, m]`… given as a callable are a forwarding call (a direct `$f()` is not).
-        let entered = match self.scope_word_callee(&callee) {
+        let entered = match self.scope_word_callee(&callee).or_else(|| self.forwarded_callee(&callee)) {
             Some((cid, m)) => self.dispatch_static_call(baseline - 1, cid, &m, true, args, Vec::new(), None),
             None => self.invoke_value(callee, args),
         };
