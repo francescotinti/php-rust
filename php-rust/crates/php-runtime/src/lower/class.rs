@@ -230,7 +230,7 @@ impl<'f> Lowerer<'f> {
             trait_lc: Option<Vec<u8>>,
             method_lc: Vec<u8>,
             alias: Option<Box<[u8]>>,
-            vis: Option<Visibility>,
+            vis: Option<Visibility>, fin: bool,
             /// Source-case names, for PHP's fatal messages.
             trait_orig: Option<Vec<u8>>,
             method_orig: Vec<u8>,
@@ -263,8 +263,8 @@ impl<'f> Lowerer<'f> {
                             aliases.push(Alias {
                                 trait_lc,
                                 method_lc,
-                                alias: a.alias.as_ref().map(|id| id.value.into()),
-                                vis: a.visibility.as_ref().map(visibility_of_modifier),
+                                alias: a.alias.as_ref().filter(|id| a.visibility.is_some() || !id.value.eq_ignore_ascii_case(b"final")).map(|id| id.value.into()), // (the parser reads `as final` as an alias named "final")
+                                vis: a.visibility.as_ref().filter(|m| !m.is_final()).map(visibility_of_modifier), fin: a.visibility.as_ref().is_some_and(|m| m.is_final()) || (a.visibility.is_none() && a.alias.as_ref().is_some_and(|id| id.value.eq_ignore_ascii_case(b"final"))),
                                 trait_orig,
                                 method_orig,
                             });
@@ -429,20 +429,20 @@ impl<'f> Lowerer<'f> {
             };
             match &a.alias {
                 Some(new_name) => {
-                    src.decl.name = new_name.clone();
+                    src.decl.name = new_name.clone(); src.is_final |= a.fin;
                     if let Some(v) = a.vis {
                         src.visibility = v;
-                    }
+                    } else if a.fin && src.visibility == Visibility::Private { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); }
                     methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
                     methods.push(src);
                 }
                 None => {
-                    if let Some(v) = a.vis {
+                    if a.vis.is_some() || a.fin {
                         if let Some(m) = methods
                             .iter_mut()
                             .find(|m| m.decl.name.to_ascii_lowercase() == a.method_lc)
                         {
-                            m.visibility = v;
+                            if let Some(v) = a.vis { m.visibility = v; } else if m.visibility == Visibility::Private { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); } m.is_final |= a.fin;
                         }
                     }
                 }
