@@ -598,10 +598,12 @@ class ReflectionParameter implements Reflector {
         return $n === '' || $n === false ? null : new ReflectionClass($n);
     }
     // Deprecated type predicates (pre-8.0): true for a bare `array`/`callable` hint.
+    #[\Deprecated(message: "use ReflectionParameter::getType() instead", since: "8.0")]
     public function isArray() {
         return $this->__type !== false && !isset($this->__type['kind'])
             && strcasecmp($this->__type['name'], 'array') === 0;
     }
+    #[\Deprecated(message: "use ReflectionParameter::getType() instead", since: "8.0")]
     public function isCallable() {
         return $this->__type !== false && !isset($this->__type['kind'])
             && strcasecmp($this->__type['name'], 'callable') === 0;

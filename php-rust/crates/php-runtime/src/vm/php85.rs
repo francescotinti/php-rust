@@ -347,3 +347,42 @@ pub(in crate::vm) fn new_refused(class: &Zval, e: PhpError) -> PhpError {
         e
     }
 }
+
+impl<'m> Vm<'m> {
+    /// What Zend says of a value that `$v(...)` cannot turn into a closure: the texts of a dynamic call, not those
+    /// of `Closure::fromCallable()` (S-195 lot 17).
+    pub(in crate::vm) fn fcc_value_refusal(&mut self, v: &Zval) -> Result<(), PhpError> {
+        let refuse = |m: String| Err(PhpError::Error(m));
+        let missing = |vm: &mut Self, name: &[u8]| -> Result<(), PhpError> {
+            let name = name.strip_prefix(b"\\").unwrap_or(name);
+            match vm.resolve_class_autoload(name)? {
+                Some(_) => Ok(()),
+                None => Err(PhpError::Error(format!("Class \"{}\" not found", String::from_utf8_lossy(name)))),
+            }
+        };
+        match v {
+            Zval::Long(_) | Zval::Double(_) | Zval::Bool(_) | Zval::Null | Zval::Resource(_) => refuse(format!("Value of type {} is not callable", v.type_name_for_error())),
+            Zval::Array(a) => {
+                if a.len() != 2 {
+                    return refuse("Array callback must have exactly two elements".to_string());
+                }
+                let (Some(c), Some(m)) = (a.get(&Key::Int(0)), a.get(&Key::Int(1))) else { return refuse("Array callback has to contain indices 0 and 1".to_string()) };
+                let (c, m) = (c.deref_clone(), m.deref_clone());
+                if !matches!(c, Zval::Str(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+                    return refuse("First array member is not a valid class name or object".to_string());
+                }
+                if !matches!(m, Zval::Str(_)) {
+                    return refuse("Second array member is not a valid method".to_string());
+                }
+                match &c { Zval::Str(s) => missing(self, s.as_bytes()), _ => Ok(()) }
+            }
+            Zval::Str(s) => match s.as_bytes().windows(2).position(|w| w == b"::") { Some(p) => missing(self, &s.as_bytes()[..p]), None => Ok(()) },
+            Zval::Object(o) => {
+                let cid = o.borrow().class_id as usize;
+                if resolve_method_runtime(&self.classes, cid, b"__invoke").is_some() { return Ok(()); }
+                refuse(format!("Object of type {} is not callable", String::from_utf8_lossy(&self.classes[cid].name)))
+            }
+            _ => Ok(()),
+        }
+    }
+}
