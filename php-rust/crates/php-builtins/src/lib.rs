@@ -22,6 +22,7 @@ mod encoding;
 mod env;
 mod html;
 mod idn;
+mod ini;
 mod file;
 mod realpath_cache;
 mod format;
@@ -463,6 +464,7 @@ pub fn registry() -> Registry {
     add(b"ltrim", string::ltrim);
     add(b"rtrim", string::rtrim);
     add(b"chop", string::rtrim);
+    add(b"ini_parse_quantity", ini::ini_parse_quantity);
     add(b"strrev", string::strrev);
     add(b"str_rot13", string::str_rot13);
     add(b"str_contains", string::str_contains);
