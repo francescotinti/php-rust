@@ -3199,3 +3199,50 @@ sha `2a3e51d838c1cfbe`; `s194-{orm,wp}-istruzioni.py`, due giri a ordine specchi
 - **Radici residue viste nel lotto**: (cy) `('strlen')(...)` e `("a"."b")(...)` in espressione costante sono
   legali per Zend, qui danno ancora il Fatal «dynamic function name»; (cz) `eval('return new self;')` in cima non
   stampa nulla (nota del sotto-agente, non sondata).
+
+## Lotto 16 — ventisei correzioni scollegate (19/12, pin G139 `d33e69446806b0a3`)
+
+Origine: secondo giro dei sotto-agenti di classificazione (316 falliti a firma singola), candidati A riletti alla fonte,
+diff dell'uscita intera oracle↔G138 sui test coperti prima degli edit. Difetti vecchi (presenti su s192), un commit ciascuno.
+
+- **Classe 0 — solo testo**: (1) `func_get_arg(-1)` nomina il limite inferiore; (2) «Can use "yield from" only with
+  arrays and Traversables» senza il tipo; (3) proprietà dinamica su Generator: «Cannot create dynamic property
+  Generator::$p»; (4) `settype($x, "resource")`: «Cannot convert to resource type»; (5) UnhandledMatchError stampa il
+  caso di un enum (`Foo::Bar`) e la stringa con gli escape di Zend; (6) nelle tracce un caso di enum è `Foo::Bar` e una
+  classe anonima si ferma al NUL; (7) lo stesso taglio in `debug_print_backtrace()`; (8) un TypeError nomina un bool
+  per valore («true given», «false returned»).
+- **Classe 1 — errore dove c'era silenzio**: (9) `[...$x]` di un non iterabile lancia (Error; TypeError per un oggetto
+  e negli argomenti di chiamata); (10) `clone` di un caso di enum; (11) `property_exists()` rifiuta un primo argomento
+  che non è oggetto né stringa; (12) `$obj->$m()` con nome non stringa: «Method name must be a string»; (13) lettura
+  `$array[[]]` / `$array[$obj]`: TypeError; (14) offset risorsa su stringa: TypeError; (15) `Generator::getReturn()` e
+  `yield from` rifiutano un generatore finito per eccezione (resta buono il `return $indefinita` con gestore che
+  lancia: Zend ha già il NULL); (16) `Fiber::getReturn()` dopo un'eccezione; (17) `extract()` non scrive mai `$this`
+  (Error con OVERWRITE, prefisso o salto negli altri modi); (18) `unset()` di un offset di stringa o di scalare lancia
+  («Cannot unset string offsets», «Cannot use string offset as an array/object», «Cannot unset offset in a non-array
+  variable»); (19) `foreach` per riferimento su proprietà readonly: «Cannot acquire reference to readonly property».
+- **Classe 2 — diagnostici nuovi**: (20) `ord("")` è deprecato; (21) NAN verso un parametro `string` avvisa; (22) i
+  Deprecated/Warning di compilazione che precedono (per riga) un Fatal di compilazione sono stampati prima di lui.
+- **Classe 3 — forma compilata e stato**: (23) cast, `-`, `+`, `~` unari legano più di `instanceof`
+  (`lower/low_prec.rs`); (24) il clone conserva lo stato «unset» di una proprietà tipizzata; (25) `$a[k]->p = v` e
+  `$a[]->p = v` su elemento mancante lasciano NULL e rifiutano la proprietà; (26) `parent::` in un'espressione
+  costante di una classe senza genitore lancia quando la costante è valutata.
+- **Cancelli** (un giro; prove intermedie sul dev): sonde G138→dev 0 morsi al terzo passaggio (i primi due: 2 morsi,
+  spread negli argomenti e `return $indefinita` nel generatore, curati nel lotto); corpus `total: 5305`,
+  3.673 → **3.711** pass (+38), zero pass→fail; batteria rc 0 (233 gruppi); sonde G138→G139 0 morsi (5.010 sonde,
+  192.911 → 194.047 righe uguali all'oracle); `fin85.sh` contro s192 rc 0 (51 cartelle 0 morsi); ORM «Errors: 3,
+  Failures: 10», nessun nome nuovo; dente LOC verde. Denti `php-cli/tests/lot16_*.rs` (26 file), sonde
+  `sonde/r167_lot16*.php`. Solo la punta è compilata e provata: i 26 commit sono ritagliati a posteriori per pezzi.
+- **Skip→fail dichiarato**: `array_unpack/unpack_invalid_type_compile_time` (`[...42]`: Zend dà un Fatal di
+  COMPILAZIONE, qui ora è l'Error a run-time; prima il test era saltato perché non producevamo alcun Fatal).
+- **Fuori dal lotto**: overflow dell'escape ottale (`"\542"`: serve la riga nei tre punti di `lower/expr.rs`, al
+  tetto LOC); `class_alias` con nome riservato; `type_checking_strict` (unioni con `false` non applicate).
+- **Radici residue viste nel lotto**: (da) `isset($a[[]])` / `$a[[]] ?? x` («Cannot access offset of type … in isset
+  or empty») e `$s[[]] ?? x` su stringa restano silenziosi; mancano il Deprecated di float/null e il Warning di risorsa
+  come offset dentro `isset`/`??`; (db) nei percorsi di `unset` mancano «String offset cast occurred», «Automatic
+  conversion of false to array» e «Undefined variable»; (dc) `f(...["k"=>1, 5], ...$nonIterabile)` su funzione semplice
+  dà il TypeError invece di «Cannot use positional argument after named argument during unpacking» (il metodo statico
+  è giusto); (dd) `$v[1]->p .= "x"` non lascia l'elemento NULL; (de) lettura `$generator->p`: «Attempt to read
+  property» invece di «Undefined property: Generator::$p»; (df) Deprecated e Fatal di compilazione sulla STESSA riga:
+  il Deprecated non esce (le note portano solo la riga); (dg) `parent::$prop::get()` e `parent::class` in un metodo
+  di classe senza genitore: «Cannot access» dove Zend dice «Cannot use»; (dh) `(string)NAN` letterale non avvisa a
+  compilazione.
