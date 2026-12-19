@@ -475,7 +475,7 @@ impl<'m> super::Vm<'m> {
                 let msg = convert::to_zstr_cast(desc, &mut self.diags).as_bytes().to_vec();
                 self.throw_assertion_error(&msg)
             }
-            None => self.throw_assertion_error(b"assert()"),
+            None => self.throw_assertion_error(b""),
         }
     }
     /// `ob_start($callback = null, $chunk_size = 0, $flags = ...)`: push a new
