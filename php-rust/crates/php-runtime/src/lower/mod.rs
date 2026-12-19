@@ -36,7 +36,7 @@ use crate::hir::{
 mod stmt;
 mod class;
 mod curl_consts; mod std_consts;
-mod ret_self; mod dollar_brace; mod named_spread;
+mod ret_self; mod dollar_brace; mod named_spread; pub(crate) use dollar_brace::take_before as compile_notes_before;
 mod anon_name; mod php85; mod override_attr; mod ast_export; mod list_ref; mod low_prec; mod compile_checks; mod compile_warns;
 mod expr;
 
@@ -256,8 +256,8 @@ fn lower_source_impl(
             .join("; ");
         return Err(LowerError::Parse(msg));
     }
-    if let (DeferPolicy::All, Some((message, off))) = (&defer, compile_checks::check(program)) { return Err(LowerError::Fatal { message, line: file.line_number(off) + 1 }); }
-    if matches!(defer, DeferPolicy::All) { compile_warns::collect(program, &file, name); } let mut low = Lowerer::new(&file, name);
+    if matches!(defer, DeferPolicy::All) { compile_warns::collect(program, &file, name); } // first: what a Fatal leaves behind is printed before it (vm::compile_fatal_outcome)
+    if let (DeferPolicy::All, Some((message, off))) = (&defer, compile_checks::check(program)) { return Err(LowerError::Fatal { message, line: file.line_number(off) + 1 }); } let mut low = Lowerer::new(&file, name);
     low.defer = match defer {
         DeferPolicy::All => DeferConf::All,
         DeferPolicy::No => DeferConf::No,

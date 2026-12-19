@@ -406,7 +406,9 @@ pub fn compile_fatal_outcome(file: &[u8], message: &str, line: Line) -> VmOutcom
             ..VmOutcome::default()
         };
     }
-    let rendered = format!("\nFatal error: {message} in {file_s} on line {line}\n{trace}");
+    // What compiling the unit had deprecated before the Fatal (S-195 lot 16): Zend prints it first.
+    let pre: String = crate::lower::compile_notes_before(line).into_iter().map(|(l, warn, m)| format!("\n{}: {m} in {file_s} on line {l}\n", if warn { "Warning" } else { "Deprecated" })).collect();
+    let rendered = format!("{pre}\nFatal error: {message} in {file_s} on line {line}\n{trace}");
     VmOutcome {
         rendered: rendered.into_bytes(),
         fatal: Some(PhpError::Error(message.to_string())),

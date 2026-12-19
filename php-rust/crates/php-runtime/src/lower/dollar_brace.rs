@@ -35,6 +35,13 @@ pub(super) fn back_to(mark: usize) {
     NOTES.with(|n| n.borrow_mut().truncate(mark));
 }
 
+/// The unit died of a compile Fatal at `line`: what Zend had raised before reaching it (line, is a Warning, text).
+pub(crate) fn take_before(line: Line) -> Vec<(Line, bool, String)> {
+    let mut notes = NOTES.with(|n| std::mem::take(&mut *n.borrow_mut()));
+    notes.sort_by_key(|n| n.0);
+    notes.into_iter().filter(|n| n.0 < line).map(|(_, l, w, m)| (l, w, m.into_owned())).collect()
+}
+
 /// A lowering starts: nothing of a pass that failed is carried over.
 pub(super) fn reset() {
     NOTES.with(|n| n.borrow_mut().clear());
