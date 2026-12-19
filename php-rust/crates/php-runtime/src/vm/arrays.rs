@@ -148,6 +148,8 @@ pub(super) fn unset_into(cell: &mut Zval, keys: &[Zval], aa: &mut Option<UnsetAa
     }
 }
 
+/// What Zend says of an unset path that meets a string (S-195 lot 16): drilling further through a numeric offset names the next step.
+fn unset_str_msg(key: &Zval, next: Option<&FieldStep>) -> &'static str { let numeric = match key.deref_clone() { Zval::Str(s) => php_types::numstr::parse_numeric_ex(s.as_bytes(), true).is_some(), Zval::Array(_) => false, _ => true }; match next { Some(FieldStep::Prop(_) | FieldStep::PropDyn) if numeric => "Cannot use string offset as an object", Some(_) if numeric => "Cannot use string offset as an array", _ => "Cannot unset string offsets" } }
 /// M-71.1 (WP-71): boundary token of the plain unset-dim walk — same
 /// discipline as [`WriteWalk`] (`$a[0] = &$a; unset($a[0][1])` closed the
 /// cycle back onto the walk's own live guard and panicked).
@@ -189,6 +191,10 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
                 keys: keys[i + 1..].to_vec(),
             });
         }
+    } else if matches!(cell, Zval::Str(_)) {
+        *aa = Some(UnsetAa::Refused(unset_str_msg(k, (i + 1 < keys.len()).then_some(&FieldStep::Index))));
+    } else if matches!(cell, Zval::Long(_) | Zval::Double(_) | Zval::Bool(true) | Zval::Resource(_)) {
+        *aa = Some(UnsetAa::Refused("Cannot unset offset in a non-array variable"));
     }
     UnsetIntoWalk::Done
 }
@@ -737,6 +743,7 @@ pub(super) enum UnsetAa {
     Unset { obj: Zval, key: Zval },
     Descend { obj: Zval, key: Zval, rest: Vec<FieldStep>, keys: Vec<Zval> },
     Dropped(Zval), // (S-195 cure 89) the element the walk removed: released by the drain, like any displaced value
+    Refused(&'static str), // the plain walk met a string or a scalar: the drain throws this Error
 }
 
 /// Walk `steps[i..]` from `target` up to the next cell boundary (see
@@ -788,6 +795,8 @@ fn field_unset_walk(
                         keys: keys.collect(),
                     });
                 }
+            } else if matches!(target, Zval::Str(_)) { return Err(PhpError::Error(unset_str_msg(&key, steps.get(i + 1)).to_string()));
+            } else if matches!(target, Zval::Long(_) | Zval::Double(_) | Zval::Bool(true) | Zval::Resource(_)) { return Err(PhpError::Error("Cannot unset offset in a non-array variable".to_string()));
             }
             Ok(UnsetWalk::Done)
         }
@@ -2102,6 +2111,7 @@ impl<'m> Vm<'m> {
         while let Some(op) = pending.take() {
             let recv = match &op {
                 UnsetAa::Dropped(v) => { self.gc_note(v); continue; }
+                UnsetAa::Refused(m) => return Err(PhpError::Error(m.to_string())),
                 UnsetAa::Unset { obj, .. } | UnsetAa::Descend { obj, .. } => obj,
             };
             if !self.object_implements(recv, b"arrayaccess") {
@@ -2145,7 +2155,7 @@ impl<'m> Vm<'m> {
                     field_unset(&mut val, &rest, &mut keys.into_iter(), fs, &mut aa2)?;
                     pending = aa2;
                 }
-                UnsetAa::Dropped(_) => unreachable!("released above"),
+                UnsetAa::Dropped(_) | UnsetAa::Refused(_) => unreachable!("released above"),
             }
         }
         Ok(())

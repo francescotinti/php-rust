@@ -1,0 +1,2 @@
+<?php
+function t($f){ try { $f(); echo "ok\n"; } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } } t(function(){ $i = 5; unset($i[0]); }); t(function(){ $b = true; unset($b[0]); }); t(function(){ $d = 1.5; unset($d[0]); }); t(function(){ $a = ["k"=>5]; unset($a["k"][0][1]); }); t(function(){ $o = new stdClass; $o->p = 5; unset($o->p[1]); }); t(function(){ $a = ["k"=>null]; unset($a["k"][0][1]); });
