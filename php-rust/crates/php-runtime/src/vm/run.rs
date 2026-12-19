@@ -2541,7 +2541,7 @@ impl<'m> super::Vm<'m> {
                         {
                             self.collect_traversable(obj)?
                         }
-                        _ => Vec::new(),
+                        other => { let pending = args && matches!(self.frames[top].stack.last(), Some(Zval::Array(a)) if { let mut named = false; a.iter().any(|(k, _)| match k { Key::Str(s) => { named = true; s.as_bytes() == super::calls::POS_ORDER } Key::Int(_) => named }) }); if pending { Vec::new() } else { let m = format!("Only arrays and Traversables can be unpacked, {} given", other.type_name_for_error()); return Err(if args || matches!(other, Zval::Object(_) | Zval::Closure(_)) { PhpError::TypeError(m) } else { PhpError::Error(m) }); } } // (pending: a positional after a named one is refused first, by the binder)
                     };
                     let mut arr = self.frames[top].stack.pop().expect("ArrayAppendSpread array");
                     if let Zval::Array(rc) = &mut arr {
