@@ -38,7 +38,7 @@ pub(crate) fn coerce_to_hint(
             Err("null")
         };
     }
-    let given = php_type_name(&value);
+    let given = match value { Zval::Bool(true) => "true", Zval::Bool(false) => "false", _ => php_type_name(&value) }; // zend_zval_value_name
     if strict {
         return coerce_strict(value, *scalar).ok_or(given);
     }

@@ -11203,31 +11203,31 @@ impl<'m> Vm<'m> {
             }
             HintKind::Array => match v {
                 Zval::Array(_) => Ok(value),
-                other => Err(other.type_name_for_error()),
+                other => Err(other.value_name_for_error()),
             },
             HintKind::Object => match v {
                 Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) => Ok(value),
-                other => Err(other.type_name_for_error()),
+                other => Err(other.value_name_for_error()),
             },
             HintKind::Callable => {
                 if self.is_value_callable(v) {
                     Ok(value)
                 } else {
-                    Err(v.type_name_for_error())
+                    Err(v.value_name_for_error())
                 }
             }
             HintKind::Iterable => {
                 if matches!(v, Zval::Array(_)) || self.value_satisfies_class(v, b"Traversable") {
                     Ok(value)
                 } else {
-                    Err(v.type_name_for_error())
+                    Err(v.value_name_for_error())
                 }
             }
             HintKind::Class(name) => {
                 if self.value_satisfies_class(v, name) {
                     Ok(value)
                 } else {
-                    Err(v.type_name_for_error())
+                    Err(v.value_name_for_error())
                 }
             }
             HintKind::Union(members) => {
@@ -11286,7 +11286,7 @@ impl<'m> Vm<'m> {
                         }
                     }
                 }
-                Err(v.type_name_for_error())
+                Err(v.value_name_for_error())
             }
         }
     }

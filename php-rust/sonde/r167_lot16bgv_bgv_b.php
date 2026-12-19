@@ -1,0 +1,2 @@
+<?php
+function a(array $x){} function o(object $x){} function c(callable $x){} function it(iterable $x){} function k(stdClass $x){} function u(int|array $x){} function r(): array { return true; } foreach ([fn()=>a(true), fn()=>o(false), fn()=>c(true), fn()=>it(false), fn()=>k(true), fn()=>u([] === [] ? new stdClass : 1), fn()=>r()] as $f) { try { $f(); } catch (TypeError $e) { echo preg_replace('/, called.*/', '', $e->getMessage()),"\n"; } }
