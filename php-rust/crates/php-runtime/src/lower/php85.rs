@@ -65,6 +65,10 @@ impl<'f> Lowerer<'f> {
                 return Ok(Expr { line: inner.line, kind: ExprKind::Unary(crate::hir::UnOp::Not, Box::new(inner)) });
             }
         }
+        // A bare `$x;` compiles to nothing: no read, so no "Undefined variable" (S-195 lot 18).
+        if let Expression::Variable(Variable::Direct(_)) = e {
+            return Ok(Expr { line: self.line_of(e.span()), kind: ExprKind::Null });
+        }
         self.lower_expr(e)
     }
 }
