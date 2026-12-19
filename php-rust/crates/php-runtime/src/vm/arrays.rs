@@ -427,7 +427,8 @@ fn field_write_walk(
                 }
             } else {
                 if !arr.contains_key(&k) {
-                    arr.insert(k.clone(), Zval::Array(Rc::new(PhpArray::new())));
+                    // `$a[k]->p = v`: Zend creates the element as NULL and the property step refuses it
+                    arr.insert(k.clone(), if matches!(steps.get(i + 1), Some(FieldStep::Prop(_) | FieldStep::PropDyn)) { Zval::Null } else { Zval::Array(Rc::new(PhpArray::new())) });
                 }
                 let child = arr.get_mut(&k).expect("key just inserted");
                 field_write_walk(child, steps, i + 1, keys, fs, value, diags, dropped, aa, rebind, rw)
@@ -469,9 +470,11 @@ fn field_write_walk(
                 // A fresh child can never route back into an existing cell
                 // (it contains no Ref/Object boundary), so a nested DRIVER
                 // run is cycle-safe here.
-                let mut child = Zval::Array(Rc::new(PhpArray::new()));
-                field_write(&mut child, rest, keys, fs, value, diags, dropped, aa, rebind, rw)?;
-                arr.append(child).map_err(|_| occupied())?;
+                let to_prop = matches!(rest.first(), Some(FieldStep::Prop(_) | FieldStep::PropDyn)); // `$a[]->p = v`: the NULL element stays
+                let mut child = if to_prop { Zval::Null } else { Zval::Array(Rc::new(PhpArray::new())) };
+                let r = field_write(&mut child, rest, keys, fs, value, diags, dropped, aa, rebind, rw);
+                if r.is_ok() || to_prop { arr.append(child).map_err(|_| occupied())?; }
+                r?;
             }
             Ok(WriteWalk::Done)
         }

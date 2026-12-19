@@ -1,0 +1,2 @@
+<?php
+try { $a[1]->foo = 1; } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } var_dump($a); $c = []; try { $c["k"]->foo = 1; } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } var_dump($c); $o = new stdClass; try { $o->p[1]->foo = 1; } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } var_dump($o); try { $w[1][2]->a = 1; } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } var_dump($w);
