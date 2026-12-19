@@ -6997,7 +6997,7 @@ impl<'m> super::Vm<'m> {
         let argc = self.frames[top].argc as i64;
         if pos < 0 || pos >= argc {
             return Err(PhpError::ValueError(
-                "func_get_arg(): Argument #1 ($position) must be less than the number of the arguments passed to the currently executed function".to_string(),
+                format!("func_get_arg(): Argument #1 ($position) must be {}", if pos < 0 { "greater than or equal to 0" } else { "less than the number of the arguments passed to the currently executed function" }),
             ));
         }
         let all = self.current_frame_args(top, false);
