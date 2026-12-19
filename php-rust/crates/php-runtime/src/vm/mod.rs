@@ -15379,6 +15379,26 @@ fn allowed_targets_str(flags: i64) -> String {
     parts.join(", ")
 }
 
+/// A string argument as traces and match errors show it: single-quoted, cut to 15 bytes + `...`,
+/// escaped as Zend's smart_str_append_escaped does.
+fn bt_quoted(b: &[u8]) -> String {
+    let mut shown = Vec::with_capacity(b.len().min(15) + 5);
+    for &c in &b[..b.len().min(15)] {
+        let e: &[u8] = match c { b'\n' => b"\\n", b'\r' => b"\\r", b'\t' => b"\\t", 0x0c => b"\\f", 0x0b => b"\\v", b'\\' => b"\\\\", 0x1b => b"\\e", _ => b"" };
+        if !e.is_empty() { shown.extend_from_slice(e) } else if !(32..=126).contains(&c) { shown.extend_from_slice(format!("\\x{c:02X}").as_bytes()) } else { shown.push(c) }
+    }
+    format!("'{}{}'", String::from_utf8_lossy(&shown), if b.len() > 15 { "..." } else { "" })
+}
+
+/// `Foo::Bar` when the value is an enum case: Zend prints the case in traces and match errors.
+fn enum_case_text(v: &Zval) -> Option<String> {
+    let Zval::Object(o) = v else { return None };
+    let o = o.borrow();
+    if !o.info.is_enum_case { return None; }
+    let case = match o.props.get(b"name") { Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(), _ => String::new() };
+    Some(format!("{}::{}", String::from_utf8_lossy(o.class_name.as_bytes()), case))
+}
+
 /// Format one argument the way `debug_print_backtrace` does: scalars literal,
 /// a string single-quoted and truncated to 15 bytes + `...`, arrays as `Array`,
 /// objects/closures/generators as `Object(Class)`, resources as `Resource id #N`.
@@ -15389,17 +15409,10 @@ fn format_bt_arg(v: &Zval) -> String {
         Zval::Bool(false) => "false".to_string(),
         Zval::Long(n) => n.to_string(),
         Zval::Double(d) => String::from_utf8_lossy(&php_types::dtoa::double_to_precision(*d, 14)).into_owned(),
-        Zval::Str(s) => {
-            let b = s.as_bytes();
-            let mut shown = Vec::with_capacity(b.len().min(15) + 5); // escaped as Zend's smart_str_append_escaped does
-            for &c in &b[..b.len().min(15)] {
-                let e: &[u8] = match c { b'\n' => b"\\n", b'\r' => b"\\r", b'\t' => b"\\t", 0x0c => b"\\f", 0x0b => b"\\v", b'\\' => b"\\\\", 0x1b => b"\\e", _ => b"" };
-                if !e.is_empty() { shown.extend_from_slice(e) } else if !(32..=126).contains(&c) { shown.extend_from_slice(format!("\\x{c:02X}").as_bytes()) } else { shown.push(c) }
-            }
-            format!("'{}{}'", String::from_utf8_lossy(&shown), if b.len() > 15 { "..." } else { "" })
-        }
+        Zval::Str(s) => bt_quoted(s.as_bytes()),
         Zval::Array(_) => "Array".to_string(),
-        Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes())),
+        Zval::Object(_) if enum_case_text(v).is_some() => enum_case_text(v).unwrap_or_default(),
+        Zval::Object(o) => format!("Object({})", String::from_utf8_lossy(o.borrow().class_name.as_bytes().split(|&c| c == 0).next().unwrap_or(b""))), // anonymous class: Zend stops at the NUL
         Zval::Closure(_) => "Object(Closure)".to_string(),
         Zval::Generator(_) => "Object(Generator)".to_string(),
         Zval::Resource(r) => format!("Resource id #{}", r.borrow().id),
