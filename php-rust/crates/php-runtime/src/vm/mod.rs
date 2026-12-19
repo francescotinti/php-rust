@@ -9969,7 +9969,7 @@ impl<'m> Vm<'m> {
                     out.insert(k.clone(), self.prepare_serialize(val.clone(), memo)?);
                 }
                 Ok(Zval::Array(Rc::new(out)))
-            }
+            } Zval::Closure(_) | Zval::Generator(_) => Err(self.serialize_refused(if matches!(v, Zval::Closure(_)) { "Closure" } else { "Generator" })),
             Zval::Object(ref orc) => { self.refuse_unserializable(&v)?;
                 // A lazy object's serialization (PHP 8.4). `__serialize` (the
                 // modern hook) always runs on the *raw* wrapper — no pre-init —

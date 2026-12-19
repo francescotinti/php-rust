@@ -4341,7 +4341,7 @@ impl<'m> super::Vm<'m> {
                     drop(b);
                     vals.iter().find_map(|val| find_opaque_in_graph(val, seen))
                 }
-                _ => None,
+                Zval::Closure(_) => Some("Closure".to_string()), Zval::Generator(_) => Some("Generator".to_string()), _ => None,
             }
         }
         let Some(first) = args.first() else {
