@@ -2405,6 +2405,9 @@ impl<'a> super::FnCompiler<'a> {
             // class (also letting a free closure use them once bound).
             ClassRef::SelfClass if self.closure_scope => Ok((ClassTarget::SelfScope, true)),
             ClassRef::Parent if self.closure_scope => Ok((ClassTarget::ParentScope, true)),
+            // A class without a parent (S-195 lot 16): method bodies are refused at compile time (lower/compile_checks); what is
+            // left is a constant expression (`const B = parent::C`), where Zend throws when the constant is evaluated.
+            ClassRef::Parent if self.cur_class.is_some_and(|c| self.ctx.classes[c].parent.is_none()) => Ok((ClassTarget::ParentScope, true)),
             ClassRef::SelfClass => {
                 let cid = self
                     .cur_class
