@@ -1697,7 +1697,7 @@ impl<'f> Lowerer<'f> {
         let ret_hint = method
             .return_type_hint
             .as_ref()
-            .and_then(|r| ret_self::lower_ret_hint(self, &r.hint));
+            .and_then(|r| ret_self::lower_ret_hint(self, &r.hint)).or_else(|| (method.return_type_hint.is_none() && name.eq_ignore_ascii_case(b"__tostring")).then_some(TypeHint { kind: HintKind::Scalar(ScalarType::String), nullable: false })); // Zend's implicit `: string` (S-195 lot 17)
         let ret_reflect_type = method
             .return_type_hint
             .as_ref()
