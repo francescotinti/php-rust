@@ -4453,7 +4453,7 @@ impl<'m> super::Vm<'m> {
             let callee = match &bt.class {
                 Some(cls) => format!(
                     "{}{}{}",
-                    String::from_utf8_lossy(cls.as_bytes()),
+                    String::from_utf8_lossy(cls.as_bytes().split(|&c| c == 0).next().unwrap_or(b"")), // anonymous class: Zend stops at the NUL
                     if bt.is_static { "::" } else { "->" },
                     String::from_utf8_lossy(bt.function.as_bytes())
                 ),
