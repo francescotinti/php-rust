@@ -1584,6 +1584,7 @@ impl<'m> Vm<'m> {
                     self.frames[top].stack.push(result);
                     return Ok(());
                 }
+                if name.eq_ignore_ascii_case(b"array_multisort") { let r = self.named_multisort(args)?; let top = self.frames.len() - 1; self.frames[top].stack.push(r); return Ok(()); }
                 if let Some(canon) = host_builtin_ref_first(name) {
                     if canon == b"current" || canon == b"key" {
                         let mut a0 = args

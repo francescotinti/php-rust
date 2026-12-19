@@ -14,4 +14,17 @@ impl<'m> Vm<'m> {
         }
         Ok(Zval::Array(Rc::new(out)))
     }
+
+    /// `array_multisort` reached by NAME (`call_user_func_array`, `$f(...)`): the arrays that arrive as
+    /// references are sorted in place (ZEND_SEND_PREFER_REF), the others are sorted copies.
+    pub(in crate::vm) fn named_multisort(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let vals: Vec<Zval> = args.iter().map(|a| a.deref_clone()).collect();
+        let (result, sorted) = self.ho_array_multisort(vals)?;
+        for (a, s) in args.iter().zip(sorted) {
+            if let (Zval::Ref(rc), Some(s)) = (a, s) {
+                *rc.borrow_mut() = s;
+            }
+        }
+        Ok(result)
+    }
 }
