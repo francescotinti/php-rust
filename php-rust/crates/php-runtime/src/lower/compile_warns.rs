@@ -31,6 +31,10 @@ struct Walker<'f, 'a> {
     s: Scope<'a>,
     /// The loops around the current statement, innermost last; true: a switch (zend_compile_break_continue).
     loops: Vec<bool>,
+    /// The class names imported in the current namespace block, lowercase (zend_is_not_imported).
+    imports: Vec<Vec<u8>>,
+    /// The type names already judged where Zend compiles them (return type, then each parameter), by offset.
+    seen: std::cell::RefCell<Vec<u32>>,
 }
 
 fn lossy(b: &[u8]) -> std::borrow::Cow<'_, str> { String::from_utf8_lossy(b) }
@@ -83,6 +87,7 @@ impl<'f, 'a> Walker<'f, 'a> {
         let ps: Vec<&FunctionLikeParameter<'_>> = list.parameters.iter().collect();
         let last_required = ps.iter().rposition(|p| p.default_value.is_none() && p.ellipsis.is_none());
         for (i, p) in ps.iter().enumerate() {
+            if let Some(h) = p.hint.as_ref() { self.hint(h); }
             let Some(d) = p.default_value.as_ref() else { continue };
             let (null, hint) = (is_null(d.value), p.hint.as_ref());
             let name = lossy(p.variable.name);
@@ -113,6 +118,7 @@ impl<'f, 'a> Walker<'f, 'a> {
 
     /// The return type is compiled first: "&" on a void function.
     fn void_ref(&self, by_ref: bool, ret: Option<&FunctionLikeReturnTypeHint<'_>>, line: u32) {
+        if let Some(r) = ret { self.hint(&r.hint); }
         if let (true, Some(Hint::Void(_)), Some(func)) = (by_ref, ret.map(|r| &r.hint), &self.s.func) {
             note_compile(line, line, false, format!("{func}(): Returning by reference from a void function is deprecated"));
         }
@@ -129,7 +135,13 @@ impl<'f, 'a> Walker<'f, 'a> {
     }
 
     /// zend_compile_use: an import without alias of a name without separator, outside any namespace.
-    fn uses(&self, u: &Use<'_>) {
+    fn uses(&mut self, u: &Use<'_>) {
+        if let UseItems::Sequence(s) = &u.items {
+            for i in s.items.iter() {
+                let n = i.alias.as_ref().map_or_else(|| i.name.value().rsplit(|b| *b == b'\\').next().unwrap_or_default(), |a| a.identifier.value);
+                self.imports.push(n.to_ascii_lowercase());
+            }
+        }
         if !self.s.ns.is_empty() { return; }
         let mut names: Vec<&Identifier<'_>> = Vec::new();
         match &u.items {
@@ -146,6 +158,46 @@ impl<'f, 'a> Walker<'f, 'a> {
         }
     }
 
+    /// zend_compile_single_typename: an unqualified, not imported class name that looks like a scalar type (S-195 lot 17).
+    fn hint(&self, h: &Hint<'_>) {
+        match h {
+            Hint::Identifier(Identifier::Local(l)) => self.confusable(l),
+            Hint::Nullable(n) => self.hint(n.hint),
+            Hint::Parenthesized(p) => self.hint(p.hint),
+            Hint::Union(u) => { self.hint(u.left); self.hint(u.right); }
+            Hint::Intersection(i) => { self.hint(i.left); self.hint(i.right); }
+            _ => {}
+        }
+    }
+
+    fn confusable(&self, l: &LocalIdentifier<'_>) {
+        if self.seen.borrow().contains(&l.span.start.offset) { return; }
+        self.seen.borrow_mut().push(l.span.start.offset);
+        let lc = l.value.to_ascii_lowercase();
+        let right = match l.value { b"integer" => Some("int"), b"double" => Some("float"), b"boolean" => Some("bool"), b"resource" => None, _ => return };
+        if self.imports.contains(&lc) { return; }
+        let (line, name, full) = (self.line(l.span.start.offset), lossy(l.value), self.qualified(l.value));
+        let extra = if self.s.ns.is_empty() { "" } else { " or import the class with \"use\"" };
+        note_compile(line, line, true, match right {
+            Some(r) => format!("\"{name}\" will be interpreted as a class name. Did you mean \"{r}\"? Write \"\\{full}\"{extra} to suppress this warning"),
+            None => format!("\"{name}\" is not a supported builtin type and will be interpreted as a class name. Write \"\\{full}\"{extra} to suppress this warning"),
+        });
+    }
+
+    /// The scanner's warning for an octal escape above \377 in a double-quoted string or a heredoc (S-195 lot 17).
+    fn octal(&self, raw: &[u8], off: u32) {
+        let mut i = 0;
+        while i + 1 < raw.len() {
+            if raw[i] != b'\\' { i += 1; continue; }
+            let d: Vec<u8> = raw[i + 1..].iter().take(3).take_while(|c| (b'0'..=b'7').contains(c)).copied().collect();
+            if d.len() == 3 && d[0] > b'3' {
+                let line = self.line(off + i as u32);
+                note_compile(0, line, true, format!("Octal escape sequence overflow \\{} is greater than \\377", lossy(&d)));
+            }
+            i += 2;
+        }
+    }
+
     fn walk(&mut self, node: Node<'_, 'a>) {
         let saved = self.s.clone();
         let mut magic = None;
@@ -157,10 +209,13 @@ impl<'f, 'a> Walker<'f, 'a> {
                 note_compile(line, line, false, "The backtick (`) operator is deprecated, use shell_exec() instead".to_string());
             }
             Node::Use(u) => self.uses(u),
+            Node::Hint(Hint::Identifier(Identifier::Local(l))) => self.confusable(l),
+            Node::LiteralString(s) if s.raw.first() == Some(&b'"') => self.octal(s.raw, s.span.start.offset),
+            Node::LiteralStringPart(p) => self.octal(p.value, p.span.start.offset),
             Node::Continue(c) => self.continues(c),
             Node::While(_) | Node::DoWhile(_) | Node::For(_) | Node::Foreach(_) => { self.loops.push(false); looped = true; }
             Node::Switch(_) => { self.loops.push(true); looped = true; }
-            Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
+            Node::Namespace(n) => { self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()); self.imports.clear(); }
             Node::Class(c) => { self.underscore(&c.name, "a class"); self.s.class = Some(self.qualified(c.name.value)); }
             Node::Interface(i) => { self.underscore(&i.name, "an interface"); self.s.class = Some(self.qualified(i.name.value)); }
             Node::Trait(t) => { self.underscore(&t.name, "a trait"); self.s.class = Some(self.qualified(t.name.value)); }
@@ -220,6 +275,6 @@ impl<'f, 'a> Walker<'f, 'a> {
 }
 
 pub(super) fn collect<'a>(program: &Program<'a>, file: &mago_database::file::File, prog: &[u8]) {
-    let mut w = Walker { file, prog, s: Scope { ns: b"", class: None, func: None }, loops: Vec::new() };
+    let mut w = Walker { file, prog, s: Scope { ns: b"", class: None, func: None }, loops: Vec::new(), imports: Vec::new(), seen: Default::default() };
     w.walk(Node::Program(program));
 }
