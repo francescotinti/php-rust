@@ -462,6 +462,7 @@ pub fn registry() -> Registry {
     add(b"trim", string::trim);
     add(b"ltrim", string::ltrim);
     add(b"rtrim", string::rtrim);
+    add(b"chop", string::rtrim);
     add(b"strrev", string::strrev);
     add(b"str_rot13", string::str_rot13);
     add(b"str_contains", string::str_contains);
