@@ -18,6 +18,9 @@ mod lot18_builtins;
 mod ini_parse;
 #[path = "dyn_ref_builtin.rs"]
 mod dyn_ref_builtin;
+#[path = "lot19_builtins.rs"]
+mod lot19_builtins;
+pub(in crate::vm) use lot19_builtins::{noted, resources_reset};
 #[path = "static_isset.rs"]
 mod static_isset;
 #[path = "static_uninit.rs"]

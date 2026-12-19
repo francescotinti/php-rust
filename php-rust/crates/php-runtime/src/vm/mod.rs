@@ -3921,7 +3921,7 @@ impl<'m> Vm<'m> {
 
         // Resource IDs & caches
         self.next_object_id = 1;
-        self.next_resource_id = 5;
+        self.next_resource_id = 5; php85::resources_reset();
         // AMEND-1: Reset ALL resource ID counters (Pedersen E-P1, Bak E-B1)
         self.next_zip = 1;
         self.next_pdo = 1;
@@ -10506,7 +10506,7 @@ impl<'m> Vm<'m> {
     fn alloc_resource(&mut self, stream: Stream) -> Zval {
         let id = self.next_resource_id;
         self.next_resource_id += 1;
-        Zval::Resource(Rc::new(RefCell::new(Resource::new(id, stream))))
+        php85::noted(Zval::Resource(Rc::new(RefCell::new(Resource::new(id, stream)))))
     }
 
     /// Mint a `stream-context` resource carrying its options array (a host
@@ -10514,11 +10514,11 @@ impl<'m> Vm<'m> {
     fn alloc_resource_context(&mut self, options: Zval) -> Zval {
         let id = self.next_resource_id;
         self.next_resource_id += 1;
-        Zval::Resource(Rc::new(RefCell::new(Resource::new_context(
+        php85::noted(Zval::Resource(Rc::new(RefCell::new(Resource::new_context(
             id,
             options,
             Zval::Array(Rc::new(PhpArray::new())),
-        ))))
+        )))))
     }
 
 
@@ -15094,7 +15094,7 @@ host_builtins! {
     b"func_get_args" => vm.ho_func_get_args(),
     b"func_get_arg" => vm.ho_func_get_arg(args),
     b"sprintf" | b"printf" | b"vsprintf" | b"vprintf" | b"fprintf" | b"vfprintf" => vm.ho_format(name, args),
-    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(), b"get_defined_constants" => vm.ho_get_defined_constants(args), b"forward_static_call" => vm.ho_forward_static_call(false, args), b"forward_static_call_array" => vm.ho_forward_static_call(true, args), b"register_tick_function" => vm.ho_tick_function(true, args), b"parse_ini_string" => vm.ho_parse_ini(false, args), b"parse_ini_file" => vm.ho_parse_ini(true, args), b"unregister_tick_function" => vm.ho_tick_function(false, args),
+    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(), b"get_resources" => vm.ho_get_resources(args), b"get_defined_constants" => vm.ho_get_defined_constants(args), b"forward_static_call" => vm.ho_forward_static_call(false, args), b"forward_static_call_array" => vm.ho_forward_static_call(true, args), b"register_tick_function" => vm.ho_tick_function(true, args), b"parse_ini_string" => vm.ho_parse_ini(false, args), b"parse_ini_file" => vm.ho_parse_ini(true, args), b"unregister_tick_function" => vm.ho_tick_function(false, args),
     b"class_alias" => vm.ho_class_alias(args),
     b"property_exists" => vm.ho_property_exists(args),
     b"get_called_class" => vm.ho_get_called_class(),

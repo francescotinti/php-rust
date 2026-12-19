@@ -5685,7 +5685,7 @@ impl<'m> super::Vm<'m> {
         let id = self.next_resource_id;
         self.next_resource_id += 1;
         let proc = ProcHandle { child, command: cmd_repr, exit_code: None };
-        let res = Zval::Resource(Rc::new(RefCell::new(Resource::new_process(id, proc))));
+        let res = super::php85::noted(Zval::Resource(Rc::new(RefCell::new(Resource::new_process(id, proc)))));
         Ok((res, Zval::Array(Rc::new(pipes))))
     }
     /// `__stream_select($read, $write, $except, $seconds, $microseconds)`: the
@@ -6081,7 +6081,7 @@ impl<'m> super::Vm<'m> {
             eof_on_exhaust: false,
             filters: None,
         };
-        Ok(Zval::Resource(Rc::new(RefCell::new(Resource::new(id, stream)))))
+        Ok(super::php85::noted(Zval::Resource(Rc::new(RefCell::new(Resource::new(id, stream))))))
     }
 
     /// `stream_set_timeout($stream, $seconds, $microseconds = 0): bool` — succeeds
@@ -6504,7 +6504,7 @@ impl<'m> super::Vm<'m> {
         let id = self.next_resource_id;
         self.next_resource_id += 1;
         let is_gz_write = matches!(stream.backend, php_types::stream::StreamBackend::GzFile { .. });
-        let rc = Rc::new(RefCell::new(Resource::new(id, stream)));
+        let rc = Rc::new(RefCell::new(Resource::new(id, stream))); super::php85::noted(Zval::Resource(Rc::clone(&rc)));
         // A gz WRITE stream only materialises its file when finalised; register
         // it so request shutdown flushes a handle the script never fclosed
         // (PHP's stream destructor does the same).
@@ -6566,7 +6566,7 @@ impl<'m> super::Vm<'m> {
             buffer: Vec::new(),
             chunk: 8192,
         };
-        Ok(Zval::Resource(Rc::new(RefCell::new(Resource::new_user_stream(id, us)))))
+        Ok(super::php85::noted(Zval::Resource(Rc::new(RefCell::new(Resource::new_user_stream(id, us))))))
     }
 
     /// Instantiate a wrapper class the way `new` does: allocate, run the evaluated
@@ -6938,10 +6938,10 @@ impl<'m> super::Vm<'m> {
                 }
                 let id = self.next_resource_id;
                 self.next_resource_id += 1;
-                Ok(Zval::Resource(Rc::new(RefCell::new(Resource {
+                Ok(super::php85::noted(Zval::Resource(Rc::new(RefCell::new(Resource {
                     id,
                     kind: ResKind::Dir(DirHandle { entries, pos: 0 }),
-                }))))
+                })))))
             }
             Err(e) => {
                 let msg = e.to_string();
