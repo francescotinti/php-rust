@@ -16,6 +16,8 @@ mod static_typed;
 mod lot18_builtins;
 #[path = "ini_parse.rs"]
 mod ini_parse;
+#[path = "dyn_ref_builtin.rs"]
+mod dyn_ref_builtin;
 #[path = "static_isset.rs"]
 mod static_isset;
 #[path = "static_uninit.rs"]

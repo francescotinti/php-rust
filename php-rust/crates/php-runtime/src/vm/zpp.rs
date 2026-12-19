@@ -104,6 +104,11 @@ fn spec(name: &[u8]) -> Option<Spec> {
     Some(s)
 }
 
+/// The by-reference parameters of the builtin `name` (lower case): position and name.
+pub(super) fn by_ref_names(name: &[u8]) -> Vec<(usize, &'static str)> {
+    spec(name).map(|s| s.iter().enumerate().filter(|(_, p)| p.by_ref).map(|(i, p)| (i, p.name)).collect()).unwrap_or_default()
+}
+
 /// Whether the stub table knows `name`.
 pub(crate) fn has_spec(name: &[u8]) -> bool {
     spec(&name.to_ascii_lowercase()).is_some()
@@ -535,7 +540,9 @@ impl<'m> Vm<'m> {
 
     /// The positional layout of a call to the builtin `name` with named arguments; `None` when the table cannot
     /// give it (unknown builtin, a by-reference parameter among those passed, a gap whose default it does not carry).
-    pub(super) fn named_layout(&mut self, name: &[u8], args: &[Zval], named: &[(Box<[u8]>, Zval)]) -> Result<Option<Vec<Zval>>, PhpError> {
+    /// `refs`: the call is made through the name (S-195 lot 19), where a reference handed to a by-reference parameter
+    /// is bound by [`Vm::dyn_ref_builtin`]: such a parameter is then laid out like the others.
+    pub(super) fn named_layout(&mut self, name: &[u8], args: &[Zval], named: &[(Box<[u8]>, Zval)], refs: bool) -> Result<Option<Vec<Zval>>, PhpError> {
         let lower = name.to_ascii_lowercase();
         let Some(spec) = spec(&lower) else { return Ok(None) };
         if named.iter().any(|(n, _)| n.first() == Some(&0)) {
@@ -569,7 +576,11 @@ impl<'m> Vm<'m> {
         let mut out = Vec::with_capacity(slots.len());
         for (i, s) in slots.into_iter().enumerate() {
             if spec.get(i).is_some_and(|p| p.by_ref) {
-                return Ok(None); // a by-reference parameter inside the call: not a by-value layout
+                match s {
+                    Some(v) if refs => out.push(v),
+                    _ => return Ok(None), // a by-reference parameter inside the call: not a by-value layout
+                }
+                continue;
             }
             out.push(match (s, spec.get(i).and_then(|p| p.default)) {
                 (Some(v), _) => v,
@@ -592,7 +603,7 @@ impl<'m> Vm<'m> {
     pub(super) fn spread_named_layout(&mut self, name: &[u8], args: Vec<Zval>, named: Vec<(Box<[u8]>, Zval)>) -> Result<Vec<Zval>, PhpError> {
         let (args, named) = self.settled(args, named)?;
         super::named_call::magic_named_check(&named)?;
-        match self.named_layout(name, &args, &named)? {
+        match self.named_layout(name, &args, &named, false)? {
             Some(laid) => Ok(laid),
             None => Err(PhpError::Error(format!("{}() does not accept unknown named parameters", String::from_utf8_lossy(name)))),
         }

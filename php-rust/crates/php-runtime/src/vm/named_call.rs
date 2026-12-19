@@ -320,7 +320,7 @@ impl<'m> Vm<'m> {
         // the named values in array order, unchecked.
         let (mut args, named) = self.settled(args, named)?;
         magic_named_check(&named)?; // S-195: a builtin too refuses a name given twice and a misplaced positional
-        match self.named_layout(name, &args, &named)? {
+        match self.named_layout(name, &args, &named, true)? {
             Some(laid) => args = laid,
             None => {
                 self.zpp_off = true;

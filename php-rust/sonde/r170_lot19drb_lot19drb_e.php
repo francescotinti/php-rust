@@ -1,0 +1,2 @@
+<?php
+try { $e2 = 'end'; $e2($undef2); } catch (TypeError $e) { echo $e->getMessage(), "|", $e->getTraceAsString(), "\n"; } try { $s = 'sort'; $s($u3); } catch (TypeError $e) { echo $e->getMessage(), "|", $e->getTraceAsString(), "\n"; } try { $pm = 'preg_match'; $pm([], 'a', $m); } catch (TypeError $e) { echo $e->getMessage(), "|", $e->getTraceAsString(), "\n"; } $u = 'usort'; $b = [2, 1]; try { $u($b, function ($x, $y) { throw new Exception("in"); }); } catch (Exception $e) { echo $e->getTraceAsString(), "\n"; }

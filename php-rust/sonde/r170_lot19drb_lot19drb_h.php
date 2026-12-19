@@ -1,0 +1,2 @@
+<?php
+$c = 0; var_dump(call_user_func_array('str_replace', ['search' => 'a', 'replace' => 'b', 'subject' => 'aa', 'count' => &$c]), $c); $m = []; var_dump(call_user_func_array('preg_match', ['pattern' => '/(a)/', 'subject' => 'xa', 'matches' => &$m]), $m); $a = [3, 1, 2]; var_dump(call_user_func_array('usort', ['callback' => fn($x, $y) => $y <=> $x, 'array' => &$a]), $a); var_dump(call_user_func_array('array_splice', ['array' => &$a, 'offset' => 1, 'length' => 1]), $a); var_dump(call_user_func_array('sort', ['array' => &$a]), $a);

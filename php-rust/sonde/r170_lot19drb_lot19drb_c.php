@@ -1,0 +1,2 @@
+<?php
+$o = new stdClass; $o->l = [3, 1]; $s = 'sort'; $s($o->l); var_dump($o->l); $arr = ['k' => [5, 4]]; $s($arr['k']); var_dump($arr); $n = 'next'; var_dump($n($arr['k']), current($arr['k'])); function t() { $x = [2, 1]; $r = 'rsort'; $r($x); return $x; } var_dump(t()); $pm = 'preg_match_all'; var_dump($pm('/\d/', 'a1b2', $o->m), $o->m); $ps = 'parse_str'; $ps('a=1&b=2', $q); var_dump($q); $sr = 'str_replace'; var_dump($sr('a', 'b', 'aaa', $cnt), $cnt);
