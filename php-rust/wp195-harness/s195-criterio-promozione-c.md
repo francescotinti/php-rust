@@ -3442,3 +3442,51 @@ su WordPress**.
   00:00 del 20/12 sono spariti script dello scratchpad e le matrici `rev195*`: `fin85` dava «files 0» con rc 0).
   Ripristino da `s195-attrezzi` (`scratch/`, `rev-recuperate.tgz`); prima di credere a `fin85` guardare che le righe
   dei blocchi non siano a zero file.
+
+## Lotto 20 — estensioni reali: posix, pcntl, segnali e fiber, gestori xml (pin G144 `ac625e07d0eb028d`)
+
+- **Misura di partenza**: i test del corpus Zend che chiedono un'estensione vera sono 13 (simplexml 3, opcache 4, pcntl+posix
+  2, xml, curl, intl, spl): il runner li saltava perché non dichiarava le estensioni. Il censimento contro l'oracle ha però
+  mostrato il buco vero: **posix 3 funzioni su 40, pcntl 5 su 25**, 75 costanti assenti. Il lotto le porta dentro.
+- **Runner**: dichiara `simplexml`, `xml`, `curl`, `pcntl`, `posix`, `spl`. Restano fuori `intl` (manca `IntlChar`) e
+  `opcache` (non c'è).
+- **ext/posix** (`php-builtins/src/posix.rs`, nuovo): 37 funzioni trascritte da `ext/posix/posix.c` — fallimento = `false`
+  + `posix_get_last_error()`, stessi Warning/ValueError, stesse forme degli array (`posix_uname`, `posix_times`,
+  `posix_getpwnam`, `posix_getgrgid`, `posix_getrlimit`…), descrittore `int|resource` per `posix_ttyname`/`isatty`/`fpathconf`.
+  `posix_kill` ora valida il pid e registra l'errno. Ora 40 su 40.
+- **ext/pcntl** (`php-builtins/src/pcntl.rs`, `vm/pcntl_wait.rs`, nuovi): `pcntl_fork`, `pcntl_exec`, `pcntl_wait`,
+  `pcntl_waitpid`, `pcntl_waitid` (esiti per riferimento, `rusage`), `pcntl_alarm`, le macro `pcntl_w*`,
+  `pcntl_getpriority`/`setpriority`, `pcntl_strerror`, `pcntl_get_last_error`/`errno`; `time_nanosleep`. Ora 23 su 25.
+  **Limite dichiarato**: `pcntl_fork` e `pcntl_exec` agiscono solo nel processo `phpr` a colpo singolo; in server e runner
+  (che tengono l'uscita in memoria) falliscono con ENOSYS come su una piattaforma senza supporto.
+- **Segnali**: `pcntl_signal` installa un gestore SA_SIGINFO e il gestore PHP riceve `($signo, $siginfo)`; mentre gira, i
+  cambi di fiber lanciano «Cannot switch fibers in current execution context» (`vm/signal_info.rs`, nuovo). Un
+  `posix_kill` a se stessi arriva a QUESTO thread (`raise`) e si smista dentro il suo frame. `sleep`/`usleep`/`time_nanosleep`
+  passano nella VM: un segnale li interrompe (prima `std::thread::sleep` riprendeva da capo) e il gestore gira al loro ritorno.
+- **Fiber**: `Fiber::__construct` controlla il callable e rifiuta la seconda chiamata; gli errori di `Fiber::suspend()`
+  portano il frame `Fiber::suspend()` nella traccia.
+- **xml**: una stringa non richiamabile data a `xml_set_*_handler` è il nome di un metodo dell'oggetto di `xml_set_object`
+  (Deprecated 8.4, ValueError se l'oggetto manca o il metodo non esiste); `xml_set_object` emette il suo Deprecated.
+- **Radice vecchia scoperta dal cancello sonde** (1 morso al primo giro, anche s192 sbagliava): una funzione del prelude
+  chiamata per nome (`call_user_func_array`, spread) accettava un parametro nominato sconosciuto come posizionale. Ora, se
+  la tabella degli stub conosce la funzione, i nomi si giudicano su quella: «Unknown named parameter».
+- **Cancelli sul pin G144**: batteria rc 0; sonde G143 → G144 **0 morsi** (5.204 sonde, uguali all'oracle 195.593 →
+  196.632); `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10»,
+  nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (identico a s192, anche sul binario dev prima dei cancelli pesanti). Matrici sull'oracle: posix 34 forme, pcntl 30, xml 7, segnali/fiber 23,
+  nomi 3: tutte identiche tranne il residuo (ia). Denti: `lot20_{posix,pcntl,xml_handlers,signal_fiber,prelude_named}.rs`
+  (76 forme), 76 sonde `r172_lot20_*`.
+- **Corpus Zend** (`total: 5305`): 3.880 → **3.888** pass (734 fail, 683 skip). Passano 5 saltati (`bug71930`,
+  `gc/bug43918`, `bug34617`, `fibers/signal-async`, `fibers/signal-dispatch`) e 3 falliti
+  (`fibers/call-to-ctor-of-terminated-fiber`, `fibers/multiple-calls-to-ctor`, `fibers/suspend-outside-fiber`). **Zero
+  pass→fail; due skip→fail dichiarati**: `bug34199` (cast a bool di un `SimpleXMLElement`: serve un aggancio di cast nella
+  VM, vale anche per GMP) e `bug79919` (attende l'uscita di `error_log` su stderr, che il runner non modella). La CI darà
+  `corpus-FAIL` atteso per questi due nomi.
+- **Residui dichiarati**: (ia) frame `Fiber->__destruct()` in più nella traccia di una fiber chiusa a forza; (ib) recapito
+  asincrono dei segnali solo al ritorno delle builtin host — in un ciclo di puro PHP o dopo una builtin di registro il
+  gestore aspetta (serve un punto di interruzione nel ciclo caldo: cura a sé, con sonda di costo); (ic)
+  `pcntl_getqos_class`/`setqos_class` (enum `Pcntl\QosClass`); (id) chiamata dinamica di `sleep`/`usleep` passa dal registro
+  (non interrompibile); (ie) funzione builtin come callable di una fiber, `extends Fiber` (classe final), testo del conto
+  argomenti dei metodi del prelude, `phpr -r codice -- argomenti` lascia `--` in `$argv`; (if) curl multi/share (22
+  funzioni), `intl`, `opcache`.
+- **Nota**: sul corpus questo lotto vale poco (+8); il guadagno di copertura sta nei 330 saltati per errore di compilazione
+  e nei test di `zend_test` (da implementare al via dell'utente).
