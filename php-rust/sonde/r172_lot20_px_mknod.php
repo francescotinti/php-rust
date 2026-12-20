@@ -1,0 +1,2 @@
+<?php
+$p = sys_get_temp_dir() . "/phpr_nod_" . getmypid(); @unlink($p); var_dump(posix_mknod($p, POSIX_S_IFIFO | 0600), filetype($p)); unlink($p); try { posix_mknod($p, POSIX_S_IFCHR | 0600); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } var_dump(@posix_mknod($p, POSIX_S_IFCHR | 0600, 1, 3), posix_get_last_error() > 0); var_dump(posix_mknod("/nonexistent_dir_x/y", POSIX_S_IFREG | 0600), posix_get_last_error());

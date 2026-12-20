@@ -1,0 +1,2 @@
+<?php
+foreach ([["pcntl_waitpid", ["x", 0]], ["pcntl_wait", [0, "y"]], ["pcntl_waitid", [[], 1]]] as [$f, $a]) { try { $s = $a[1]; if ($f === "pcntl_waitpid") pcntl_waitpid($a[0], $s); elseif ($f === "pcntl_wait") pcntl_wait($s, $a[1]); else pcntl_waitid($a[0], $a[1]); echo "ok\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } var_dump(pcntl_waitid(P_PID, null, $i), $i ?? "unset", pcntl_waitid(99, 1));

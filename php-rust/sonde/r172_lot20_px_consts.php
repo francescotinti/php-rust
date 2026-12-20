@@ -1,0 +1,2 @@
+<?php
+foreach (["POSIX_F_OK","POSIX_S_IFSOCK","POSIX_RLIMIT_INFINITY","POSIX_SC_OPEN_MAX","POSIX_PC_SYMLINK_MAX","WNOHANG","WUNTRACED","PRIO_PROCESS","PCNTL_EINTR","PCNTL_EUSERS","SIGIOT","SIGBABY","P_PGID","WCONTINUED"] as $c) echo $c, "=", constant($c), "\n"; var_dump(count(array_filter(array_keys(get_defined_constants(true)["posix"]), fn($k) => true)), count(get_defined_constants(true)["pcntl"]));

@@ -1236,7 +1236,24 @@ password_needs_rehash	string $hash;string|int|null $algo;array $options=[]
 password_verify	string $password;string $hash
 pathinfo	string $path;int $flags=PATHINFO_ALL
 pclose	 $handle
+pcntl_alarm	int $seconds
+pcntl_errno	
+pcntl_exec	string $path;array $args=[];array $env_vars=[]
+pcntl_fork	
+pcntl_get_last_error	
+pcntl_getpriority	?int $process_id=null;int $mode=PRIO_PROCESS
+pcntl_setpriority	int $priority;?int $process_id=null;int $mode=PRIO_PROCESS
+pcntl_strerror	int $error_code
+pcntl_wait	 &$status;int $flags=0; &$resource_usage=[]
+pcntl_waitid	int $idtype=P_ALL;?int $id=null; &$info=[];int $flags=WEXITED; &$resource_usage=[]
+pcntl_waitpid	int $process_id; &$status;int $flags=0; &$resource_usage=[]
+pcntl_wexitstatus	int $status
 pcntl_wifcontinued	int $status
+pcntl_wifexited	int $status
+pcntl_wifsignaled	int $status
+pcntl_wifstopped	int $status
+pcntl_wstopsig	int $status
+pcntl_wtermsig	int $status
 pdo_drivers	
 pfsockopen	string $hostname;int $port=-1; &$error_code=null; &$error_message=null;?float $timeout=null
 php_ini_loaded_file	

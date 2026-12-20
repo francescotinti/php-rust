@@ -61,6 +61,13 @@ impl Ctx<'_> {
     }
 }
 
+thread_local! {
+    /// ext/posix's `POSIX_G(last_error)`: the errno of the last failed posix_* call (`posix_get_last_error()`).
+    pub static POSIX_LAST_ERROR: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+    /// ext/pcntl's `PCNTL_G(last_error)` (`pcntl_get_last_error()`).
+    pub static PCNTL_LAST_ERROR: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
+
 /// A by-value builtin: positional arguments in, a value (or fatal error) out.
 pub type BuiltinFn = fn(&[Zval], &mut Ctx) -> Result<Zval, PhpError>;
 

@@ -1,0 +1,2 @@
+<?php
+foreach (["pcntl_fork" => [1], "pcntl_alarm" => [], "pcntl_wifexited" => ["x"], "pcntl_exec" => [], "pcntl_exec " => ["/bin/echo", "x"], "pcntl_strerror" => [], "pcntl_wait" => [], "pcntl_waitpid" => [1], "pcntl_wexitstatus" => [[]], "pcntl_getpriority" => ["a"]] as $f => $a) { $f = trim($f); try { $f(...$a); echo "$f ok\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } }

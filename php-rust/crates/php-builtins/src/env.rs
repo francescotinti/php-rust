@@ -201,15 +201,49 @@ pub fn sys_getloadavg(_args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> 
 /// `usleep($microseconds)`: pause execution.
 pub fn usleep(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let us = args.first().map(|v| convert::to_long_cast(v, ctx.diags)).unwrap_or(0);
+    if us < 0 {
+        return Err(PhpError::ValueError("usleep(): Argument #1 ($microseconds) must be greater than or equal to 0".to_string()));
+    }
     if us > 0 {
         std::thread::sleep(std::time::Duration::from_micros(us as u64));
     }
     Ok(Zval::Null)
 }
 
+/// `time_nanosleep($seconds, $nanoseconds)`: pause; `true`, or the remaining time when a signal interrupts.
+pub fn time_nanosleep(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let s = args.first().map(|v| convert::to_long_cast(v, ctx.diags)).unwrap_or(0);
+    let ns = args.get(1).map(|v| convert::to_long_cast(v, ctx.diags)).unwrap_or(0);
+    if s < 0 {
+        return Err(PhpError::ValueError("time_nanosleep(): Argument #1 ($seconds) must be greater than or equal to 0".to_string()));
+    }
+    if ns < 0 {
+        return Err(PhpError::ValueError("time_nanosleep(): Argument #2 ($nanoseconds) must be greater than or equal to 0".to_string()));
+    }
+    let req = libc::timespec { tv_sec: s as libc::time_t, tv_nsec: ns as libc::c_long };
+    let mut rem = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: both pointers are valid for the call.
+    if unsafe { libc::nanosleep(&req, &mut rem) } == 0 {
+        return Ok(Zval::Bool(true));
+    }
+    match std::io::Error::last_os_error().raw_os_error() {
+        Some(libc::EINTR) => {
+            let mut arr = php_types::PhpArray::new();
+            arr.insert(php_types::Key::Str(PhpStr::new(b"seconds".to_vec())), Zval::Long(rem.tv_sec as i64));
+            arr.insert(php_types::Key::Str(PhpStr::new(b"nanoseconds".to_vec())), Zval::Long(rem.tv_nsec as i64));
+            Ok(Zval::Array(std::rc::Rc::new(arr)))
+        }
+        Some(libc::EINVAL) => Err(PhpError::ValueError("Nanoseconds was not in the range 0 to 999 999 999 or seconds was negative".to_string())),
+        _ => Ok(Zval::Bool(false)),
+    }
+}
+
 /// `sleep($seconds)`: pause execution; returns 0 (the POSIX remainder).
 pub fn sleep(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let s = args.first().map(|v| convert::to_long_cast(v, ctx.diags)).unwrap_or(0);
+    if s < 0 {
+        return Err(PhpError::ValueError("sleep(): Argument #1 ($seconds) must be greater than or equal to 0".to_string()));
+    }
     if s > 0 {
         std::thread::sleep(std::time::Duration::from_secs(s as u64));
     }
