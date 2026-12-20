@@ -3533,3 +3533,36 @@ su WordPress**.
   delle proprietà virtuali con hook («subtype of»/«supertype of»); (lc) ridichiarazione tipizzata di una proprietà di una
   classe interna (`Exception::$message`); (ld) firma incompatibile con un'interfaccia interna (vedi skip→fail); (le)
   difetto vecchio: costante privata del genitore che nasconde quella di un'interfaccia nuova (`B::X` legge la privata).
+
+## Lotto 22 — che cosa una classe può estendere e implementare, regole degli enum (pin G146 `a804f019e3b37c6c`)
+
+- **Misura di partenza**: resto del blocco ereditarietà dopo il lotto 21 (che ha reso +42 sui 105 attesi). Censimento sul
+  pin G145: 288 saltati per errore di compilazione, 211 famiglie; dentro il tema, ~33 test sugli enum e ~9 su `implements`.
+- **Che cosa entra** (`lower/implements_rules.rs`, nuovo, chiamato per primo dal giudice di collegamento del lotto 21):
+  - **implements/extends**: «X cannot implement Y - it is not an interface», «cannot implement previously implemented
+    interface» (anche via alias), «Class A cannot extend interface I», `Throwable` fuori da Exception/Error («…extend
+    Exception or Error instead»), `Iterator` insieme a `IteratorAggregate` (anche se uno dei due arriva dal genitore).
+  - **interfacce degli enum**: `UnitEnum`/`BackedEnum` su una classe non enum, `BackedEnum` su un enum non backed,
+    `Throwable` su un enum, `UnitEnum`/`BackedEnum` ripetute («previously implemented»).
+  - **dichiarazioni degli enum**: i 14 metodi magici vietati (anche portati da un trait, nome nella grafia di Zend),
+    `cases()`/`from()`/`tryFrom()` ridichiarati, caso con valore in un enum non backed e senza valore in uno backed
+    (a compilazione, sulla riga del caso).
+  - **metodi**: statico ↔ non statico contro il prototipo di un'interfaccia ereditata da un'interfaccia, e contro un
+    metodo astratto di un trait usato.
+- **Prelude esente**: al primo giro il binario non partiva («Class Exception cannot implement interface Throwable»): le
+  classi interne le dichiara il prelude e le regole del motore non valgono per loro. Ora l'unità prelude salta tutto il
+  giudice di collegamento (resta solo quello delle firme, che già la escludeva).
+- **Cancelli sul pin G146**: batteria rc 0; sonde G145 → G146 **0 morsi** (5.356 sonde, uguali all'oracle 197.121 →
+  197.315); `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10»,
+  nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73»
+  (sul binario dev e sul pin). Matrice sull'oracle: 57 forme, 51 identiche. Denti:
+  `lot22_{enum_rules,implements_rules,inherit_more}.rs` (52 forme), 52 sonde `r174_lot22_*`.
+- **Corpus Zend** (`total: 5305`): 3.930 → **3.969** pass (734 fail, 602 skip). Zero pass→fail, nessun nome nuovo fra i
+  falliti. Con il lotto 21: +81 sul blocco.
+- **Residui dichiarati**: (ma) «must implement interface Traversable as part of either Iterator or IteratorAggregate»
+  (Zend lo emette «in Unknown on line 0»: il nostro Fatal porta sempre file e riga); (mb) un trait usato come interfaccia o
+  come genitore («cannot implement T - it is not an interface», «cannot extend trait T»: oggi «Interface/Class "T" not
+  found»); (mc) tipo delle costanti di classe (5 test, `ClassConstDecl` non porta il tipo); (md) collisioni di nomi e
+  `use` (~14 test); (me) regole degli attributi sui bersagli (~15) e degli hook di proprietà (~25): lotti a sé.
+- **Prossimo**: `zend_test` (59 test saltati per estensione + quelli che la usano senza dichiararla), via libera
+  dell'utente del 20/12.
