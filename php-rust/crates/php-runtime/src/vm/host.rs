@@ -3201,7 +3201,7 @@ impl<'m> super::Vm<'m> {
         // PHPUnit_Framework_TestCase). An index-only entry: the alias resolves
         // to the ORIGINAL decl, so inherited private-property mangling keeps
         // the real declaring-class name and class identity is preserved.
-        self.seed_aliases.push((alias, orig));
+        super::php85::alias_at(self.classes.len()); self.seed_aliases.push((alias, orig));
         Ok(Zval::Bool(true))
     }
     pub(super) fn ho_interface_exists(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
@@ -4652,33 +4652,6 @@ impl<'m> super::Vm<'m> {
     /// a stream resource. A host builtin because it allocates a resource id. Args 3/4
     /// (use_include_path, context) are a scope-out. On failure: Warning + `false`.
     /// Mirrors `eval::ho_fopen`.
-    /// `get_declared_classes()` / `get_declared_interfaces()` (`which` 0 / 1):
-    /// names of every REGISTERED class table entry of that kind, in
-    /// declaration order — prelude first, then user/included units, matching
-    /// PHP's internal-then-user ordering. A compiled-but-not-executed
-    /// conditional class is NOT listed (its `Op::DeclareClass` never ran):
-    /// listing it made doctrine/persistence's ColocatedMappingDriver reflect
-    /// Composer\BinProxyWrapper — declared only on PHP < 8 — and die.
-    /// Consumers (PHPUnit's TestSuiteLoader) diff the list around a `require`.
-    pub(super) fn ho_get_declared(&mut self, which: i64) -> Result<Zval, PhpError> {
-        let (mut arr, mut lb, mut lh) = (PhpArray::new(), [0u8; 128], Vec::new()); // S-194 N1/N3: one lowercase buffer for the whole pass
-        for c in self.classes.iter() {
-            let is_iface = matches!(c.instantiable, crate::bytecode::Instantiable::Interface);
-            if (which == 1) == is_iface
-                && self.class_index.contains_key(super::oop::lc_name(&c.name, &mut lb, &mut lh))
-            {
-                let _ = arr.append(Zval::Str(PhpStr::new(c.name.to_vec())));
-            }
-        }
-        // S-195: a class_alias() name is listed too, lower-cased as Zend keeps it, after the declarations.
-        for (alias, orig) in self.seed_aliases.iter() {
-            let kind = self.class_index.get(&orig.to_ascii_lowercase()[..]).map(|&c| matches!(self.classes[c].instantiable, crate::bytecode::Instantiable::Interface));
-            if kind == Some(which == 1) {
-                let _ = arr.append(Zval::Str(PhpStr::new(alias.to_ascii_lowercase())));
-            }
-        }
-        Ok(Zval::Array(Rc::new(arr)))
-    }
     /// `array_diff($array, ...$arrays)` as a HOST builtin: PHP compares by the
     /// values' *string* representation, which for objects runs `__toString` —
     /// something the stateless registry version cannot do (PHPUnit's

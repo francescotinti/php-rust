@@ -26,6 +26,7 @@ pub(in crate::vm) fn noted(z: Zval) -> Zval {
 
 /// A new run starts with no resource of the one before.
 pub(in crate::vm) fn resources_reset() {
+    super::alias_reset(); // (the same moment: a run starts)
     LIVE.with(|l| l.borrow_mut().clear());
 }
 

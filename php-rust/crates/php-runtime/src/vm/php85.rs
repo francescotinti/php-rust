@@ -21,6 +21,9 @@ mod dyn_ref_builtin;
 #[path = "lot19_builtins.rs"]
 mod lot19_builtins;
 pub(in crate::vm) use lot19_builtins::{noted, resources_reset};
+#[path = "declared_order.rs"]
+mod declared_order;
+pub(in crate::vm) use declared_order::{alias_at, alias_reset};
 #[path = "static_isset.rs"]
 mod static_isset;
 #[path = "static_uninit.rs"]
