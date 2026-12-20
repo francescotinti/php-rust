@@ -3490,3 +3490,46 @@ su WordPress**.
   funzioni), `intl`, `opcache`.
 - **Nota**: sul corpus questo lotto vale poco (+8); il guadagno di copertura sta nei 330 saltati per errore di compilazione
   e nei test di `zend_test` (da implementare al via dell'utente).
+
+## Lotto 21 — ereditarietà: regole di collegamento delle classi (pin G145 `ccae7246245f9369`)
+
+- **Misura di partenza**: fra i 330 saltati per errore di compilazione, 105 test (86 famiglie) attendono un Fatal di
+  ereditarietà. Sonda su 16 test rappresentativi: l'oracle lancia sempre, phpr non lanciava nulla. Esisteva solo il
+  giudice della compatibilità delle firme (cura 132).
+- **Che cosa entra** (`lower/inherit_checks.rs`, nuovo, agganciato al giudice delle firme, saldo di righe zero in
+  `lower/class.rs`), trascritto da `zend_inheritance.c`:
+  - **proprietà** (`do_inherit_property`): statica ↔ non statica, readonly ↔ non-readonly, visibilità di scrittura
+    («Set access level of…», `omitted` quando il genitore non ne ha), visibilità, **tipo invariante** («Type of B::$v must be
+    T (as in class A)», «must be omitted to match the parent definition»). `PropDecl`/`StaticPropDecl` portano il tipo
+    dichiarato; lo giudica `lsp_wire::same_type` (covarianza nei due versi).
+  - **costanti**: costante `final` non ridefinibile (anche se arriva da un'interfaccia del genitore), visibilità non più
+    stretta, costante ereditata da due origini («inherits both A::X and I::X, which is ambiguous»).
+  - **metodi** (`do_inheritance_check_on_method`): statico ↔ non statico, concreto reso astratto, visibilità più stretta
+    (anche del costruttore contro un prototipo astratto, e di un metodo ereditato contro un'interfaccia nuova). L'ordine
+    con l'errore di firma segue la tabella del genitore, come Zend.
+  - **metodi astratti non implementati** (`zend_verify_abstract_class`): quelli ereditati da classi astratte e interfacce,
+    con conto, primi tre nomi e le due forme («contains N abstract method(s)…», «must implement…» per enum e classi anonime).
+- **Momento dell'errore**: come per le firme — a compilazione per la classe a legame anticipato, alla dichiarazione per le
+  altre (la prima discesa rinvia, la ridiscesa lancia). Riga: quella della classe (del metodo per le regole sui metodi).
+- **Prudenze (corretto-o-assente)**: una classe del prelude non si giudica mai; un antenato non ancora disceso o una classe
+  sconosciuta lasciano aperta la domanda; una catena di genitori con una classe interna non deve metodi astratti;
+  `cases`/`from`/`tryFrom` di un enum sono del motore; una proprietà portata da un trait segue altre regole e non si giudica.
+- **Radice scoperta dal cancello sonde** (110 morsi al primo giro, una sola radice): un enum che implementa un'interfaccia
+  con `from()`/`cases()` — metodi del motore — risultava debitore. Corretto nello stesso pin, cancello ripassato a 0.
+- **Prelude**: `Iterator` dichiara i metodi nell'ordine di Zend (current, next, key, valid, rewind): si vede in
+  `get_class_methods` e nell'elenco dei metodi astratti dovuti.
+- **Cancelli sul pin G145**: batteria rc 0; sonde G144 → G145 **0 morsi** (5.304 sonde, uguali all'oracle 196.729 →
+  197.071); `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10»,
+  nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73»
+  (identico a s192, sul binario dev prima dei cancelli pesanti e sul pin). Matrice sull'oracle: 113 forme, 107 identiche.
+  Denti: `lot21_{prop_rules,const_rules,method_rules,abstract_left}.rs` (100 forme), 100 sonde `r173_lot21_*`.
+- **Corpus Zend** (`total: 5305`): 3.888 → **3.930** pass (734 fail, 641 skip). Zero pass→fail. Fallito → passa:
+  `magic_methods/magic_methods_008`. **Skip→fail dichiarato**: `inheritance/argument_restriction_005` (firma incompatibile
+  con `ArrayAccess`: le firme delle interfacce interne non si giudicano, risponde prima il conto dei metodi astratti).
+- **Resa contro l'attesa**: +42 test sui 105 del blocco. Restano per il **lotto 22**: regole su `implements`/`extends`
+  (~23 test: Iterator+IteratorAggregate, interfaccia già implementata, Throwable, regole degli enum, «is not an interface»),
+  collisioni di nomi e ridichiarazioni (~14), tipo delle costanti di classe (4, `ClassConstDecl` non porta il tipo).
+- **Residui dichiarati**: (la) tipi di proprietà con una classe sconosciuta (Zend la caricherebbe: silenzio); (lb) varianza
+  delle proprietà virtuali con hook («subtype of»/«supertype of»); (lc) ridichiarazione tipizzata di una proprietà di una
+  classe interna (`Exception::$message`); (ld) firma incompatibile con un'interfaccia interna (vedi skip→fail); (le)
+  difetto vecchio: costante privata del genitore che nasconde quella di un'interfaccia nuova (`B::X` legge la privata).
