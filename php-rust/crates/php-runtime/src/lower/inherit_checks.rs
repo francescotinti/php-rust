@@ -7,9 +7,13 @@
 use super::*;
 use crate::hir::{ClassConstDecl, ClassDecl, PropDecl, StaticPropDecl};
 
+#[path = "implements_rules.rs"]
+mod implements_rules;
+
 /// What the class declares besides its methods: properties, static properties, constants, the abstract methods it
-/// (or a trait) asks for, «must implement everything», the kind word of the messages, the declaration line.
-pub(in crate::lower) type LinkMore<'a> = (&'a [PropDecl], &'a [StaticPropDecl], &'a [ClassConstDecl], &'a [Box<[u8]>], bool, &'static str, Line);
+/// (or a trait) asks for, «must implement everything», the kind word of the messages, the declaration line, «backed
+/// enum».
+pub(in crate::lower) type LinkMore<'a> = (&'a [PropDecl], &'a [StaticPropDecl], &'a [ClassConstDecl], &'a [Box<[u8]>], bool, &'static str, Line, bool);
 
 type Key = (u32, u32, u32);
 
@@ -96,7 +100,11 @@ impl<'f> Lowerer<'f> {
     /// Everything the linking of class name checks, in Zend's order: properties, constants, methods (each against
     /// its prototype: static, abstract, visibility, then the signature), abstract methods left.
     pub(super) fn link_judge(&self, name: &[u8], parent: Option<ClassId>, interfaces: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse], fin: bool, more: &LinkMore) -> Result<(), (String, Line)> {
-        let &(props, statics, consts, reqs, concrete, kind, line) = more;
+        let &(props, statics, consts, reqs, concrete, kind, line, backed) = more;
+        // (The prelude declares the internal classes: the engine's own rules made them.)
+        if &*self.unit_file() == b"prelude" {
+            return self.sig_judge(name, parent, interfaces, methods, uses, fin);
+        }
         let me = shown(name);
         // The interfaces the parent chain does not bring already.
         let mut inherited: HashSet<String> = HashSet::new();
@@ -105,10 +113,22 @@ impl<'f> Lowerer<'f> {
         for &i in interfaces {
             whole &= self.classes.get(i).is_some() && self.sig_ancestors(i, &mut HashSet::new());
         }
+        self.link_heads(&me, kind, backed, parent, interfaces, &inherited, methods[0], uses).map_err(|m| (m, line))?;
+        // (A method answers to the interfaces of its interfaces too.)
+        let mut fresh_all = fresh.clone();
+        let mut at = 0;
+        while let Some(&i) = fresh_all.get(at) {
+            at += 1;
+            for &up in &self.classes[i].interfaces {
+                if !fresh_all.contains(&up) && self.classes.get(up).is_some_and(|c| !inherited.contains(&String::from_utf8_lossy(&c.name).to_lowercase())) {
+                    fresh_all.push(up);
+                }
+            }
+        }
         self.link_props(&me, parent, interfaces, uses, props, statics).map_err(|m| (m, line))?;
         self.link_consts(&me, kind, parent, &fresh, consts).map_err(|m| (m, line))?;
         let sig = self.sig_judge(name, parent, interfaces, methods, uses, fin).err();
-        let mine = self.link_methods(&me, parent, &fresh, methods);
+        let mine = self.link_methods(&me, parent, &fresh_all, methods, uses);
         match (mine, sig) {
             (Some((k, m, l)), Some(s)) => {
                 // (Declaration of C::m(…): the method the signature judge stopped at.)
@@ -303,7 +323,7 @@ impl<'f> Lowerer<'f> {
 
     /// do_inheritance_check_on_method before the signature: the first method, in the parent's order, that changes
     /// static, turns abstract or narrows the visibility.
-    fn link_methods(&self, me: &str, parent: Option<ClassId>, fresh: &[ClassId], methods: [&[MethodDecl]; 2]) -> Option<(Key, String, Line)> {
+    fn link_methods(&self, me: &str, parent: Option<ClassId>, fresh: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse]) -> Option<(Key, String, Line)> {
         let mut best: Option<(Key, String, Line)> = None;
         let mut offer = |k: Key, m: String, l: Line| {
             if best.as_ref().is_none_or(|b| k < b.0) {
@@ -355,6 +375,15 @@ impl<'f> Lowerer<'f> {
                     offer(key, statics(&shown(&ic.name), &n, m.is_static), m.decl.line);
                 } else if m.visibility != Visibility::Public {
                     offer(key, format!("Access level to {me}::{n}() must be public (as in class {})", shown(&ic.name)), m.decl.line);
+                }
+            }
+        }
+        // An abstract method of a used trait is a prototype too.
+        for tn in uses.iter().flat_map(|u| u.trait_names.iter()) {
+            let Some(lt) = self.traits.get(&self.resolve_class(tn).to_ascii_lowercase()) else { continue };
+            for pm in &lt.abstract_lsp {
+                if let Some(m) = methods[0].iter().find(|m| m.decl.name.eq_ignore_ascii_case(pm.name.as_bytes()) && m.is_static != pm.is_static) {
+                    offer((2000, 0, 0), statics(&shown(&lt.name), &String::from_utf8_lossy(&m.decl.name), m.is_static), m.decl.line);
                 }
             }
         }

@@ -553,7 +553,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
-        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], &props, line)?; self.check_signatures(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], false, (&[], &[], &consts, &[], false, "Interface", line))?;
+        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], &props, line)?; self.check_signatures(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], false, (&[], &[], &consts, &[], false, "Interface", line, false))?;
         Ok(ClassDecl {
             file: self.unit_file(),
             name: join_ns(&self.cur_namespace, iface.name.value),
@@ -865,7 +865,7 @@ impl<'f> Lowerer<'f> {
             consts.extend(t_consts);
         }
         self.check_final_props(&name, parent, &props, &static_props, line)?;
-        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &abstract_req, &props, line)?; self.check_signatures(&name, parent, &interfaces, [&methods, &abstract_sigs], &uses, is_final, (&props, &static_props, &consts, &abstract_req, !is_abstract, "Class", line))?;
+        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &abstract_req, &props, line)?; self.check_signatures(&name, parent, &interfaces, [&methods, &abstract_sigs], &uses, is_final, (&props, &static_props, &consts, &abstract_req, !is_abstract, "Class", line, false))?;
         // By-ref property-hook validations (PHP 8.4, `zend_inheritance.c` wording
         // verbatim). 1: a *backed* property (own backing, or backing inherited
         // from an ancestor's plain/backed declaration) whose get hook returns by
@@ -1141,7 +1141,7 @@ impl<'f> Lowerer<'f> {
                             (b.name.value, Some(self.lower_expr(b.value)?))
                         }
                     };
-                    let attributes = self.lower_attributes(&c.attribute_lists, line)?;
+                    let attributes = self.lower_attributes(&c.attribute_lists, line)?; self.enum_case_rule(&name, case_name, value.is_some(), enum_backing.is_some(), self.line_of(c.span()))?;
                     enum_cases.push(crate::hir::EnumCaseDecl { name: case_name.into(), value, attributes });
                 }
                 ClassLikeMember::Method(m) if matches!(m.body, MethodBody::Abstract(_)) => {
@@ -1187,7 +1187,7 @@ impl<'f> Lowerer<'f> {
                 return Err(LowerError::Unsupported { what: "trait with properties used in enum", line });
             }
         }
-        self.check_override(&name, None, &interfaces, [&methods, &[]], &abstract_req, &[], line)?; self.check_signatures(&name, None, &interfaces, [&methods, &[]], &uses, true, (&[], &[], &consts, &abstract_req, true, "Enum", line))?;
+        self.check_override(&name, None, &interfaces, [&methods, &[]], &abstract_req, &[], line)?; self.check_signatures(&name, None, &interfaces, [&methods, &[]], &uses, true, (&[], &[], &consts, &abstract_req, true, "Enum", line, enum_backing.is_some()))?;
         let uses_traits: Vec<Box<[u8]>> = uses
             .iter()
             .flat_map(|u| u.trait_names.iter())
