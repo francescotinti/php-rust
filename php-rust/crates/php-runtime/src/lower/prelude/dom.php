@@ -950,37 +950,49 @@ function xml_parser_get_option($parser, $option) {
     }
     return false;
 }
-function __xml_handler_norm($parser, $h) {
+function __xml_nc($h) { return is_string($h) && !is_callable($h); }
+function __xml_handler_norm($parser, $h, $fn = 'xml_set_handler', $n = 2, $par = 'handler') {
     if ($h === null || $h === '') { return null; }
-    if (is_string($h) && $parser->__obj !== null) { return array($parser->__obj, $h); }
+    if (__xml_nc($h)) { // ext/xml php_xml_check_string_method_arg: a method name looked up on the xml_set_object() object
+        if ($parser->__obj === null) { throw new ValueError($fn . '(): Argument #' . $n . ' ($' . $par . ') an object must be set via xml_set_object() to be able to lookup method'); }
+        if (!method_exists($parser->__obj, $h)) { throw new ValueError($fn . '(): Argument #' . $n . ' ($' . $par . ') method ' . get_class($parser->__obj) . '::' . $h . '() does not exist'); }
+        return array($parser->__obj, $h);
+    }
     return $h;
 }
-function xml_set_object($parser, $object) { $parser->__obj = $object; return true; }
+function xml_set_object($parser, $object) { __deprecated_from_caller('Function xml_set_object() is deprecated since 8.4, provide a proper method callable to xml_set_*_handler() functions'); $parser->__obj = $object; return true; }
 function xml_set_element_handler($parser, $start_handler, $end_handler) {
-    $parser->__hstart = __xml_handler_norm($parser, $start_handler);
-    $parser->__hend = __xml_handler_norm($parser, $end_handler);
+    if (__xml_nc($start_handler) || __xml_nc($end_handler)) { __deprecated_from_caller('xml_set_element_handler(): Passing non-callable strings is deprecated since 8.4'); }
+    $s = __xml_handler_norm($parser, $start_handler, 'xml_set_element_handler', 2, 'start_handler');
+    $parser->__hend = __xml_handler_norm($parser, $end_handler, 'xml_set_element_handler', 3, 'end_handler');
+    $parser->__hstart = $s;
     return true;
 }
 function xml_set_character_data_handler($parser, $handler) {
-    $parser->__hcdata = __xml_handler_norm($parser, $handler);
+    if (__xml_nc($handler)) { __deprecated_from_caller('xml_set_character_data_handler(): Passing non-callable strings is deprecated since 8.4'); }
+    $parser->__hcdata = __xml_handler_norm($parser, $handler, 'xml_set_character_data_handler');
     return true;
 }
 function xml_set_processing_instruction_handler($parser, $handler) {
-    $parser->__hpi = __xml_handler_norm($parser, $handler);
+    if (__xml_nc($handler)) { __deprecated_from_caller('xml_set_processing_instruction_handler(): Passing non-callable strings is deprecated since 8.4'); }
+    $parser->__hpi = __xml_handler_norm($parser, $handler, 'xml_set_processing_instruction_handler');
     return true;
 }
 function xml_set_default_handler($parser, $handler) {
-    $parser->__hdefault = __xml_handler_norm($parser, $handler);
+    if (__xml_nc($handler)) { __deprecated_from_caller('xml_set_default_handler(): Passing non-callable strings is deprecated since 8.4'); }
+    $parser->__hdefault = __xml_handler_norm($parser, $handler, 'xml_set_default_handler');
     return true;
 }
 function xml_set_start_namespace_decl_handler($parser, $handler) {
-    $parser->__hns_start = __xml_handler_norm($parser, $handler);
+    if (__xml_nc($handler)) { __deprecated_from_caller('xml_set_start_namespace_decl_handler(): Passing non-callable strings is deprecated since 8.4'); }
+    $parser->__hns_start = __xml_handler_norm($parser, $handler, 'xml_set_start_namespace_decl_handler');
     return true;
 }
 function xml_set_end_namespace_decl_handler($parser, $handler) {
     // Stored but never dispatched: PHP's libxml-backed ext/xml never fires
     // the end-namespace handler (oracle-pinned).
-    $parser->__hns_end = __xml_handler_norm($parser, $handler);
+    if (__xml_nc($handler)) { __deprecated_from_caller('xml_set_end_namespace_decl_handler(): Passing non-callable strings is deprecated since 8.4'); }
+    $parser->__hns_end = __xml_handler_norm($parser, $handler, 'xml_set_end_namespace_decl_handler');
     return true;
 }
 function xml_set_notation_decl_handler($parser, $handler) { return true; }

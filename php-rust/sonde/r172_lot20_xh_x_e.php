@@ -1,0 +1,2 @@
+<?php
+set_error_handler(function ($n, $s, $f, $l) { echo "$n: $s @$l\n"; return true; }); class T { function s($p, $n, $a) { echo "start $n\n"; } function e($p, $n) { echo "end $n\n"; } function c($p, $d) { echo "cdata $d\n"; } } function fs($p, $n, $a) { echo "fs $n\n"; } function fe($p, $n) { echo "fe $n\n"; } $p = xml_parser_create(); xml_set_object($p, new T); xml_set_element_handler($p, "s", "e"); xml_set_character_data_handler($p, "c"); xml_parse($p, "<a>hi<b/></a>", true);
