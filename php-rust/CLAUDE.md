@@ -164,6 +164,20 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Matrici: `${"x"}` con nome costante è per Zend una variabile COMPILATA (sta fra le CV): per provare i nomi a run-time usare
   `$n = "x"; $$n`. In cima, `get_defined_vars()` dell'oracle elenca anche `_GET`…`_SERVER`.
 - L'hook blocca `grep` anche sui `Cargo.toml` sotto `crates/`: leggerli col tool Read (o `file().text()`), non da shell.
+- WordPress intero è cancello di OGNI lotto (dev prima dei pesanti, pin alla chiusura): `cd wp194-harness && perl …/daemonize.pl <log>
+  python3 s194-wp-istruzioni.py <etichetta>=<binario senza spazi>` (~15 min, rc in `out/wp-istruzioni.rc`, riga sana «Tests: 30472, …
+  Failures: 2»); poi `git checkout -- wp194-harness/s194-wp-istruzioni.out`.
+- Regola nuova di compilazione/collegamento: il prelude dichiara le classi interne e NON va giudicato (`unit_file() == b"prelude"` →
+  esente), altrimenti panic «exception prelude must lower» su ogni script. Idem i metodi del motore (`cases`/`from`/`tryFrom` degli enum).
+- Fatal di collegamento delle classi (`zend_inheritance.c`): `lower/inherit_checks.rs` + `implements_rules.rs`, chiamati da
+  `check_signatures` (stesso rinvio: compilazione se a legame anticipato, dichiarazione altrimenti). Ordine di Zend: proprietà → costanti →
+  metodi nell'ordine della tabella del GENITORE → astratti; riga = quella della classe (del metodo per le regole sui metodi).
+- Censimento dei saltati: `phpt-runner --list-skips --isolate <Zend/tests>` (righe `percorso\tcategoria\tmotivo`); `compile-error` = Fatal
+  di compilazione atteso e non modellato ⇒ raggruppare per riga `Fatal error:` dell'`--EXPECT--` (`s195-attrezzi/scratch/skipfam.py`).
+- `pgrep -x cargo` subito dopo un edit vede il `cargo check` dell'editor (dura pochi secondi): attendere 3 letture calme di fila prima
+  di concludere che c'è una build altrui.
+- macOS svuota i file di `/private/tmp` non toccati da 3 giorni (anche senza riavvio): ripristino con
+  `cp -n "/Volumes/Extreme Pro/Claude/s195-attrezzi/scratch/"*.{sh,py} <scratchpad>/`; `fin85` deve mostrare conti di file non nulli.
 ### Processi, finestre, commit
 - Script bash generati: mai `$this`/`$nome` PHP in doppi apici sotto `set -u` (muore a run-time,
   `bash -n` non lo vede): `\$this`, con assert nel generatore.
