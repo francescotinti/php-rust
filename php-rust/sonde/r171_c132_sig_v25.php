@@ -1,0 +1,2 @@
+<?php
+class A{function m(): Countable{return new ArrayObject;} function n(): Traversable{return new ArrayIterator([]);} function o(): Throwable{return new Exception;} function p(): Iterator{return new ArrayIterator([]);}} class B extends A{function m(): ArrayObject{return new ArrayObject;} function n(): ArrayObject{return new ArrayObject;} function o(): RuntimeException{return new RuntimeException;} function p(): Generator{yield 1;}} echo "ok";

@@ -134,6 +134,8 @@ pub struct LoweredTrait {
     pub consts: Vec<ClassConstDecl>,
     /// Names of `abstract` methods the trait requires the consumer to implement.
     pub abstract_methods: Vec<Box<[u8]>>,
+    /// Their declared signatures, for the compatibility check of the consumer's method (`lower/sig_compat.rs`).
+    pub abstract_lsp: Vec<std::rc::Rc<crate::lsp_check::MethodModel>>,
     /// The closures (and arrow functions) referenced by this trait's own methods,
     /// in their original unit's index order, so a consumer in another unit can
     /// re-append them and shift the method bodies' closure indices. Empty for a
@@ -428,6 +430,9 @@ pub struct MethodDecl {
     /// `final` method — cannot be overridden by a subclass (enforced at lowering;
     /// `ReflectionMethod::isFinal`).
     pub is_final: bool,
+    /// The signature as declared, for the inheritance compatibility check (`lower/sig_compat.rs`). `None` when it
+    /// is not judged: an engine (prelude) method, or a type the model cannot carry.
+    pub lsp: Option<std::rc::Rc<crate::lsp_check::MethodModel>>,
     /// Name / parameters / body / local slots — exactly as a free function.
     /// `$this` is *not* a slot: it lowers to [`ExprKind::This`] and is read from
     /// the evaluator's current-object context (D-19.5).

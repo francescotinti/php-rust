@@ -12,6 +12,12 @@ use std::cell::RefCell;
 
 thread_local! {
     static NOTES: RefCell<Vec<(Line, Line, bool, std::borrow::Cow<'static, str>)>> = const { RefCell::new(Vec::new()) };
+    /// A Fatal raised when a class is LINKED comes after everything its body compiled: notes up to here precede it.
+    static HORIZON: std::cell::Cell<Line> = const { std::cell::Cell::new(0) };
+}
+
+pub(super) fn fatal_horizon(line: Line) {
+    HORIZON.with(|h| h.set(line));
 }
 
 const VAR: &str = "Using ${var} in strings is deprecated, use {$var} instead";
@@ -39,11 +45,13 @@ pub(super) fn back_to(mark: usize) {
 pub(crate) fn take_before(line: Line) -> Vec<(Line, bool, String)> {
     let mut notes = NOTES.with(|n| std::mem::take(&mut *n.borrow_mut()));
     notes.sort_by_key(|n| n.0);
+    let line = line.max(HORIZON.with(|h| h.take()));
     notes.into_iter().filter(|n| n.0 < line).map(|(_, l, w, m)| (l, w, m.into_owned())).collect()
 }
 
 /// A lowering starts: nothing of a pass that failed is carried over.
 pub(super) fn reset() {
+    HORIZON.with(|h| h.set(0));
     NOTES.with(|n| n.borrow_mut().clear());
 }
 

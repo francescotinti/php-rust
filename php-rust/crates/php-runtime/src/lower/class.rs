@@ -114,7 +114,7 @@ impl<'f> Lowerer<'f> {
         let mut props = Vec::new();
         let mut static_props = Vec::new();
         let mut consts = Vec::new();
-        let mut abstract_methods: Vec<Box<[u8]>> = Vec::new();
+        let mut abstract_methods: Vec<Box<[u8]>> = Vec::new(); let mut abstract_lsp = Vec::new();
         let mut uses: Vec<&TraitUse> = Vec::new();
         // Closures lowered while lowering this trait's own methods occupy a
         // contiguous range [clo_start, clo_end) in the unit closure table; captured
@@ -131,7 +131,7 @@ impl<'f> Lowerer<'f> {
                     self.lower_property(p, &mut props, &mut static_props, line)?
                 }
                 ClassLikeMember::Method(m) if matches!(m.body, MethodBody::Abstract(_)) => {
-                    abstract_methods.push(m.name.value.into())
+                    abstract_methods.push(m.name.value.into()); abstract_lsp.extend(self.lower_method(m, line, &mut Vec::new())?.lsp)
                 }
                 ClassLikeMember::Method(m) => {
                     methods.push(self.lower_method(m, line, &mut props)?)
@@ -185,7 +185,7 @@ impl<'f> Lowerer<'f> {
                 props,
                 static_props,
                 consts,
-                abstract_methods,
+                abstract_methods, abstract_lsp,
                 closures: trait_closures,
                 closure_base: clo_start as u32,
                 external: false,
@@ -553,7 +553,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
-        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], &props, line)?;
+        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], &props, line)?; self.check_signatures(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], false)?;
         Ok(ClassDecl {
             file: self.unit_file(),
             name: join_ns(&self.cur_namespace, iface.name.value),
@@ -660,7 +660,7 @@ impl<'f> Lowerer<'f> {
             name,
             &class.extends,
             &class.implements,
-            is_abstract,
+            (is_abstract, class.modifiers.iter().any(|m| m.is_final())),
             class.members.iter(),
             line,
         )?;
@@ -738,7 +738,7 @@ impl<'f> Lowerer<'f> {
         name: Box<[u8]>,
         extends: &Option<Extends>,
         implements: &Option<Implements>,
-        is_abstract: bool,
+        (is_abstract, is_final): (bool, bool),
         members: I,
         line: Line,
     ) -> Result<ClassDecl, LowerError>
@@ -865,7 +865,7 @@ impl<'f> Lowerer<'f> {
             consts.extend(t_consts);
         }
         self.check_final_props(&name, parent, &props, &static_props, line)?;
-        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &abstract_req, &props, line)?;
+        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &abstract_req, &props, line)?; self.check_signatures(&name, parent, &interfaces, [&methods, &abstract_sigs], &uses, is_final)?;
         // By-ref property-hook validations (PHP 8.4, `zend_inheritance.c` wording
         // verbatim). 1: a *backed* property (own backing, or backing inherited
         // from an ancestor's plain/backed declaration) whose get hook returns by
@@ -1057,7 +1057,7 @@ impl<'f> Lowerer<'f> {
             name.clone(),
             &anon.extends,
             &anon.implements,
-            is_abstract,
+            (is_abstract, anon.modifiers.iter().any(|m| m.is_final())),
             anon.members.iter(),
             line,
         ) {
@@ -1187,7 +1187,7 @@ impl<'f> Lowerer<'f> {
                 return Err(LowerError::Unsupported { what: "trait with properties used in enum", line });
             }
         }
-        self.check_override(&name, None, &interfaces, [&methods, &[]], &abstract_req, &[], line)?;
+        self.check_override(&name, None, &interfaces, [&methods, &[]], &abstract_req, &[], line)?; self.check_signatures(&name, None, &interfaces, [&methods, &[]], &uses, true)?;
         let uses_traits: Vec<Box<[u8]>> = uses
             .iter()
             .flat_map(|u| u.trait_names.iter())
@@ -1708,7 +1708,7 @@ impl<'f> Lowerer<'f> {
         Ok(MethodDecl {
             visibility,
             is_static,
-            is_final,
+            is_final, lsp: self.sig_model(method, &params, &local_scope.slots, visibility, is_static, is_final),
             decl: FnDecl {
                 name,
                 doc: self.doc_for(method.span().start.offset),

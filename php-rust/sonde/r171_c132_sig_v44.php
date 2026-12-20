@@ -1,0 +1,2 @@
+<?php
+class A implements IteratorAggregate{function getIterator(): Iterator{return new ArrayIterator([]);}} class B extends A{function getIterator(): ArrayIterator{return new ArrayIterator([]);}} class C implements Countable, ArrayAccess{function count(): int{return 0;} function offsetExists($o): bool{return false;} function offsetGet($o): mixed{return 1;} function offsetSet($o, $v): void{} function offsetUnset($o): void{}} echo "ok";

@@ -11,6 +11,8 @@ mod float_default;
 pub(in crate::lower) mod ticks;
 #[path = "arg_var_dyn.rs"]
 mod arg_var_dyn;
+#[path = "sig_compat.rs"]
+mod sig_compat;
 
 impl<'f> Lowerer<'f> {
     /// zend_do_traits_constant_binding: a constant a used trait brings must agree with the one the class (or an

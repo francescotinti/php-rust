@@ -7,10 +7,8 @@
 //! tentative-return deprecations as a distinct non-fatal channel
 //! (`Ok(Vec<String>)`).
 //!
-//! NOT WIRED: nothing in the runtime calls this module yet — fase 2 (A-DS51)
-//! does the wiring. Ground truth = the committed fixtures in
-//! wp89-harness/fixtures-ds35, wp90-harness/fixtures-ds35-v2,
-//! wp91-harness/fixtures-ds35-v3, wp92-harness/fixtures-ds35-v4, oracled
+//! Wired by `lower/sig_compat.rs` through [`wire`] (S-195). Ground truth = the committed fixtures in
+//! wp89-harness/fixtures-ds35, wp90-harness/fixtures-ds35-v2, wp91-harness/fixtures-ds35-v3, wp92-harness/fixtures-ds35-v4, oracled
 //! against /opt/homebrew/opt/php/bin/php 8.5.7.
 //!
 //! Binding design points encoded here:
@@ -31,6 +29,7 @@
 //!   5. the hook-set family does NOT use the "Declaration of" form.
 
 use std::collections::{HashMap, HashSet};
+#[path = "lsp_wire.rs"] pub mod wire;
 
 // ---------------------------------------------------------------------------
 // Type model
@@ -779,6 +778,7 @@ fn atom_sub(c: &RAtom, p: &RAtom, g: &Graph) -> SubR {
             }
             _ => SubR::No,
         },
+        Callable => if matches!(c, Callable) || matches!(c, Named(n) if lc(n) == "closure") { SubR::Yes } else { SubR::No }, // (S-195: a Closure is callable)
         // Parent `static`: only `static` (or never) on the child side.
         // Neither the class name (n3) nor resolved `self` (w4) satisfies it.
         StaticOf(_) => {
