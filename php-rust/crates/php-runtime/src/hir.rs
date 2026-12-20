@@ -330,6 +330,8 @@ pub struct StaticPropDecl {
     pub hint: Option<TypeHint>,
     /// A type is declared, `mixed` included (which has no hint): without a default it is uninitialized.
     pub typed: bool,
+    /// The declared type as the inheritance judge reads it (`lower/inherit_checks.rs`).
+    pub ty: Option<crate::lsp_check::Ty>,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).
@@ -373,6 +375,8 @@ pub enum ClassRef {
 /// at `new` time (D-19.6); `None` means the property initialises to NULL.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PropDecl {
+    /// The declared type as the inheritance judge reads it (`lower/inherit_checks.rs`).
+    pub ty: Option<crate::lsp_check::Ty>,
     /// Property name, without the leading `$`.
     pub name: Box<[u8]>,
     pub visibility: Visibility,

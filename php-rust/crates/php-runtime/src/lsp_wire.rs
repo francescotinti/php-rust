@@ -33,22 +33,7 @@ pub fn check_pair(
     for (m, s) in [(child, cs), (parent, ps)] {
         m.params.iter().filter_map(|p| p.ty.as_ref()).chain(m.ret.as_ref()).for_each(|t| names(t, s, &mut all));
     }
-    let mut known: Vec<(String, String, HashSet<String>)> = Vec::new();
-    for n in all {
-        if !known.iter().any(|k| k.0 == lc(&n)) {
-            if let Some((real, a)) = ancestors(&n) {
-                known.push((lc(&n), real, a));
-            }
-        }
-    }
-    // Two names of one class are each other's subtype; a name of an ancestor is an ancestor.
-    let mut map: HashMap<String, Linked> = HashMap::new();
-    for (n, real, a) in &known {
-        let more: Vec<String> = known.iter().filter(|k| k.1 == *real || a.contains(&k.1)).map(|k| k.0.clone()).collect();
-        let mut a = a.clone();
-        a.extend(more);
-        map.insert(n.clone(), Linked { ancestors: a, methods: vec![], props: vec![], consts: vec![], ctor_proto: None });
-    }
+    let map = world(all, ancestors);
     let none = HashSet::new();
     let g = Graph { map: &map, cur_lc: String::new(), cur_ancestors: &none };
     let fail = || Err(format!("Declaration of {} must be compatible with {}", method_sig(child_class, child, cs), method_sig(parent_class, parent, ps)));
@@ -69,4 +54,40 @@ pub fn check_pair(
         Compat::Ok | Compat::Unresolved(_) => Ok(()),
         Compat::Mismatch | Compat::ReturnOnly => fail(),
     }
+}
+
+/// Property types are invariant: `Some(true)` when the two are the same type, `None` when a class one of them
+/// names is not known (Zend would autoload it).
+pub fn same_type(child: &Ty, cs: &Scope, parent: &Ty, ps: &Scope, ancestors: &dyn Fn(&str) -> Option<(String, HashSet<String>)>) -> Option<bool> {
+    let mut all = vec![cs.class.clone(), ps.class.clone()];
+    names(child, cs, &mut all);
+    names(parent, ps, &mut all);
+    let map = world(all, ancestors);
+    let none = HashSet::new();
+    let g = Graph { map: &map, cur_lc: String::new(), cur_ancestors: &none };
+    match (is_covariant(child, cs, parent, ps, &g), is_covariant(parent, ps, child, cs, &g)) {
+        (SubR::Yes, SubR::Yes) => Some(true),
+        (SubR::Unres(_), _) | (_, SubR::Unres(_)) => None,
+        _ => Some(false),
+    }
+}
+
+fn world(all: Vec<String>, ancestors: &dyn Fn(&str) -> Option<(String, HashSet<String>)>) -> HashMap<String, Linked> {
+    let mut known: Vec<(String, String, HashSet<String>)> = Vec::new();
+    for n in all {
+        if !known.iter().any(|k| k.0 == lc(&n)) {
+            if let Some((real, a)) = ancestors(&n) {
+                known.push((lc(&n), real, a));
+            }
+        }
+    }
+    // Two names of one class are each other's subtype; a name of an ancestor is an ancestor.
+    let mut map: HashMap<String, Linked> = HashMap::new();
+    for (n, real, a) in &known {
+        let more: Vec<String> = known.iter().filter(|k| k.1 == *real || a.contains(&k.1)).map(|k| k.0.clone()).collect();
+        let mut a = a.clone();
+        a.extend(more);
+        map.insert(n.clone(), Linked { ancestors: a, methods: vec![], props: vec![], consts: vec![], ctor_proto: None });
+    }
+    map
 }

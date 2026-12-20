@@ -11,6 +11,10 @@ use mago_syntax::ast::{Expression, Hint, Method, MethodBody, TraitUse};
 use std::collections::HashSet;
 use std::rc::Rc;
 
+#[path = "inherit_checks.rs"]
+mod inherit_checks;
+pub(in crate::lower) use inherit_checks::LinkMore;
+
 fn ty_of(lo: &Lowerer, h: &Hint) -> Option<Ty> {
     fn union(lo: &Lowerer, h: &Hint, out: &mut Vec<Ty>) -> Option<()> {
         match h {
@@ -241,8 +245,8 @@ impl<'f> Lowerer<'f> {
 
     /// The methods class `name` declares (its own, the ones its traits bring, its abstract signatures) against
     /// their prototypes. A prototype that is private, or whose class is not lowered yet, raises nothing.
-    pub(in crate::lower) fn check_signatures(&self, name: &[u8], parent: Option<ClassId>, interfaces: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse], fin: bool) -> Result<(), LowerError> {
-        let Err((message, line)) = self.sig_judge(name, parent, interfaces, methods, uses, fin) else { return Ok(()) };
+    pub(in crate::lower) fn check_signatures(&self, name: &[u8], parent: Option<ClassId>, interfaces: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse], fin: bool, more: LinkMore) -> Result<(), LowerError> {
+        let Err((message, line)) = self.link_judge(name, parent, interfaces, methods, uses, fin, &more) else { return Ok(()) };
         // Zend links at compile time only a class with no interface and no trait whose parent is already linked;
         // any other is linked when its declaration executes, and that is where the error belongs: the first
         // lowering defers the declaration, the re-lowering at that point raises.
