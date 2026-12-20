@@ -1,0 +1,2 @@
+<?php
+foreach (["xml_set_object", "xml_get_error_code", "xml_parse", "iterator_apply", "xml_parser_set_option", "iterator_to_array", "xml_parser_create"] as $n) { echo $n, ": "; try { call_user_func_array($n, ["zzz"=>1]); echo "ran\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $n(...["zzz" => 1]); echo "ran\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } }

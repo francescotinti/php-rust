@@ -107,7 +107,10 @@ impl<'m> Vm<'m> {
             // names: a name it lacks is not refused, the values go in array order (as before S-195).
             let (mut args, named) = self.settled(args, named)?;
             magic_named_check(&named)?;
-            args.extend(named.into_iter().map(|(_, v)| v));
+            // (S-195 lot 20: when the stub table knows the function, the names are judged against it — a name PHP
+            // does not have either is «Unknown named parameter», the others are laid out in PHP's order.)
+            let laid = match &callee { Zval::Str(n) => self.named_layout(n.as_bytes(), &args, &named, true)?, _ => None };
+            match laid { Some(l) => args = l, None => args.extend(named.into_iter().map(|(_, v)| v)) }
             return self.invoke_value(callee, args);
         }
         let top = self.frames.len() - 1;
