@@ -3387,3 +3387,58 @@ mancanti» (nota del 19/12 sera): rientrano nel mandato dell'utente e sono state
   con uscita sbagliata (principio corretto-o-assente). Serve una decisione dell'utente: emulazione dei conteggi di
   Zend (cura a sé) oppure lasciarla assente. Gli altri 14 saltati della categoria `builtin` sono nomi volutamente
   indefiniti o con namespace (attendono un esito di compilazione), non builtin da creare.
+
+## Cura 132 — compatibilità delle firme nell'ereditarietà, e ordine degli alias in `get_declared_classes()` (20/12, pin G143 `4937b09dc8109ca0`)
+
+Generato con assistenza AI (Claude Fable 5.2). Due correzioni scollegate nello stesso pin: la cura chiesta dall'utente
+(«Declaration of … must be compatible with …», 110 test saltati) e una **regressione del lotto 10 scoperta provandola
+su WordPress**.
+
+- **REGRESSIONE TROVATA: WordPress non eseguiva più alcun test dal pin G133 (lotto 10, commit `e7e61fea`)**. phpunit
+  intero chiudeva in 4 secondi con «No tests executed!». Bisezione sui pin conservati: G132 sano, G133…G142 rotti; s192
+  e l'oracle sani. Radice: il lotto 10 elencava i nomi di `class_alias()` IN CODA a `get_declared_classes()`; Zend
+  tiene una tabella sola in ordine cronologico e l'alias sta dove è nato. PHPUnit 9.6 trova le classi di un file di
+  test con `array_slice(get_declared_classes(), $puntatore)`: con gli alias di yoast/phpunit-polyfills sempre in fondo
+  il puntatore saltava ogni classe dichiarata dopo. Correzione: `vm/declared_order.rs` (file nuovo; la funzione esce
+  da `vm/host.rs`, al tetto) registra per ogni alias quante classi c'erano alla sua nascita e lo elenca in quel punto.
+  Tre forme identiche all'oracle (alias fra due classi, alias + `eval`, alias di interfaccia e di classe interna).
+  **Perché non si era visto**: i cancelli di lotto (sonde, corpus, gamba ORM) non comprendono WordPress, e le sonde
+  del lotto 10 provavano l'elenco solo con l'alias come ultima dichiarazione. **Da ora la gamba WordPress intera
+  (`wp194-harness/s194-wp-istruzioni.py <etichetta>=<binario>`, ~15 min) è un cancello di ogni lotto**, sul dev prima
+  dei cancelli pesanti e sul pin alla chiusura; riga sana: «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings:
+  86, Skipped: 73». I pin G133…G142 restano tali (dieci lotti con WordPress rotto: nessuno era stato promosso).
+- **Compatibilità delle firme**: il giudice puro `lsp_check.rs` (A-DS51, mai collegato) ora è cablato. `hir::MethodDecl`
+  porta la firma dichiarata (`lsp`), `lower/sig_compat.rs` (nuovo) la costruisce dall'AST e a fine corpo di classe,
+  interfaccia ed enum confronta ogni metodo col prototipo del genitore, delle interfacce e dei metodi astratti dei
+  trait; `lsp_wire.rs` (nuovo) fa da ponte col grafo delle classi note. Regole di Zend rispettate e provate
+  sull'oracle: il costruttore risponde solo a un prototipo astratto; i prototipi privati non contano; `static` in una
+  classe `final` accetta `self`; un parametro facoltativo prima di uno obbligatorio è obbligatorio; `Closure` ⊆
+  `callable`; i nomi di `class_alias` sono la stessa classe; il testo dei default è quello di Zend (costanti per
+  nome, anche importate con `use const`; stringhe tagliate a 10; `<expression>`).
+- **Quando esce il Fatal**: Zend lega a compilazione solo una classe senza interfacce né trait il cui genitore è già
+  legato; altrimenti il Fatal esce quando la dichiarazione viene ESEGUITA, dopo l'uscita precedente. Da noi: nel primo
+  caso `LowerError::Fatal` (con i Deprecated di compilazione che lo precedono: `fatal_horizon`), nel secondo la
+  dichiarazione diventa differita e il Fatal esce alla sua esecuzione.
+- **Due limiti prudenti (l'errore è NUOVO: se sbaglia ferma programmi sani)**: non si giudicano mai i metodi delle classi
+  interne di PHP (prelude); si tace quando una classe citata nella firma non è ancora nota. Giudici della prudenza:
+  WordPress e ORM sotto.
+- **Cancelli sul pin G143**: batteria rc 0; sonde G142 → G143 **0 morsi** (5.128 sonde, uguali all'oracle 195.300 →
+  195.456); `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10»,
+  nessun nome nuovo contro s192; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86,
+  Skipped: 73» (identico a s192). Matrice sull'oracle: 68 forme (46 valide, tutte mute; 22 da rifiutare), 67 identiche.
+  Denti: `c132_signature_compat.rs` (47 forme) e `c132_declared_alias_order.rs` (3), 50 sonde `r171_c132_*`.
+- **Corpus Zend** (`total: 5305`): 3.781 → **3.880** pass (735 fail, 690 skip); dei 110 test della famiglia 97 passano,
+  12 restano saltati, 1 fallisce; in più passano 2 falliti (`inheritance/bug71428.3`, `traits/inheritance003`). **Zero
+  pass→fail; uno skip→fail dichiarato**: `traits/bug81192` (il Fatal è giusto, ma Zend lo attribuisce al file `.inc`
+  del trait, noi al file della classe). La CI darà `corpus-FAIL` atteso per questo nome.
+- **Residui dichiarati**: (ha) 6 test sulle classi interne (`parameter_default_values/internal_declaration_error_*`,
+  `inheritance/argument_restriction_005`); (hb) 3 `property_hooks/*` (firme degli hook); (hc) 3
+  `type_declarations/variance/class_order_autoload_error*` (ordine di autoload); (hd) file dell'errore per un metodo
+  astratto di trait; (he) default `1 + 2`: Zend stampa il valore piegato `3`, noi `<expression>`; (hf) genitore
+  dichiarato più avanti nello stesso file con figlio non differibile: non giudicato.
+- **`debug_zval_dump`**: decisione dell'utente del 19/12 — l'emulazione dei conteggi di Zend si farà in futuro come
+  cura a sé; fino ad allora la funzione resta assente.
+- **Nota di processo**: la pulizia periodica di macOS svuota i file di `/private/tmp` non toccati da 3 giorni (alle
+  00:00 del 20/12 sono spariti script dello scratchpad e le matrici `rev195*`: `fin85` dava «files 0» con rc 0).
+  Ripristino da `s195-attrezzi` (`scratch/`, `rev-recuperate.tgz`); prima di credere a `fin85` guardare che le righe
+  dei blocchi non siano a zero file.

@@ -2,12 +2,12 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 3781 pass, 736 fail, 788 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 3880 pass, 735 fail, 690 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (736 falliti)
+## Famiglie (735 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
@@ -23,8 +23,8 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | Deprecated atteso, non emesso | 26 | 17 | 5 | 12 |
 | Fatal di compilazione con testo diverso | 21 | 19 | 1 | 18 |
 | diagnostico con testo/riga diversi | 19 | 18 | 1 | 17 |
-| Fatal di compilazione atteso, non emesso | 7 | 5 | 2 | 3 |
 | Notice atteso, non emesso | 6 | 4 | 2 | 2 |
+| Fatal di compilazione atteso, non emesso | 6 | 4 | 2 | 2 |
 
 ## valore/ordine diverso (252)
 
@@ -175,7 +175,7 @@ Firme singole (12): attributes/delayed_target_validation/with_Deprecated.phpt ·
 |---:|---|---|---|
 | 3 | `Fatal error: Cannot redeclare class Foo (F) in F : eval()'d code on line N  ⇒  Fatal error: Cannot redeclare class Foo (previously declared in eval()'d code:N) in eval()'d code on line N` | testo di «Cannot redeclare class» dentro eval (forma del «previously declared») | backtrace/fatal_error_backtraces_001.phpt · backtrace/fatal_error_backtraces_002.phpt · backtrace/fatal_error_backtraces_003.phpt |
 
-Firme singole (18): array_unpack/unpack_invalid_type_compile_time.phpt · bug38779_1.phpt · class_name/class_on_constant_evaluated_expression.phpt · generators/errors/generator_extend_error.phpt · namespaces/ns_029.phpt · namespaces/ns_030.phpt · namespaces/ns_084.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · oss_fuzz_59764.phpt · property_hooks/bug003.phpt · traits/bug61052.phpt · traits/bug62069.phpt · traits/error_008.phpt · traits/error_009.phpt · traits/error_010.phpt · traits/inheritance003.phpt · type_declarations/variance/infinite_recursion.phpt · typehints/bug62441.phpt
+Firme singole (18): array_unpack/unpack_invalid_type_compile_time.phpt · bug38779_1.phpt · class_name/class_on_constant_evaluated_expression.phpt · generators/errors/generator_extend_error.phpt · namespaces/ns_029.phpt · namespaces/ns_030.phpt · namespaces/ns_084.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · oss_fuzz_59764.phpt · property_hooks/bug003.phpt · traits/bug61052.phpt · traits/bug62069.phpt · traits/bug81192.phpt · traits/error_008.phpt · traits/error_009.phpt · traits/error_010.phpt · type_declarations/variance/infinite_recursion.phpt · typehints/bug62441.phpt
 
 ## diagnostico con testo/riga diversi (19)
 
@@ -185,15 +185,6 @@ Firme singole (18): array_unpack/unpack_invalid_type_compile_time.phpt · bug387
 
 Firme singole (17): attributes/deprecated/functions/deprecated_handler_001.phpt · bug30820.phpt · bug69732.phpt · bug76860.phpt · bug76860_2.phpt · dynamic_prop_deprecation.phpt · enum/unserialize-const.phpt · enum/unserialize-non-existent-case.phpt · gc/bug64960.phpt · gc/gc_043.phpt · lazy_objects/gh20875.phpt · magic_methods/bug43201.phpt · output_started_at_eval.phpt · require_parse_exception.phpt · serialize/bug70253.phpt · strict_002.phpt · undefined_variables_operations.phpt
 
-## Fatal di compilazione atteso, non emesso (7)
-
-| Test | Firma | Causa | Esempi |
-|---:|---|---|---|
-| 2 | `Fatal error: THelloN and THelloN define the same property ($v) in the composition of TraitsTest. However, the ` | trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione | traits/property003.phpt · traits/property004.phpt |
-| 2 | `Fatal error: TraitsTest and THelloN define the same property ($v) in the composition of TraitsTest. However, t` | trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione | traits/bug60536_002.phpt · traits/property005.phpt |
-
-Firme singole (3): inheritance/bug71428.3.phpt · lazy_objects/init_fatal.phpt · magic_methods/magic_methods_008.phpt
-
 ## Notice atteso, non emesso (6)
 
 | Test | Firma | Causa | Esempi |
@@ -202,3 +193,12 @@ Firme singole (3): inheritance/bug71428.3.phpt · lazy_objects/init_fatal.phpt �
 | 2 | `Notice: Only variable references should be returned by reference in F` |  | gh16515.phpt · return_by_ref_from_void_function.phpt |
 
 Firme singole (2): inheritance/bug79862.phpt · magic_methods/bug32660.phpt
+
+## Fatal di compilazione atteso, non emesso (6)
+
+| Test | Firma | Causa | Esempi |
+|---:|---|---|---|
+| 2 | `Fatal error: THelloN and THelloN define the same property ($v) in the composition of TraitsTest. However, the ` | trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione | traits/property003.phpt · traits/property004.phpt |
+| 2 | `Fatal error: TraitsTest and THelloN define the same property ($v) in the composition of TraitsTest. However, t` | trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione | traits/bug60536_002.phpt · traits/property005.phpt |
+
+Firme singole (2): lazy_objects/init_fatal.phpt · magic_methods/magic_methods_008.phpt
