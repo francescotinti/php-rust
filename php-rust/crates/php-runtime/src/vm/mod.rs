@@ -9809,6 +9809,8 @@ impl<'m> Vm<'m> {
             b"flock" => self.ho_flock_out(args)?,
             b"proc_open" => self.ho_proc_open(args)?,
             b"pcntl_sigprocmask" => self.ho_pcntl_sigprocmask(args)?,
+            b"pcntl_waitid" => self.ho_pcntl_waitid(args)?,
+            b"pcntl_waitpid" | b"pcntl_wait" => return self.ho_pcntl_wait(name, args),
             b"parse_str" => self.ho_parse_str(args)?,
             b"system" => self.ho_system(args)?,
             b"passthru" => self.ho_passthru(args)?,
@@ -9830,11 +9832,6 @@ impl<'m> Vm<'m> {
         };
         Ok((result, out, None))
     }
-
-
-
-
-
 
 
 
@@ -10664,8 +10661,8 @@ impl<'m> Vm<'m> {
                 if matches!(handler, Zval::Long(_)) {
                     continue;
                 }
-                // PHP passes ($signo, $siginfo); phpr models no siginfo → null.
-                self.call_callable(handler, vec![Zval::Long(signo), Zval::Null])?;
+                // PHP passes ($signo, $siginfo), fiber switches blocked (vm/signal_info.rs).
+                self.signal_call(handler, signo)?;
             }
         }
     }
@@ -14932,7 +14929,8 @@ host_builtins! {
     b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
-    b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args),
+    b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args), b"__fiber_cb" => vm.ho_fiber_cb(args),
+    b"sleep" | b"usleep" | b"time_nanosleep" => vm.ho_sleep(name, args),
     b"__reflect_static_prop_get" => vm.ho_reflect_static_prop_get(args),
     b"__reflect_static_props" => vm.ho_reflect_static_props(args),
     b"__reflect_static_vars" => vm.ho_reflect_static_vars(args),
@@ -15483,13 +15481,13 @@ fn array_pointer_apply(target: &mut Zval, op: PtrOp) -> Result<Zval, PhpError> {
 /// signals are delivered to the process, not to a VM instance.
 static PENDING_SIGNALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// The C signal handler installed by `pcntl_signal`: async-signal-safe by
-/// construction (a single atomic OR), everything else happens at dispatch time.
-extern "C" fn pcntl_mark_pending(signo: libc::c_int) {
-    if (0..64).contains(&signo) {
-        PENDING_SIGNALS.fetch_or(1u64 << signo, std::sync::atomic::Ordering::SeqCst);
-    }
-}
+/// The C signal handler installed by `pcntl_signal` lives in vm/signal_info.rs
+/// (`pcntl_mark_info`, SA_SIGINFO): async-signal-safe by construction (atomic
+/// stores and one atomic OR), everything else happens at dispatch time.
+///
+///
+///
+///
 
 /// Outcome of [`Vm::dim_is_walk`] (nested isset/empty over ArrayAccess).
 enum DimIsLeaf {
@@ -15542,6 +15540,7 @@ pub(crate) const HOST_OUT: &[(&[u8], usize)] = &[
         (b"proc_open", 2),
         // `&$old_signals` receives the previous signal mask (optional arg).
         (b"pcntl_sigprocmask", 2),
+        (b"pcntl_waitpid", 1), (b"pcntl_wait", 0), (b"pcntl_waitid", 2), // (status / siginfo; the first two also fill `&$resource_usage`)
         // `&$result_code` receives the child's exit status (optional arg).
         (b"system", 1),
         (b"passthru", 1),
@@ -15578,12 +15577,12 @@ pub(crate) const HOST_OUT: &[(&[u8], usize)] = &[
 /// (only `exec`'s `&$result_code` at index 2). `None` for every single-out
 /// builtin in [`host_builtin_out_param`].
 pub(crate) fn host_builtin_out_param_second(name: &[u8]) -> Option<usize> {
-    if name.eq_ignore_ascii_case(b"exec") || name.eq_ignore_ascii_case(b"stream_socket_client") {
+    if name.eq_ignore_ascii_case(b"exec") || name.eq_ignore_ascii_case(b"stream_socket_client") || name.eq_ignore_ascii_case(b"pcntl_wait") {
         Some(2)
     } else if name.eq_ignore_ascii_case(b"headers_sent") {
         Some(1)
     } else {
-        None
+        name.eq_ignore_ascii_case(b"pcntl_waitpid").then_some(3)
     }
 }
 

@@ -496,6 +496,25 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// `__fiber_cb($callback)` (internal, first statement of the prelude's `Fiber::__construct`): Zend's Z_PARAM_FUNC.
+    pub(super) fn ho_fiber_cb(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        if let Some(a) = args.first() {
+            self.zpp_callable(b"Fiber::__construct", 0, "callback", false, a)?;
+        }
+        Ok(Zval::Null)
+    }
+
+    /// A failure of `Fiber::suspend()` itself: the static call is a frame of its trace.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fiber_suspend_error(&mut self, msg: &str, args: &[Zval]) -> PhpError {
+        let shown: Vec<Zval> = args.iter().filter(|a| !matches!(a, Zval::ArgPlace(_))).cloned().collect();
+        let at = self.native_method(b"Fiber", b"suspend", &shown);
+        let e = self.fiber_error(msg);
+        self.native_calls.truncate(at);
+        e
+    }
+
     /// `Fiber::suspend()` reached through a nested drive (a generator body, a builtin's callback, a magic method,
     /// a destructor): native frames sit between this frame and the fiber's entry, so the fiber's own native stack
     /// is parked with them — what Zend does everywhere but in tick functions and signal handlers. Returns when the
@@ -504,10 +523,10 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn fiber_suspend_native(&mut self, id: u32, fb: usize, top: usize, mut args: Vec<Zval>) -> Result<(), PhpError> {
         if self.fiber_closing(id) {
-            return Err(self.fiber_error("Cannot suspend in a force-closed fiber"));
+            return Err(self.fiber_suspend_error("Cannot suspend in a force-closed fiber", &args));
         }
-        let Some(susp) = self.fibers.get(&id).and_then(|st| st.susp) else {
-            return Err(self.fiber_error("Cannot switch fibers in current execution context"));
+        let Some(susp) = self.fibers.get(&id).and_then(|st| st.susp).filter(|_| !super::php85::fiber_switch_blocked()) else {
+            return Err(self.fiber_suspend_error("Cannot switch fibers in current execution context", &args));
         };
         if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
             self.materialize_arg_places(top, &mut args, None)?;
@@ -581,6 +600,9 @@ impl<'m> Vm<'m> {
             Zval::Object(o) => o.borrow().id,
             _ => unreachable!("fiber_start on a non-object"),
         };
+        if super::php85::fiber_switch_blocked() {
+            return Err(self.fiber_error("Cannot switch fibers in current execution context"));
+        }
         if self.fiber_status(id).is_some() {
             return Err(self.fiber_error("Cannot start a fiber that has already been started"));
         }
@@ -635,6 +657,9 @@ impl<'m> Vm<'m> {
             Zval::Object(o) => o.borrow().id,
             _ => unreachable!("fiber_resume on a non-object"),
         };
+        if super::php85::fiber_switch_blocked() {
+            return Err(self.fiber_error("Cannot switch fibers in current execution context"));
+        }
         if self.fiber_status(id) != Some(FiberStatus::Suspended) {
             return Err(self.fiber_error("Cannot resume a fiber that is not suspended"));
         }
@@ -709,6 +734,14 @@ impl<'m> Vm<'m> {
                     Some(_) => {}
                 }
                 self.fiber_resume(obj, args, true)
+            }
+            b"__construct" => {
+                // Reached only on an already built Fiber; the argument is parsed first, as Zend does.
+                match args.first() {
+                    None => return Err(PhpError::ArgumentCountError("Fiber::__construct() expects exactly 1 argument, 0 given".to_string())),
+                    Some(a) => self.zpp_callable(b"Fiber::__construct", 0, "callback", false, a)?,
+                }
+                Err(self.fiber_error("Cannot call constructor twice"))
             }
             other => Err(PhpError::Error(format!(
                 "Call to undefined method Fiber::{}()",

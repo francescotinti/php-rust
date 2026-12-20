@@ -518,7 +518,7 @@ class ParseError extends CompileError {}
 final class FiberError extends Error { public function __construct() { throw new \Error('The "FiberError" class is reserved for internal use and cannot be manually instantiated'); } }
 class Fiber {
     private $callable;
-    public function __construct($callable) { $this->callable = $callable; }
+    public function __construct($callable) { __fiber_cb($callable); $this->callable = $callable; }
     // BUG(port): Zend closes a dying fiber in the object's dtor handler; here it is a destructor, visible to reflection.
     public function __destruct() { __fiber_close($this); }
 }

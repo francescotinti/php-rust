@@ -1,0 +1,2 @@
+<?php
+$f = new Fiber(function () { Fiber::suspend(1); echo "resumed\n"; }); $f->start(); pcntl_signal(SIGUSR1, function () use ($f) { try { $f->resume(); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } try { $f->throw(new Exception("x")); } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } }); posix_kill(posix_getpid(), SIGUSR1); pcntl_signal_dispatch(); $f->resume();

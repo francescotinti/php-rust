@@ -5896,7 +5896,7 @@ impl<'m> super::Vm<'m> {
                         if method.eq_ignore_ascii_case(b"suspend") {
                             let (id, fb) = match self.fiber_stack.last() {
                                 Some(c) => (c.id, c.baseline),
-                                None => return Err(self.fiber_error("Cannot suspend outside of a fiber")),
+                                None => return Err(self.fiber_suspend_error("Cannot suspend outside of a fiber", &args)),
                             };
                             // A nested drive (generator, callback, destructor) sits between the fiber and this frame: its own native stack parks it.
                             if fb != baseline || self.fiber_closing(id) { self.fiber_suspend_native(id, fb, top, args)?; continue; }

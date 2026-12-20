@@ -5843,8 +5843,8 @@ impl<'m> super::Vm<'m> {
             }
             _ => {
                 let mut sa: libc::sigaction = unsafe { std::mem::zeroed() };
-                sa.sa_sigaction = pcntl_mark_pending as *const () as usize;
-                sa.sa_flags = if restart { libc::SA_RESTART } else { 0 };
+                sa.sa_sigaction = super::php85::pcntl_mark_info as *const () as usize;
+                sa.sa_flags = libc::SA_SIGINFO | if restart { libc::SA_RESTART } else { 0 };
                 unsafe {
                     libc::sigemptyset(&mut sa.sa_mask);
                     libc::sigaction(signo, &sa, std::ptr::null_mut());
@@ -5925,16 +5925,16 @@ impl<'m> super::Vm<'m> {
     /// php-builtins) so a self-directed signal under `pcntl_async_signals(true)`
     /// is delivered by the async check right after this builtin returns.
     pub(super) fn ho_posix_kill(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let pid = args
-            .first()
-            .map(|v| convert::to_long_cast(&v.deref_clone(), &mut self.diags))
-            .unwrap_or(0) as libc::pid_t;
-        let signo = args
-            .get(1)
-            .map(|v| convert::to_long_cast(&v.deref_clone(), &mut self.diags))
-            .unwrap_or(0) as i32;
-        let ok = unsafe { libc::kill(pid, signo) } == 0;
-        Ok(Zval::Bool(ok))
+        let pid = args.first().map(|v| convert::to_long_cast(&v.deref_clone(), &mut self.diags)).unwrap_or(0);
+        let signo = args.get(1).map(|v| convert::to_long_cast(&v.deref_clone(), &mut self.diags)).unwrap_or(0) as i32;
+        if pid < i32::MIN as i64 || pid > i32::MAX as i64 {
+            // (the lower bound as Zend prints it on this platform: an `int` read through a 64-bit format)
+            return Err(PhpError::ValueError("posix_kill(): Argument #1 ($process_id) must be between 2147483648 and 2147483647".to_string()));
+        }
+        let pid = pid as libc::pid_t;
+        let ok = unsafe { if pid == libc::getpid() && signo != 0 { libc::raise(signo) } else { libc::kill(pid, signo) } } == 0; // (to oneself: delivered to THIS thread before returning)
+        if !ok { crate::builtin::POSIX_LAST_ERROR.with(|c| c.set(std::io::Error::last_os_error().raw_os_error().unwrap_or(0))); }
+        if self.async_signals { self.dispatch_pending_signals()?; } Ok(Zval::Bool(ok)) // (inside posix_kill's frame, as Zend's interrupt)
     }
     /// `__fsockopen(target, port, timeout_secs) -> [stream|false, errno, errstr]`:
     /// the host behind the prelude `fsockopen`/`pfsockopen` wrappers (whose two

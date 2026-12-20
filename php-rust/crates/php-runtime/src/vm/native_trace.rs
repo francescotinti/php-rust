@@ -25,9 +25,9 @@ pub(super) struct NativeCall {
 }
 
 /// The native methods a trace names, as Zend spells them.
-const METHODS: [&[u8]; 13] = [
+const METHODS: [&[u8]; 15] = [
     b"current", b"key", b"next", b"valid", b"rewind", b"send", b"throw", b"getReturn", b"start", b"resume", b"isStarted", b"isSuspended",
-    b"isRunning",
+    b"isRunning", b"suspend", b"__construct",
 ];
 
 impl<'m> Vm<'m> {
@@ -36,7 +36,7 @@ impl<'m> Vm<'m> {
     /// Zend compiles them into the call itself.
     pub(super) fn native_enter(&mut self, name: &Rc<[u8]>, args: &[Zval], slot: Option<Slot>) -> usize {
         let at = self.native_calls.len();
-        if matches!(&name[..], b"call_user_func" | b"call_user_func_array" | b"__sp_ok" | b"__sp_undef" | b"__sp_bind" | b"__var_bind" | b"__var_unset" | b"__var_setref" | b"__var_peek" | b"__ret_none") { // (__sp_ok: the hidden guard of a silent static read)
+        if matches!(&name[..], b"call_user_func" | b"call_user_func_array" | b"__fiber_cb" | b"__sp_ok" | b"__sp_undef" | b"__sp_bind" | b"__var_bind" | b"__var_unset" | b"__var_setref" | b"__var_peek" | b"__ret_none") { // (__sp_ok: the hidden guard of a silent static read)
             return at;
         }
         let mut shown = Vec::with_capacity(args.len() + 1);
@@ -196,7 +196,7 @@ impl<'m> Vm<'m> {
                 file: PhpStr::new(site.map_or(&b""[..], |s| &self.frames[s].module.file[..])),
                 line: site.map_or(0, |s| self.cur_line(s)),
                 class,
-                is_static: false, internal: site.is_none(),
+                is_static: matches!(&m.name, NativeName::Method(_, f) if *f == b"suspend"), internal: site.is_none(),
                 object: None,
                 args: if ignore_args { Default::default() } else { BtArgs::plain(m.args.clone()) },
                 is_eval: false,
@@ -224,9 +224,10 @@ impl<'m> Vm<'m> {
                 }
                 None => s.extend_from_slice(b"[internal function]: "),
             }
+            let ty: &[u8] = if function == b"suspend" { b"::" } else { b"->" }; // `Fiber::suspend()` is the one static native method
             if let Some(c) = class {
                 s.extend_from_slice(c);
-                s.extend_from_slice(b"->");
+                s.extend_from_slice(ty);
             }
             s.extend_from_slice(function);
             s.extend_from_slice(format!("({})\n", args.joined()).as_bytes());
@@ -238,7 +239,7 @@ impl<'m> Vm<'m> {
             fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(function.to_vec())));
             if let Some(c) = class {
                 fr.insert(Key::from_bytes(b"class"), Zval::Str(PhpStr::new(c.to_vec())));
-                fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(b"->".to_vec())));
+                fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(ty.to_vec())));
             }
             fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(args.into_array())));
             let _ = arr.append(Zval::Array(Rc::new(fr)));

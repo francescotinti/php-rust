@@ -293,7 +293,7 @@ impl<'m> Vm<'m> {
     /// reason `zend_is_callable_ex` gives — not when (and if) the builtin gets to call it. Only the forms
     /// [`Self::callable_reason`] diagnoses are refused: any other is left to the call, as before.
     #[inline(never)]
-    fn zpp_callable(&mut self, f: &[u8], i: usize, par: &str, nullable: bool, arg: &Zval) -> Result<(), PhpError> {
+    pub(super) fn zpp_callable(&mut self, f: &[u8], i: usize, par: &str, nullable: bool, arg: &Zval) -> Result<(), PhpError> {
         if matches!(arg, Zval::Closure(_) | Zval::Undef | Zval::ArgPlace(_)) {
             return Ok(());
         }

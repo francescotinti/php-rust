@@ -1,0 +1,2 @@
+<?php
+pcntl_async_signals(true); pcntl_signal(SIGUSR1, function () { try { Fiber::suspend(); } catch (FiberError $e) { echo $e->getMessage(), "\n"; foreach ($e->getTrace() as $t) echo ($t["class"] ?? ""), ($t["type"] ?? ""), preg_replace("/:.*/", "", $t["function"]), isset($t["file"]) ? " f" : " i", "\n"; } }); $f = new Fiber(function () { echo "start\n"; posix_kill(posix_getpid(), SIGUSR1); echo "end\n"; }); $f->start(); echo "done\n";

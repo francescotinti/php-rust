@@ -24,6 +24,11 @@ pub(in crate::vm) use lot19_builtins::{noted, resources_reset};
 #[path = "declared_order.rs"]
 mod declared_order;
 pub(in crate::vm) use declared_order::{alias_at, alias_reset};
+#[path = "pcntl_wait.rs"]
+mod pcntl_wait;
+#[path = "signal_info.rs"]
+mod signal_info;
+pub(in crate::vm) use signal_info::{fiber_switch_blocked, pcntl_mark_info};
 #[path = "static_isset.rs"]
 mod static_isset;
 #[path = "static_uninit.rs"]

@@ -1,0 +1,2 @@
+<?php
+pcntl_signal(SIGUSR1, function () { if (Fiber::getCurrent() !== null) { try { Fiber::suspend(); } catch (FiberError $e) { echo $e->getMessage(), "\n"; foreach ($e->getTrace() as $t) echo ($t["class"] ?? ""), ($t["type"] ?? ""), preg_replace("/:.*/", "", $t["function"]), "\n"; } } }); $f = new Fiber(function () { echo "start\n"; posix_kill(posix_getpid(), SIGUSR1); pcntl_signal_dispatch(); echo "end\n"; }); $f->start();
