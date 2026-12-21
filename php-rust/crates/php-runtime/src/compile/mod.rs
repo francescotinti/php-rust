@@ -578,6 +578,15 @@ fn const_eval_in_class(e: &Expr, cur: ClassId, ctx: &ProgramCtx, depth: u32) -> 
         let (decl_cid, value) = find_const_decl(target, name, ctx)?;
         return const_eval_in_class(value, decl_cid, ctx, depth + 1);
     }
+    // S-195 lot 23: `case Baz = -1;` — a signed literal is a constant too.
+    if let ExprKind::Unary(op @ (crate::hir::UnOp::Neg | crate::hir::UnOp::Plus), inner) = &e.kind {
+        return match (op, const_eval_in_class(inner, cur, ctx, depth + 1)?) {
+            (crate::hir::UnOp::Plus, c @ (Const::Int(_) | Const::Float(_))) => Some(c),
+            (_, Const::Int(i)) => i.checked_neg().map(Const::Int),
+            (_, Const::Float(f)) => Some(Const::Float(-f)),
+            _ => None,
+        };
+    }
     const_eval(e)
 }
 
