@@ -1876,8 +1876,11 @@ impl<'m> super::Vm<'m> {
             ));
         };
         let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec();
-        if let Some(v) = self.constants.get(&cname) {
-            return Ok(v.clone());
+        let key = cname.strip_prefix(b"\\").unwrap_or(&cname); // (`constant('\\NAME')` is the same constant)
+        if let Some(v) = self.constants.get(key) {
+            let (v, top) = (v.clone(), self.frames.len().saturating_sub(1)); // a deprecated constant says so here too (S-195 lot 23); not to the prelude's ReflectionConstant
+            if !self.dep_consts.is_empty() && self.frames[top].func.file.as_ref() != b"prelude" { self.global_const_deprecated(top, &key.to_vec(), None)?; }
+            return Ok(v);
         }
         if let Some(z) = crate::lower::resolve_constant(&cname).and_then(const_literal_to_zval) {
             return Ok(z);
@@ -4382,8 +4385,14 @@ impl<'m> super::Vm<'m> {
         let arg0 = first.deref_clone();
         let bytes = convert::to_zstr_cast(&arg0, &mut self.diags);
         let nbytes = bytes.as_bytes().len();
+        self.unser_fail = None;
         match crate::unserialize::parse(bytes.as_bytes()) {
-            Some(s) => self.vm_ser_to_zval(s),
+            Some(s) => {
+                let v = self.vm_ser_to_zval(s)?;
+                let Some(at) = self.unser_fail.take() else { return Ok(v) };
+                self.diags.push(Diag::Warning(format!("unserialize(): Error at offset {at} of {nbytes} bytes")));
+                Ok(Zval::Bool(false))
+            }
             None => {
                 // PHP reports the failing offset; we do not track it, so report 0
                 // (matches `eval`, D-50).

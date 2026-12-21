@@ -407,7 +407,7 @@ fn lower_source_impl(
             low.static_count = sstatic.max(pstatic);
         }
     }
-    let seeded_trait_keys: HashSet<Vec<u8>> = low.traits.keys().cloned().collect();
+    let seeded_trait_keys: HashSet<Vec<u8>> = low.traits.keys().cloned().collect(); php85::zend_test::seed_traits(&mut low);
     // Hoist function declarations first, so a call may textually precede its
     // definition (PHP's function hoisting). Bodies are lowered here; the main
     // pass below skips the declaration statements (they are no-ops). Each hoist
@@ -807,7 +807,7 @@ thread_local! {
     /// embedded PHP prelude is a large constant, and every `include`/`eval`
     /// unit needs (a clone of) its products — re-lowering it per included file
     /// dominates an autoload storm (PHPUnit's `preload()` requires ~1200 files).
-    static PRELUDE_CACHE: std::cell::OnceCell<LoweredPrelude> = const { std::cell::OnceCell::new() };
+    static PRELUDE_CACHE: [std::cell::OnceCell<LoweredPrelude>; 2] = const { [std::cell::OnceCell::new(), std::cell::OnceCell::new()] };
 }
 
 /// WP-67 P-67.3 (census-only): PRELUDE_CACHE population for the bounded-set
@@ -815,7 +815,7 @@ thread_local! {
 /// and fn table sizes. Survives requests by design.
 #[cfg(feature = "mem-census")]
 pub(crate) fn census_prelude_entries() -> (u64, u64) {
-    PRELUDE_CACHE.with(|c| c.get().map_or((0, 0), |p| (p.0.len() as u64, p.2.len() as u64)))
+    PRELUDE_CACHE.with(|c| c[0].get().map_or((0, 0), |p| (p.0.len() as u64, p.2.len() as u64)))
 }
 
 /// Lower [`PRELUDE_SRC`] once per thread (cached) and return a clone of its
@@ -824,7 +824,7 @@ pub(crate) fn census_prelude_entries() -> (u64, u64) {
 /// resolve by *name* (the evaluator rebuilds its `fn_index`/class table from
 /// `Program`), so the prelude bodies need no index fix-up after being merged in.
 fn lower_prelude() -> LoweredPrelude {
-    PRELUDE_CACHE.with(|c| c.get_or_init(lower_prelude_uncached).clone())
+    PRELUDE_CACHE.with(|c| c[php85::zend_test::enabled() as usize].get_or_init(lower_prelude_uncached).clone())
 }
 
 /// A-BB6/A-AH22 (Council WP-82): fingerprint of the VIRGIN compile chain the
@@ -895,7 +895,7 @@ mod main_chain_fp_tests {
 /// so cloning the cached prelude classes there would be pure waste.
 fn prelude_functions() -> (Vec<std::rc::Rc<FnDecl>>, HashMap<Vec<u8>, usize>, usize) {
     PRELUDE_CACHE.with(|c| {
-        let p = c.get_or_init(lower_prelude_uncached);
+        let p = c[php85::zend_test::enabled() as usize].get_or_init(lower_prelude_uncached);
         (p.2.clone(), p.3.clone(), p.4)
     })
 }
@@ -992,8 +992,7 @@ fn lower_prelude_uncached() -> LoweredPrelude {
         }
     }
     // ext/fileinfo: global-namespace unit with the finfo class AND functions.
-    let file_fi =
-        File::ephemeral(Cow::Borrowed(b"prelude".as_slice()), Cow::Borrowed(PRELUDE_FILEINFO_SRC));
+    let file_fi = File::ephemeral(Cow::Borrowed(b"prelude".as_slice()), Cow::Borrowed(PRELUDE_FILEINFO_SRC));
     let program_fi = parse_file(&arena, &file_fi);
     debug_assert!(
         !program_fi.has_errors(),
@@ -1007,6 +1006,7 @@ fn lower_prelude_uncached() -> LoweredPrelude {
             low.hoist_function(func).expect("fileinfo prelude function must lower");
         }
     }
+    php85::zend_test::hoist(&mut low, &arena);
     // S-93.0 B1/B3 (contatore del canale, predizione-misurata WP-48): con
     // PHPR_PRELUDE_STATS=1 stampa il consumo dell'arena del preludio.
     // allocated_bytes INCLUDE le copie morte dei buffer che raddoppiano

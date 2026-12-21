@@ -45,6 +45,10 @@ mod var_dyn_place;
 mod spl_members;
 #[path = "serialize_refusal.rs"]
 mod serialize_refusal;
+#[path = "zend_test.rs"]
+pub(in crate::vm) mod zend_test;
+#[path = "enum_serial.rs"]
+mod enum_serial;
 #[path = "closure_statics.rs"]
 mod closure_statics;
 

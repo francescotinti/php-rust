@@ -49,7 +49,7 @@ fn consume(v: &[u8], d: usize, end: usize, base: u32) -> usize {
     dc
 }
 
-fn quantity(v: &[u8]) -> (i64, Option<String>) {
+fn quantity(v: &[u8], signed: bool) -> (i64, Option<String>) {
     let at = |i: usize| v.get(i).copied().unwrap_or(0);
     let (mut d, mut end) = (0usize, v.len());
     while d < end && ws(v[d]) {
@@ -124,6 +124,13 @@ fn quantity(v: &[u8]) -> (i64, Option<String>) {
     }
     if overflow {
         ret = u64::MAX;
+    } else if !signed {
+        // Only "-1" is let through (the usual spelling of "no limit").
+        if neg && ret == 1 && de == end {
+            ret = u64::MAX;
+        } else if neg {
+            overflow = true;
+        }
     } else if neg && ret == 1u64 << 63 {
         ret = ret.wrapping_neg();
     } else if (ret as i64) < 0 {
@@ -155,7 +162,9 @@ fn quantity(v: &[u8]) -> (i64, Option<String>) {
                 )
             }
         };
-        if !overflow {
+        if !overflow && !signed {
+            overflow = ret > u64::MAX / factor as u64;
+        } else if !overflow {
             let s = ret as i64;
             overflow = if s > 0 { s > i64::MAX / factor } else { s < i64::MIN / factor };
         }
@@ -192,7 +201,18 @@ pub fn ini_parse_quantity(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError
         ));
     };
     let s = ctx.to_zstr(a);
-    let (n, err) = quantity(s.as_bytes());
+    let (n, err) = quantity(s.as_bytes(), true);
+    if let Some(e) = err {
+        ctx.diags.push(Diag::Warning(e));
+    }
+    Ok(Zval::Long(n))
+}
+
+/// `zend_ini_parse_uquantity_warn` (the unsigned reading), behind ext/zend_test's `zend_test_zend_ini_parse_uquantity()`.
+pub fn ini_parse_uquantity(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    let Some(a) = args.first() else { return Ok(Zval::Long(0)) };
+    let s = ctx.to_zstr(a);
+    let (n, err) = quantity(s.as_bytes(), false);
     if let Some(e) = err {
         ctx.diags.push(Diag::Warning(e));
     }

@@ -69,6 +69,17 @@ impl<'m> Vm<'m> {
         self.raise_diagnostic(16384, &msg, line)
     }
 
+    /// An implicit conversion is about to run the `__toString` `callee` of class `defc` (S-195 lot 23): these entries
+    /// build the frame themselves, so the notice of [`Vm::enter_callee`] is raised here, in the converting frame.
+    #[inline]
+    pub(super) fn tostring_deprecated(&mut self, callee: &'m Func, defc: ClassId) -> Result<(), PhpError> {
+        if callee.attributes.is_empty() {
+            return Ok(());
+        }
+        let line = self.cur_line(self.frames.len() - 1);
+        self.deprecated_notice(callee, self.class_mod(defc), Some(defc), line)
+    }
+
     /// A class constant is being read in frame `top`: its `#[\Deprecated]`, if any, is raised there.
     #[inline]
     pub(super) fn const_deprecated(&mut self, decl: ClassId, idx: usize, top: usize) -> Result<(), PhpError> {
@@ -127,6 +138,11 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn global_const_deprecated(&mut self, top: usize, name: &[u8], fallback: Option<&[u8]>) -> Result<(), PhpError> {
         let hit = if self.constants.contains_key(name) { Some(name) } else { fallback };
+        if let Some((level, msg)) = hit.and_then(super::php85::zend_test::const_note) {
+            let line = self.cur_line(top);
+            self.flush_diags(line)?;
+            return self.raise_diagnostic(level, msg, line);
+        }
         let Some((key, module)) = hit.and_then(|n| self.dep_consts.get_key_value(n)).map(|(k, m)| (k.clone(), *m)) else { return Ok(()) };
         let Some(attr) = module.const_attributes.get(&key[..]).and_then(|a| a.iter().find(is_deprecated)) else { return Ok(()) };
         if !reporting(key.to_vec()) { return Ok(()); }

@@ -779,7 +779,7 @@ pub fn vm_new<'m>(
         static_props: HashMap::default(), static_uninit: Default::default(),
         statics: vec![None; module.static_count],
         closure_statics: HashMap::default(),
-        magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(),
+        magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(), unser_fail: None,
         typed_refs: Vec::new(),
         widen_stash: None, widen_off: false, native_calls: Vec::new(),
         created: Default::default(),
@@ -3287,7 +3287,7 @@ pub struct Vm<'m> {
     /// S-195 p.76: (reading constant-expression thunk, class, constant) already reported by `const_deprecated`.
     const_dep_seen: rustc_hash::FxHashSet<(usize, ClassId, usize)>,
     /// S-195 p.78: the global constants declared with `#[\Deprecated]`, and the unit holding the attribute.
-    dep_consts: rustc_hash::FxHashMap<Vec<u8>, &'m Module>,
+    dep_consts: rustc_hash::FxHashMap<Vec<u8>, &'m Module>, /* where an `E:` record of unserialize() failed (lot 23) */ unser_fail: Option<usize>,
     /// Live reference cells that alias a *typed* property's storage (PHP's
     /// typed-reference sources, narrowed to the cells phpr hands out via
     /// `&$o->typedProp` / by-ref foreach / a `&get` hook returning a typed
@@ -10230,8 +10230,8 @@ impl<'m> Vm<'m> {
                     None => Zval::Null,
                 },
             },
-            Ser::Null => Zval::Null,
-            Ser::Bool(b) => Zval::Bool(b),
+            Ser::Null => Zval::Null, Ser::Bool(b) => Zval::Bool(b),
+            Ser::Enum(name, start, end) => { let v = self.unser_enum(&name, start, end)?; ctx.objs.insert(slot, v.clone()); v }
             Ser::Long(n) => Zval::Long(n),
             Ser::Double(d) => Zval::Double(d),
             Ser::Str(bytes) => Zval::Str(PhpStr::new(bytes)),
@@ -10791,7 +10791,7 @@ impl<'m> Vm<'m> {
                     Some((defc, midx)) => {
                         let callee = &self.classes[defc].methods[midx].func;
                         let baseline = self.frames.len();
-                        let m = self.class_mod(defc);
+                        let m = self.class_mod(defc); self.tostring_deprecated(callee, defc)?;
                         let mut frame = self.pooled_frame(callee, m);
                         frame.this = Some(v.clone());
                         frame.class = Some(defc);

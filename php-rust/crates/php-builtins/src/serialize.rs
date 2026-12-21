@@ -165,6 +165,19 @@ fn ser_body(out: &mut Vec<u8>, v: &Zval, sc: &mut SerCtx) -> Result<(), PhpError
                 }
                 return Ok(());
             }
+            // An enum case is its name, never its properties: `E:<len>:"<Class>:<Case>";` (S-195 lot 23).
+            if obj.info.is_enum_case {
+                let case = match obj.props.get(b"name") {
+                    Some(Zval::Str(s)) => s.as_bytes().to_vec(),
+                    _ => Vec::new(),
+                };
+                out.extend_from_slice(format!("E:{}:\"", cname.len() + 1 + case.len()).as_bytes());
+                out.extend_from_slice(cname);
+                out.push(b':');
+                out.extend_from_slice(&case);
+                out.extend_from_slice(b"\";");
+                return Ok(());
+            }
             // An *uninitialized* typed property (`Undef`) is absent from the
             // wire format (Zend skips it; a lazy wrapper serialized with
             // SKIP_INITIALIZATION_ON_SERIALIZE keeps only materialized slots).

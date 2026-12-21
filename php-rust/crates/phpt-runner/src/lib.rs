@@ -109,7 +109,7 @@ const UNSUPPORTED_SECTIONS: &[&str] = &[
 /// corresponding steps (pcre: 31/36/37, json: 26, date: 34/35, mbstring: 41–43).
 /// A test requiring anything else still skips. Names are compared lowercase.
 const SUPPORTED_EXTENSIONS: &[&str] =
-    &["core", "standard", "mbstring", "pcre", "json", "date", "ctype", "hash", "zip", "pdo", "pdo_sqlite", "sqlite3", "bcmath", "gmp", "tokenizer", "zlib", "session", "gd", "exif", "fileinfo", "xsl", "tidy", "reflection", "simplexml", "xml", "curl", "pcntl", "posix", "spl"];
+    &["core", "standard", "mbstring", "pcre", "json", "date", "ctype", "hash", "zip", "pdo", "pdo_sqlite", "sqlite3", "bcmath", "gmp", "tokenizer", "zlib", "session", "gd", "exif", "fileinfo", "xsl", "tidy", "reflection", "simplexml", "xml", "curl", "pcntl", "posix", "spl", "zend_test"];
 
 /// Parse a `--INI--` section into `php -d`-style overrides: one `key=value`
 /// per line, surrounding quotes stripped. run-tests.php's `{PWD}`/`{TMP}`/
@@ -267,6 +267,15 @@ pub fn run_phpt_opts(src: &[u8], name: &[u8], reg: &Registry, opts: RunOpts) -> 
     }
     // An extension-gated test runs only when every required extension is one we
     // model; otherwise it would fail for missing functions, not a real divergence.
+    let zend_test = find(&sections, "EXTENSIONS").is_some_and(|e| e.split_whitespace().any(|x| x.eq_ignore_ascii_case("zend_test")));
+    php_runtime::ZEND_TEST.store(zend_test, std::sync::atomic::Ordering::Relaxed);
+    if zend_test {
+        // The parts of ext/zend_test that are engine hooks, not declarations: left unmodelled, the test stays skipped.
+        const ABSENT: &[&str] = &["zend_test.observer", "NoOperations(", "DimensionHandlersNoArrayAccess", "zend_test_compile_to_ast", "get_open_basedir"];
+        if let Some(what) = ABSENT.iter().find(|w| String::from_utf8_lossy(src).contains(**w)) {
+            return TestResult::skip("extension", format!("requires unsupported extension 'zend_test' ({what})"));
+        }
+    }
     if let Some(exts) = find(&sections, "EXTENSIONS") {
         for ext in exts.split_whitespace() {
             if !SUPPORTED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) {

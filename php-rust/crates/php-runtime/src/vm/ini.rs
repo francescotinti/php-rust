@@ -233,6 +233,14 @@ impl IniTable {
         // __tidy_new at doc creation.
         add("tidy.clean_output", "0", INI_USER, true, false);
         add("tidy.default_config", "", INI_SYSTEM, false, false);
+        // ext/zend_test's own directives (S-195 lot 23), present with the extension only.
+        if crate::ZEND_TEST.load(std::sync::atomic::Ordering::Relaxed) {
+            add("zend_test.replace_zend_execute_ex", "0", INI_SYSTEM, false, false);
+            add("zend_test.register_passes", "0", INI_SYSTEM, false, false);
+            add("zend_test.quantity_value", "0", INI_ALL, true, true);
+            add("zend_test.str_test", "", INI_ALL, true, false);
+            add("zend_test.not_empty_str_test", "val", INI_ALL, true, false);
+        }
         drop(add);
         // upload_tmp_dir e open_basedir partono NULL (ini_get → "",
         // ini_get_all → NULL, WP-16 probe). open_basedir è settable —
@@ -326,6 +334,25 @@ pub(super) fn ini_bool(v: &[u8]) -> bool {
         || v.eq_ignore_ascii_case(b"yes")
         || v.eq_ignore_ascii_case(b"on")
         || leading_long(v) != 0
+}
+
+/// What Zend's quantity parser says of the value given to an integer directive, as `ini_set` and the startup report it.
+fn quantity_warning(name: &[u8], value: &[u8]) -> Option<String> {
+    if quantity_is_clean(value) {
+        return None;
+    }
+    let s = trim_ascii(value);
+    let detail = if leading_long(s) == 0 && !s.first().is_some_and(|b| b.is_ascii_digit()) {
+        "no valid leading digits, interpreting as \"0\"".to_string()
+    } else {
+        format!("unknown multiplier \"{}\", interpreting as \"{}\"", String::from_utf8_lossy(&s[s.len() - 1..]), leading_long(s))
+    };
+    Some(format!(
+        "Invalid \"{}\" setting. Invalid quantity \"{}\": {} for backwards compatibility",
+        String::from_utf8_lossy(name),
+        String::from_utf8_lossy(value),
+        detail
+    ))
 }
 
 /// The leading `[+-]?digits` prefix of `v` as an i64 (0 when there is none) —
@@ -466,23 +493,8 @@ impl<'m> Vm<'m> {
         if let Some(msg) = session_state_deprecation(&name, &value) {
             self.diags.push(Diag::Deprecated(format!("ini_set(): {msg}")));
         }
-        if int_typed && !quantity_is_clean(&value) {
-            let s = trim_ascii(&value);
-            let detail = if leading_long(s) == 0 && !s.first().is_some_and(|b| b.is_ascii_digit()) {
-                "no valid leading digits, interpreting as \"0\"".to_string()
-            } else {
-                format!(
-                    "unknown multiplier \"{}\", interpreting as \"{}\"",
-                    String::from_utf8_lossy(&s[s.len() - 1..]),
-                    leading_long(s)
-                )
-            };
-            self.diags.push(Diag::Warning(format!(
-                "Invalid \"{}\" setting. Invalid quantity \"{}\": {} for backwards compatibility",
-                String::from_utf8_lossy(&name),
-                String::from_utf8_lossy(&value),
-                detail
-            )));
+        if let Some(w) = int_typed.then(|| quantity_warning(&name, &value)).flatten() {
+            self.diags.push(Diag::Warning(w));
         }
         let value = normalize_bool_ini(&name, value);
         let entry = self.ini.0.get_mut(&name).expect("checked above");
@@ -675,6 +687,7 @@ impl<'m> Vm<'m> {
     /// values land as BOTH startup default and current value; ext/session's
     /// module-startup deprecations then fire in session.c's fixed order.
     pub(super) fn apply_ini_overrides(&mut self, overrides: &[(Vec<u8>, Vec<u8>)]) {
+        self.zend_test_startup();
         for (k, v) in overrides {
             if !self.ini_session_value_ok("PHP Startup", k, v) {
                 continue;
@@ -696,6 +709,11 @@ impl<'m> Vm<'m> {
                     );
                     continue;
                 }
+            }
+            // An integer directive given a malformed quantity at startup: stored as written, under Zend's warning
+            // (S-195 lot 23; `error_reporting` is spelled with constants there).
+            if let Some(w) = self.ini.0.get(k).filter(|e| e.int_typed && k != b"error_reporting").and_then(|_| quantity_warning(k, v)) {
+                self.render_startup_diag("Warning", &w);
             }
             if let Some(e) = self.ini.0.get_mut(k) {
                 let v = normalize_bool_ini(k, v.clone());

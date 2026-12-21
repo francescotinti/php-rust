@@ -39,6 +39,10 @@ pub mod unserialize;
 
 pub use builtin::{Builtin, BuiltinFn, BuiltinRefFn, Ctx, Registry};
 
+/// S-195 lot 23 — ext/zend_test (the classes and functions php-src's own tests lean on) is declared only when this is
+/// set before the first lowering: `phpr -d extension=zend_test`, or a `.phpt` whose `--EXTENSIONS--` asks for it.
+pub static ZEND_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// A-PE-100-2 (Concilio WP-100): sigillo EAGER del modo register-lowering a
 /// un confine NOMINATO — il primo atto dei due main (CLI e server), mai lazy
 /// alla prima compile. PHP `putenv()` chiama `std::env::set_var` in-process:

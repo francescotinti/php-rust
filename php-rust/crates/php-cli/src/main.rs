@@ -209,6 +209,10 @@ fn run(
     // recursively dropped (WP-39 fast shutdown — post-semantic, Zend-style).
     // The `-S` server path never reaches here and keeps per-request drops.
     php_runtime::vm::FAST_SHUTDOWN.store(true, std::sync::atomic::Ordering::Relaxed);
+    // `-d extension=zend_test`: the one loadable extension (php-src's test helper), off unless asked for.
+    if ini_overrides.iter().any(|(k, v)| k == b"extension" && (v == b"zend_test" || v == b"zend_test.so")) {
+        php_runtime::ZEND_TEST.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     // CLI SAPI semantics (issue #1): program output goes to fd 1 as it is produced.
     php_runtime::vm::cli_stream::STREAM_STDOUT.store(true, std::sync::atomic::Ordering::Relaxed);
     let registry = registry();

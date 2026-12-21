@@ -559,7 +559,7 @@ impl<'m> super::Vm<'m> {
                     // __toString's (stringified) return flows back via Ret.
                     Some((defc, midx)) => {
                         let callee = &self.classes[defc].methods[midx].func;
-                        let m = self.class_mod(defc);
+                        let m = self.class_mod(defc); self.tostring_deprecated(callee, defc)?;
                         let mut frame = self.pooled_frame(callee, m);
                         frame.this = Some(target.clone());
                         frame.class = Some(defc);
