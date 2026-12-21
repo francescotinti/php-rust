@@ -3608,3 +3608,48 @@ su WordPress**.
   (sempre 0, difetto vecchio del parser); (ne) id d'oggetto dopo `unserialize` di una classe con promozione nel
   costruttore (#3 contro #2: difetto vecchio, uguale su G146).
 - **Prossimo**: tipo delle costanti di classe, collisioni di nomi/`use`, regole degli attributi sui bersagli.
+
+## Lotto 24 — Fatal di compilazione giudicati sull'AST: attributi, istruzioni, membri, import (pin G148 `12800166e66b734b`)
+
+- **Misura di partenza**: censimento sul pin G147: 250 test saltati perché attendono un Fatal di compilazione non modellato,
+  179 famiglie (coda lunga). Sonda meccanica (`ce-probe.py`): in 245 casi su 250 il binario non emetteva alcun Fatal.
+  Scelte le famiglie giudicabili dal solo AST, dove vive già il camminatore di `lower/compile_checks.rs`.
+- **Che cosa entra** (quattro file nuovi agganciati al camminatore, testo e riga presi dall'oracle forma per forma):
+  - **`attr_checks.rs` — attributi interni**: bersagli («Attribute "X" cannot target function (allowed targets: class)»),
+    ripetizione («must not be repeated»), validatori di `#[\Attribute]` (classe astratta, enum, interfaccia, trait),
+    `#[\AllowDynamicProperties]` (enum, interfaccia, trait, classe readonly), `#[\Deprecated]` (classe, enum, interfaccia),
+    `#[\NoDiscard]` (void/never, `__construct`/`__clone`). Si giudica solo il nome che risolve a un attributo interno
+    (barra iniziale, import, o nome nudo nel namespace globale); `#[\DelayedTargetValidation]` rinvia bersagli e validatori.
+  - **`stmt_checks.rs` — istruzioni**: lista `use` delle closure (auto-globale, due volte, nome di parametro), secondo
+    `default` in `match`/`switch`, `try` da solo, variadici, variabili statiche doppie, `declare` (posizione, blocco e
+    valore di `strict_types`; valore non letterale), tipo di ritorno di un generatore, scritture su `$GLOBALS`, catena
+    nullsafe restituita o ceduta per riferimento, `yield from` in un generatore per riferimento, namespace (annidati, forme
+    miste, codice fuori da `namespace {}`), `assert()` ridefinita. Una classe `readonly` rende readonly le sue proprietà per
+    i giudizi che c'erano già (tipo obbligatorio, statiche, hook).
+  - **`member_checks.rs` — membri**: metodo, proprietà (anche promossa) o costante dichiarati due volte, costante chiamata
+    `class`, costante `private final`, proprietà meno visibile della sua visibilità di scrittura, classe dichiarata dentro
+    un'altra, `self`/`static` come nome di trait negli adattamenti.
+  - **`use_checks.rs` — import**: alias già preso da una dichiarazione o da un altro import («Cannot use X as Y because the
+    name is already in use»), classe/funzione/costante dichiarata sotto un nome importato da altrove («previously declared
+    as local import»), `const` di nome `true`/`false`/`null`.
+- **Ordine del sorgente**: gli errori raccolti in anticipo (membri, statiche, codice fuori dal namespace) si alzano quando il
+  camminatore arriva al loro punto (`later`/`due`), così un errore precedente del sorgente vince come in Zend.
+- **Radici curate dentro il lotto** (emerse dai cancelli veloci, tutte mie): (1) istruzioni vuote e `?>\n<?php` prima di
+  `declare(strict_types)` sono ammesse (`gh19719.phpt`); (2) `list(&$GLOBALS)` ha in Zend un errore suo; (3) parametro
+  promosso ripetuto: vince «Redefinition of parameter» (morso `r122_declaration_checks_77`); (4) ordine degli errori
+  anticipati (morso `r74_compile_fatal_112`); (5) i simboli visti si azzerano a ogni `namespace`
+  (`use_function/ns_end_resets_seen_symbols_1/2`: due pass→fail veri al primo giro, curati).
+- **Cancelli sul pin G148**: batteria rc 0; sonde G147 → G148 **0 morsi** (5.624 sonde, uguali all'oracle 197.694 →
+  198.519); `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10»,
+  nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73»
+  (sul binario dev e sul pin). Matrice sull'oracle: 228 forme, 226 identiche. Denti:
+  `lot24_{attr,stmt,member,use}_rules.rs` (226 forme), 226 sonde `r176_lot24_*`.
+- **Corpus Zend** (`total: 5305`): 4.027 → **4.121** pass (724 fail, 460 skip): 91 da saltato, 3 da fallito
+  (`namespaces/ns_029`, `ns_030`, `ns_084`). Zero pass→fail, nessun nome nuovo fra i falliti.
+- **Residui dichiarati**: (oa) Warning di compilazione di `declare` («Unsupported declare», `encoding`) e «Encoding
+  declaration pragma must be the very first statement»; (ob) «Cannot redeclare class A (previously declared in f:n)» fra due
+  dichiarazioni dello stesso file (serve il percorso nel messaggio: `name_collision_03/05`); (oc) `#[\Override]` su proprietà
+  statica (`override/properties_17`) e sugli hook con validazione rinviata; (od) proprietà virtuali con visibilità asimmetrica;
+  (oe) restano 160 saltati per Fatal di compilazione: hook di proprietà (~30), trait (~15), tipo delle costanti di classe
+  (9), varianza con autoload (~10), heredoc (17, parser), il resto a uno o due test per messaggio.
+- **Prossimo**: regole degli hook di proprietà e dei trait (composizione), tipo delle costanti di classe.
