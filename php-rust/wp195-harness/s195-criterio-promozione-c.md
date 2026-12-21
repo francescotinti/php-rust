@@ -3566,3 +3566,45 @@ su WordPress**.
   `use` (~14 test); (me) regole degli attributi sui bersagli (~15) e degli hook di proprietà (~25): lotti a sé.
 - **Prossimo**: `zend_test` (59 test saltati per estensione + quelli che la usano senza dichiararla), via libera
   dell'utente del 20/12.
+
+## Lotto 23 — `zend_test`, serializzazione degli enum e tre diagnostici scoperti per strada (pin G147 `16f192accbd842f6`)
+
+- **Misura di partenza**: 59 test del corpus saltati perché `--EXTENSIONS--` chiede `zend_test` (l'estensione di sola
+  prova di php-src; l'oracle di Homebrew non ce l'ha: l'atteso è quello dei `.phpt`). Censimento per simbolo: quantità
+  ini 11, classi 12, enum 8, attributi 7, aiutanti zpp 6, observer/`execute_ex` 6, altro 5.
+- **Che cosa entra**:
+  - **`zend_test`**: classi, enum, trait, attributi e funzioni sono un'unità PHP del prelude
+    (`lower/prelude_zend_test.php`, agganciata da `lower/zend_test.rs`), issata solo se `php_runtime::ZEND_TEST` è
+    acceso: da `phpr -d extension=zend_test` e dal runner per i test che la dichiarano. Costanti e direttive
+    `zend_test.*` esistono solo con l'interruttore (`vm/zend_test.rs`); da spento nulla è visibile (dente
+    `absent_without_the_switch`). In più la lettura senza segno di una quantità ini (`__ini_parse_uquantity`).
+  - **serializzazione degli enum** (radice generica, 7 test del corpus fallivano): `E:<n>:"Classe:Caso";` in uscita, in
+    ingresso il singleton del caso coi Warning di Zend (due punti mancanti, classe non trovata, non è un enum, non è un
+    caso, costante indefinita) e «Error at offset» (`vm/enum_serial.rs`).
+  - **valore con segno in un caso di enum** (`case B = -1;` non compilava: «unsupported construct: class constant»).
+  - **`#[\Deprecated]` su `__toString`** segnalato anche dalle conversioni implicite (cast, interpolazione,
+    concatenazione, echo), non solo dalla chiamata diretta.
+  - **`constant()`** segnala la costante globale deprecata e accetta la barra iniziale (`constant('\\DC')` era
+    «Undefined constant», difetto presente anche su G146).
+  - **quantità malformata all'avvio** (`-d session.gc_divisor=1MB`): Warning di Zend «Invalid "nome" setting. Invalid
+    quantity …» e valore conservato come scritto.
+- **Morso curato nel lotto**: `r63_misc.php:23` — `ReflectionConstant::getValue()` (prelude, passa da `constant()`)
+  emetteva la deprecazione: il chiamante prelude ora è esente. Ripassato: 0 morsi.
+- **Cancelli sul pin G147**: batteria rc 0; sonde G146 → G147 **0 morsi** (5.398 sonde, uguali all'oracle 197.416 →
+  197.539); `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10»,
+  nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73»
+  (sul binario dev e sul pin). Matrice sull'oracle (radici generiche): 47 forme, 45 identiche. Denti:
+  `lot23_{zend_test,enum_serial,enum_signed,tostring_deprecated,constant_deprecated,ini_quantity_startup}.rs` (58 forme),
+  42 sonde `r175_lot23_*`.
+- **Corpus Zend** (`total: 5305`): 3.969 → **4.027** pass (727 fail, 551 skip): +49 dei 59 di `zend_test`, +8 usciti dai
+  falliti (7 sugli enum serializzati), +1 da saltato. Zero pass→fail. **Skip→fail dichiarato**: `gh10072.phpt` (metodi di
+  uno stream wrapper risposti da `__call`: `call_method_sync` non ha il ripiego, ~42 punti di chiamata).
+- **Residui dichiarati**: (na) 9 test di `zend_test` restano saltati per nome: observer (`zend_test.observer.*`),
+  `zend_test_compile_to_ast`, `get_open_basedir`, gestori d'oggetto (`*CastableNoOperations`,
+  `DimensionHandlersNoArrayAccess`), validatore di attributo («Only classes can be marked with #[ZendTestAttribute]»);
+  (nb) `ZendTestNS*` e le funzioni dello stub non trascritte (nessun test del corpus Zend le usa); (nc) `__toString`
+  deprecato chiamato da un builtin (`in_array("k", [$o])`: Zend emette una terza deprecazione e trova l'elemento; difetto
+  vecchio del confronto oggetto↔stringa nei builtin); (nd) offset di «Error at offset» su ingresso malformato non-enum
+  (sempre 0, difetto vecchio del parser); (ne) id d'oggetto dopo `unserialize` di una classe con promozione nel
+  costruttore (#3 contro #2: difetto vecchio, uguale su G146).
+- **Prossimo**: tipo delle costanti di classe, collisioni di nomi/`use`, regole degli attributi sui bersagli.
