@@ -1,0 +1,3 @@
+<?php
+#[ReturnTypeWillChange]
+function foo() {}

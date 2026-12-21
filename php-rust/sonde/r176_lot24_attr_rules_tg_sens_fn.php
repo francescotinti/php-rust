@@ -1,0 +1,3 @@
+<?php
+#[SensitiveParameter]
+function foo() {}

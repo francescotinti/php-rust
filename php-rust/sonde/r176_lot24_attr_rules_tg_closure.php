@@ -1,0 +1,2 @@
+<?php
+$f = #[Attribute] function() {};

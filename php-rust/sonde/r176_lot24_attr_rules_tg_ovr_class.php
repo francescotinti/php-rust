@@ -1,0 +1,3 @@
+<?php
+#[Override]
+class Foo {}

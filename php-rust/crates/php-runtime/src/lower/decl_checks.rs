@@ -104,7 +104,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         if matches!(kind, Kind::Enum | Kind::Interface) { return; }
         let class = self.class_name(kind, class);
         let hint = p.hint.as_ref();
-        let readonly = has(&p.modifiers, |m| matches!(m, Modifier::Readonly(_)));
+        let readonly = self.s.ro || has(&p.modifiers, |m| matches!(m, Modifier::Readonly(_)));
         let is_static = has(&p.modifiers, |m| matches!(m, Modifier::Static(_)));
         let Some(first) = p.items.iter().next() else { return };
         let off = at(hint, first.variable());
@@ -187,7 +187,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             let class = self.class_name(kind, class);
             match hint {
                 Some(h) if shape(h).0 & CALLABLE != 0 => self.type_text(h, false).map(|t| format!("Property {class}::{name} cannot have type {t}")),
-                None if has(&p.modifiers, |x| matches!(x, Modifier::Readonly(_))) => Some(format!("Readonly property {class}::{name} must have type")),
+                None if self.s.ro || has(&p.modifiers, |x| matches!(x, Modifier::Readonly(_))) => Some(format!("Readonly property {class}::{name} must have type")),
                 _ => None,
             }
         };

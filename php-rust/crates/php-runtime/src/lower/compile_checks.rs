@@ -16,6 +16,14 @@ mod type_checks;
 mod magic_checks;
 #[path = "decl_checks.rs"]
 mod decl_checks;
+#[path = "attr_checks.rs"]
+mod attr_checks;
+#[path = "stmt_checks.rs"]
+mod stmt_checks;
+#[path = "member_checks.rs"]
+mod member_checks;
+#[path = "use_checks.rs"]
+mod use_checks;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Class, Abstract, Anon, Interface, Trait, Enum }
@@ -44,6 +52,11 @@ struct Scope<'ast, 'arena> {
     /// The enclosing function keyword, and where the error of the type being declared is dated.
     fn_at: u32,
     type_at: Option<u32>,
+    /// The enclosing class is `readonly`: every property of it is.
+    ro: bool,
+    /// The enclosing function returns by reference; inside a `namespace { }` block (stmt_checks).
+    by_ref: bool,
+    braced: bool,
     /// The method and the parameter list being declared (decl_checks).
     method: Option<&'ast Method<'arena>>,
     params: Option<&'ast FunctionLikeParameterList<'arena>>,
@@ -87,6 +100,14 @@ struct Checker<'ast, 'arena> {
     /// The class imports met so far (alias, full name); opaque: one of them was not read.
     uses: Vec<(Vec<u8>, Vec<u8>)>,
     opaque: bool,
+    /// Where the declares that open the script start (stmt_checks).
+    lead: Vec<u32>,
+    /// The form of the namespace declarations met so far: braces or not.
+    ns_braced: Option<bool>,
+    pending: Vec<(u32, String)>,
+    /// The import tables of the current namespace and the symbols the file has declared (use_checks).
+    imports: [Vec<(Vec<u8>, Vec<u8>)>; 3],
+    seen: Vec<(usize, Vec<u8>)>,
 }
 
 const PUB: u32 = 1; const PROT: u32 = 2; const PRIV: u32 = 4; const PPP: u32 = 7;
@@ -181,6 +202,16 @@ const RESERVED: [&[u8]; 15] = [
 impl<'ast, 'arena> Checker<'ast, 'arena> {
     fn fail(&mut self, message: String, off: u32) {
         if self.compile.is_none() { self.compile = Some((message, off)); }
+    }
+
+    /// An error found ahead of where Zend meets it: raised when the walk gets there, so that an earlier one wins.
+    fn later(&mut self, message: String, off: u32) { self.pending.push((off, message)); }
+
+    fn due(&mut self, off: u32) {
+        while let Some(ix) = self.pending.iter().position(|(at, _)| *at <= off) {
+            let (at, message) = self.pending.remove(ix);
+            self.fail(message, at);
+        }
     }
 
     fn fail_parse(&mut self, message: String, off: u32) {
@@ -638,8 +669,13 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
     fn walk(&mut self, node: Node<'ast, 'arena>) {
         let saved = self.s;
         let off = node.span().start.offset;
+        if !self.pending.is_empty() { self.due(off); }
         self.types(node, off);
         self.entering(node);
+        self.attributes(node);
+        self.statements(node);
+        self.class_likes(node);
+        self.symbols(node);
         match node {
             Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
             Node::Class(c) => {
@@ -650,6 +686,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 let kind = if c.modifiers.iter().any(|m| matches!(m, Modifier::Abstract(_))) { Kind::Abstract } else { Kind::Class };
                 self.s.class = Some((kind, c.name.value));
                 self.s.parent = c.extends.is_some();
+                self.s.ro = c.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_)));
                 self.s.decl = c.class.span.start.offset;
             }
             Node::AnonymousClass(c) => {
@@ -658,23 +695,24 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 if let Some(i) = &c.implements { self.named(i.types.iter(), "interface"); }
                 self.s.class = Some((Kind::Anon, b"class@anonymous"));
                 self.s.parent = c.extends.is_some();
+                self.s.ro = c.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_)));
             }
             Node::Interface(i) => {
                 self.declared(&i.name, "an interface name");
                 if let Some(e) = &i.extends { self.named(e.types.iter(), "interface"); }
                 self.s.class = Some((Kind::Interface, i.name.value));
-                self.s.parent = false;
+                (self.s.parent, self.s.ro) = (false, false);
             }
             Node::Trait(t) => {
                 self.declared(&t.name, "a trait name");
                 self.s.class = Some((Kind::Trait, t.name.value));
-                self.s.parent = false;
+                (self.s.parent, self.s.ro) = (false, false);
             }
             Node::Enum(e) => {
                 self.declared(&e.name, "an enum name");
                 if let Some(i) = &e.implements { self.named(i.types.iter(), "interface"); }
                 self.s.class = Some((Kind::Enum, e.name.value));
-                self.s.parent = false;
+                (self.s.parent, self.s.ro) = (false, false);
             }
             Node::TraitUse(t) => self.named(t.trait_names.iter(), "trait"),
             // mago reads a lone modifier keyword after 'as' as the alias name.
@@ -726,7 +764,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             }
             Node::HookedProperty(p) => {
                 self.member_mods(p.modifiers.iter(), Target::Property);
-                if p.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_))) { self.fail("Hooked properties cannot be readonly".into(), off); }
+                if self.s.ro || p.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_))) { self.fail("Hooked properties cannot be readonly".into(), off); }
                 for h in p.hook_list.hooks.iter() {
                     let has = |n: &[u8]| h.attribute_lists.iter().flat_map(|l| l.attributes.iter()).any(|a| a.name.value().strip_prefix(b"\\").unwrap_or(a.name.value()).eq_ignore_ascii_case(n));
                     if has(b"NoDiscard") && !has(b"DelayedTargetValidation") { self.fail("#[\\NoDiscard] is not supported for property hooks".into(), h.span().start.offset); }
@@ -882,8 +920,9 @@ pub(super) fn wants_float(h: &Hint<'_>) -> bool {
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
-    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, method: None, params: None };
-    let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None, uses: Vec::new(), opaque: false };
+    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, ro: false, by_ref: false, braced: false, method: None, params: None };
+    let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None, uses: Vec::new(), opaque: false, lead: Vec::new(), ns_braced: None, pending: Vec::new(), imports: Default::default(), seen: Vec::new() };
     c.walk(Node::Program(program));
+    c.due(u32::MAX);
     c.parse.or(c.compile)
 }
