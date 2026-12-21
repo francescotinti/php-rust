@@ -3653,3 +3653,38 @@ su WordPress**.
   (oe) restano 160 saltati per Fatal di compilazione: hook di proprietà (~30), trait (~15), tipo delle costanti di classe
   (9), varianza con autoload (~10), heredoc (17, parser), il resto a uno o due test per messaggio.
 - **Prossimo**: regole degli hook di proprietà e dei trait (composizione), tipo delle costanti di classe.
+
+## Lotto 25 — Fatal di compilazione sull'AST: hook di proprietà, ternario annidato, nomi di tipo riservati (pin G149 `71e55dc0713703b7`)
+
+- **Misura di partenza**: i 160 saltati rimasti dopo il lotto 24 (censimento per cartella: hook di proprietà 37, heredoc 18,
+  trait 15, `exit` 12, dichiarazioni di tipo 10, varianza 7, il resto a uno o due). Scelte le regole giudicabili dal solo AST.
+- **Che cosa entra**:
+  - **`lower/hook_checks.rs` — proprietà con hook** (`zend_compile_prop_decl`, `zend_compile_property_hooks`): lista di hook
+    vuota, hook sconosciuto, hook dichiarato due volte, modificatori sugli hook (solo `final`; errore del parser, senza traccia),
+    hook `final` di proprietà privata, corpo mancante («Non-abstract property hook must have a body») o di troppo in
+    un'interfaccia, parametro di `set` (numero, variadico, default, tipo più stretto di quello della proprietà — giudicato sui
+    soli tipi scalari), proprietà d'interfaccia (`protected`/`private`, `final`, `abstract` esplicito, senza hook),
+    proprietà astratta senza hook astratto, proprietà virtuale con visibilità asimmetrica o con default,
+    `parent::$p::get()` fuori dall'hook, in un'altra proprietà o in un altro hook. Riga: quella del nome della proprietà per
+    gli errori della proprietà, del nome dell'hook per quelli dell'hook, della fine dell'ultimo hook per quelli trovati dopo.
+  - **Ternario annidato senza parentesi** (tre messaggi secondo la forma breve o lunga dei due operatori).
+  - **Argomento nominato doppio in un attributo** («Duplicate named parameter $a», alla riga della dichiarazione).
+  - **Nomi di tipo qualificati che finiscono in una parola riservata** (`bar\int`, `\array`): «Cannot use "foo\bar\int" as a
+    type name as it is reserved»; `namespace\int`: «Type declaration 'int' must be unqualified».
+- **Radici curate dentro il lotto** (primo giro dei cancelli veloci: 1 morso e 8 nomi nuovi, tutti miei): (1) default e
+  visibilità asimmetrica su proprietà virtuale non si giudicano dall'AST se la classe ha un genitore (può ridichiarare una
+  proprietà con memoria: lo decide il collegamento) — 5 test; (2) `final` su hook di proprietà privata viene prima del corpo
+  mancante e dell'hook sconosciuto — 2 test; (3) `parent::$p::get()` fuori da ogni classe: vince l'errore di `parent`;
+  (4) visibilità asimmetrica senza tipo ha un errore suo che viene prima (morso `r67_a_hook`).
+- **Cancelli sul pin G149**: batteria rc 0; sonde G148 → G149 **0 morsi** (5.744 sonde, uguali all'oracle 198.682 → 199.062);
+  `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Matrice
+  sull'oracle: 120 forme, tutte identiche. Denti: `lot25_{hook,misc}_rules.rs` (120), 120 sonde `r177_lot25_*`.
+- **Corpus Zend** (`total: 5305`): 4.121 → **4.149** pass (724 fail, 432 skip): 28 da saltato. Zero pass→fail, nessun nome
+  nuovo fra i falliti.
+- **Residui dichiarati**: (pa) tipo del parametro di `set` con tipi di classe (`set_value_parameter_type_variance_003`);
+  (pb) default su proprietà virtuale in una classe con genitore (`default_on_virtual_with_inheritance`); (pc) `(real)` e
+  `$a?->f(...)`: errori del parser, mago li legge in altro modo; (pd) hook astratti non implementati e varianza fra hook
+  (collegamento: 9 test); (pe) restano 132 saltati per Fatal di compilazione.
+- **Prossimo (lotto 26)**: tipo delle costanti di classe in eredità e nei trait (serve il tipo nell'HIR di `ClassConstDecl` e
+  un giudice di covarianza), composizione dei trait, hook astratti al collegamento.
