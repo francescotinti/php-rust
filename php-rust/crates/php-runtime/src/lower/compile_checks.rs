@@ -24,6 +24,8 @@ mod stmt_checks;
 mod member_checks;
 #[path = "use_checks.rs"]
 mod use_checks;
+#[path = "hook_checks.rs"]
+mod hook_checks;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Class, Abstract, Anon, Interface, Trait, Enum }
@@ -58,6 +60,9 @@ struct Scope<'ast, 'arena> {
     by_ref: bool,
     braced: bool,
     /// The method and the parameter list being declared (decl_checks).
+    /// The hooked property being declared and, inside one of its hooks, the hook (hook_checks).
+    prop: Option<&'arena [u8]>,
+    hook: Option<(&'arena [u8], &'arena [u8])>,
     method: Option<&'ast Method<'arena>>,
     params: Option<&'ast FunctionLikeParameterList<'arena>>,
 }
@@ -676,6 +681,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         self.statements(node);
         self.class_likes(node);
         self.symbols(node);
+        self.hooks(node, off);
         match node {
             Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
             Node::Class(c) => {
@@ -764,7 +770,6 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             }
             Node::HookedProperty(p) => {
                 self.member_mods(p.modifiers.iter(), Target::Property);
-                if self.s.ro || p.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_))) { self.fail("Hooked properties cannot be readonly".into(), off); }
                 for h in p.hook_list.hooks.iter() {
                     let has = |n: &[u8]| h.attribute_lists.iter().flat_map(|l| l.attributes.iter()).any(|a| a.name.value().strip_prefix(b"\\").unwrap_or(a.name.value()).eq_ignore_ascii_case(n));
                     if has(b"NoDiscard") && !has(b"DelayedTargetValidation") { self.fail("#[\\NoDiscard] is not supported for property hooks".into(), h.span().start.offset); }
@@ -920,7 +925,7 @@ pub(super) fn wants_float(h: &Hint<'_>) -> bool {
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
-    let s = Scope { ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, ro: false, by_ref: false, braced: false, method: None, params: None };
+    let s = Scope { prop: None, hook: None, ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, ro: false, by_ref: false, braced: false, method: None, params: None };
     let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None, uses: Vec::new(), opaque: false, lead: Vec::new(), ns_braced: None, pending: Vec::new(), imports: Default::default(), seen: Vec::new() };
     c.walk(Node::Program(program));
     c.due(u32::MAX);

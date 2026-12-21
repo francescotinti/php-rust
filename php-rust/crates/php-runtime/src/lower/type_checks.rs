@@ -109,6 +109,15 @@ fn part(what: &str) -> Stop {
     Some(format!("Type {what} cannot be part of an intersection type"))
 }
 
+/// zend_assert_valid_class_name over a qualified name: its last segment may not be a reserved word.
+fn valid(full: String) -> Result<Single, Stop> {
+    let last = full.rsplit('\\').next().unwrap_or(&full);
+    if BUILTIN.iter().chain([&b"array"[..], b"callable"].iter()).any(|b| last.as_bytes().eq_ignore_ascii_case(b)) {
+        return Err(Some(format!("Cannot use \"{full}\" as a type name as it is reserved")));
+    }
+    Ok(Single::Class(full))
+}
+
 fn unknown() -> Single {
     Single::Class("\0".into())
 }
@@ -121,18 +130,22 @@ impl Names<'_> {
             if BUILTIN.iter().any(|b| v.eq_ignore_ascii_case(b)) {
                 return Err(Some(format!("Type declaration '{}' must be unqualified", lossy(v).to_ascii_lowercase())));
             }
-            return Ok(Single::Class(lossy(v).into_owned()));
+            return valid(lossy(v).into_owned());
         }
         let within = |rest: &[u8]| if self.ns.is_empty() { lossy(rest).into_owned() } else { format!("{}\\{}", lossy(self.ns), lossy(rest)) };
         if v.len() > 10 && v[..10].eq_ignore_ascii_case(b"namespace\\") {
-            return Ok(Single::Class(within(&v[10..])));
+            if BUILTIN.iter().any(|b| v[10..].eq_ignore_ascii_case(b)) {
+                return Err(Some(format!("Type declaration '{}' must be unqualified", lossy(&v[10..]).to_ascii_lowercase())));
+            }
+            return valid(within(&v[10..]));
         }
         let Some(uses) = self.uses else { return Ok(unknown()) };
         let cut = v.iter().position(|b| *b == b'\\').unwrap_or(v.len());
-        match uses.iter().find(|(alias, _)| alias.eq_ignore_ascii_case(&v[..cut])) {
-            Some((_, full)) => Ok(Single::Class(format!("{}{}", lossy(full), lossy(&v[cut..])))),
-            None => Ok(Single::Class(within(v))),
-        }
+        let full = match uses.iter().find(|(alias, _)| alias.eq_ignore_ascii_case(&v[..cut])) {
+            Some((_, full)) => format!("{}{}", lossy(full), lossy(&v[cut..])),
+            None => within(v),
+        };
+        if cut < v.len() { valid(full) } else { Ok(Single::Class(full)) }
     }
 
     /// zend_compile_single_typename.

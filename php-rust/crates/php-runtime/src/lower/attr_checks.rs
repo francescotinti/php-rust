@@ -61,6 +61,15 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             _ => return,
         };
         if lists.is_empty() { return; }
+        // A named argument given twice (any attribute).
+        for a in lists.iter().flat_map(|l| l.attributes.iter()) {
+            let mut names: Vec<&[u8]> = Vec::new();
+            for arg in a.argument_list.iter().flat_map(|l| l.arguments.iter()) {
+                let Argument::Named(n) = arg else { continue };
+                if names.contains(&n.name.value) { return self.fail(format!("Duplicate named parameter ${}", lossy(n.name.value)), off); }
+                names.push(n.name.value);
+            }
+        }
         let found: Vec<(&'static str, u32)> = lists.iter().flat_map(|l| l.attributes.iter()).filter_map(|a| self.internal(&a.name)).collect();
         let delayed = found.iter().any(|(n, _)| *n == "DelayedTargetValidation");
         // A promoted constructor parameter is a property too.
