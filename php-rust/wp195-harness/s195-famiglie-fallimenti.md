@@ -2,12 +2,12 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4176 pass, 724 fail, 405 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4198 pass, 718 fail, 389 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (724 falliti)
+## Famiglie (718 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
@@ -21,10 +21,10 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | errore non catturato con testo diverso | 27 | 27 | 0 | 27 |
 | Deprecated atteso, non emesso | 26 | 17 | 5 | 12 |
 | Warning atteso, non emesso | 24 | 21 | 3 | 18 |
-| Fatal di compilazione con testo diverso | 19 | 17 | 1 | 16 |
+| Fatal di compilazione con testo diverso | 17 | 15 | 1 | 14 |
 | diagnostico con testo/riga diversi | 17 | 16 | 1 | 15 |
 | Notice atteso, non emesso | 6 | 4 | 2 | 2 |
-| Fatal di compilazione atteso, non emesso | 5 | 3 | 2 | 1 |
+| Fatal di compilazione atteso, non emesso | 1 | 1 | 0 | 1 |
 
 ## valore/ordine diverso (252)
 
@@ -171,13 +171,13 @@ Firme singole (12): attributes/delayed_target_validation/with_Deprecated.phpt ·
 
 Firme singole (18): attributes/nodiscard/002.phpt · attributes/nodiscard/005.phpt · bug67856.phpt · bug79792.phpt · bug79979.phpt · class_properties_const.phpt · declare/bug69092.2.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · fibers/negative_stack_size.phpt · foreach/bug73792.phpt · frameless_bug_001.phpt · generators/errors/resume_running_generator_error_003.phpt · multibyte/multibyte_encoding_007.phpt · offsets/array_offset.phpt · property_hooks/unserialize.phpt · type_coercion/nan_to_other.phpt
 
-## Fatal di compilazione con testo diverso (19)
+## Fatal di compilazione con testo diverso (17)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 3 | `Fatal error: Cannot redeclare class Foo (F) in F : eval()'d code on line N  ⇒  Fatal error: Cannot redeclare class Foo (previously declared in eval()'d code:N) in eval()'d code on line N` | testo di «Cannot redeclare class» dentro eval (forma del «previously declared») | backtrace/fatal_error_backtraces_001.phpt · backtrace/fatal_error_backtraces_002.phpt · backtrace/fatal_error_backtraces_003.phpt |
 
-Firme singole (16): array_unpack/unpack_invalid_type_compile_time.phpt · bug38779_1.phpt · class_name/class_on_constant_evaluated_expression.phpt · generators/errors/generator_extend_error.phpt · inheritance/argument_restriction_005.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · oss_fuzz_59764.phpt · property_hooks/bug003.phpt · traits/bug61052.phpt · traits/bug62069.phpt · traits/bug81192.phpt · traits/error_008.phpt · traits/error_009.phpt · traits/error_010.phpt · type_declarations/variance/infinite_recursion.phpt · typehints/bug62441.phpt
+Firme singole (14): array_unpack/unpack_invalid_type_compile_time.phpt · bug38779_1.phpt · class_name/class_on_constant_evaluated_expression.phpt · generators/errors/generator_extend_error.phpt · inheritance/argument_restriction_005.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · oss_fuzz_59764.phpt · property_hooks/bug003.phpt · traits/bug81192.phpt · traits/error_008.phpt · traits/error_009.phpt · traits/error_010.phpt · type_declarations/variance/infinite_recursion.phpt · typehints/bug62441.phpt
 
 ## diagnostico con testo/riga diversi (17)
 
@@ -196,11 +196,9 @@ Firme singole (15): attributes/deprecated/functions/deprecated_handler_001.phpt 
 
 Firme singole (2): inheritance/bug79862.phpt · magic_methods/bug32660.phpt
 
-## Fatal di compilazione atteso, non emesso (5)
+## Fatal di compilazione atteso, non emesso (1)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
-| 2 | `Fatal error: THelloN and THelloN define the same property ($v) in the composition of TraitsTest. However, the ` | trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione | traits/property003.phpt · traits/property004.phpt |
-| 2 | `Fatal error: TraitsTest and THelloN define the same property ($v) in the composition of TraitsTest. However, t` | trait: conflitto di costanti/proprietà nella composizione non diagnosticato in compilazione | traits/bug60536_002.phpt · traits/property005.phpt |
 
 Firme singole (1): lazy_objects/init_fatal.phpt

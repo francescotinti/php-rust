@@ -3737,3 +3737,35 @@ su WordPress**.
   falliva al primo comando: avviato con `mysql.server start` (non registrato all'avvio).
 - **Prossimo (lotto 27)**: composizione dei trait (proprietà in conflitto, adattamenti non validi, collisione di alias),
   matrice sull'oracle già fatta (59 forme); poi lotto 28, varianza fra hook.
+
+## Lotto 27 — composizione dei trait (pin G151 `37f19c3b49acb46c`)
+
+- **Misura di partenza**: 18 candidati del piano (radice D) e matrice sull'oracle di 66 forme, positive e negative.
+- **Che cosa entra** (regole in `lower/trait_checks.rs`, agganci in `lower/class.rs`):
+  - **Proprietà in conflitto** (`zend_do_traits_property_binding`): la proprietà che un trait porta deve accordarsi con quella
+    che la classe, o un trait precedente, ha già: visibilità, statica o no, `readonly`, tipo, default identico («C and T
+    define the same property ($p) in the composition of C…»); due proprietà con hook non si compongono mai. I default si
+    confrontano solo se sono tutti e due letterali scalari (Zend li confronta dopo averli valutati: altrimenti si tace).
+    L'errore esce all'esecuzione della dichiarazione, come per le costanti dei trait (il primo abbassamento rinvia).
+  - **Adattamenti non validi** (`zend_traits_init_trait_structures`, prima le precedenze poi gli alias): trait nominato da
+    `insteadof`/`as` che la classe non usa («Required Trait T2 wasn't added to C»), che non esiste o è una classe,
+    precedenza per un metodo che il trait non ha, trait nella sua stessa lista di esclusione, alias senza nome di trait
+    per un metodo che due trait hanno.
+  - **Collisione di alias** (`zend_add_trait_method`): un alias e un'altra funzione dei trait sotto lo stesso nome («Trait
+    method World::world has not been applied as M::world, because of collision with Hello::world»); prima l'alias
+    sostituiva in silenzio. L'alias del metodo stesso (`hello as HELLO`) e il metodo della classe restano come sono.
+  - **Classe `readonly` che usa un trait con una proprietà non `readonly`**.
+- **Cancelli sul pin G151**: batteria rc 0; sonde G150 → G151 **0 morsi** (5.905 sonde, uguali all'oracle 199.504 → 199.684);
+  `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Matrice
+  sull'oracle: 66 forme, 62 identiche. Denti: `lot27_trait_rules.rs` (62), 62 sonde `r179_lot27_*`. Primo giro dei cancelli
+  veloci pulito.
+- **Corpus Zend** (`total: 5305`): 4.176 → **4.198** pass (718 fail, 389 skip): 16 da saltato e 6 da fallito
+  (`traits/bug60536_002`, `bug61052`, `bug62069`, `property003–005`). Zero pass→fail, nessun nome nuovo fra i falliti.
+- **Residui dichiarati**: (ra) default di proprietà che sono array o espressioni costanti (taciuti); (rb) `C::m as x` con C
+  la classe stessa dà «Class C is not a trait» invece di «Could not find trait C» (già così nel pin); (rc) caso di enum e
+  costante di trait con lo stesso nome (`enum/gh21760`), `traits/abstract_method_6`; (rd) i messaggi della collisione fra
+  due metodi di trait senza alias usano il nome corto del trait anche sotto namespace (già così); (re) la classe `readonly`
+  col trait non `readonly` esce alla compilazione; (rf) restano 89 saltati per Fatal di compilazione.
+- **Prossimo (lotto 28)**: varianza fra hook di genitore e figlio (radice C del piano, 7 test) e proprietà d'interfaccia
+  con visibilità di scrittura (residuo qe).
