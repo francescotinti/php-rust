@@ -3796,3 +3796,47 @@ su WordPress**.
   della proprietà con classi dichiarate DOPO nel file (Zend giudica alla compilazione e rifiuta ciò che non sa risolvere;
   qui si tace); (sb) le proprietà promosse con hook non portano `hook_meta`; (sc) restano 83 saltati per Fatal di compilazione.
 - **Prossimo**: i residui dichiarati dei lotti 24–28 e le famiglie dei falliti rigenerate su G152.
+
+## Lotto 29 — errori di sintassi con le parole di Zend (pin G153 `63d85ebfb9dbd146`)
+
+- **Misura di partenza**: 46 saltati `compile-error` che attendono un «Parse error». Il censimento ha mostrato due radici, più
+  larghe dei 46 test: (1) phpr **accettava in silenzio** codice che Zend rifiuta; (2) quando il parser rifiutava, lo script
+  principale stampava su stderr un dump di debug, `eval()` restituiva `false` senza dire nulla e `include` lanciava un
+  `Error` inventato («Failed to compile»), dove Zend lancia un `ParseError` catturabile.
+- **Che cosa entra**:
+  - **Testo e riga** (`lower/parse_msg.rs`): il primo errore del parser diventa «syntax error, unexpected token ";"» alla riga
+    del token; nomi dei token come bison (`identifier "x"`, `variable "$a"`, `integer "2"`, `double-quoted string "b"`,
+    `token "exit"` per `die`, `end of file`). Gli errori che lo **scanner** di Zend alza da sé vengono prima, dove li alza
+    lui: «Unclosed '{' on line N», «Unmatched ')'», «Unclosed '[' does not match ')'», «Unterminated comment starting line N»,
+    «Invalid numeric literal», l'heredoc lasciato aperto.
+  - **Canale**: nello script principale «Parse error: … in F on line N» su stdout, rc 255; in `eval` e `include` un
+    **`ParseError`** lanciato (messaggio, file `F(n) : eval()'d code`, riga dentro l'unità), e un **`CompileError`** per ciò
+    che `zend_compile` lancia (liste di modificatori). Marca `\x02` = ParseError, `\x01` = CompileError.
+  - **Codice accettato in silenzio** (`lower/syntax_checks.rs`): corpo di un heredoc/nowdoc flessibile contro l'indentazione
+    di chiusura (porta di `strip_multiline_string_indentation`: «Invalid body indentation level…», «Invalid indentation - tabs
+    and spaces cannot be mixed», riga della riga colpevole); parola riservata come nome di costante, funzione, classe,
+    interfaccia, trait, enum o etichetta (`const die`, `function echo()`, `class static`, `goto exit`); `echo ;`;
+    `namespace;`; nome relativo al namespace o pienamente qualificato dove la grammatica non lo ha; cast `(real)`; `?static`
+    fuori da un tipo di ritorno; `const` dentro una funzione.
+  - **Runner**: un rifiuto del parser che il test NON attende resta saltato `parse` (sintassi che mago non legge).
+- **Cancelli sul pin G153**: batteria rc 0; sonde G152 → G153 **0 morsi** (6.128 sonde, uguali all'oracle 200.072 → 200.408);
+  `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Matrici
+  sull'oracle: 107 forme di errori veri (69 identiche, 36 col solo «expecting» in meno, 2 residui) e 97 forme di codice
+  accettato (88 identiche, 9 assenze). Denti: `lot29_parse_errors.rs` (155), 157 sonde `r181_lot29_*`.
+  Nel lotto: tre **falsi «Parse error»** su heredoc validi (mago tiene un letterale per riga: andavano uniti come fa lo
+  scanner), presi dalla matrice prima dei cancelli.
+- **Corpus Zend** (`total: 5305`): 4.204 → **4.272** pass (747 fail, 286 skip): 66 da saltato e 2 da fallito (`bug75252`,
+  `lazy_objects/init_fatal`). Zero pass→fail. **31 skip→fail dichiarati**: attendono un «Parse error» e prima erano saltati
+  (`parse` o non compilavano); ora escono con il testo giusto fino a «, expecting …» escluso (27), o con un token diverso
+  perché mago si ferma altrove (`gh18026`, `namespaces/ns_094`), o con un testo che non modelliamo (`bug64660` «memory
+  exhausted», `short_echo_as_identifier`, `flexible-heredoc-error8`). La CI li conterà fra gli «extra».
+- **Residui dichiarati**: (ta) la coda «, expecting …» di bison: si scrive solo per `variable`, `"]"` e `"=>"` (provati
+  dalla matrice), altrove il messaggio si ferma prima: è un prefisso vero, non un testo diverso; (tb) stringa aperta con
+  `${` (`"x${b"`), stringa fra apici singoli non chiusa: «syntax error» nudo; (tc) assenze: `function yield()`,
+  `unset(new A)`, `100._0`, `?A&B`, `const` in un blocco, `echo 1, ;`, heredoc che comincia con un'interpolazione a colonna
+  0; (td) i controlli sull'AST (`compile_checks`) non girano sulle unità di `eval`: lì il codice accettato in silenzio
+  resta accettato; (te) `PHPR_DIVERGENCES_FROM_PHP.md` §2.3 e §3.9 dicono ancora che i messaggi di sintassi non sono
+  riprodotti: da riallineare; (tf) restano 43 saltati per Fatal di compilazione.
+- **Prossimo**: «Could not check compatibility… because class X is not available» e la varianza con classi non dichiarate
+  (una quindicina di test), poi i casi singoli.
