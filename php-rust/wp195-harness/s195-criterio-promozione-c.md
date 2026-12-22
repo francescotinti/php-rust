@@ -3769,3 +3769,30 @@ su WordPress**.
   col trait non `readonly` esce alla compilazione; (rf) restano 89 saltati per Fatal di compilazione.
 - **Prossimo (lotto 28)**: varianza fra hook di genitore e figlio (radice C del piano, 7 test) e proprietà d'interfaccia
   con visibilità di scrittura (residuo qe).
+
+## Lotto 28 — varianza fra hook di una proprietà ridichiarata (pin G152 `4d2ce579465f6452`)
+
+- **Misura di partenza**: 7 candidati del piano (radice C) e matrice sull'oracle di 66 forme, positive e negative.
+- **Che cosa entra** (`link_props` in `lower/inherit_checks.rs`, regole nel file nuovo `lower/hook_variance.rs`;
+  `hir::PropDecl` porta `hook_meta`: `final` su get/set e il parametro dichiarato di `set`):
+  - **Hook finale** non ridefinibile («Cannot override final property hook A::$prop::get()»).
+  - **Firma degli hook**: `get` covariante e `set` controvariante con l'hook della proprietà ridichiarata («Declaration of
+    B::$a::get(): int|float must be compatible with A::$a::get(): int», alla riga dell'hook).
+  - **Proprietà delle interfacce**: prima non erano mai guardate; ora passano dallo stesso giudice del genitore (statica,
+    visibilità di scrittura — «Set access level of C::$prop must be omitted (as in class I)», residuo qe del lotto 26 —,
+    visibilità, tipo).
+  - **Varianza del tipo** (`prop_get_variance`): contro una proprietà virtuale solo letta è covariante («must be subtype
+    of»), solo scritta controvariante («must be supertype of»), altrimenti invariante (prima il genitore virtuale era
+    saltato del tutto).
+  - **Proprietà semplice che risponde a un `set` astratto con parametro più largo** («Set type of C::$prop must be supertype
+    of string|int (as in interface I)»).
+  - **Parametro dichiarato di `set` contro il tipo della proprietà** quando i tipi sono classi note.
+- **Cancelli sul pin G152**: batteria rc 0; sonde G151 → G152 **0 morsi** (5.971 sonde, uguali all'oracle 199.777 → 199.927);
+  `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Matrice: 67 forme,
+  66 identiche. Denti: `lot28_hook_variance.rs` (66), 66 sonde `r180_lot28_*`. Primo giro dei cancelli veloci pulito.
+- **Corpus Zend** (`total: 5305`): 4.198 → **4.204** pass (718 fail, 383 skip): 6 da saltato. Zero pass→fail, nessun nome nuovo.
+- **Residui dichiarati**: (sa) `property_hooks/set_value_parameter_type_variance_003`: il parametro di `set` contro il tipo
+  della proprietà con classi dichiarate DOPO nel file (Zend giudica alla compilazione e rifiuta ciò che non sa risolvere;
+  qui si tace); (sb) le proprietà promosse con hook non portano `hook_meta`; (sc) restano 83 saltati per Fatal di compilazione.
+- **Prossimo**: i residui dichiarati dei lotti 24–28 e le famiglie dei falliti rigenerate su G152.
