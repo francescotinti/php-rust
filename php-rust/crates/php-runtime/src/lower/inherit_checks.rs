@@ -292,6 +292,13 @@ impl<'f> Lowerer<'f> {
         lsp::wire::same_type(at, &s, bt, &s, &|n| self.anc(&s.class, &none, n)) == Some(false)
     }
 
+    /// Two declared types that are known to differ (trait composition: properties).
+    pub(in crate::lower) fn tys_differ(&self, class: &[u8], at: &Ty, bt: &Ty) -> bool {
+        let s = LScope { class: shown(class), parent: None };
+        let none = (HashSet::new(), false);
+        lsp::wire::same_type(at, &s, bt, &s, &|n| self.anc(&s.class, &none, n)) == Some(false)
+    }
+
     fn link_consts(&self, me: &str, kind: &str, parent: Option<ClassId>, interfaces: &[ClassId], fresh: &[ClassId], consts: &[ClassConstDecl]) -> Result<(), String> {
         let pname = |c: Option<ClassId>| c.and_then(|p| self.classes.get(p)).map(|p| shown(&p.name));
         let mut mine: (HashSet<String>, bool) = (HashSet::new(), true);

@@ -156,7 +156,7 @@ impl<'f> Lowerer<'f> {
                 self.resolve_trait(&nk, asts, in_progress)?;
             }
         }
-        let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts); self.trait_const_clash(&uses, &join_ns(&self.cur_namespace, t.name.value), &consts, line)?;
+        let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts); self.trait_const_clash(&uses, &join_ns(&self.cur_namespace, t.name.value), &consts, line)?; self.trait_prop_clash(&uses, &join_ns(&self.cur_namespace, t.name.value), &props, &static_props, line)?;
         let mut t_methods = Vec::new();
         let mut t_props = Vec::new();
         let mut t_static = Vec::new();
@@ -220,7 +220,7 @@ impl<'f> Lowerer<'f> {
         abstract_methods: &mut Vec<Box<[u8]>>,
         line: Line,
     ) -> Result<(), LowerError> {
-        let (own_m, own_p, own_s, own_c) = own;
+        let (own_m, own_p, own_s, own_c) = own; self.adapt_rules(uses, consumer_name, line)?;
         let (methods, props, static_props, consts) = out;
 
         // --- collect adaptations across all `use` clauses ---
@@ -434,7 +434,7 @@ impl<'f> Lowerer<'f> {
                     if let Some(v) = a.vis {
                         src.visibility = v;
                     } else if a.fin && src.visibility == Visibility::Private { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); }
-                    methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
+                    self.alias_clash(uses, &from_trait, (a.trait_lc.as_deref(), &a.method_orig), new_name, consumer_name, line)?; methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
                     methods.push(src);
                 }
                 None => {
@@ -670,7 +670,7 @@ impl<'f> Lowerer<'f> {
         // A `readonly class` (PHP 8.2): every (non-static) instance property is
         // readonly, including promoted and trait-supplied ones.
         decl.is_readonly = class.modifiers.iter().any(|m| m.is_readonly());
-        if decl.is_readonly {
+        if decl.is_readonly { self.ro_traits(class.members.iter(), &decl.name, line)?;
             for p in &mut decl.props {
                 p.readonly = true;
             }
@@ -845,7 +845,7 @@ impl<'f> Lowerer<'f> {
         // Flatten any `use TraitName;` members into this class (step 21). The class's own declarations take
         // precedence and come first; trait members follow, so the instance layout / dump order matches PHP's
         // (own props before trait props).
-        if !uses.is_empty() { self.trait_const_clash(&uses, &name, &consts, line)?;
+        if !uses.is_empty() { self.trait_const_clash(&uses, &name, &consts, line)?; self.trait_prop_clash(&uses, &name, &props, &static_props, line)?;
             let (own_m, own_p, own_s, own_c) =
                 member_name_sets(&methods, &props, &static_props, &consts);
             let mut t_methods = Vec::new();
