@@ -364,7 +364,7 @@ pub fn run_phpt_opts(src: &[u8], name: &[u8], reg: &Registry, opts: RunOpts) -> 
     // "Call to undefined function" fatal means missing coverage. Every other
     // fatal is rendered onto the stream (step 9) and compared like normal output.
     if let Some(msg) = &fatal_msg {
-        if msg.starts_with("Call to undefined function") {
+        if msg.starts_with("Call to undefined function") && !wanted.contains(msg.as_str()) {
             return TestResult::skip("builtin", msg.clone());
         }
     }
