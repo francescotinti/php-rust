@@ -9,6 +9,8 @@ use crate::hir::{ClassConstDecl, ClassDecl, PropDecl, StaticPropDecl};
 
 #[path = "implements_rules.rs"]
 mod implements_rules;
+#[path = "hook_variance.rs"]
+mod hook_variance;
 
 /// What the class declares besides its methods: properties, static properties, constants, the abstract methods it
 /// (or a trait) asks for, «must implement everything», the kind word of the messages, the declaration line, «backed
@@ -125,7 +127,8 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
-        self.link_props(&me, parent, interfaces, uses, props, statics).map_err(|m| (m, line))?;
+        let mut at = None;
+        self.link_props(&me, parent, interfaces, &fresh_all, uses, props, statics, &mut at).map_err(|m| (m, at.unwrap_or(line)))?;
         self.link_consts(&me, kind, parent, interfaces, &fresh, consts).map_err(|m| (m, line))?;
         let sig = self.sig_judge(name, parent, interfaces, methods, uses, fin).err();
         let mine = self.link_methods(&me, parent, &fresh_all, methods, uses);
@@ -160,8 +163,9 @@ impl<'f> Lowerer<'f> {
         None
     }
 
-    fn link_props(&self, me: &str, parent: Option<ClassId>, interfaces: &[ClassId], uses: &[&TraitUse], props: &[PropDecl], statics: &[StaticPropDecl]) -> Result<(), String> {
-        if parent.is_none() || (props.is_empty() && statics.is_empty()) {
+    #[allow(clippy::too_many_arguments)]
+    fn link_props(&self, me: &str, parent: Option<ClassId>, interfaces: &[ClassId], fresh: &[ClassId], uses: &[&TraitUse], props: &[PropDecl], statics: &[StaticPropDecl], at: &mut Option<Line>) -> Result<(), String> {
+        if props.is_empty() && statics.is_empty() {
             return Ok(());
         }
         // A property a trait brings answers to other rules (zend_do_bind_traits).
@@ -193,12 +197,26 @@ impl<'f> Lowerer<'f> {
             let mut out = HashSet::new();
             self.sig_ancestors(cid, &mut out).then_some((real, out))
         };
-        let own = props.iter().map(|p| (&*p.name, pview(p))).chain(statics.iter().map(|p| (&*p.name, sview(p))));
-        for (n, c) in own {
+        let own = props.iter().map(|p| (&*p.name, pview(p), Some(p))).chain(statics.iter().map(|p| (&*p.name, sview(p), None)));
+        for (n, c, cd) in own {
             if from_traits.contains(&n) {
                 continue;
             }
-            let Some((pc, pp)) = self.prop_above(parent, n) else { continue };
+            if let Some((m, l)) = cd.and_then(|cd| self.set_param_rule(me, &cs, cd, &ancestors)) {
+                *at = l;
+                return Err(m);
+            }
+            // The declaration the class inherits, then the ones of the interfaces it adds.
+            let mut above: Vec<(&ClassDecl, PView<'_>, Option<&PropDecl>)> = Vec::new();
+            if let Some((pc, pp)) = self.prop_above(parent, n) {
+                above.push((pc, pp, pc.props.iter().find(|p| &*p.name == n)));
+            }
+            for ic in fresh.iter().filter_map(|&i| self.classes.get(i)) {
+                if let Some(p) = ic.props.iter().find(|p| &*p.name == n) {
+                    above.push((ic, pview(p), Some(p)));
+                }
+            }
+          for (pc, pp, pd) in above {
             if internal(pc) || pp.vis == Visibility::Private {
                 continue;
             }
@@ -225,9 +243,16 @@ impl<'f> Lowerer<'f> {
             if rank(c.vis) > rank(pp.vis) {
                 return Err(format!("Access level to {me}::${n} must be {} (as in class {pn}){}", word(pp.vis), weaker(pp.vis)));
             }
-            if !pp.backed {
-                continue;
+            let ps = LScope { class: pn.clone(), parent: pname(pc.parent) };
+            if let (Some(cd), Some(pd)) = (cd, pd) {
+                if let Some((m, l)) = self.hook_rules(me, &cs, cd, pc, &ps, pd, &ancestors) {
+                    *at = l;
+                    return Err(m);
+                }
             }
+            // prop_get_variance: a virtual property only read is covariant, only written contravariant.
+            let (reads, writes) = pd.map_or((true, true), |p| (p.get_hook.is_some() || p.abstract_hooks.iter().any(|h| h.ends_with(b"get")), !pp.get_only));
+            let how = if pp.backed || reads == writes { "" } else if reads { "subtype of " } else { "supertype of " };
             if !pp.typed {
                 if c.typed {
                     return Err(format!("Type of {me}::${n} must be omitted to match the parent definition in class {pn}"));
@@ -235,14 +260,21 @@ impl<'f> Lowerer<'f> {
                 continue;
             }
             let Some(pt) = pp.ty else { continue };
-            let ps = LScope { class: pn.clone(), parent: pname(pc.parent) };
-            let same = match c.ty {
-                Some(ct) => lsp::wire::same_type(ct, &cs, pt, &ps, &ancestors),
+            let fits = match c.ty {
+                Some(ct) if how.is_empty() => lsp::wire::same_type(ct, &cs, pt, &ps, &ancestors),
+                Some(ct) if reads => lsp::wire::covariant(ct, &cs, pt, &ps, &ancestors),
+                Some(ct) => lsp::wire::covariant(pt, &ps, ct, &cs, &ancestors),
                 None => if c.typed { None } else { Some(false) },
             };
-            if same == Some(false) {
-                return Err(format!("Type of {me}::${n} must be {} (as in class {pn})", lsp::fmt_type(&pinned(pt, &ps), &ps)));
+            if fits == Some(false) {
+                return Err(format!("Type of {me}::${n} must be {how}{} (as in class {pn})", lsp::fmt_type(&pinned(pt, &ps), &ps)));
             }
+            if let (Some(cd), Some(pd)) = (cd, pd) {
+                if let Some(m) = self.set_type_rule(me, &cs, cd, pc, &ps, pd, &ancestors) {
+                    return Err(m);
+                }
+            }
+          }
         }
         Ok(())
     }

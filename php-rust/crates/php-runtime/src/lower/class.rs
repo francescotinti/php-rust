@@ -1309,7 +1309,7 @@ impl<'f> Lowerer<'f> {
                 out.push(PropDecl {
                     doc,
                     name, visibility, set_visibility: set_visibility_of(h.modifiers.iter()),
-                    default, get_hook, set_hook, backed, readonly, is_final: prop_final, hint, abstract_hooks, attributes, reflect_type, ty: self.prop_ty(h.hint.as_ref()),
+                    default, get_hook, set_hook, backed, readonly, is_final: prop_final, hint, abstract_hooks, attributes, reflect_type, ty: self.prop_ty(h.hint.as_ref()), hook_meta: self.hook_meta(&h.hook_list),
                 });
                 return Ok(());
             }
@@ -1341,7 +1341,7 @@ impl<'f> Lowerer<'f> {
                     visibility,
                     set_visibility: set_visibility_of(plain.modifiers.iter()),
                     default,
-                    get_hook: None,
+                    get_hook: None, hook_meta: None,
                     set_hook: None,
                     backed: true,
                     readonly, is_final: plain.modifiers.iter().any(|m| m.is_final()), ty: self.prop_ty(plain.hint.as_ref()),
@@ -1687,7 +1687,7 @@ impl<'f> Lowerer<'f> {
                 get_hook: p.get_hook,
                 set_hook: p.set_hook,
                 backed: p.backed,
-                readonly: p.readonly, is_final: p.is_final, ty,
+                readonly: p.readonly, is_final: p.is_final, ty, hook_meta: None,
                 hint,
                 abstract_hooks: Vec::new(),
                 attributes: p.attributes,

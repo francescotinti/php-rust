@@ -382,6 +382,8 @@ pub enum ClassRef {
 pub struct PropDecl {
     /// The declared type as the inheritance judge reads it (`lower/inherit_checks.rs`).
     pub ty: Option<crate::lsp_check::Ty>,
+    /// What the hooks declare besides their bodies (`lower/hook_variance.rs`); `None` when nothing.
+    pub hook_meta: Option<Box<HookMeta>>,
     /// Property name, without the leading `$`.
     pub name: Box<[u8]>,
     pub visibility: Visibility,
@@ -427,6 +429,14 @@ pub struct PropDecl {
     /// `ReflectionProperty::getDocComment()` and the class export. `None` when the
     /// property has no doc block.
     pub doc: Option<Box<[u8]>>,
+}
+
+/// The declared side of a property's hooks the linking rules read: `final` on get / set, and the explicit
+/// parameter of the set hook (name, declared type).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HookMeta {
+    pub finals: [bool; 2],
+    pub set_param: Option<(Box<[u8]>, Option<crate::lsp_check::Ty>)>,
 }
 
 /// One method (step 19, D-19.5). Wraps an ordinary [`FnDecl`] (so method calls
