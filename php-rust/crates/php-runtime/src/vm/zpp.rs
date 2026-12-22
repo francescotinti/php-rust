@@ -183,7 +183,7 @@ pub(super) fn ref_unresolved(name: &[u8], rest: u32) -> PhpError {
 }
 
 /// `self`, `parent`, `static`: the class of a callable named relatively to the scope it is given in.
-fn is_scope_word(class: &[u8]) -> bool {
+pub(super) fn is_scope_word(class: &[u8]) -> bool {
     [&b"self"[..], b"parent", b"static"].iter().any(|w| class.eq_ignore_ascii_case(w))
 }
 
@@ -311,6 +311,7 @@ impl<'m> Vm<'m> {
             _ => None,
         };
         if let Some(c) = &class { self.scope_word_note(c); }
+        self.rel_note(&v);
         if let Some(c) = class.filter(|c| !c.is_empty() && !is_scope_word(c)) {
             let _ = self.resolve_class_autoload(&c)?;
         }
@@ -395,7 +396,7 @@ impl<'m> Vm<'m> {
                 }
                 let Zval::Str(m) = &m else { return Some("second array member is not a valid method".to_string()) };
                 if m.as_bytes().windows(2).any(|w| w == b"::") {
-                    return None; // `[C, 'parent::m']`: the deprecated relative form, left to the call
+                    return self.rel_reason(&c, m.as_bytes()); // `[C, 'parent::m']`: the deprecated relative form
                 }
                 match &c {
                     Zval::Str(c) => self.callable_class_reason(c.as_bytes(), m.as_bytes()),
@@ -436,7 +437,7 @@ impl<'m> Vm<'m> {
     pub(super) fn scope_word_note(&mut self, class: &[u8]) {
         if self.scope_word_class(class).is_some() {
             let word = String::from_utf8_lossy(class).to_ascii_lowercase();
-            self.diags.push(Diag::Deprecated(format!("Use of \"{word}\" in callables is deprecated")));
+            self.diag_stamped(self.frames.len() - 1, Diag::Deprecated(format!("Use of \"{word}\" in callables is deprecated")));
         }
     }
 

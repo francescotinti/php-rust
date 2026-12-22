@@ -11141,6 +11141,7 @@ impl<'m> Vm<'m> {
                     return false;
                 }
                 let Zval::Str(m) = &elems[1] else { return false }; if !matches!(elems[0], Zval::Str(_)) && Self::is_closure_invoke(&elems[0], m.as_bytes()) { return true; }
+                if let Some((_, t, mm)) = self.rel_method(&elems[0], m.as_bytes()) { return method_callable(t, &mm, b"", !matches!(elems[0], Zval::Object(_))); }
                 match self.callable_class_id(&elems[0]) {
                     Some(cid) => {
                         let is_obj = matches!(elems[0], Zval::Object(_));
@@ -13601,7 +13602,7 @@ impl<'m> Vm<'m> {
             // the frame's own module (an eval'd/included frame may differ from the
             // currently executing `self.module`).
             let class: Option<&[u8]> = frame
-                .class.filter(|_| frame.eval_origin().is_none()) // the DECLARING class; an `eval()` frame carries none
+                .class.filter(|_| frame.eval_origin().is_none() && &frame.func.name[..] != b"{prop-init}") // the DECLARING class; an `eval()` frame carries none
                 .map(|cid| self.classes[cid].name.as_ref());
             let is_static = frame.this.is_none();
 
@@ -13624,7 +13625,7 @@ impl<'m> Vm<'m> {
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {
                 Some(kw) if frame.func.name.is_empty() => kw.as_bytes(),
-                _ => if frame.eval_origin().is_some() { b"eval" } else { &frame.func.name },
+                _ => if frame.eval_origin().is_some() { b"eval" } else if &frame.func.name[..] == b"{prop-init}" { b"[constant expression]" } else { &frame.func.name },
             };
             s.extend_from_slice(fname);
             s.push(b'(');

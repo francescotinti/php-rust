@@ -72,7 +72,7 @@ pub(super) fn mark_deprecated(f: &mut Func) {
 pub(super) fn ret_none_line(f: &mut Func) {
     // A `never` function that runs off its end (S-195 lot 17): its implicit return is the refusal.
     let n = f.ops.len();
-    if n >= 2 && matches!(&f.ret_reflect_type, Some(crate::hir::ReflectType::Single(t, _)) if &t.name[..] == b"never") && matches!(f.ops[n - 2], Op::PushConst(_)) && matches!(f.ops[n - 1], Op::Ret) {
+    if n >= 2 && matches!(&f.ret_reflect_type, Some(crate::hir::ReflectType::Single(t, _)) if &t.name[..] == b"never" || (&t.name[..] == b"mixed" && !f.is_generator && !f.by_ref)) && matches!(f.ops[n - 2], Op::PushConst(_)) && matches!(f.ops[n - 1], Op::Ret) {
         f.ops[n - 2] = Op::CallHostBuiltin { name: b"__ret_none"[..].into(), argc: 0 };
         if f.lines[n - 2] == 0 { f.lines[n - 2] = f.line; }
     }

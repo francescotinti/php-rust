@@ -1,0 +1,2 @@
+<?php
+class T implements Iterator { public $n=0; function valid(): bool { return $this->n<2; } function current(): mixed { return $this->n; } function next(): void { $this->n++; } function key(): mixed { throw new Exception("key called"); } function rewind(): void { $this->n=0; } } foreach (new T as $v) echo "$v\n"; try { foreach (new T as $k=>$v) echo "$v\n"; } catch (Exception $e) { echo $e->getMessage(); }

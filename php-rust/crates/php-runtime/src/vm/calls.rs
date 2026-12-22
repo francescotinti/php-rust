@@ -684,7 +684,7 @@ impl<'m> Vm<'m> {
                         let cid = match cl.lsb { Some(c) => c, None => self.resolve_dynamic_class(&Zval::Str(PhpStr::new(nb[..pos].to_vec())))? };
                         return self.enter_method_as((cl.scope.unwrap_or(cid), cl.fn_idx), cid, None, &m, args);
                     }
-                    let name = nb.to_vec();
+                    Self::no_dynamic(nb, args.len())?; let name = nb.to_vec();
                     self.invoke_named(&name, args)
                 }
             },
@@ -698,6 +698,7 @@ impl<'m> Vm<'m> {
                     let top = self.frames.len() - 1;
                     self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
                 } else {
+                    Self::no_dynamic(bytes, args.len())?; // S-195 lot 32
                     let name = bytes.to_vec();
                     self.invoke_named(&name, args)
                 }
@@ -848,7 +849,7 @@ impl<'m> Vm<'m> {
         // S-195 cure 74: `self::m`, `[parent, m]`… given as a callable are a forwarding call (a direct `$f()` is not).
         let entered = match self.scope_word_callee(&callee).or_else(|| self.forwarded_callee(&callee)) {
             Some((cid, m)) => self.dispatch_static_call(baseline - 1, cid, &m, true, args, Vec::new(), None),
-            None => self.invoke_value(callee, args),
+            None => match self.rel_callee(&callee) { Some((first, t, m)) => self.rel_call(&first, t, &m, args), None => self.invoke_value(callee, args) }, // S-195 lot 32
         };
         self.host_weak = false;
         entered?;

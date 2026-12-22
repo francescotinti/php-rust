@@ -55,6 +55,8 @@ mod closure_statics;
 mod settype;
 #[path = "trait_names.rs"]
 mod trait_names;
+#[path = "rel_callable.rs"]
+mod rel_callable;
 
 /// The object handle Zend's internal iterator occupies while the engine walks a Traversable (`foreach`, argument
 /// and array unpacking, `iterator_to_array`, `yield from`): taken from the handle space, given back when dropped
@@ -81,6 +83,7 @@ impl<'m> Vm<'m> {
         match func.ret_hint.as_ref() {
             Some(h) => self.return_type_error(func, h, "none"),
             None if matches!(&func.ret_reflect_type, Some(crate::hir::ReflectType::Single(t, _)) if &t.name[..] == b"never") => { let name = self.qualified_callee_name(func); PhpError::TypeError(format!("{name}(): never-returning {} must not implicitly return", if name.contains("::") { "method" } else { "function" })) }
+            None if matches!(&func.ret_reflect_type, Some(crate::hir::ReflectType::Single(t, _)) if &t.name[..] == b"mixed") => PhpError::TypeError(format!("{}(): Return value must be of type mixed, none returned", self.qualified_callee_name(func))),
             None => PhpError::TypeError("Return value must be of a declared type, none returned".to_string()),
         }
     }
