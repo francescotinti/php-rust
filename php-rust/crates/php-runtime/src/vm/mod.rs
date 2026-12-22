@@ -389,26 +389,26 @@ pub fn run_source(name: &[u8], source: &[u8]) -> Result<VmOutcome, VmRunError> {
 pub fn compile_fatal_outcome(file: &[u8], message: &str, line: Line) -> VmOutcome {
     let file_s = String::from_utf8_lossy(file);
     // A leading \x01 marks an error Zend's parser throws: it carries no trace.
-    let (message, trace) = match message.strip_prefix('\u{1}') { Some(m) => (m, ""), None => (message, "Stack trace:\n#0 {main}\n") };
+    let (kind, message, trace) = match (message.strip_prefix('\u{2}'), message.strip_prefix('\u{1}')) { (Some(m), _) => ("Parse error", m, ""), (_, Some(m)) => ("Fatal error", m, ""), _ => ("Fatal error", message, "Stack trace:\n#0 {main}\n") };
     // Under the web SAPI the fatal renders in html_errors form and feeds the
     // host's stderr log (the response still carries the X-Powered-By header).
     if php_types::sapi::web_request().is_some() {
         let rendered = format!(
-            "<br />\n<b>Fatal error</b>:  {message} in <b>{file_s}</b> on line <b>{line}</b><br />\n{trace}"
+            "<br />\n<b>{kind}</b>:  {message} in <b>{file_s}</b> on line <b>{line}</b><br />\n{trace}"
         );
         return VmOutcome {
             rendered: rendered.into_bytes(),
             fatal: Some(PhpError::Error(message.to_string())),
             headers: vec![b"X-Powered-By: PHP/8.5.7".to_vec()],
             error_log: vec![
-                format!("PHP Fatal error:  {message} in {file_s} on line {line}\n{trace}").trim_end().as_bytes().to_vec(),
+                format!("PHP {kind}:  {message} in {file_s} on line {line}\n{trace}").trim_end().as_bytes().to_vec(),
             ],
             ..VmOutcome::default()
         };
     }
     // What compiling the unit had deprecated before the Fatal (S-195 lot 16): Zend prints it first.
     let pre: String = crate::lower::compile_notes_before(line).into_iter().map(|(l, warn, m)| format!("\n{}: {m} in {file_s} on line {l}\n", if warn { "Warning" } else { "Deprecated" })).collect();
-    let rendered = format!("{pre}\nFatal error: {message} in {file_s} on line {line}\n{trace}");
+    let rendered = format!("{pre}\n{kind}: {message} in {file_s} on line {line}\n{trace}");
     VmOutcome {
         rendered: rendered.into_bytes(),
         fatal: Some(PhpError::Error(message.to_string())),

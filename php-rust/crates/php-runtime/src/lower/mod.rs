@@ -248,16 +248,10 @@ fn lower_source_impl(
         LowerPartialGuard { t0: phase_t0, base: phase_lexparse, armed: phase_seeded };
 
     if program.has_errors() {
-        let msg = program
-            .errors
-            .iter()
-            .map(|e| format!("{e:?}"))
-            .collect::<Vec<_>>()
-            .join("; ");
-        return Err(LowerError::Parse(msg));
+        return Err(php85::parse_msg::zend(program.errors.iter(), &file, source));
     }
     if matches!(defer, DeferPolicy::All) { compile_warns::collect(program, &file, name); } // first: what a Fatal leaves behind is printed before it (vm::compile_fatal_outcome)
-    if let (DeferPolicy::All, Some((message, off))) = (&defer, compile_checks::check(program)) { return Err(LowerError::Fatal { message, line: file.line_number(off) + 1 }); } let mut low = Lowerer::new(&file, name); php85::ticks::set(0);
+    if let (DeferPolicy::All, Some((message, off))) = (&defer, compile_checks::check(program, source)) { return Err(LowerError::Fatal { message, line: file.line_number(off) + 1 }); } let mut low = Lowerer::new(&file, name); php85::ticks::set(0);
     low.defer = match defer {
         DeferPolicy::All => DeferConf::All,
         DeferPolicy::No => DeferConf::No,

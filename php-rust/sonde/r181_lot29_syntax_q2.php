@@ -1,0 +1,2 @@
+<?php
+echo "abc $x;

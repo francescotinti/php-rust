@@ -26,6 +26,8 @@ mod member_checks;
 mod use_checks;
 #[path = "hook_checks.rs"]
 mod hook_checks;
+#[path = "syntax_checks.rs"]
+mod syntax_checks;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Class, Abstract, Anon, Interface, Trait, Enum }
@@ -104,6 +106,8 @@ struct Checker<'ast, 'arena> {
     s: Scope<'ast, 'arena>,
     parse: Option<(String, u32)>,
     compile: Option<(String, u32)>,
+    /// The source of the unit (syntax_checks reads what the AST does not keep).
+    src: &'ast [u8],
     /// The class imports met so far (alias, full name); opaque: one of them was not read.
     uses: Vec<(Vec<u8>, Vec<u8>)>,
     opaque: bool,
@@ -684,6 +688,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         self.class_likes(node);
         self.symbols(node);
         self.hooks(node, off);
+        self.syntax(node);
         match node {
             Node::Namespace(n) => self.s.ns = n.name.as_ref().map_or(&b""[..], |i| i.value()),
             Node::Class(c) => {
@@ -927,9 +932,9 @@ pub(super) fn wants_float(h: &Hint<'_>) -> bool {
 }
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
-pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
+pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>, src: &'ast [u8]) -> Option<(String, u32)> {
     let s = Scope { ext: None, prop: None, hook: None, ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, ro: false, by_ref: false, braced: false, method: None, params: None };
-    let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None, uses: Vec::new(), opaque: false, lead: Vec::new(), ns_braced: None, pending: Vec::new(), imports: Default::default(), seen: Vec::new() };
+    let mut c = Checker { lists: Vec::new(), s, src, parse: None, compile: None, uses: Vec::new(), opaque: false, lead: Vec::new(), ns_braced: None, pending: Vec::new(), imports: Default::default(), seen: Vec::new() };
     c.walk(Node::Program(program));
     c.due(u32::MAX);
     c.parse.or(c.compile)

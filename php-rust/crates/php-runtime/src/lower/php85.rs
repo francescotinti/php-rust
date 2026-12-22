@@ -17,6 +17,8 @@ mod sig_compat;
 pub(in crate::lower) mod zend_test;
 #[path = "trait_checks.rs"]
 mod trait_checks;
+#[path = "parse_msg.rs"]
+pub(in crate::lower) mod parse_msg;
 
 impl<'f> Lowerer<'f> {
     /// zend_do_traits_constant_binding: a constant a used trait brings must agree with the one the class (or an

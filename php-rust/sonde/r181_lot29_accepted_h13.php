@@ -1,0 +1,6 @@
+<?php
+$v=1;
+echo <<<END
+  a $v
+ c
+  END;

@@ -344,7 +344,7 @@ fn isset_empty_unset_lower() {
 
 #[test]
 fn parse_error_is_reported() {
-    assert!(matches!(err("<?php $x = ;"), LowerError::Parse(_)));
+    assert!(matches!(err("<?php $x = ;"), LowerError::Fatal { message, line: 1 } if message == "\u{2}syntax error, unexpected token \";\""));
 }
 
 // --- step 8: user-defined functions ---

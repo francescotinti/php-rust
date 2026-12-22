@@ -8,12 +8,21 @@ impl Vm<'_> {
     #[cold]
     #[inline(never)]
     pub(super) fn unit_lower_fatal(&mut self, file: &[u8], message: String, line: Line) -> PhpError {
-        let trace = match message.starts_with('\u{1}') {
-            true => String::new(),
-            false => String::from_utf8_lossy(&self.capture_trace().1).into_owned(),
+        // What Zend's parser and compiler THROW (\x02 a ParseError, \x01 a CompileError) the caller may catch.
+        let class: Option<&[u8]> = match message.chars().next() {
+            Some('\u{2}') => Some(b"parseerror"),
+            Some('\u{1}') => Some(b"compileerror"),
+            _ => None,
         };
+        if let Some(cid) = class.and_then(|c| self.class_index.get(c).copied()) {
+            return match self.synthesize_throwable_at(cid, &message[1..], Some((file.to_vec(), line))) {
+                Ok(obj) => PhpError::Thrown(obj),
+                Err(e) => e,
+            };
+        }
+        let trace = String::from_utf8_lossy(&self.capture_trace().1).into_owned();
         self.fatal_line = line;
-        PhpError::FatalAt { msg: message.trim_start_matches('\u{1}').to_string(), file: file.into(), line, trace }
+        PhpError::FatalAt { msg: message.trim_start_matches(['\u{1}', '\u{2}']).to_string(), file: file.into(), line, trace }
     }
 
     /// The same for eval(): the unit is named after the calling line.

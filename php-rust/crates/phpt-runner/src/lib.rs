@@ -314,6 +314,10 @@ pub fn run_phpt_opts(src: &[u8], name: &[u8], reg: &Registry, opts: RunOpts) -> 
             // A compile-time fatal (e.g. trait collision, step 21) is faithful PHP
             // behaviour, not a coverage gap: fall through and run it so the fatal
             // is rendered onto the stream and compared like normal output.
+            // (A refusal of the parser the test does not expect: syntax mago does not read.)
+            LowerError::Fatal { message, .. } if message.starts_with('\u{2}') && !wanted.contains("Parse error") => {
+                return TestResult::skip("parse", "mago could not parse (out-of-scope syntax)".to_string())
+            }
             LowerError::Fatal { .. } => {}
         }
     }
