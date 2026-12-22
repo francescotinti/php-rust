@@ -38,15 +38,85 @@ fn found(kind: TokenKind, text: &[u8]) -> Option<String> {
     })
 }
 
-/// The one token that could follow, in bison's spelling.
-fn expecting(e: &Expected) -> Option<&'static str> {
-    let Expected::Exactly(kind) = e else { return None };
-    Some(match kind {
-        TokenKind::Variable => "variable",
-        TokenKind::RightBracket => "\"]\"",
-        TokenKind::EqualGreaterThan => "\"=>\"",
-        _ => return None,
-    })
+/// What bison expected where its list hangs on the place and not on the token alone (S-195 lot 31): a closed list of
+/// places, each proved on the oracle; anywhere else the tail stays out.
+fn context(file: &File, src: &[u8], off: u32, exp: &Expected, found: TokenKind) -> Option<&'static str> {
+    use TokenKind as K;
+    const CLASSY: &str = "\"abstract\" or \"final\" or \"readonly\" or \"class\"";
+    let mut lexer = Lexer::new(Input::from_file(file), LexerSettings::default());
+    let mut toks: Vec<(K, u32)> = Vec::new();
+    while let Some(Ok(t)) = lexer.advance() {
+        if t.start.offset >= off {
+            break;
+        }
+        if !t.kind.is_trivia() {
+            toks.push((t.kind, t.start.offset));
+        }
+    }
+    // The brackets still open and where the statement under the error starts (and how deep).
+    let mut open: Vec<usize> = Vec::new();
+    let mut stmt = (0usize, 0usize);
+    for (i, (k, _)) in toks.iter().enumerate() {
+        match k {
+            K::LeftParenthesis | K::LeftBracket | K::HashLeftBracket | K::DollarLeftBrace => open.push(i),
+            K::RightParenthesis | K::RightBracket => { open.pop(); }
+            K::LeftBrace => { open.push(i); stmt = (i + 1, open.len()); }
+            K::RightBrace => { open.pop(); stmt = (i + 1, open.len()); }
+            K::Semicolon | K::OpenTag | K::CloseTag | K::InlineText | K::EchoTag if open.last().is_none_or(|&o| toks[o].0 == K::LeftBrace) => stmt = (i + 1, open.len()),
+            _ => {}
+        }
+    }
+    let prev = toks.last().map(|t| t.0);
+    let inner = open.last().map(|&i| (toks[i].0, i.checked_sub(1).map(|j| toks[j].0), i));
+    let call = |before: Option<K>| matches!(before, Some(K::Identifier | K::QualifiedIdentifier | K::FullyQualifiedIdentifier | K::Variable | K::RightBracket | K::Class | K::Exit | K::Die | K::Function | K::Fn | K::Array | K::List));
+    let flat = open.len() == stmt.1;
+    let head = toks.get(stmt.0..).unwrap_or(&[]);
+    let mods = head.iter().take_while(|t| matches!(t.0, K::Public | K::Protected | K::Private | K::Static | K::Readonly | K::Var | K::Final | K::Abstract)).count();
+    let first = head.get(mods).map(|t| t.0);
+    match exp {
+        Expected::Exactly(K::RightBracket) => Some("\"]\""),
+        Expected::Exactly(K::EqualGreaterThan) => Some("\"=>\""),
+        Expected::Exactly(K::LeftParenthesis) => Some("\"(\""),
+        Expected::OneOf(v) if matches!(v[..], [K::Variable, K::DollarLeftBrace, K::Dollar, K::LeftBrace, K::Identifier]) && matches!(prev, Some(K::MinusGreaterThan | K::QuestionMinusGreaterThan)) => Some("identifier or variable or \"{\" or \"$\""),
+        Expected::Exactly(K::Variable) => match (found, inner) {
+            (K::Comma, Some((K::LeftParenthesis, Some(K::Use), _))) => Some("\")\""),
+            (K::Extends | K::Implements, _) => None,
+            _ => Some("variable"),
+        },
+        Expected::Exactly(K::LeftBrace) if flat && matches!(first, Some(K::Class | K::Trait | K::Interface | K::Enum)) => Some("\"{\""),
+        Expected::Exactly(K::Class) if matches!(found, K::Enum | K::Interface | K::Trait) => Some(CLASSY),
+        Expected::Exactly(K::RightParenthesis) => match inner {
+            Some((K::LeftParenthesis, before, _)) if call(before) => Some("\")\""),
+            _ => None,
+        },
+        Expected::OneOf(v) if v.is_empty() && prev == Some(K::Comma) => match inner {
+            Some((K::LeftParenthesis, before, _)) if call(before) || matches!(before, Some(K::Isset | K::Unset)) => Some("\")\""),
+            Some((K::LeftBracket, ..)) => Some("\"]\""),
+            _ => None,
+        },
+        // `use A\{ … }`: the brace a namespace separator opens.
+        Expected::OneOf(v) if matches!(v[..], [K::Identifier]) => match inner {
+            Some((K::LeftBrace, _, at)) if toks[at].1 > 0 && src.get(toks[at].1 as usize - 1) == Some(&b'\\') => {
+                if prev == Some(K::Comma) {
+                    Some("\"}\"")
+                } else if toks.len() == at + 1 {
+                    let from = toks[..at].iter().rposition(|t| t.0 == K::Use)?;
+                    Some(if toks[from..at].iter().any(|t| matches!(t.0, K::Function | K::Const)) { "identifier or namespaced name" } else { "identifier or namespaced name or \"function\" or \"const\"" })
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        },
+        Expected::OneOf(v) if matches!(v[..], [K::Semicolon, K::CloseTag]) && flat => match first {
+            Some(K::Echo | K::Global) if mods == 0 => Some("\",\" or \";\""),
+            Some(K::Const) => Some("\",\" or \";\""),
+            Some(K::Variable) if mods > 0 => Some("\",\" or \";\""),
+            Some(K::Return | K::Break | K::Continue | K::Goto) if mods == 0 => Some("\";\""),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// How many bytes of line ending start at `at` (0: none).
@@ -131,7 +201,7 @@ pub(in crate::lower) fn zend<'e>(errors: impl Iterator<Item = &'e ParseError>, f
     let (message, off) = match first {
         ParseError::UnexpectedToken(exp, kind, span) => {
             let text = src.get(span.start.offset as usize..span.end.offset as usize).unwrap_or(&[]);
-            let tail = expecting(exp).map(|x| format!(", expecting {x}")).unwrap_or_default();
+            let tail = context(file, src, span.start.offset, exp, *kind).map(|x| format!(", expecting {x}")).unwrap_or_default();
             (found(*kind, text).map_or("syntax error".to_string(), |f| format!("syntax error, unexpected {f}{tail}")), span.start.offset)
         }
         ParseError::UnexpectedEndOfFile(..) | ParseError::SyntaxError(SyntaxError::UnexpectedEndOfFile(..)) => ("syntax error, unexpected end of file".to_string(), eof),
