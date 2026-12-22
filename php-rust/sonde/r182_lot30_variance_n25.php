@@ -1,0 +1,5 @@
+<?php
+spl_autoload_register(function($c){echo "load $c\n";});
+class A{function m(): ?X{}}
+class B extends A{function m(): null{}}
+echo "ok";

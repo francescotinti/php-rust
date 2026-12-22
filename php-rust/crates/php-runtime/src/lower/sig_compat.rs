@@ -247,6 +247,14 @@ impl<'f> Lowerer<'f> {
     /// their prototypes. A prototype that is private, or whose class is not lowered yet, raises nothing.
     pub(in crate::lower) fn check_signatures(&self, name: &[u8], parent: Option<ClassId>, interfaces: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse], fin: bool, more: LinkMore) -> Result<(), LowerError> {
         let Err((message, line)) = self.link_judge(name, parent, interfaces, methods, uses, fin, &more) else { return Ok(()) };
+        if let Some(open) = message.strip_prefix(lsp::wire::OPEN) {
+            // Zend autoloads what it could not resolve when the declaration executes, and judges again there.
+            let Some(message) = self.open_verdict(name, open) else { return Ok(()) };
+            if self.deferrable(name) {
+                return Err(LowerError::UndefinedClass { name: name.into(), kind: MissingSym::Class, line });
+            }
+            return Err(LowerError::Fatal { message, line });
+        }
         // Zend links at compile time only a class with no interface and no trait whose parent is already linked;
         // any other is linked when its declaration executes, and that is where the error belongs: the first
         // lowering defers the declaration, the re-lowering at that point raises.
@@ -256,6 +264,23 @@ impl<'f> Lowerer<'f> {
         // Linked when the class is compiled: what compiling its body deprecated is already out.
         dollar_brace::fatal_horizon(methods.iter().flat_map(|l| l.iter()).map(|m| m.decl.end_line).max().unwrap_or(0) + 1);
         Err(LowerError::Fatal { message, line })
+    }
+
+    /// An open verdict (`name\x03…\x03message`) with only the classes nobody declared, or nothing when there is
+    /// none: a class that is known but not whole is not Zend's «not available».
+    fn open_verdict(&self, me: &[u8], open: &str) -> Option<String> {
+        let (names, message) = open.rsplit_once(lsp::wire::OPEN)?;
+        if &*self.unit_file() == b"prelude" || (!self.deferrable(me) && lsp::wire::is_silent()) {
+            return None;
+        }
+        let all: Vec<&str> = names.split(lsp::wire::OPEN).collect();
+        let missing: Vec<&str> = all.iter().copied().filter(|n| !n.is_empty() && !n.as_bytes().eq_ignore_ascii_case(me) && !self.class_index.contains_key(n.to_ascii_lowercase().as_bytes())).collect();
+        let first = missing.first().filter(|_| !all.iter().any(|n| lsp::wire::absent(n)))?;
+        let message = match message.rsplit_once(", because class ") {
+            Some((head, _)) => format!("{head}, because class {first} is not available"),
+            None => message.to_string(),
+        };
+        Some(format!("{}{}{}{message}", lsp::wire::OPEN, missing.join("\u{3}"), lsp::wire::OPEN))
     }
 
     fn sig_early(&self, cid: ClassId) -> bool {

@@ -269,6 +269,10 @@ impl<'f> Lowerer<'f> {
             if fits == Some(false) {
                 return Err(format!("Type of {me}::${n} must be {how}{} (as in class {pn})", lsp::fmt_type(&pinned(pt, &ps), &ps)));
             }
+            // (Two get hooks are judged as methods, in other words: absent.)
+            if let (None, Some(ct), false) = (fits, c.ty, cd.is_some_and(|p| p.get_hook.is_some()) && pd.is_some_and(|p| p.get_hook.is_some())) {
+                return Err(lsp::wire::open(ct, &cs, pt, &ps, &ancestors, format!("Type of {me}::${n} must be {how}{} (as in class {pn})", lsp::fmt_type(&pinned(pt, &ps), &ps))));
+            }
             if let (Some(cd), Some(pd)) = (cd, pd) {
                 if let Some(m) = self.set_type_rule(me, &cs, cd, pc, &ps, pd, &ancestors) {
                     return Err(m);
@@ -365,6 +369,9 @@ impl<'f> Lowerer<'f> {
                     };
                     if fits == Some(false) {
                         return Err(format!("Type of {me}::{n} must be compatible with {pn}::{n} of type {}", lsp::fmt_type(&pinned(pt, &ps), &ps)));
+                    }
+                    if let (None, Some(ct)) = (fits, &k.ty) {
+                        return Err(lsp::wire::open(ct, &cs, pt, &ps, &|x| self.anc(me, &mine, x), format!("Type of {me}::{n} must be compatible with {pn}::{n} of type {}", lsp::fmt_type(&pinned(pt, &ps), &ps))));
                     }
                 }
             }

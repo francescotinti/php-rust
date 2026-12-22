@@ -6853,6 +6853,8 @@ impl<'m> Vm<'m> {
         // after a "resolved" autoload is known to the VM but unresolvable by
         // the seeded lowerer — error out instead of retrying forever.
         let mut attempted: rustc_hash::FxHashSet<Vec<u8>> = Default::default();
+        crate::lsp_check::wire::silent(false);
+        let mut pending: Option<String> = None;
         let program = loop {
             match crate::lower_source_seeded(
                 &file,
@@ -6876,7 +6878,7 @@ impl<'m> Vm<'m> {
                     // binding late. Still missing → the PHP error, at the
                     // declaration's (padded, so original) line.
                     if attempted.insert(missing.to_ascii_lowercase())
-                        && self.resolve_name_autoload(&missing)?
+                        && self.autoload_super(&unit.deferred[idx].name, &missing)?
                     {
                         continue;
                     }
@@ -6888,6 +6890,12 @@ impl<'m> Vm<'m> {
                     )));
                 }
                 Err(crate::LowerError::Fatal { message, line: fline }) => {
+                    if let (Some(open), None) = (message.strip_prefix('\u{3}'), &pending) {
+                        // (Zend declares the class, loads what the check could not resolve, then judges.)
+                        pending = Some(open.to_string());
+                        crate::lsp_check::wire::silent(true);
+                        continue;
+                    }
                     // S-71.1 (WP-71): a lowering FATAL from the deferred bind
                     // (readonly-extends, extend-final/enum …) is Zend's fatal
                     // at the declaration site, trace-bearing — never the
@@ -6944,7 +6952,11 @@ impl<'m> Vm<'m> {
         // Bridge the calling frame's scope only for the expression form: its
         // constructor arguments are re-evaluated inside the snippet and must
         // see the caller's variables live.
-        self.drive_unit(module, None, if expr { Some(caller) } else { None }, elide.map(|l| (&program, l)))
+        let out = self.drive_unit(module, None, if expr { Some(caller) } else { None }, elide.map(|l| (&program, l)))?;
+        if let Some(open) = pending {
+            self.variance_settle(&unit.deferred[idx].name, &file, &snippet, line, &open)?;
+        }
+        Ok(out)
     }
 
     /// Fold a freshly-lowered unit's *new* classes into the accumulating seed image
