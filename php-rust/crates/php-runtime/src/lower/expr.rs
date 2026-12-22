@@ -424,8 +424,8 @@ impl<'f> Lowerer<'f> {
                         },
                         Identifier::Qualified(_) => false,
                     };
-                if let Some(kind) = foldable.then(|| resolve_constant(bare)).flatten() {
-                    php85::e_strict(bare, kind)
+                if let Some(kind) = php85::halt::fold(ca.name.value(), self.file.contents.as_ref()).or_else(|| foldable.then(|| resolve_constant(bare)).flatten().map(|kind| php85::e_strict(bare, kind))) {
+                    kind
                 } else {
                     // Otherwise a runtime read. An *unqualified* name inside a
                     // namespace resolves to `CURNS\NAME`, falling back to the global

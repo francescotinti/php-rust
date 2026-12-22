@@ -17,6 +17,7 @@ impl<'f> Lowerer<'f> {
     pub(super) fn lower_stmts(&mut self, stmts: &[Statement]) -> Result<Vec<Stmt>, LowerError> {
         let mut out = Vec::with_capacity(stmts.len());
         for s in stmts {
+            if matches!(s, Statement::HaltCompiler(_)) { break; } // (S-195 lot 31: the rest of the unit is data)
             if let Some(st) = self.lower_stmt(s)? {
                 // (under ticks a bare `$x;` leaves no opcode: its tick folds into the one before, if any)
                 let bare = matches!(s, Statement::Expression(es) if matches!(es.expression, Expression::Variable(Variable::Direct(_))));
