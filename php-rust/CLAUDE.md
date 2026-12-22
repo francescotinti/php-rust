@@ -176,6 +176,17 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   di compilazione atteso e non modellato ⇒ raggruppare per riga `Fatal error:` dell'`--EXPECT--` (`s195-attrezzi/scratch/skipfam.py`).
 - `pgrep -x cargo` subito dopo un edit vede il `cargo check` dell'editor (dura pochi secondi): attendere 3 letture calme di fila prima
   di concludere che c'è una build altrui.
+- Fatal di compilazione sull'AST: `lower/compile_checks.rs` (`Checker`, una sola passata prima del lowering, vince il primo
+  errore) + un fratello `*_checks.rs` per ambito. `fail` = Fatal, `fail_parse` = errore del parser (esce comunque come Fatal: le
+  forme che l'oracle chiama «Parse error» restano residuo), `later`/`due` = errori in ordine di sorgente. I metodi dei fratelli
+  stanno nello stesso `impl`: un nome già usato non compila.
+- Regola nuova di compilazione: la matrice ha forme NEGATIVE (ciò che deve continuare a compilare: classe con genitore, classe
+  anonima, fuori da una classe, senza tipo) e forme su PIÙ RIGHE (la riga del Fatal è quella del nome dell'hook, della
+  proprietà o della dichiarazione, non quella della classe).
+- Dopo ogni radice di compilazione: `ce-run.sh <tsv>` (runner dev sui soli saltati `compile-error`, percorsi INTERI nel tsv,
+  esiti pass/skip/FAIL, atteso 0 FAIL) dice in un minuto resa e regressi, prima dei cancelli veloci.
+- File sorgente NUOVO in un lotto: `git add` PRIMA di `lot-heavy.sh` (il pin si costruisce dall'albero tracciato; alla
+  chiusura lo script di commit deve stampare `TREE-EQUALS-PIN`).
 - macOS svuota i file di `/private/tmp` non toccati da 3 giorni (anche senza riavvio): ripristino con
   `cp -n "/Volumes/Extreme Pro/Claude/s195-attrezzi/scratch/"*.{sh,py} <scratchpad>/`; `fin85` deve mostrare conti di file non nulli.
 ### Processi, finestre, commit
@@ -250,7 +261,8 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   sessione ha creato: i pin `/private/tmp/phpr-s<N>X-G*` tranne gli ultimi due, le cartelle `/private/tmp/claude-501/rev*` dei giri di
   revisione conclusi. Le cache fuori dal progetto (`uv cache prune` e simili) non si toccano senza il via dell'utente (decisione 18/12).
 - Prima di un riavvio: `/private/tmp` e lo scratchpad si svuotano ⇒ copiare script, pin e `phpr-s<N>r` su un
-  percorso durevole fuori dal repo e annotarlo nel criterio (S-195: `/Volumes/Extreme Pro/Claude/s195-attrezzi/`).
+  percorso durevole fuori dal repo e annotarlo nel criterio (S-195: `/Volumes/Extreme Pro/Claude/s195-attrezzi/`). Si perdono
+  anche gli aiutanti del REPL e la cache delle sonde: sorgenti in `s195-attrezzi/piano26/repl-helpers.js` (da reincollare).
 - NEXT_SESSION al tetto (8.000 caratteri): le sostituzioni si fanno a pari lunghezza, poi `scripts/next-budget.sh`.
 - Commit **e** push a ogni step concluso (no chiedere).
 
