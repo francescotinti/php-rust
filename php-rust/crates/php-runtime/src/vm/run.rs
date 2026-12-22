@@ -4452,7 +4452,7 @@ impl<'m> super::Vm<'m> {
                 Op::AllocDynamic => {
                     // `new $cls` (PAR): resolve the class reference at run time.
                     let classval = self.frames[top].stack.pop().expect("AllocDynamic class");
-                    let cid = self.resolve_dynamic_class(&classval).map_err(|e| super::php85::new_refused(&classval, e))?;
+                    let cid = self.resolve_dynamic_class(&classval).map_err(|e| self.new_refused_t(&classval, e))?;
                     self.check_new_ctor_access(self.frames[top].class, cid)?;
                     let obj = self.alloc_object(cid)?;
                     self.frames[top].stack.push(obj);

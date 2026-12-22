@@ -51,6 +51,10 @@ pub(in crate::vm) mod zend_test;
 mod enum_serial;
 #[path = "closure_statics.rs"]
 mod closure_statics;
+#[path = "settype.rs"]
+mod settype;
+#[path = "trait_names.rs"]
+mod trait_names;
 
 /// The object handle Zend's internal iterator occupies while the engine walks a Traversable (`foreach`, argument
 /// and array unpacking, `iterator_to_array`, `yield from`): taken from the handle space, given back when dropped

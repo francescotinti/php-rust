@@ -257,7 +257,7 @@ impl<'a> super::FnCompiler<'a> {
                 self.emit(Op::Print);
             }
             ExprKind::Call { name, fallback, args, named } => {
-                self.call(name, fallback.as_deref(), args, named)?
+                self.call_gated(name, fallback.as_deref(), args, named)?
             }
             ExprKind::Array(elems) => {
                 self.emit(Op::ArrayInit);
@@ -1323,6 +1323,7 @@ impl<'a> super::FnCompiler<'a> {
                 self.emit(crate::vm::builtin_fast::value_builtin_op(bname, args.len() as u32, bf));
                 Ok(())
             }
+            Some(Builtin::RefFirst(_)) if self.settype_var(bname, args)? => Ok(()), // S-195 lot 31
             Some(Builtin::RefFirst(_)) => self.call_ref_builtin(bname, args),
             None => {
                 // An unknown name is NOT a compile error: PHP defers "Call to

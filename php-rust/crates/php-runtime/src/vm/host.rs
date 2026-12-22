@@ -1848,7 +1848,7 @@ impl<'m> super::Vm<'m> {
             Some(v @ Zval::Array(_)) => super::php85::define_value(v, &mut Vec::new())?,
             v => v.cloned().unwrap_or(Zval::Null),
         };
-        if self.constant_known(&cname) {
+        if self.constant_known(&cname) || cname == b"__COMPILER_HALT_OFFSET__" {
             self.diags.push(Diag::Warning(format!(
                 "Constant {} already defined, this will be an error in PHP 9",
                 String::from_utf8_lossy(&cname)
@@ -1899,7 +1899,7 @@ impl<'m> super::Vm<'m> {
         }
         if let Some(p) = cname.windows(2).position(|w| w == b"::") { // `Class::NAME`: an unknown class first, else the unquoted name
             let cls = String::from_utf8_lossy(&cname[..p]).into_owned(); let known = self.class_index.contains_key(LcKey::new(cls.trim_start_matches('\\').as_bytes()).as_slice());
-            return Err(PhpError::Error(if known { format!("Undefined constant {}", String::from_utf8_lossy(cname.strip_prefix(b"\\").unwrap_or(&cname))) } else { format!("Class \"{cls}\" not found") })); }
+            return Err(PhpError::Error(if known { format!("Undefined constant {}", String::from_utf8_lossy(cname.strip_prefix(b"\\").unwrap_or(&cname))) } else if let Some(t) = self.trait_named(cls.as_bytes()) { format!("Cannot access trait constant {t}::{} directly", String::from_utf8_lossy(&cname[p + 2..])) } else { format!("Class \"{cls}\" not found") })); }
         Err(PhpError::Error(format!(
             "Undefined constant \"{}\"",
             String::from_utf8_lossy(&cname)

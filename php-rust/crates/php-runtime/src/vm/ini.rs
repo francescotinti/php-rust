@@ -165,6 +165,7 @@ impl IniTable {
         // The cycle-collector switch (WP-46): honoured live — gc_enable()/
         // gc_disable() mirror here, and an ini_set lands in Vm::gc_enabled.
         add("zend.enable_gc", "1", INI_ALL, true, false);
+        add("zend.assertions", "1", INI_ALL, true, false); // S-195 lot 31: the gate of assert() (compile/assert_gate)
         // Diagnostics-display directives (CLI defaults; the web SAPI swaps in
         // its own at request init — html_errors=1, output_buffering=4096).
         // html_errors/display_errors/log_errors are honoured by the render
@@ -484,6 +485,14 @@ impl<'m> Vm<'m> {
         if !self.ini_session_value_ok("ini_set()", &name, &value) {
             return Ok(Zval::Bool(false));
         }
+        // (OnUpdateAssertions: -1 compiles the calls out, so it is neither left nor entered at run time.)
+        if name == b"zend.assertions" {
+            let (cur, new) = (leading_long(&self.ini.0[&name[..]].local), leading_long(&value));
+            if cur != new && (cur < 0 || new < 0) {
+                self.diags.push(Diag::Warning("zend.assertions may be completely enabled or disabled only in php.ini".to_string()));
+                return Ok(Zval::Bool(false));
+            }
+        }
         if deprecated_off_default && value != global {
             self.diags.push(Diag::Deprecated(format!(
                 "ini_set(): {} INI setting is deprecated",
@@ -521,6 +530,11 @@ impl<'m> Vm<'m> {
             self.gc_idle_set([false; 2]);
         }
         Ok(Zval::Str(PhpStr::new(old)))
+    }
+
+    /// The hidden `__assert_on` (compile/assert_gate): whether `assert()` runs (`zend.assertions` is 1).
+    pub(super) fn ho_assert_on(&mut self) -> Zval {
+        Zval::Bool(self.ini.get(b"zend.assertions").is_none_or(|v| leading_long(v) > 0))
     }
 
     /// `get_include_path(): string|false` — the include_path directive.

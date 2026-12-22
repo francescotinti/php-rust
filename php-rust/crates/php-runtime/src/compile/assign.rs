@@ -8,6 +8,10 @@ mod static_ref_arg;
 #[path = "var_dyn_place.rs"]
 mod var_dyn_place;
 use var_dyn_place::var_dyn_base;
+#[path = "settype_var.rs"]
+mod settype_var;
+#[path = "assert_gate.rs"]
+mod assert_gate;
 
 /// The static-property NAME for the rmw/read wrappers: a compile-time literal
 /// (`self::$arr[k]`) or an expression resolved at run time
