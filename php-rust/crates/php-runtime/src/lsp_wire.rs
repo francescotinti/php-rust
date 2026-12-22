@@ -72,6 +72,22 @@ pub fn same_type(child: &Ty, cs: &Scope, parent: &Ty, ps: &Scope, ancestors: &dy
     }
 }
 
+/// A class constant may narrow its type: `Some(false)` when the child's is not a subtype of the parent's, `None`
+/// when a class one of them names is not known.
+pub fn covariant(child: &Ty, cs: &Scope, parent: &Ty, ps: &Scope, ancestors: &dyn Fn(&str) -> Option<(String, HashSet<String>)>) -> Option<bool> {
+    let mut all = vec![cs.class.clone(), ps.class.clone()];
+    names(child, cs, &mut all);
+    names(parent, ps, &mut all);
+    let map = world(all, ancestors);
+    let none = HashSet::new();
+    let g = Graph { map: &map, cur_lc: String::new(), cur_ancestors: &none };
+    match is_covariant(child, cs, parent, ps, &g) {
+        SubR::Yes => Some(true),
+        SubR::Unres(_) => None,
+        _ => Some(false),
+    }
+}
+
 fn world(all: Vec<String>, ancestors: &dyn Fn(&str) -> Option<(String, HashSet<String>)>) -> HashMap<String, Linked> {
     let mut known: Vec<(String, String, HashSet<String>)> = Vec::new();
     for n in all {

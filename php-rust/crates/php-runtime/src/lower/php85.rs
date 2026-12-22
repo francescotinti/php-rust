@@ -15,6 +15,8 @@ mod arg_var_dyn;
 mod sig_compat;
 #[path = "zend_test.rs"]
 pub(in crate::lower) mod zend_test;
+#[path = "trait_checks.rs"]
+mod trait_checks;
 
 impl<'f> Lowerer<'f> {
     /// zend_do_traits_constant_binding: a constant a used trait brings must agree with the one the class (or an
@@ -29,7 +31,7 @@ impl<'f> Lowerer<'f> {
                 let Some(lt) = self.traits.get(&full.to_ascii_lowercase()) else { continue };
                 for c in &lt.consts {
                     match seen.iter().find(|(_, o)| o.name == c.name) {
-                        Some((who, o)) if o.visibility != c.visibility || o.is_final != c.is_final || (lit(&o.value) && lit(&c.value) && o.value.kind != c.value.kind) => {
+                        Some((who, o)) if o.visibility != c.visibility || o.is_final != c.is_final || self.const_types_differ(class, o, c) || (lit(&o.value) && lit(&c.value) && o.value.kind != c.value.kind) => {
                             // Zend binds the traits when the declaration executes: the first lowering defers it.
                             if self.deferrable(&full) { return Err(LowerError::UndefinedClass { name: full.clone(), kind: MissingSym::Trait, line }); }
                             let s = |b: &[u8]| String::from_utf8_lossy(b.split(|c| *c == 0).next().unwrap_or(b)).into_owned();

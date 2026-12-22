@@ -537,11 +537,13 @@ impl<'f> Lowerer<'f> {
             decl.name = b"clone"[..].into(); // (the prelude's `clone` function, PHP 8.5)
         }
         let key = decl.name.to_ascii_lowercase();
-        if self.fn_index.contains_key(&key) {
-            return Err(LowerError::Unsupported {
-                what: "function redeclaration",
-                line: decl.line,
-            });
+        if let Some(old) = self.fn_index.get(&key).map(|&i| &self.functions[i]) {
+            if old.file != decl.file || &*old.file == b"prelude" {
+                return Err(LowerError::Unsupported { what: "function redeclaration", line: decl.line });
+            }
+            // zend_begin_func_decl: the second declaration of one file is refused while compiling.
+            let message = format!("Cannot redeclare function {}() (previously declared in {}:{})", String::from_utf8_lossy(&decl.name), String::from_utf8_lossy(&old.file), old.line);
+            return Err(LowerError::Fatal { message, line: decl.line });
         }
         let idx = self.functions.len();
         self.fn_index.insert(key, idx);

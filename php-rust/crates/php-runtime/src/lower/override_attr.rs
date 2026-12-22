@@ -3,7 +3,7 @@
 //! (`zend_inheritance.c`). Checked on the flattened member list, so a trait's method is judged in the class using it.
 
 use super::*;
-use crate::hir::{ClassId, HirAttribute, MethodDecl, PropDecl, StaticPropDecl, Visibility};
+use crate::hir::{ClassId, FnDecl, HirAttribute, MethodDecl, PropDecl, StaticPropDecl, Visibility};
 
 fn is_override(attrs: &[HirAttribute]) -> bool {
     attrs.iter().any(|a| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Override"))
@@ -69,10 +69,16 @@ impl<'f> Lowerer<'f> {
         methods: [&[MethodDecl]; 2],
         trait_req: &[Box<[u8]>],
         props: &[PropDecl],
+        statics: &[StaticPropDecl],
         line: Line,
     ) -> Result<(), LowerError> {
         let tagged = || methods.into_iter().flatten().filter(|m| is_override(&m.decl.attributes));
-        if tagged().next().is_none() && !props.iter().any(|p| is_override(&p.attributes)) {
+        fn hooks(p: &PropDecl) -> [(&'static str, Option<&FnDecl>); 2] { [("get", p.get_hook.as_ref()), ("set", p.set_hook.as_ref())] }
+        let hooked = |p: &PropDecl| hooks(p).iter().any(|(_, h)| h.is_some_and(|h| is_override(&h.attributes)));
+        if tagged().next().is_none()
+            && !props.iter().any(|p| is_override(&p.attributes) || hooked(p))
+            && !statics.iter().any(|p| is_override(&p.attributes))
+        {
             return Ok(());
         }
         // The ancestors: the parent chain, then every interface of the class and of those ancestors. One that is
@@ -118,17 +124,43 @@ impl<'f> Lowerer<'f> {
                 });
             }
         }
-        for p in props.iter().filter(|p| is_override(&p.attributes)) {
+        // A hook overrides the same hook, concrete or abstract, of an ancestor's property.
+        for p in props {
+            for (kind, hook) in hooks(p) {
+                let Some(hook) = hook.filter(|h| is_override(&h.attributes)) else { continue };
+                let found = ancestors.iter().any(|&cid| {
+                    self.classes[cid].props.iter().any(|pp| {
+                        pp.name == p.name
+                            && pp.visibility != Visibility::Private
+                            // (a backed property reads and writes without a hook: it has both)
+                            && (if kind == "get" { pp.get_hook.is_some() } else { pp.set_hook.is_some() }
+                                || pp.abstract_hooks.iter().any(|a| a.strip_prefix(b"&").unwrap_or(a) == kind.as_bytes())
+                                || pp.backed)
+                    })
+                });
+                if !found {
+                    return Err(LowerError::Fatal {
+                        message: format!(
+                            "{shown}::${}::{kind}() has #[\\Override] attribute, but no matching parent method exists",
+                            String::from_utf8_lossy(&p.name)
+                        ),
+                        line: hook.line,
+                    });
+                }
+            }
+        }
+        let named = props.iter().filter(|p| is_override(&p.attributes)).map(|p| &p.name);
+        for name in named.chain(statics.iter().filter(|p| is_override(&p.attributes)).map(|p| &p.name)) {
             let found = ancestors.iter().any(|&cid| {
                 let c = &self.classes[cid];
-                c.props.iter().any(|pp| pp.name == p.name && pp.visibility != Visibility::Private)
-                    || c.static_props.iter().any(|pp| pp.name == p.name && pp.visibility != Visibility::Private)
+                c.props.iter().any(|pp| pp.name == *name && pp.visibility != Visibility::Private)
+                    || c.static_props.iter().any(|pp| pp.name == *name && pp.visibility != Visibility::Private)
             });
             if !found {
                 return Err(LowerError::Fatal {
                     message: format!(
                         "{shown}::${} has #[\\Override] attribute, but no matching parent property exists",
-                        String::from_utf8_lossy(&p.name)
+                        String::from_utf8_lossy(name)
                     ),
                     line,
                 });

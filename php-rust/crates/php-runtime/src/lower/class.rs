@@ -26,6 +26,7 @@ impl<'f> Lowerer<'f> {
     /// with a cycle guard; nested `use` clauses are flattened in (D-21.8).
     pub(super) fn lower_traits(&mut self, stmts: &[Statement]) -> Result<(), LowerError> {
         let mut asts: HashMap<Vec<u8>, &Trait> = HashMap::default();
+        self.name_clash(stmts)?;
         for s in stmts {
             if let Statement::Trait(t) = s {
                 // S-72.6 (WP-72): the trait table is keyed by FQN — two
@@ -155,7 +156,7 @@ impl<'f> Lowerer<'f> {
                 self.resolve_trait(&nk, asts, in_progress)?;
             }
         }
-        let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts);
+        let (own_m, own_p, own_s, own_c) = member_name_sets(&methods, &props, &static_props, &consts); self.trait_const_clash(&uses, &join_ns(&self.cur_namespace, t.name.value), &consts, line)?;
         let mut t_methods = Vec::new();
         let mut t_props = Vec::new();
         let mut t_static = Vec::new();
@@ -553,7 +554,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
-        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], &props, line)?; self.check_signatures(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], false, (&[], &[], &consts, &[], false, "Interface", line, false))?;
+        self.check_override(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], &props, &static_props, line)?; self.check_signatures(&join_ns(&self.cur_namespace, iface.name.value), None, &interfaces, [&[], &abstract_sigs], &[], false, (&[], &[], &consts, &[], false, "Interface", line, false))?;
         Ok(ClassDecl {
             file: self.unit_file(),
             name: join_ns(&self.cur_namespace, iface.name.value),
@@ -865,7 +866,7 @@ impl<'f> Lowerer<'f> {
             consts.extend(t_consts);
         }
         self.check_final_props(&name, parent, &props, &static_props, line)?;
-        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &abstract_req, &props, line)?; self.check_signatures(&name, parent, &interfaces, [&methods, &abstract_sigs], &uses, is_final, (&props, &static_props, &consts, &abstract_req, !is_abstract, "Class", line, false))?;
+        self.check_override(&name, parent, &interfaces, [&methods, &abstract_sigs], &abstract_req, &props, &static_props, line)?; self.check_signatures(&name, parent, &interfaces, [&methods, &abstract_sigs], &uses, is_final, (&props, &static_props, &consts, &abstract_req, !is_abstract, "Class", line, false))?;
         // By-ref property-hook validations (PHP 8.4, `zend_inheritance.c` wording
         // verbatim). 1: a *backed* property (own backing, or backing inherited
         // from an ancestor's plain/backed declaration) whose get hook returns by
@@ -1187,7 +1188,7 @@ impl<'f> Lowerer<'f> {
                 return Err(LowerError::Unsupported { what: "trait with properties used in enum", line });
             }
         }
-        self.check_override(&name, None, &interfaces, [&methods, &[]], &abstract_req, &[], line)?; self.check_signatures(&name, None, &interfaces, [&methods, &[]], &uses, true, (&[], &[], &consts, &abstract_req, true, "Enum", line, enum_backing.is_some()))?;
+        self.check_override(&name, None, &interfaces, [&methods, &[]], &abstract_req, &[], &[], line)?; self.check_signatures(&name, None, &interfaces, [&methods, &[]], &uses, true, (&[], &[], &consts, &abstract_req, true, "Enum", line, enum_backing.is_some()))?;
         let uses_traits: Vec<Box<[u8]>> = uses
             .iter()
             .flat_map(|u| u.trait_names.iter())
@@ -1241,7 +1242,7 @@ impl<'f> Lowerer<'f> {
                 value: Self::float_default(konst.hint.as_ref(), self.lower_expr(item.value)?),
                 visibility,
                 is_final,
-                attributes: attributes.clone(),
+                attributes: attributes.clone(), typed: konst.hint.is_some(), ty: self.prop_ty(konst.hint.as_ref()),
             });
         }
         Ok(())
@@ -1326,7 +1327,7 @@ impl<'f> Lowerer<'f> {
                 static_out.push(crate::hir::StaticPropDecl {
                     name,
                     visibility, set_visibility: set_visibility_of(plain.modifiers.iter()),
-                    hint: self.lower_prop_hint(plain.hint.as_ref(), &default), default, is_final: plain.modifiers.iter().any(|m| m.is_final()), typed: plain.hint.is_some(), ty: self.prop_ty(plain.hint.as_ref()),
+                    hint: self.lower_prop_hint(plain.hint.as_ref(), &default), default, is_final: plain.modifiers.iter().any(|m| m.is_final()), typed: plain.hint.is_some(), ty: self.prop_ty(plain.hint.as_ref()), attributes: self.lower_attributes(&plain.attribute_lists, line)?,
                 });
             } else {
                 let hint = self.lower_prop_hint(plain.hint.as_ref(), &default);
@@ -1590,8 +1591,8 @@ impl<'f> Lowerer<'f> {
                 ret_reflect_type: None,
                 defining_class: None,
                 closure_shift: 0,
-                attributes: Vec::new(),
-                line,
+                attributes: self.lower_attributes(&hook.attribute_lists, line)?,
+                line: self.line_of(hook.name.span),
                 end_line: 0,
             },
             hook_backed,

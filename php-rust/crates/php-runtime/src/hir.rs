@@ -332,6 +332,8 @@ pub struct StaticPropDecl {
     pub typed: bool,
     /// The declared type as the inheritance judge reads it (`lower/inherit_checks.rs`).
     pub ty: Option<crate::lsp_check::Ty>,
+    /// `#[Attr]` attributes of the declaration (`#[\Override]` is judged on them).
+    pub attributes: Vec<HirAttribute>,
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).
@@ -345,6 +347,9 @@ pub struct ClassConstDecl {
     pub visibility: Visibility,
     /// `final const` (PHP 8.1) — `ReflectionClassConstant::isFinal`.
     pub is_final: bool,
+    /// A type is declared (8.3), and that type as the inheritance judge reads it (`lower/inherit_checks.rs`).
+    pub typed: bool,
+    pub ty: Option<crate::lsp_check::Ty>,
     /// Attributes declared on the constant (`#[Foo] const X = …`, PHP 8.3) —
     /// `ReflectionClassConstant::getAttributes`. Empty for the common case.
     pub attributes: Vec<HirAttribute>,

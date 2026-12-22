@@ -45,6 +45,8 @@ struct Scope<'ast, 'arena> {
     closure: bool,
     /// The current class-like has a parent class.
     parent: bool,
+    /// The class it extends, as written (type_checks: `parent` in a declared type).
+    ext: Option<&'ast Identifier<'arena>>,
     /// Inside a constant expression (constant, default value, enum case).
     constexpr: bool,
     /// Where Zend reports the constant expressions of the current declaration.
@@ -692,6 +694,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 let kind = if c.modifiers.iter().any(|m| matches!(m, Modifier::Abstract(_))) { Kind::Abstract } else { Kind::Class };
                 self.s.class = Some((kind, c.name.value));
                 self.s.parent = c.extends.is_some();
+                self.s.ext = c.extends.as_ref().and_then(|e| e.types.iter().next());
                 self.s.ro = c.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_)));
                 self.s.decl = c.class.span.start.offset;
             }
@@ -925,7 +928,7 @@ pub(super) fn wants_float(h: &Hint<'_>) -> bool {
 
 /// The first compile-time Fatal of the unit, as (message, byte offset).
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>) -> Option<(String, u32)> {
-    let s = Scope { prop: None, hook: None, ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, ro: false, by_ref: false, braced: false, method: None, params: None };
+    let s = Scope { ext: None, prop: None, hook: None, ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, ro: false, by_ref: false, braced: false, method: None, params: None };
     let mut c = Checker { lists: Vec::new(), s, parse: None, compile: None, uses: Vec::new(), opaque: false, lead: Vec::new(), ns_braced: None, pending: Vec::new(), imports: Default::default(), seen: Vec::new() };
     c.walk(Node::Program(program));
     c.due(u32::MAX);

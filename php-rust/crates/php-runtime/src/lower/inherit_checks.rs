@@ -126,7 +126,7 @@ impl<'f> Lowerer<'f> {
             }
         }
         self.link_props(&me, parent, interfaces, uses, props, statics).map_err(|m| (m, line))?;
-        self.link_consts(&me, kind, parent, &fresh, consts).map_err(|m| (m, line))?;
+        self.link_consts(&me, kind, parent, interfaces, &fresh, consts).map_err(|m| (m, line))?;
         let sig = self.sig_judge(name, parent, interfaces, methods, uses, fin).err();
         let mine = self.link_methods(&me, parent, &fresh_all, methods, uses);
         match (mine, sig) {
@@ -141,7 +141,8 @@ impl<'f> Lowerer<'f> {
             (None, None) => {}
         }
         if concrete && whole {
-            self.link_abstract(&me, name, parent, &fresh, methods[0], reqs, kind).map_err(|m| (m, line))?;
+            let hooks = self.hooks_left(parent, &fresh, props, statics);
+            self.link_abstract(&me, name, parent, &fresh, methods[0], reqs, kind, hooks).map_err(|m| (m, line))?;
         }
         Ok(())
     }
@@ -268,7 +269,41 @@ impl<'f> Lowerer<'f> {
         }
     }
 
-    fn link_consts(&self, me: &str, kind: &str, parent: Option<ClassId>, fresh: &[ClassId], consts: &[ClassConstDecl]) -> Result<(), String> {
+    /// What class n extends or implements, for the type judge: the class being linked answers from mine (its
+    /// ancestors, and whether all of them are known), any other from the class table.
+    fn anc(&self, me: &str, mine: &(HashSet<String>, bool), n: &str) -> Option<(String, HashSet<String>)> {
+        if n.eq_ignore_ascii_case(me) {
+            return mine.1.then(|| (me.to_lowercase(), mine.0.clone()));
+        }
+        let cid = *self.class_index.get(n.to_ascii_lowercase().as_bytes())?;
+        let real = String::from_utf8_lossy(&self.classes.get(cid)?.name).to_lowercase();
+        let mut out = HashSet::new();
+        self.sig_ancestors(cid, &mut out).then_some((real, out))
+    }
+
+    /// zend_do_traits_constant_binding on the declared types: one typed and one not, or two different types.
+    pub(in crate::lower) fn const_types_differ(&self, class: &[u8], a: &ClassConstDecl, b: &ClassConstDecl) -> bool {
+        if a.typed != b.typed {
+            return true;
+        }
+        let (Some(at), Some(bt)) = (&a.ty, &b.ty) else { return false };
+        let s = LScope { class: shown(class), parent: None };
+        let none = (HashSet::new(), false);
+        lsp::wire::same_type(at, &s, bt, &s, &|n| self.anc(&s.class, &none, n)) == Some(false)
+    }
+
+    fn link_consts(&self, me: &str, kind: &str, parent: Option<ClassId>, interfaces: &[ClassId], fresh: &[ClassId], consts: &[ClassConstDecl]) -> Result<(), String> {
+        let pname = |c: Option<ClassId>| c.and_then(|p| self.classes.get(p)).map(|p| shown(&p.name));
+        let mut mine: (HashSet<String>, bool) = (HashSet::new(), true);
+        for &a in parent.iter().chain(interfaces) {
+            match self.classes.get(a) {
+                Some(ac) => {
+                    mine.0.insert(String::from_utf8_lossy(&ac.name).to_lowercase());
+                    mine.1 &= self.sig_ancestors(a, &mut mine.0);
+                }
+                None => mine.1 = false,
+            }
+        }
         let up = |n: &[u8]| parent.and_then(|p| self.const_table(p, n)).filter(|(_, k)| k.visibility != Visibility::Private);
         for k in consts {
             for (pc, pk) in up(&k.name).into_iter().chain(fresh.iter().filter_map(|&i| self.const_table(i, &k.name))) {
@@ -281,6 +316,17 @@ impl<'f> Lowerer<'f> {
                 }
                 if rank(k.visibility) > rank(pk.visibility) {
                     return Err(format!("Access level to {me}::{n} must be {} (as in {} {pn}){}", word(pk.visibility), kind_of(pc), weaker(pk.visibility)));
+                }
+                // A typed constant may only be narrowed (zend_do_inherit_constant_check).
+                if let (true, Some(pt)) = (pk.typed, &pk.ty) {
+                    let (cs, ps) = (LScope { class: me.to_string(), parent: pname(parent) }, LScope { class: pn.clone(), parent: pname(pc.parent) });
+                    let fits = match &k.ty {
+                        Some(ct) => lsp::wire::covariant(ct, &cs, pt, &ps, &|x| self.anc(me, &mine, x)),
+                        None => if k.typed { None } else { Some(false) },
+                    };
+                    if fits == Some(false) {
+                        return Err(format!("Type of {me}::{n} must be compatible with {pn}::{n} of type {}", lsp::fmt_type(&pinned(pt, &ps), &ps)));
+                    }
                 }
             }
         }
@@ -404,6 +450,24 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
+        // Two new interfaces that bring one method: the first one's answers to the later one's.
+        for (jx, &j) in fresh.iter().enumerate() {
+            for &i in &fresh[..jx] {
+                let (ic, jc) = (&self.classes[i], &self.classes[j]);
+                if internal(ic) || internal(jc) {
+                    continue;
+                }
+                for jm in &jc.abstract_sigs {
+                    let n = &jm.decl.name;
+                    let Some(im) = ic.abstract_sigs.iter().find(|x| x.decl.name.eq_ignore_ascii_case(n)) else { continue };
+                    if im.is_static == jm.is_static || methods.iter().flat_map(|l| l.iter()).any(|m| m.decl.name.eq_ignore_ascii_case(n)) || parent.and_then(|p| self.sig_table(p, n)).is_some() {
+                        continue;
+                    }
+                    let (to, from) = if im.is_static { ("non static", "static") } else { ("static", "non static") };
+                    offer((1000 + jx as u32, jm.decl.line as u32, 2), format!("Cannot make {to} method {}::{}() {from} in class {}", shown(&jc.name), String::from_utf8_lossy(&im.decl.name), shown(&ic.name)), im.decl.line);
+                }
+            }
+        }
         best
     }
 
@@ -435,7 +499,76 @@ impl<'f> Lowerer<'f> {
 
     /// zend_verify_abstract_class, for what the class inherits (what it declares itself, or takes from a trait, is
     /// refused where the class is lowered: here it only joins the count).
-    fn link_abstract(&self, me: &str, name: &[u8], parent: Option<ClassId>, fresh: &[ClassId], own: &[MethodDecl], reqs: &[Box<[u8]>], kind: &str) -> Result<(), String> {
+    /// The abstract property hooks the class inherits and leaves abstract, as Zend lists them after the methods
+    /// (`A::$p::get`). Only a property declared abstract, or by an interface, asks; the property the class ends up
+    /// with answers by a hook of its own or by its backing store (a readonly one only for get).
+    fn hooks_left(&self, parent: Option<ClassId>, fresh: &[ClassId], props: &[PropDecl], statics: &[StaticPropDecl]) -> Vec<String> {
+        const KINDS: [&str; 2] = ["get", "set"];
+        let mut asked: Vec<(Vec<u8>, String, usize)> = Vec::new();
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        let mut ask = |c: &ClassDecl, p: &PropDecl| {
+            for (k, kind) in KINDS.iter().enumerate() {
+                if p.abstract_hooks.iter().any(|a| a.strip_prefix(b"&").unwrap_or(a) == kind.as_bytes()) && !asked.iter().any(|(o, _, ok)| **o == *p.name && *ok == k) {
+                    asked.push((p.name.to_vec(), shown(&c.name), k));
+                }
+            }
+        };
+        // The parent chain: the nearest declaration of each property is the one the class inherits.
+        let mut nearest: Vec<&PropDecl> = Vec::new();
+        let mut up = parent;
+        while let Some(c) = up.and_then(|i| self.classes.get(i)) {
+            for p in &c.props {
+                if !nearest.iter().any(|o| o.name == p.name) {
+                    nearest.push(p);
+                    if !p.abstract_hooks.is_empty() {
+                        names.push(p.name.to_vec());
+                        ask(c, p);
+                    }
+                }
+            }
+            up = c.parent;
+        }
+        let mut queue: Vec<ClassId> = fresh.to_vec();
+        let mut at = 0;
+        while let Some(&i) = queue.get(at) {
+            at += 1;
+            let Some(c) = self.classes.get(i) else { continue };
+            for p in &c.props {
+                if !names.iter().any(|n| **n == *p.name) {
+                    names.push(p.name.to_vec());
+                }
+                ask(c, p);
+            }
+            for &u in &c.interfaces {
+                if !queue.contains(&u) {
+                    queue.push(u);
+                }
+            }
+        }
+        let mut left = Vec::new();
+        for n in &names {
+            if statics.iter().any(|s| *s.name == **n) {
+                continue;
+            }
+            let mine = props.iter().find(|p| *p.name == **n).or_else(|| nearest.iter().copied().find(|p| *p.name == **n && p.abstract_hooks.is_empty()));
+            for (k, kind) in KINDS.iter().enumerate() {
+                let Some((_, owner, _)) = asked.iter().find(|(o, _, ok)| o == n && *ok == k) else { continue };
+                let done = mine.is_some_and(|p| if k == 0 { p.get_hook.is_some() } else { p.set_hook.is_some() } || (p.backed && (k == 0 || !p.readonly)));
+                if done {
+                    continue;
+                }
+                // (A set side narrower than the property is another error, raised elsewhere: nothing is said here.)
+                if mine.is_some_and(|p| rank(p.set_visibility.unwrap_or(if p.readonly { Visibility::Protected } else { p.visibility })) > rank(p.visibility)) {
+                    return Vec::new();
+                }
+                left.push(format!("{owner}::${}::{kind}", String::from_utf8_lossy(n)));
+            }
+        }
+        left
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn link_abstract(&self, me: &str, name: &[u8], parent: Option<ClassId>, fresh: &[ClassId], own: &[MethodDecl], reqs: &[Box<[u8]>], kind: &str, hooks: Vec<String>) -> Result<(), String> {
         // An internal class may implement in the engine what its declaration does not show.
         let mut up = parent;
         while let Some(c) = up.and_then(|i| self.classes.get(i)) {
@@ -474,14 +607,15 @@ impl<'f> Lowerer<'f> {
                 owed += 1;
             }
         }
-        if owed == 0 {
+        if owed + hooks.len() == 0 {
             return Ok(());
         }
-        let mut list: Vec<String> = left.iter().take(3).map(|(o, n)| format!("{}::{}", shown(o), String::from_utf8_lossy(n))).collect();
-        if left.len() > 3 {
+        let cnt = left.len() + hooks.len();
+        let mut list: Vec<String> = left.iter().map(|(o, n)| format!("{}::{}", shown(o), String::from_utf8_lossy(n))).chain(hooks).take(3).collect();
+        if cnt > 3 {
             list.push("...".into());
         }
-        let (cnt, s) = (left.len(), if left.len() > 1 { "s" } else { "" });
+        let s = if cnt > 1 { "s" } else { "" };
         Err(if kind == "Enum" || name.contains(&0) {
             format!("{kind} {me} must implement {cnt} abstract method{s} ({})", list.join(", "))
         } else {

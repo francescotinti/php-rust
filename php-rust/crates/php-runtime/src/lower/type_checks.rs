@@ -47,6 +47,8 @@ pub(super) struct Names<'a> {
     pub ns: &'a [u8],
     /// The class self stands for, when Zend substitutes it while compiling.
     pub this: Option<String>,
+    /// The class parent stands for, likewise.
+    pub parent: Option<String>,
     /// Trait, anonymous class, closure: self and parent stay keywords.
     pub keywords: bool,
     /// The class imports of the unit; None when one of them has a form this pass does not read.
@@ -169,7 +171,7 @@ impl Names<'_> {
             Hint::Self_(k) if self.keywords => Single::Keyword(lossy(k.value).into_owned()),
             Hint::Parent(k) if self.keywords => Single::Keyword(lossy(k.value).into_owned()),
             Hint::Self_(_) => Single::Class(self.this.clone().ok_or(None)?),
-            Hint::Parent(_) => unknown(),
+            Hint::Parent(_) => self.parent.clone().map_or_else(unknown, Single::Class),
             Hint::Identifier(id) => self.class(id)?,
             _ => return Err(None),
         })
@@ -355,7 +357,11 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Some((kind, name)) => (Some(self.class_name(kind, name)), false),
             None => (None, false),
         };
-        Names { ns: self.s.ns, this, keywords, uses: if self.opaque { None } else { Some(&self.uses) } }
+        let mut names = Names { ns: self.s.ns, this, parent: None, keywords, uses: if self.opaque { None } else { Some(&self.uses) } };
+        if let (false, Some(id)) = (keywords, self.s.ext) {
+            if let Ok(Single::Class(full)) = names.class(id) { names.parent = Some(full); }
+        }
+        names
     }
 
     /// A declared type as Zend prints it.
