@@ -3840,3 +3840,51 @@ su WordPress**.
   riprodotti: da riallineare; (tf) restano 43 saltati per Fatal di compilazione.
 - **Prossimo**: «Could not check compatibility… because class X is not available» e la varianza con classi non dichiarate
   (una quindicina di test), poi i casi singoli.
+
+## Lotto 30 — verifiche di varianza «aperte» da una classe non dichiarata (pin G154 `1d878d519c2f2c9b`)
+
+- **Misura di partenza**: 19 saltati `compile-error` («Could not check compatibility…», «Type of B::$p must be…» con una classe
+  non dichiarata, autoload a catena). Tutti uscivano in silenzio con rc 0. Il motore (`lsp_check.rs`) sapeva già dire «non
+  risolta»; era `lsp_wire.rs` a buttarlo via, e **l'autoloader non veniva mai chiamato** durante il collegamento di una classe:
+  divergenza visibile anche su codice valido (l'oracle stampa «load Y», phpr nulla).
+- **Che cosa entra** (un solo meccanismo, quattro file: `lsp_wire.rs`, `lower/sig_compat.rs`, `lower/inherit_checks.rs`,
+  `vm/unit_fatal.rs` + tre agganci in `vm/mod.rs`):
+  - **Verdetto aperto**: la verifica che ha bisogno di una classe che nessuno ha dichiarato non passa più in silenzio. Alla
+    prima compilazione la dichiarazione è rinviata al suo punto di esecuzione (canale già esistente dei supertipi mancanti); lì
+    la classe viene **dichiarata**, poi la VM **carica con l'autoloader** i nomi aperti nell'ordine di Zend (per i parametri il
+    tipo del genitore poi quello del figlio, per il ritorno il contrario) e **rigiudica** (`variance_settle`, a giri: il
+    lowering riporta una verifica aperta per volta).
+  - **Se il nome resta sconosciuto**: «Could not check compatibility between B::m(): Y and A::m(): X, because class Y is not
+    available» (metodi, prototipi di interfaccia e di trait, costruttore astratto); «Type of B::$p must be X (as in class A)»
+    per le proprietà; «Type of B::C must be compatible with A::C of type ?X» per le costanti tipizzate.
+  - **Classi «in costruzione»**: la classe la cui dichiarazione aspetta l'autoload del genitore (Zend la tiene in tabella, non
+    collegata) è nota per quel supertipo; un «no» che la coinvolge non prova nulla e non si emette.
+  - **Regole minute provate sull'oracle**: `object` e `callable` accettano ogni classe ma la classe va trovata; di
+    un'intersezione basta un membro caricabile; `static` non viene mai cercato (resta «Declaration of… must be compatible»).
+  - **Eccezione dall'autoloader** durante il collegamento: «During inheritance of B, while autoloading Y: Uncaught …», Fatal.
+  - **Mai un verdetto** (corretto o assente) su: `Closure` e `Generator` (classi del motore fuori dalla tabella del lowering),
+    le **133 classi** delle estensioni di PHP che phpr non dichiara (elenco `ABSENT`, differenza misurata oracle − dev), una
+    classe che la VM ha e il lowering non vede, il prelude.
+- **Difetti presi dai cancelli dentro il lotto** (prima del pin): (1) **falso Fatal su Doctrine**, preso dalla gamba ORM sul
+  dev: caricate le classi del primo metodo, il verdetto aperto del secondo veniva preso per definitivo; (2) falso Fatal sui
+  tipi di ritorno `Generator` (4 morsi delle sonde, `return_types/generators003`); (3) «Class "B" not found» sugli autoload
+  ciclici validi (`class_order_autoload1`): da qui l'ordine «prima dichiara, poi carica» e le classi in costruzione; (4)
+  `X&Y` contro `object` con `Y` dichiarata (`valid7` ×2).
+- **Cancelli sul pin G154**: batteria rc 0; sonde G153 → G154 **0 morsi** (6.205 sonde, uguali all'oracle 200.508 → 200.781);
+  `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Matrice
+  sull'oracle: 84 forme, 79 identiche. Denti: `lot30_open_variance.rs` (77), 77 sonde `r182_lot30_*`.
+- **Corpus Zend** (`total: 5305`): 4.272 → **4.296** pass (738 fail, 271 skip): 15 dei 19 candidati più 9 che fallivano
+  (`class_order_autoload2–5`, `class_order_autoload_error4/6/8`, `enum_forward_compat`, `typehints/bug62441`). Zero
+  pass→fail, nessun nome nuovo fra i falliti.
+- **Residui dichiarati**: (ua) **classi rinviate nello stesso file** (`class B extends A { m(): Y }` con `Y` dichiarata più
+  sotto e non collegabile in anticipo: interfaccia, trait, genitore dichiarato dopo): Zend dà «Could not check», phpr tace
+  perché dichiara in anticipo TUTTE le classi del file (`class_exists` prima della dichiarazione dà `true` dove Zend dà
+  `false`: divergenza vecchia, a monte) — `class_order_error` resta saltato; (ub) prototipi delle **classi interne**
+  (`DateTime::setTime`, `createFromFormat`): 4 test, esclusi per decisione (le firme del prelude non sono l'arginfo di Zend);
+  (uc) due hook `get` con tipo aperto: Zend li giudica come metodi («B::$p::get(): Y»), phpr tace; (ud) con più verifiche
+  aperte Zend carica tutti i nomi prima del Fatal, phpr si ferma alla prima che resta aperta (cambia solo l'uscita di un
+  autoloader che stampa, su un percorso che finisce comunque in Fatal); (ue) Fatal di una dichiarazione rinviata dentro
+  `eval`: il file è «eval()'d code» senza «F(n) : » (vecchio, di tutto il canale rinviato); (uf) durante l'autoload dei nomi
+  aperti la classe è già dichiarata per intero (Zend: in tabella ma non collegata).
+- **Prossimo**: i 28 saltati `compile-error` rimasti (casi singoli), poi le famiglie dei falliti.
