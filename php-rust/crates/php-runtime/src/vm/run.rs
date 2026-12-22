@@ -3442,7 +3442,7 @@ impl<'m> super::Vm<'m> {
                                 let v = self.take_obj_pending(top);
                                 if let Some(IterState::Object { cur_val, stage, .. }) = self.frames[top].iters.last_mut() {
                                     *cur_val = Some(v);
-                                    *stage = ObjStage::NeedKey;
+                                    *stage = if key.is_some() { ObjStage::NeedKey } else { ObjStage::AfterKey }; // (no key variable: `key()` is not called, as in Zend)
                                 }
                                 self.frames[top].ip = ip;
                                 continue;
