@@ -3888,3 +3888,53 @@ su WordPress**.
   `eval`: il file è «eval()'d code» senza «F(n) : » (vecchio, di tutto il canale rinviato); (uf) durante l'autoload dei nomi
   aperti la classe è già dichiarata per intero (Zend: in tabella ma non collegata).
 - **Prossimo**: i 28 saltati `compile-error` rimasti (casi singoli), poi le famiglie dei falliti.
+
+## Lotto 31 — radici condivise fra più falliti e saltati (pin G155 `45846a6dcb55b5a4`)
+
+- **Misura di partenza**: rilettura dei 738 falliti e 271 saltati di G154 per radice comune invece che per test. Piano
+  approvato: 13 radici; **6 chiuse in questo lotto**, le altre dichiarate sotto (nessuna ritirata: non iniziate o ridotte).
+- **Che cosa entra** (una radice per commit dove i file lo permettono):
+  1. **Runner** (`phpt-runner`): «Call to undefined function» non fa più saltare il test come «builtin» quando l'uscita attesa
+     contiene quello stesso errore (il test prova proprio la funzione mancante). 9 saltati → pass.
+  2. **Coda «, expecting …» del Parse error** (`lower/parse_msg.rs`): l'insieme atteso di mago è inaffidabile (spesso vuoto),
+     quindi la coda di bison si ricava da un **elenco chiuso di contesti di token** provato sull'oracle (≈270 forme):
+     `"]"`, `"=>"`, `"("`, `")"` nelle chiamate e in `isset`/`unset`, `variable`, `"{"` dopo l'intestazione di una classe,
+     «identifier or variable or "{" or "$"» dopo `->`, `"," or ";"`, `";"`, le code di `use` a gruppi, «"abstract" or "final"
+     or "readonly" or "class"». Fuori dall'elenco la coda **non si emette** (corretto o assente).
+  3. **`settype` su una variabile semplice** (`compile/settype_var.rs`, `vm/settype.rs`): compilata come assegnazione
+     `$v = __settype(__settype_warn($v, T), $v, T)`: l'avviso «unexpected NAN value was coerced to …» parte **prima** della
+     scrittura e il gestore d'errore vede (e può cambiare) la variabile, come in Zend; oggetti → stringa via `__toString`.
+     **Cambia la forma compilata di codice valido**: matrice di 30 forme valide (indefinita, riferimenti, statiche, globali,
+     tutti i tipi, namespace) identica all'oracle salvo la forma a **argomenti nominati**, che non compilava già su G154
+     («builtin call with named arguments», vecchio). Gli altri bersagli (`$a['k']`, `$o->p`, chiamata per nome) restano
+     sulla builtin di prima.
+  4. **`assert` dietro `zend.assertions`** (`compile/assert_gate.rs`, `vm/ini.rs`): la direttiva è registrata (default 1);
+     a 0 o −1 la chiamata viene **saltata** (argomenti non valutati, valore `true`); `assert` non qualificata in un namespace
+     è quella globale; `ini_set` che entra o esce da −1 dà «zend.assertions may be completely enabled or disabled only in
+     php.ini» e `false`.
+  5. **`__halt_compiler();`** (`lower/halt.rs`): l'unità finisce lì (il resto è dato, non codice) e
+     `__COMPILER_HALT_OFFSET__` vale, solo in quel file, lo scostamento del byte dopo l'istruzione (anche `\NAME`;
+     `namespace\NAME` e `A\NAME` restano costanti ordinarie); `define('__COMPILER_HALT_OFFSET__', …)` avvisa «already defined».
+  6. **Un trait nominato dove serve una classe** (`vm/trait_names.rs`, sottoinsieme a basso costo): «Cannot instantiate
+     trait T», «Class C cannot extend trait T», «C cannot implement T - it is not an interface», «Cannot access trait constant
+     T::C directly» da `constant()`; in coda «Class G cannot extend final class Generator|Closure».
+- **Difetti presi dentro il lotto** (prima del pin): coda sbagliata su `A::;` (l'elenco dei cinque token valeva solo dopo
+  `->`); `settype` NAN → array/oggetto con gestore d'errore dava il contenitore vuoto; `namespace\__COMPILER_HALT_OFFSET__`
+  veniva piegata (doveva restare «Undefined constant "Foo\__COMPILER_HALT_OFFSET__"»); dente LOC su `lower/expr.rs` (+2,
+  rientrato spostando l'aggancio in `halt.rs`).
+- **Cancelli sul pin G155**: batteria rc 0; sonde G154 → G155 **0 morsi** (6.433 sonde, uguali all'oracle 201.303 → 201.481);
+  `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Denti: `lot31_roots.rs` (227) + dente LOC; 228 sonde `r183_lot31_*`.
+- **Corpus Zend** (`total: 5305`): 4.296 → **4.370** pass (683 fail, 252 skip): 56 falliti e 18 saltati passano. Zero
+  pass→fail. **Un saltato → fallito dichiarato**: `constants/halt_compiler/bug48930` (file con riga `#!`: il CLI la toglie
+  prima del lowering, lo scostamento esce 110 invece di 116).
+- **Residui dichiarati**: (va) **trait come classi**: accesso statico e reflection su un trait (`traits/constant_004`,
+  `constant_019`, `direct_static_member_access`, `gh_17728`, `typed_properties_043`, due FCC): i trait non stanno nella
+  tabella delle classi della VM, lavoro a sé; (vb) proprietà con nome che inizia per NUL (4 test): la scrittura passa dal
+  codice dei percorsi, più siti, rischio sui nomi storpiati del prelude; (vc) quattro code del parser fuori elenco
+  (`bug43343`, `alternative_offset_syntax_in_encaps_string`, `ns_088`, `short_echo_as_identifier`); (vd) `settype` sui
+  bersagli non semplici resta nell'ordine vecchio; `settype` con argomenti nominati non compila (vecchio); (ve)
+  `assert_options`/`ASSERT_EXCEPTION` (`gh16293_001/002`), `assert` in `disable_functions`, `bug71922` (rientro del testo
+  dell'asserzione); (vf) `__COMPILER_HALT_OFFSET__` con riga `#!` (sopra); (vg) **radici del piano non iniziate**, in coda
+  al lotto 32: `->` su un non-enum nelle espressioni costanti, `declare(encoding)` con `zend.multibyte`, callable
+  `["C","parent::m"]`, FCC su metodi statici nelle espressioni costanti, «false to array» deprecato su append/fetch annidati.
