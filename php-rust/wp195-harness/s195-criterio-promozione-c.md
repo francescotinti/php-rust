@@ -3938,3 +3938,45 @@ su WordPress**.
   dell'asserzione); (vf) `__COMPILER_HALT_OFFSET__` con riga `#!` (sopra); (vg) **radici del piano non iniziate**, in coda
   al lotto 32: `->` su un non-enum nelle espressioni costanti, `declare(encoding)` con `zend.multibyte`, callable
   `["C","parent::m"]`, FCC su metodi statici nelle espressioni costanti, «false to array» deprecato su append/fetch annidati.
+
+## Lotto 32 — elenchi chiusi delle chiamate dinamiche e primi «quasi passati» (pin G156 `e41b582e2627d30a`)
+
+- **Misura di partenza**: confronto dell'**uscita intera** oracle ↔ dev di tutti i 683 falliti di G155 (non solo la prima
+  divergenza): **243 differiscono per una o due righe** (elenco in `s195-attrezzi/scratch/near155.txt`). È la mappa delle
+  correzioni economiche, da cui pescano questo lotto e i prossimi.
+- **Che cosa entra**:
+  1. **Builtin di introspezione dello scope chiamate per nome** (`vm/rel_callable.rs`, `zend_forbid_dynamic_call`):
+     `extract`, `compact`, `get_defined_vars`, `func_get_args`, `func_get_arg`, `func_num_args` danno «Cannot call X()
+     dynamically» se raggiunte da `$f()`, `call_user_func($f)`, `array_map`, un callable di prima classe o
+     `Closure::fromCallable`. Il conteggio sbagliato degli argomenti resta il rifiuto della builtin e viene prima.
+     `call_user_func("extract", …)` / `call_user_func_array("compact", $a)` con nome **letterale** restano ammesse come in
+     Zend, che le compila in chiamata diretta (`compile/assert_gate.rs`: riscrittura alla compilazione).
+  2. **Callable relativi deprecati** `[C, "parent::m"]`, `[$o, "self::m"]`, `[C, "A::m"]`: la parola si legge contro la
+     classe del primo membro, il metodo si cerca su quella classe; Deprecated «Callables of the form ["C", "parent::m"] are
+     deprecated» timbrato sulla riga della chiamata; rifiuti con le parole di Zend («class B does not have a method»,
+     «cannot access private method B::m()», «cannot access "parent" when current class scope has no parent»). Valgono solo
+     per le builtin che chiamano (`call_user_func`, `array_map`, `is_callable`…): la chiamata diretta `$c()` non legge la
+     forma, come in Zend. Stessa timbratura di riga per «Use of "self" in callables is deprecated».
+  3. **Funzione `: mixed` che esce senza `return`**: «f(): Return value must be of type mixed, none returned» (non per i
+     generatori né per il ritorno per riferimento).
+  4. **Frame `[constant expression]()`** nelle tracce al posto di `C->{prop-init}()`.
+  5. **`foreach ($it as $v)` senza variabile chiave non chiama `key()`** (radice vecchia scoperta dal punto 3: il cancello
+     corpus dava un pass→fail su `bug49269`, `key(): mixed {}`; curata nello stesso pin).
+- **Difetti presi dalle matrici dentro il lotto**: il divieto scattava anche su `call_user_func("letterale")` (Zend lo
+  ammette) e non sui callable di prima classe; la forma relativa valeva anche per `$c()` diretto (Zend dà «Call to undefined
+  method B::parent::m()»); classe chiamata sbagliata per `["B","parent::who"]` statico (è il genitore, non `B`).
+- **Cancelli sul pin G156**: batteria rc 0; sonde G155 → G156 **0 morsi** (6.482 sonde, uguali all'oracle 201.623 → 201.757);
+  `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Denti: `lot32_roots.rs` (49) + dente LOC; sonde `r184_lot32_*`.
+- **Corpus Zend** (`total: 5305`): 4.370 → **4.383** pass (670 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+- **Residui dichiarati**: (wa) **tipi dichiarati non controllati** — intersezioni `A&B` (anche in `(X&Y)|null`),
+  `true`/`false`/`null` da soli, `parent`, e ogni unione che ne contiene uno (`lower_hint` li abbassa a «nessun tipo»):
+  phpr accetta in silenzio valori che PHP rifiuta con TypeError; stima 15–20 test in `type_declarations`; accenderli può
+  dare TypeError falsi su WordPress/ORM ⇒ lotto a sé con matrice e gambe, **candidato al lotto 33 (decide l'utente)**; (wb)
+  il Deprecated dei callable relativi non parte sul parametro tipizzato `callable` né su `$c()` diretto
+  (`callable_self_parent_static_deprecation` resta fallito); (wc) il frame `[constant expression]` compare anche quando
+  il default è una costante nuda (Zend lo mostra solo per le espressioni composte; prima usciva `C->{prop-init}()`); (wd)
+  `iterator_to_array($it, false)` e `yield from` chiamano ancora `key()` in anticipo; (we) `declare(encoding)`: serve un
+  canale per gli avvisi di compilazione e `zend.multibyte` al lowering; (wf) avviso «float non rappresentabile» su
+  `unset`/`isset`/`array_key_exists`, «Implicit conversion from float» sugli offset in `isset`/`empty`; (wg) `bug71221`
+  (`register_shutdown_function("get_defined_vars")`: file «[no active file]» e frame interno).
