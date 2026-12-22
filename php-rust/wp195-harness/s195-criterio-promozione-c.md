@@ -3688,3 +3688,52 @@ su WordPress**.
   (collegamento: 9 test); (pe) restano 132 saltati per Fatal di compilazione.
 - **Prossimo (lotto 26)**: tipo delle costanti di classe in eredità e nei trait (serve il tipo nell'HIR di `ClassConstDecl` e
   un giudice di covarianza), composizione dei trait, hook astratti al collegamento.
+
+## Lotto 26 — regole minute, hook astratti al collegamento, tipo delle costanti di classe (pin G150 `0a40c1660ac27f2f`)
+
+- **Misura di partenza**: 58 candidati fra saltati e falliti, uscita intera oracle contro dev (53 senza alcun errore, 5 che
+  eseguivano il codice). Piano e mappa degli impatti: `s195-attrezzi/piano-lotto26.md`. Il lotto è E + B + A del piano.
+- **E — regole minute**:
+  - **`parent` risolto nei tipi dichiarati** (`lower/type_checks.rs`): «Duplicate type Foo is redundant» per `parent|parent`,
+    `Foo|parent`, e le regole di ridondanza con le intersezioni. Trait, classi anonime e closure tengono la parola chiave.
+  - **`#[\Override]` su hook e su proprietà statiche** (`lower/override_attr.rs`): l'hook ha un prototipo se la proprietà di
+    un antenato (non privata) ha quell'hook, concreto o astratto, o ha memoria; le statiche si giudicano come le altre
+    proprietà. Per farlo le statiche portano gli attributi nell'HIR e l'hook porta i suoi e la SUA riga.
+  - **Due interfacce nuove che portano lo stesso metodo, uno statico e uno no** (`lower/inherit_checks.rs`): «Cannot make
+    non static method c::B() static in class d», alla riga del metodo della prima.
+  - **Trait e classe/interfaccia/enum con lo stesso nome nello stesso file** (`lower/trait_checks.rs`, file nuovo):
+    «Cannot redeclare class A (previously declared in f:3)» con il tipo e il posto della prima dichiarazione.
+  - **Funzione dichiarata due volte nello stesso file** (`lower/stmt.rs`): era «unsupported construct», ora il Fatal di Zend.
+- **B — hook astratti lasciati non implementati** (`hooks_left` in `lower/inherit_checks.rs`): contati dopo i metodi
+  (`I::$prop::get`), per le proprietà dichiarate astratte dal genitore più vicino o da un'interfaccia nuova. Risponde la
+  proprietà che la classe si ritrova: con un hook suo o con la memoria (una `readonly` solo per `get`).
+- **A — tipo delle costanti di classe**: `hir::ClassConstDecl` porta `typed` e `ty`. Eredità (`link_consts`): genitore
+  tipizzato ⇒ figlio tipizzato e covariante («Type of B::C must be compatible with A::C of type int»), giudice nuovo
+  `lsp_wire::covariant`. Trait (`trait_const_clash`): un tipo sì e uno no, o due tipi diversi, sono definizioni che
+  differiscono; lo stesso controllo ora gira anche quando chi usa il trait è un trait.
+- **Radici curate dentro il lotto**: (1) Fatal falso di `#[\Override]` con genitore senza hook (matrice, prima dei
+  cancelli); (2) un pass→fail al primo giro dei cancelli veloci (`property_hooks/override_attribute_backed`): un genitore con
+  memoria soddisfa l'attributo anche se ha solo l'altro hook.
+- **Cancelli sul pin G150**: batteria rc 0; sonde G149 → G150 **0 morsi** (5.843 sonde, uguali all'oracle 199.226 → 199.449);
+  `fin85` contro s192 rc 0, 0 morsi; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo;
+  **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin). Matrici
+  sull'oracle: 106 forme, 99 identiche (le 7 diverse sono i residui qui sotto). Denti: `lot26_{minute_rules,abstract_hooks,
+  const_types}.rs` (99), 99 sonde `r178_lot26_*`.
+- **Corpus Zend** (`total: 5305`): 4.149 → **4.176** pass (724 fail, 405 skip): 27 da saltato. Zero pass→fail, nessun nome
+  nuovo fra i falliti.
+- **Residui dichiarati**: (qa) **tempo dell'errore**: la collisione di nome fra trait e classe e la costante in conflitto
+  fra due trait escono alla compilazione, Zend le dà all'esecuzione della dichiarazione (l'uscita che precede va persa); è
+  lo stesso difetto, già presente, della ridichiarazione di un trait; (qb) tipi con classi NON dichiarate: l'invarianza del
+  tipo di proprietà e la covarianza del tipo di costante tacciono (Zend prova a caricarle e poi rifiuta): 4 test
+  (`union_types/variance/invalid_004`, `intersection_types/…/invalid_invariance1`, `dnf_types/…/invalid_invariance1`,
+  `typed_class_constants_type_error10`); (qc) regola di `Traversable` (`inheritance/bug62609`, `enum/gh7792_5`): serve la
+  resa «in Unknown on line 0», che passa per quattro punti di stampa; (qd) due interfacce con lo stesso metodo e firme
+  incompatibili («Declaration of d::B(int $x) must be compatible with c::b()»); (qe) proprietà d'interfaccia con `readonly`
+  o visibilità asimmetrica nel figlio («Set access level … must be omitted (as in class I)»): si tace, va col lotto 28;
+  (qf) funzione che ridichiara un builtin o una funzione di un altro file, classe ridichiarata con riga diversa quando la
+  seconda è legata in anticipo; (qg) `default_on_virtual_with_inheritance` (serve sapere nell'HIR se gli hook toccano la
+  memoria); (qh) restano 105 saltati per Fatal di compilazione.
+- **Nota d'ambiente**: dopo il riavvio del 22/12 il MySQL locale (database `wptests`) era spento e la gamba WordPress
+  falliva al primo comando: avviato con `mysql.server start` (non registrato all'avvio).
+- **Prossimo (lotto 27)**: composizione dei trait (proprietà in conflitto, adattamenti non validi, collisione di alias),
+  matrice sull'oracle già fatta (59 forme); poi lotto 28, varianza fra hook.
