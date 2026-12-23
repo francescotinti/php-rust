@@ -2284,11 +2284,9 @@ impl<'a> super::FnCompiler<'a> {
                     }
                     // A closure's `self::class`/`parent::class` follow the
                     // run-time (rebindable) scope.
-                    ClassTarget::SelfScope => {
-                        self.emit(Op::ClassNameScope { parent: false });
-                    }
-                    ClassTarget::ParentScope => {
-                        self.emit(Op::ClassNameScope { parent: true });
+                    t @ (ClassTarget::SelfScope | ClassTarget::ParentScope) => {
+                        let arg = Expr { line: self.cur_line, kind: ExprKind::Bool(matches!(t, ClassTarget::ParentScope)) };
+                        self.call(b"__scope_class", None, &[arg], &[])?; // (hidden: the name, or the refusal worded as `::class` words it)
                     }
                 },
             }

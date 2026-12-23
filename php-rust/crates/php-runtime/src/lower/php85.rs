@@ -21,6 +21,8 @@ mod trait_checks;
 pub(in crate::lower) mod parse_msg;
 #[path = "halt.rs"]
 pub(in crate::lower) mod halt;
+#[path = "const_ty.rs"]
+mod const_ty;
 
 impl<'f> Lowerer<'f> {
     /// zend_do_traits_constant_binding: a constant a used trait brings must agree with the one the class (or an

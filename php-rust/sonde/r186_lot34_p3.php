@@ -1,0 +1,2 @@
+<?php
+class K { function f() { return (function() { return [self::class, static::class]; })(); } } var_dump((new K)->f()); $f = function() { return self::class; }; try { $f(); } catch (Error $e) { echo $e->getMessage(), "\n"; } $g = static function() { return static::class; }; try { $g(); } catch (Error $e) { echo $e->getMessage(), "\n"; } $h = function() { return self::X; }; try { $h(); } catch (Error $e) { echo $e->getMessage(), "\n"; } $i = function() { return new parent; }; try { $i(); } catch (Error $e) { echo $e->getMessage(), "\n"; }

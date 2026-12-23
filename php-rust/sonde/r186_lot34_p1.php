@@ -1,0 +1,2 @@
+<?php
+trait T { function f() { var_dump(parent::class); } function g() { return parent::g(); } function h() { return new parent; } function i() { return parent::X; } function j() { return parent::$s; } function k() { return $this instanceof parent; } function l() { return [parent::class]; } } class C { use T; } $c = new C; foreach (["f","g","h","i","j","k","l"] as $m) { try { var_dump($c->$m()); } catch (Error $e) { echo $m, ": ", $e->getMessage(), "\n"; } }

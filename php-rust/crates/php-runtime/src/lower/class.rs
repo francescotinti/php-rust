@@ -1239,7 +1239,7 @@ impl<'f> Lowerer<'f> {
         for item in konst.items.iter() {
             out.push(crate::hir::ClassConstDecl {
                 name: item.name.value.into(),
-                value: Self::float_default(konst.hint.as_ref(), self.lower_expr(item.value)?),
+                value: { let v = self.lower_expr(item.value)?; self.const_typed(konst.hint.as_ref(), item.name.value, Self::float_default(konst.hint.as_ref(), v)) },
                 visibility,
                 is_final,
                 attributes: attributes.clone(), typed: konst.hint.is_some(), ty: self.prop_ty(konst.hint.as_ref()),

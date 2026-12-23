@@ -57,6 +57,8 @@ mod settype;
 mod trait_names;
 #[path = "rel_callable.rs"]
 mod rel_callable;
+#[path = "const_ty.rs"]
+mod const_ty;
 
 /// The object handle Zend's internal iterator occupies while the engine walks a Traversable (`foreach`, argument
 /// and array unpacking, `iterator_to_array`, `yield from`): taken from the handle space, given back when dropped
@@ -413,5 +415,14 @@ impl<'m> Vm<'m> {
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// S-195 lot 34: `self::class` / `parent::class` resolved at run time (a trait method, a closure) word their refusal
+/// as the compiler does — "Cannot use", and "in the global scope" where no class scope is active.
+pub(super) fn class_name_err(e: PhpError) -> PhpError {
+    match e {
+        PhpError::Error(m) => PhpError::Error(m.replacen("Cannot access", "Cannot use", 1).replace("when no class scope is active", "in the global scope")),
+        e => e,
     }
 }

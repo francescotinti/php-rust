@@ -176,7 +176,7 @@ impl<'m> Vm<'m> {
             let block = match class.as_str() {
                 "ParseError" => format!("\nParse error: {message} in {file} on line {line}\n"),
                 "CompileError" => format!("\nFatal error: {message} in {file} on line {line}\n"),
-                _ => format!("\nFatal error: {head}\n  thrown in {file} on line {line}\n"),
+                _ => format!("\nFatal error: {head}\n  thrown in {} on line {line}\n", if file.is_empty() { "Unknown" } else { &file }), // (an exception whose file was emptied)
             };
             if to_stderr {
                 // Zend's stderr display drops the leading blank line of the
