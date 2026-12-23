@@ -6205,7 +6205,9 @@ impl<'m> Vm<'m> {
         // unit-load chain so later includes key their cache on it.
         self.unit_chain_fp = fp_mix(self.unit_chain_fp, b"eval", src);
         let mut eval_pure = true;
-        let program = match self.lower_unit(b"eval()'d code", src, &mut eval_pure)? {
+        // (S-195 lot 35) the unit carries Zend's composite name: `__FILE__`, getFile() and «previously declared in» read it.
+        let efile = { let top = self.frames.len() - 1; [&self.frames[top].module.file[..], format!("({}) : eval()'d code", self.cur_line(top)).as_bytes()].concat() };
+        let program = match self.lower_unit(&efile, src, &mut eval_pure)? {
             Ok(p) => p,
             Err(crate::LowerError::Fatal { message, line }) => return Err(self.eval_lower_fatal(message, line)), Err(_) => return Ok(Zval::Bool(false)),
         };
