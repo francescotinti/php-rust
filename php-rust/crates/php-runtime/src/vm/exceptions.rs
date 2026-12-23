@@ -89,7 +89,7 @@ impl<'m> Vm<'m> {
             Some(Zval::Object(o)) => {
                 let b = o.borrow();
                 let class = String::from_utf8_lossy(b.class_name.as_bytes()).into_owned();
-                let message = match b.props.get(b"message") {
+                let message = match b.props.get(b"message").map(Zval::deref_clone) {
                     Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
                     _ => String::new(),
                 };
