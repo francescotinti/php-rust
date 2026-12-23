@@ -4054,3 +4054,47 @@ su WordPress**.
   limite («Cannot increment property … past its maximal value», una dozzina di gestori caldi: cura a sé con sonda di
   costo), `__get` contro proprietà tipizzata rimossa, ritorni per riferimento e negli hook non controllati, default di
   proprietà da costante non controllato (`typed_properties_058`), «Attempt to modify property» su `=&`.
+
+## Lotto 35 — quasi passati: riga delle chiamate, nomi dei generatori, file di `eval`, fiber, messaggio per riferimento (pin G159 `548dc281fa815460`)
+
+Primo lotto della mappa dei «quasi passati» (225 falliti a 1–2 righe dall'oracle sul pin G158, `s195-attrezzi/scratch/near158.txt`).
+
+- **Che cosa entra** (cinque radici scollegate):
+  1. **Riga di una chiamata** (`compile/call_line.rs`, `Lowerer::call_line`): Zend riporta una chiamata — il frame di una
+     traccia, la riga di ciò che il chiamato solleva per suo conto — alla riga di ciò che la nomina: il nome della
+     funzione, il nome del metodo di `->m()` / `::m()`, la classe di `new C`, la parentesi aperta di un chiamabile
+     dinamico. phpr usava la riga dell'ultimo argomento compilato. L'abbassamento mette quella riga sull'espressione;
+     il compilatore la dà agli op emessi DOPO l'ultimo operando. Gli operandi tengono la loro riga.
+     **Limiti dichiarati**: (a) una chiamata con argomenti nominati o con spread tiene la riga dell'ultimo operando,
+     come prima: ciò che Zend solleva MENTRE invia gli argomenti («Unknown named parameter», «Argument #N not passed»,
+     «Only arrays and Traversables can be unpacked») sta su quella riga e qui l'op di chiamata fa anche il legame
+     (la sonda `r13o_u04` l'ha mostrato: un morso al primo giro, curato così); la traccia normale di quelle
+     chiamate su più righe resta alla riga vecchia; (b) le funzioni che Zend compila in un opcode proprio
+     (`strlen`, `count`, `is_*`, …: elenco in `call_line.rs`) restano fuori anche quando il numero di argomenti
+     non combacia (`strlen(1,2,3)` su più righe: riga sbagliata come prima).
+  2. **Nome nei dump dei generatori**: `["function"]` è `Classe::metodo` (classe dichiarante; `Classe::{closure:…}`
+     per una closure con scope); `ReflectionGenerator` continua a ricevere il nome nudo.
+  3. **Messaggio di un'eccezione non catturata tenuto per riferimento** (`$this->message =& $m`): la stampa lo segue.
+  4. **`fiber.stack_size`**: direttiva registrata; `ini_set` di un valore negativo avvisa «fiber.stack_size must be a
+     positive number» e rifiuta; un valore esplicito sotto 32768 (anche vuoto) fa lanciare a `Fiber::start()`
+     «Fiber stack size is too small, it needs to be at least 32768 bytes». I fiber di phpr non hanno uno stack C: il
+     rifiuto è riprodotto per il messaggio, col minimo che l'oracle stampa su questa macchina.
+  5. **Nome del file dentro `eval()`**: l'unità porta il nome composto «file(N) : eval()'d code»: `__FILE__`,
+     `getFile()`, `ReflectionFunction::getFileName()`, «previously declared in», «output started at», eval annidati.
+- **Uscite dal lotto rispetto al piano**: «modify»/«assign» (non è testo: `$r =& $n->a` e `f($n->a)` per riferimento
+  su uno scalare non lanciano; tocca il percorso dei riferimenti ⇒ lotto 36); code «expecting» (sei posti distinti
+  della lista chiusa di `parse_msg`, uno per test); `Closure->` nelle tracce (`closure_038/039`: closure legata
+  con scope nullo); `exception_delayed_message` (il messaggio è un oggetto con `__toString`).
+- **Cancelli sul pin G159**: batteria rc 0; sonde G158 → G159 **0 morsi** (righe uguali all'oracle 209.120 → 209.202;
+  lo script è tornato a fermarsi al primo morso); `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484, Assertions:
+  11991, Errors: 3, Failures: 10», nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin; 3.866 G di istruzioni sul pin, 3.868 G su G158). Denti: `lot35_roots.rs` (10) +
+  dente LOC; sonde `r187_lot35_*`.
+- **Corpus Zend** (`total: 5305`): 4.410 → **4.428** pass (625 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+  Diciotto usciti: `line_numbers/gh8810_1/2/4/6/7`, `closures/closure_064`, `exceptions/bug31102`,
+  `generators/debugInfo_001`, `return_types/generators005`, `union_types/generator_return_containing_extra_types`,
+  `exception_with_by_ref_message`, `fibers/gh10249`, `gh20483`, `negative_stack_size`,
+  `backtrace/fatal_error_backtraces_001/002`, `output_started_at_eval`, `constants/dir-constant-eval`.
+- **Residui dichiarati**: (za) riga delle chiamate con nominati/spread e delle funzioni-opcode (sopra); (zb) `__DIR__`
+  dentro `eval` sotto `-r` dà «.» (Zend: la cartella corrente), vecchio; (zc) `ReflectionGenerator::getFunction()`
+  su un metodo o una closure lancia «Function … does not exist», vecchio; (zd) la cura NAN resta da ripresentare
+  (lotto 34, «ya»).

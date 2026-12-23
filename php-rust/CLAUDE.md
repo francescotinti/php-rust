@@ -118,6 +118,11 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   `posix_kill`, stdin scritto in una volta), rosso prima e verde dopo il fix.
 - Morso del cancello sonde su una cura che MIGLIORA (la riga nuova scopre un difetto vecchio sulla riga dopo): il
   cancello non si tocca; si cura quella radice nello stesso pin e si ripassa il cancello dal pin precedente al nuovo.
+- Test o cancello ESISTENTE rosso per una cura (batteria, differenziale, liste congelate, script `gates*.sh`): non si
+  emenda né si allenta dentro il lotto, nemmeno per morsi dichiarati. Fermarsi, portare la prova all'utente; la cura
+  esce dal lotto finché non decide (S-195 lotti 33–34: avviso NAN ritirato, 52 morsi dichiarati).
+- Zend piega le espressioni costanti LETTERALI alla compilazione: i loro avvisi escono prima di ogni gestore. Una prova
+  o un test che deve vedere un avviso di run-time usa operandi in variabile (`$n = NAN; $z . $n`), mai letterali.
 - Corpus, nome NUOVO fra i falliti: prima di chiamarlo pass→fail guardare se era SKIP (non compilava, o attendeva un
   Fatal di compilazione non modellato) rilanciando il test sul pin precedente. Skip→fail si dichiara nel criterio
   (la CI lo conta fra gli «extra» della lista congelata), non blocca.
@@ -247,6 +252,8 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   nel messaggio). Costo fisso ~2 h a lotto ⇒ lotti grandi, ordinati per classe di rischio (testo → errore nuovo → forma compilata).
 - Prima di un lotto: per ogni test coperto, `diff` dell'uscita INTERA oracle↔pin (sezione `--FILE--` in un file, solo stdout,
   `diff -a`): il runner registra solo la prima divergenza e una seconda radice nascosta toglie il test dalla resa.
+- Nomi dei falliti da `corpus-*.out`: righe `--- …/Zend/tests/<nome>.phpt ---` (regex `^--- .*Zend/tests/(\S+?\.phpt) ---$`,
+  come `cmpf.py`); un filtro sulle righe che finiscono in `.phpt` dà insieme vuoto senza errore.
 - Sotto-agenti di classificazione (sola lettura, esiti in `s195-attrezzi/classi/`): blocchi da ~40 test ordinati per percorso,
   obbligo di citare 1–3 righe del punto di sorgente o scrivere «site not found». La citazione si verifica a macchina (cercarla
   nel file); le righe indicate sono spostate di +1.
