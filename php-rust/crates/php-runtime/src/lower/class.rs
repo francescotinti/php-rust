@@ -124,7 +124,7 @@ impl<'f> Lowerer<'f> {
         // `__TRAIT__` in any method body resolves to this trait name (step 49).
         // `__CLASS__` inside a trait method is the *using* class in PHP, which is
         // unknown here (members are lowered once, then copied per consumer); it
-        // resolves to "" — a documented divergence (D-49).
+        // lowers to the run-time `self::class` (`lower_magic_constant`).
         let saved_trait = self.cur_trait.replace(t.name.value.into());
         for member in t.members.iter() {
             match member {
@@ -1805,7 +1805,7 @@ impl<'f> Lowerer<'f> {
             MagicConstant::Line(_) => ExprKind::Int(line as i64),
             MagicConstant::File(_) => s(&self.prog_name),
             MagicConstant::Directory(_) => s(&dirname(&self.prog_name)),
-            MagicConstant::Class(_) => s(cls),
+            MagicConstant::Class(_) => if self.cur_trait.is_some() && self.cur_class.is_none() { ExprKind::ClassConst { class: crate::hir::ClassRef::SelfClass, name: b"class"[..].into() } } else { s(cls) }, // S-195 lot 36: in a trait it is the using class, known at run time
             MagicConstant::Function(_) => s(func),
             // PHP: `Class::method` inside a method, the bare function name inside
             // a free function, and `""` at the top level.
