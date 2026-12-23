@@ -805,7 +805,21 @@ pub(super) fn prop_indirect_guard(
     rw: bool,
     unset: bool,
 ) -> Result<(), PhpError> {
-    let Some(pi) = prop_info(classes, obj_class, name) else { return Ok(()) };
+    let Some(pi) = prop_info(classes, obj_class, name) else {
+        // An enum case's name and value are readonly properties the engine declares (S-195 lot 36).
+        let c = classes[obj_class];
+        if !c.enum_cases.is_empty() && state == PropSlotState::Value && matches!(name, b"name" | b"value") {
+            return Err(PhpError::Error(format!(
+                "Cannot indirectly modify readonly property {}::${}",
+                String::from_utf8_lossy(&c.name),
+                String::from_utf8_lossy(name)
+            )));
+        }
+        if !c.enum_cases.is_empty() && state == PropSlotState::Uninit && !unset {
+            return Err(PhpError::Error(format!("Cannot create dynamic property {}::${}", String::from_utf8_lossy(&c.name), String::from_utf8_lossy(name))));
+        }
+        return Ok(());
+    };
     if !matches!(resolve_prop_access(classes, obj_class, name, cur), PropAccess::Slot { .. }) {
         return Ok(());
     }

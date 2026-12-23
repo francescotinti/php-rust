@@ -13101,6 +13101,9 @@ impl<'m> Vm<'m> {
         };
         let Some(o) = target.and_then(deref_object) else { return Ok(()) };
         let cid = o.borrow().class_id as usize;
+        if let Some(d) = oop::prop_readonly_decl(&self.classes, cid, &name) { // S-195 lot 36: refused before the type is judged
+            return Err(PhpError::Error(format!("Cannot indirectly modify readonly property {}::${}", String::from_utf8_lossy(&self.classes[d].name), String::from_utf8_lossy(&name))));
+        }
         if let Some((decl, hint)) = oop::prop_ref_decl(&self.classes, cid, &name) {
             let cur = cell.borrow().clone();
             let coerced = self.bind_ref_coerce(cid, &name, cur, cell, &o)?; // (vm/gen_ref)
@@ -14939,7 +14942,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args),
+    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args), b"__fiber_cb" => vm.ho_fiber_cb(args),
@@ -17907,7 +17910,20 @@ fn field_walk(
             // `&$o->prop` / `&$o->$n` (Session A / step 51): promote the property to
             // a shared cell. A non-object yields a detached cell (PHP warns).
             let Zval::Object(o) = target else {
-                return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
+                // S-195 lot 36: a reference fetch of a property on a non-object is Zend's Error.
+                let owned;
+                let name: &[u8] = match &steps[i] {
+                    FieldStep::Prop(n) => n,
+                    _ => {
+                        owned = prop_dyn_name(keys, &mut Diags::new());
+                        &owned
+                    }
+                };
+                return Err(PhpError::Error(match target {
+                    Zval::Closure(_) => format!("Cannot create dynamic property Closure::${}", String::from_utf8_lossy(name)),
+                    Zval::Generator(_) => format!("Cannot create dynamic property Generator::${}", String::from_utf8_lossy(name)),
+                    _ => format!("Attempt to modify property \"{}\" on {}", String::from_utf8_lossy(name), target.value_name_for_error()),
+                }));
             };
             Ok(CellWalk::IntoObj(Rc::clone(o), i))
         }

@@ -372,7 +372,7 @@ fn field_write_walk(
                 // "increment/decrement" verb is a residual divergence.
                 Err(if matches!(other, Zval::Closure(_) | Zval::Generator(_)) { PhpError::Error(format!("Cannot create dynamic property {}::${}", if matches!(other, Zval::Closure(_)) { "Closure" } else { "Generator" }, String::from_utf8_lossy(name))) } else { PhpError::Error(format!(
                     "Attempt to {} property \"{}\" on {}",
-                    if rest.is_empty() { "assign" } else { "modify" },
+                    if rest.is_empty() && !rebind { "assign" } else { "modify" },
                     String::from_utf8_lossy(name),
                     other.value_name_for_error()
                 )) })
@@ -634,11 +634,12 @@ fn field_write_prop_step(
         let cls = String::from_utf8_lossy(obj.class_name.as_bytes()).into_owned();
         let prop = String::from_utf8_lossy(name).into_owned();
         return Err(PhpError::Error(if obj.props.contains(key) {
-            format!("Cannot modify readonly property {cls}::${prop}")
+            format!("Cannot {}modify readonly property {cls}::${prop}", if rebind || !rest.is_empty() { "indirectly " } else { "" })
         } else {
             format!("Cannot create dynamic property {cls}::${prop}")
         }));
     }
+    if let (true, true, Some(d)) = (rebind, rest.is_empty(), super::oop::prop_readonly_decl(fs.classes, cid, name)) { return Err(PhpError::Error(format!("Cannot indirectly modify readonly property {}::${}", String::from_utf8_lossy(&fs.classes[d].name), String::from_utf8_lossy(name)))); } // S-195 lot 36: `$o->p = &$x` on a readonly property is refused whatever its state and scope
     if rest.is_empty() {
         if let Some(old) = obj.props.replace(key, value) {
             dropped.push(old);

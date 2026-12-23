@@ -28,7 +28,7 @@ impl<'m> Vm<'m> {
             return Ok(true);
         }
         let cc = self.classes[cid];
-        if !cc.is_readonly && !REFUSING.iter().any(|n| cc.name.eq_ignore_ascii_case(n)) {
+        if !cc.is_readonly && cc.enum_cases.is_empty() && !REFUSING.iter().any(|n| cc.name.eq_ignore_ascii_case(n)) {
             return Ok(false);
         }
         Err(PhpError::Error(format!(

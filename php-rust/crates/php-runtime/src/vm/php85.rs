@@ -107,6 +107,14 @@ impl<'m> Vm<'m> {
         v
     }
 
+    /// The hidden `__arg_call` (compile/call_ref_arg): the result of a call sent to a by-reference parameter is a
+    /// reference, which is what the parameter binds, or a value, which is noticed and sent as a copy (SEND_VAR_NO_REF).
+    pub(in crate::vm) fn ho_arg_call(&mut self, mut args: Vec<Zval>) -> Zval {
+        let v = args.pop().unwrap_or(Zval::Null);
+        if !matches!(v, Zval::Ref(_)) { self.diags.push(Diag::Notice("Only variables should be passed by reference".to_string())); }
+        v
+    }
+
     /// A discarded value dies. A generator never started that nobody else holds is the result of a call nobody
     /// reads: Zend does not create the Generator at all (ZEND_GENERATOR_CREATE without a return value), so its
     /// handle is not held past its frame (`gen_note_dying`).
