@@ -53,6 +53,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             } else {
                 p.name.clone()
             };
+            let was_backed = flat_defaults.iter().any(|(k, _, _, _, _)| k.as_ref() == p.name.as_ref()); // S-195 lot 36: storage inherited from a plain ancestor stays
             if p.get_hook.is_some() || p.set_hook.is_some() {
                 let inherited_backed = backed_seen.contains(p.name.as_ref());
                 let entry = prop_hooks.entry(p.name.clone()).or_insert(PropHooks {
@@ -85,7 +86,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             }
             // A virtual hooked property has no backing storage: keep it out of the
             // instance layout (not allocated, not dumped). Backed ones stay.
-            let virtual_prop = (p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed;
+            let virtual_prop = (p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed && !was_backed;
             if !virtual_prop {
                 match flat_defaults.iter_mut().find(|(k, _, _, _, _)| k.as_ref() == skey.as_ref()) {
                     Some(e) => {
