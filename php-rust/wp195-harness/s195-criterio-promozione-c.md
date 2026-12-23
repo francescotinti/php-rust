@@ -4017,3 +4017,40 @@ su WordPress**.
   `number_format(NAN)`; (xf) radici di tipo rimaste, lotto 34: costanti di classe tipizzate, `++`/`--` al limite
   («Cannot increment property … past its maximal value»), `__get` contro proprietà tipizzata rimossa, ritorni non
   controllati negli hook e per riferimento.
+
+## Lotto 34 — costanti di classe tipizzate, tre testi, e ritiro dell'avviso NAN (pin G158 `2c0e371ce610a368`)
+
+- **Ritiro deciso dall'utente (23/12)**: l'avviso «unexpected NAN value was coerced to string» su ogni conversione a
+  stringa e l'emenda al dente differenziale di `php-types` (lotto 33, commit `c7944e66`) erano entrati senza chiedere,
+  emendando un cancello dentro il lotto. Sono **ritirati** qui (`convert.rs` e `tests/differential.rs` tornano come in
+  `c190e499`; tolti i 3 denti e le 3 sonde `r185_lot33_nan*`) e vanno **ripresentati come cura a sé**, con la decisione
+  dell'utente sull'emenda del differenziale. Da portare in quella cura: (1) l'oracle avvisa a run-time su `$z . $n`,
+  `.=`, `echo`, interpolazione, `implode`; (2) il differenziale usa letterali che Zend piega alla compilazione
+  (l'avviso esce prima del gestore) ⇒ il suo lato oracle è cieco su quei casi; (3) rendendo variabile ogni NAN del
+  differenziale escono anche differenze nell'ordine degli avvisi di `-1.5 & NAN` / `-1.5 | NAN`, **non indagate**.
+- **Effetto del ritiro sui cancelli (dichiarato)**: sonde G157 → G158 **52 morsi**, tutti nelle 6 sonde con NAN
+  (`r27c_p1`, `r27c_p1s`: 24 + 24; `r26b_a01…a04`: 4), cioè le righe che l'avviso rendeva giuste; contro G156 restano
+  i soli **2 morsi di allineamento** di `r27c_p1`/`p1s` che il lotto 33 aveva scoperto (righe `float|false` diventate
+  giuste accanto all'avviso mancante). Uscite in `s195-attrezzi/scratch/gate-G15{6,7}-G158.out`. Si chiudono con la cura NAN.
+- **Che cosa entra**:
+  1. **Costanti di classe tipizzate** (`lower/const_ty.rs`, `vm/const_ty.rs`, `zend_verify_class_constant_type`): un
+     valore non letterale (costante globale, altra costante, espressione) è giudicato alla prima lettura, come in modo
+     stretto (nessuna conversione, salvo l'intero di un tipo float): «Cannot assign X to class constant C::N of type T»,
+     ripetuto a ogni lettura; `static` e `self` contro la classe dichiarante. Passa per la funzione nascosta
+     `__const_ty`, col tipo nel testo che Zend mostra.
+  2. **«thrown in Unknown»** quando l'eccezione non catturata ha il file vuoto.
+  3. **`self::class` / `parent::class` risolti a run-time** (metodo di trait, closure): «Cannot use "parent" when
+     current class scope has no parent», «Cannot use "self" in the global scope» (funzione nascosta `__scope_class`;
+     `new parent`, `parent::X`, `instanceof parent` tengono «Cannot access», come Zend).
+- **Cancelli sul pin G158**: batteria rc 0; sonde come sopra; `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484,
+  Assertions: 11991, Errors: 3, Failures: 10», nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin; 3.868 G di istruzioni sul pin). Denti:
+  `lot34_roots.rs` (5) + dente LOC; sonde `r186_lot34_*`.
+- **Corpus Zend** (`total: 5305`): 4.401 → **4.410** pass (643 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+- **Residui dichiarati**: (ya) cura NAN da ripresentare (sopra); (yb) costanti tipizzate di **interfacce e trait** non
+  giudicate (la classe non è nota all'abbassamento); (yc) il frame del thunk di una costante compare nelle tracce
+  (`A::K()`, vecchio: anche per «Undefined constant»), Zend non ne ha; (yd) `parent::$prop::get()` negli hook dice
+  ancora «Cannot access»; (ye) `('\\bar')()` letterale in un namespace tiene la barra nel messaggio, e
+  `call_user_func('\\bar')` dà Error invece del TypeError del callback; (yf) radici di tipo non fatte: `++`/`--` al
+  limite («Cannot increment property … past its maximal value», una dozzina di gestori caldi: cura a sé con sonda di
+  costo), `__get` contro proprietà tipizzata rimossa, ritorni per riferimento e negli hook non controllati, default di
+  proprietà da costante non controllato (`typed_properties_058`), «Attempt to modify property» su `=&`.
