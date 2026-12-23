@@ -4098,3 +4098,56 @@ Primo lotto della mappa dei «quasi passati» (225 falliti a 1–2 righe dall'or
   dentro `eval` sotto `-r` dà «.» (Zend: la cartella corrente), vecchio; (zc) `ReflectionGenerator::getFunction()`
   su un metodo o una closure lancia «Function … does not exist», vecchio; (zd) la cura NAN resta da ripresentare
   (lotto 34, «ya»).
+
+## Lotto 36 — quasi passati: argomenti per riferimento, riferimenti a readonly/enum/non-oggetti, hook su proprietà semplice, `__CLASS__` nei trait (pin G160 `441e76f3a9f08617`)
+
+Secondo lotto della mappa dei «quasi passati»; lavorato in autonomia (via dell'utente del 23/12 sera), col piano di
+cause ed effetti fatto prima degli edit: sei radici scollegate, ordinate per resa attesa.
+
+- **Che cosa entra**:
+  1. **Risultato di una chiamata o espressione passati a un parametro per riferimento** (`compile/call_ref_arg.rs`,
+     host nascosta `__arg_call`), per le chiamate DIRETTE a funzioni utente: `f(g())`, `f($o->m())`, `f(new C)`
+     valutano l'argomento, danno il Notice «Only variables should be passed by reference» e passano una copia (se il
+     chiamato ha restituito un riferimento, `function &g`, il parametro vi si lega senza avviso); `f($a = &$b)`
+     manda il bersaglio; ogni altra espressione non-variabile è valutata (effetti e avvisi compresi) e poi lancia
+     Error «f(): Argument #N ($x) could not be passed by reference» — prima era un rifiuto di compilazione.
+  2. **Casi di enum come proprietà readonly**: `name`/`value` rifiutano il riferimento, la scrittura annidata e il
+     `foreach` per riferimento coi testi di Zend («Cannot indirectly modify readonly property E::$name», «Cannot
+     acquire reference to readonly property»); un enum rifiuta le proprietà dinamiche.
+  3. **`$o->p = &$x` su proprietà readonly**: sempre «Cannot indirectly modify readonly property», prima del
+     giudizio sul tipo e qualunque sia scope o stato.
+  4. **Hook su una proprietà semplice ereditata**: la proprietà con hook che ridichiara una proprietà con
+     magazzino (non privata) del genitore resta con magazzino, default NULL se senza tipo.
+  5. **Riferimento a una proprietà di un non-oggetto** (`$r = &$n->p`, `$n->p = &$x`): Error «Attempt to modify
+     property "p" on <tipo>» (su Closure/Generator «Cannot create dynamic property»); la scrittura annidata dice
+     «modify».
+  6. **`__CLASS__` dentro un metodo di trait** = classe usante (si abbassa a `self::class`); chiude la divergenza
+     3.36. Radice aggiunta in corsa: la matrice della radice 1 l'ha mostrata su cinque test.
+- **Uscito dal piano**: fiber `gh9735-001…009` (solo analisi, come pattuito): serve la distruzione di un fiber
+  sospeso che tiene un ciclo verso sé stesso, cioè lavoro sulla vita degli oggetti, non una radice da lotto.
+- **Matrici** (oracle ↔ dev ↔ G159) per ogni radice, con forme negative; tutte uguali all'oracle salvo i residui sotto.
+- **Cancelli sul pin G160**: batteria rc 0 (6.317 test); sonde G159 → G160 **0 morsi** (righe uguali all'oracle
+  209.251 → 209.456 su 6.564 sonde); `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484, Assertions: 11991,
+  Errors: 3, Failures: 10», nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin; 3.862 G di istruzioni sul pin, 3.866 G su G159). Denti: `lot36_roots.rs` (8) + dente LOC
+  (al primo giro `vm/arrays.rs` superava il tetto di 3 righe: compattato a saldo, cancelli veloci rifatti
+  sull'albero finale); sonde `r188_lot36_*`.
+- **Corpus Zend** (`total: 5305`): 4.428 → **4.453** pass (600 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+  Venticinque usciti: `bug39944`, `bug44660`, `bug72038`, `bug75241`, `bug78182`, `by_ref_optimization`,
+  `named_params/basic`, `nullsafe_operator/027`, `gh19053`, `enum/no-pass-properties-by-ref`,
+  `enum/no-return-properties-by-ref`, `enum/no-write-properties-through-foreach-reference`,
+  `enum/no-write-properties-through-references`, `readonly_props/gh7942`, `readonly_props/readonly_modification`,
+  `property_hooks/default_value_inheritance`, `no_default_value_untyped_002`, `override_plain_set`,
+  `parent_get_plain_untyped_uninitialized`, `constants/bug65291`, `traits/bug55214`, `bug65419`, `bug76773`,
+  `bug76773-deprecated`, `gh14009_005`.
+- **Nota sul disco** (nota del side-agent del 23/12): disco interno a ~4,0 GB all'avvio dei cancelli pesanti, swap
+  1,1 GB; pin e target stanno nella sparsebundle sul volume esterno, i cancelli sono passati senza liberare nulla.
+- **Residui dichiarati**: (a) chiamate DINAMICHE con parametro per riferimento (closure, callable, pipe, nullsafe,
+  bracci di `match`: `closures/closure_019`, `match/027`, `match/028`, `pipe_operator/call_by_ref`,
+  `nullsafe_operator/016`) — `bind_params` non sa la forma dell'argomento; idea: tabella di compilazione delle forme
+  per indirizzo di chiamata, letta solo quando un parametro per riferimento riceve un non-riferimento; (b) BUILTIN
+  per riferimento con risultato di chiamata in cima allo script (`end(explode())`) non compilano ancora; (c) metodo
+  statico che restituisce per riferimento: avviso e copia; (d) `f(g()[0])` e «Cannot use temporary expression in
+  write context»; (e) ordine con argomenti nominati (`named_params/cannot_pass_by_ref`); (f) builtin per riferimento
+  su null dice «assign»; (g) metodo statico chiamato direttamente sul trait: «Class "T" not found» (Zend depreca e
+  risponde); (h) testo di Reflection di un default `__CLASS__ . 'x'`; (i) `property_hooks/gh20270` (argomenti
+  nominati a un hook implicito); (l) metodo su oggetto diverso da `$this` passato per riferimento per via dinamica.
