@@ -600,7 +600,7 @@ impl<'f> Lowerer<'f> {
                 })
             }
         };
-        Ok(Expr { line, kind })
+        Ok(Expr { line: self.call_line(e, line), kind })
     }
 
     /// Lower a double-quoted / heredoc interpolated string (step 25) to a chain

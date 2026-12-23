@@ -35,7 +35,7 @@ use crate::hir::{
     Visibility,
 };
 
-mod arg_hazard; mod named_builtin;
+mod arg_hazard; mod named_builtin; mod call_line;
 pub(crate) mod reg_slice;
 mod class;
 mod func;
@@ -612,7 +612,7 @@ struct FnCompiler<'a> {
     lines: Vec<Line>,
     /// The line of the statement/expression currently being compiled; stamped
     /// onto every op `emit` appends. Updated at the top of `stmt`/`expr`.
-    cur_line: Line,
+    cur_line: Line, /** (compile/call_line) where the last expression compiled ended. */ expr_end: usize,
     consts: Vec<Const>,
     loops: Vec<LoopCtx>,
     ctx: &'a ProgramCtx<'a>,
@@ -726,7 +726,7 @@ impl<'a> FnCompiler<'a> {
             nullsafe_chain: None,
             ops: Vec::new(),
             lines: Vec::new(),
-            cur_line: 0,
+            cur_line: 0, expr_end: 0,
             consts: Vec::new(),
             loops: Vec::new(),
             ctx,

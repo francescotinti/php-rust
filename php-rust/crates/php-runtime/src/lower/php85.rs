@@ -25,6 +25,20 @@ pub(in crate::lower) mod halt;
 mod const_ty;
 
 impl<'f> Lowerer<'f> {
+    /// (S-195 lot 35) The line Zend reports a call at: the method name of `->m()` / `::m()`, the class of `new C`, the
+    /// opening parenthesis of a dynamic callee; a named function call starts at its name already (compile/call_line).
+    pub(super) fn call_line(&self, e: &Expression, line: Line) -> Line {
+        use mago_syntax::ast::Call;
+        match e {
+            Expression::Call(Call::Method(c)) => self.line_of(c.method.span()),
+            Expression::Call(Call::NullSafeMethod(c)) => self.line_of(c.method.span()),
+            Expression::Call(Call::StaticMethod(c)) => self.line_of(c.method.span()),
+            Expression::Call(Call::Function(f)) if !matches!(f.function, Expression::Identifier(_)) => self.line_of(f.argument_list.span()),
+            Expression::Instantiation(i) => self.line_of(i.class.span()),
+            _ => line,
+        }
+    }
+
     /// zend_do_traits_constant_binding: a constant a used trait brings must agree with the one the class (or an
     /// earlier trait) already has — same visibility, same finality, same value. Values are compared only when both
     /// are literals: what Zend evaluates first is taken as agreeing.

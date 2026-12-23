@@ -2,7 +2,7 @@
 use super::*;
 
 impl<'a> super::FnCompiler<'a> {
-    pub(super) fn expr(&mut self, e: &Expr) -> R<()> {
+    pub(super) fn expr_body(&mut self, e: &Expr) -> R<()> {
         self.cur_line = e.line;
         match &e.kind {
             ExprKind::Null => {
