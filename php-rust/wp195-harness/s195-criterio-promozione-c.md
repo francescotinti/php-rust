@@ -3980,3 +3980,40 @@ su WordPress**.
   canale per gli avvisi di compilazione e `zend.multibyte` al lowering; (wf) avviso «float non rappresentabile» su
   `unset`/`isset`/`array_key_exists`, «Implicit conversion from float» sugli offset in `isset`/`empty`; (wg) `bug71221`
   (`register_shutdown_function("get_defined_vars")`: file «[no active file]» e frame interno).
+
+## Lotto 33 — tipi dichiarati che non venivano controllati (pin G157 `b5a0640a242de7fd`)
+
+- **Difetto**: `lower_hint` abbassava a «nessun tipo» i tipi letterali `false`/`true`, il `null` da solo e le
+  intersezioni `A&B`; e **ogni unione che ne nominava uno perdeva l'intero controllo** (anche il comunissimo
+  `string|false`, `array|false`). Codice che PHP rifiuta con TypeError girava in silenzio, su parametri, ritorni,
+  proprietà (anche statiche e promosse) e riferimenti tipizzati.
+- **Che cosa entra**:
+  1. **Tipi letterali** (`HintKind::Lit`): `false`, `true`, `null` accettano solo quel valore, senza conversione, in
+     modo debole e stretto; dentro un'unione gli altri membri scalari convertono come prima (`int|false` dato `"5"` → 5).
+  2. **Intersezioni** (`HintKind::Inter`): il valore deve essere istanza di ogni membro; forme `(X&Y)|null`,
+     `(X&Y)|int`, `(A&B)|D`, `(X&Y)|(X&Z)`; nome del tipo nei messaggi come Zend (`X&Y`, `(X&Y)|null`).
+     Abbassamento in `lower/php85.rs` (`lower_hint_more`), giudice in `coerce_or_check_hint`.
+  3. **Avviso «unexpected NAN value was coerced to string» su ogni conversione a stringa** (concatenazione, `.=`,
+     `echo`, interpolazione, `implode`…), non solo sul cast: radice vecchia scoperta dal cancello sonde (2 morsi di
+     allineamento su `r27c_p1`: le righe `float|false` diventate giuste scoprivano l'avviso mancante), curata nello
+     stesso pin in `convert::to_zstr`. Il dente differenziale di `php-types` aveva il lato oracle falsato dal
+     piegamento delle costanti (l'avviso usciva alla compilazione, prima del gestore): per la concatenazione con NAN ora
+     confronta valori a run-time (37.835 casi uguali).
+- **Prelude esentato** (`unit_file() == "prelude"`): le classi interne scritte in PHP dichiarano tipi come
+  `string|false` su corpi mai tenuti a rispettarli; restano non controllate (residuo xa).
+- **Matrice** (prima del codice, sull'oracle): 24 tipi × debole/stretto × 7 contesti × 18 valori più 13 forme mirate
+  (default, variadici, riferimenti, reflection, varianza, callback): 54 forme diverse su 61 prima, **2 dopo**, entrambe
+  residui (xb, xc).
+- **Cancelli sul pin G157**: batteria rc 0; sonde G156 → G157 **0 morsi** (6.544 sonde, uguali all'oracle 204.118 →
+  209.099: +4.981 righe); `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484, Assertions: 11991, Errors: 3,
+  Failures: 10», nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86,
+  Skipped: 73» (dev e pin): **nessun TypeError falso**. Costo: WordPress 3.861 G di istruzioni sul pin contro 3.878 G di G156 (nessun costo). Denti: `lot33_roots.rs` (20) + dente
+  LOC; sonde `r185_lot33_*` (64).
+- **Corpus Zend** (`total: 5305`): 4.383 → **4.401** pass (652 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+- **Residui dichiarati**: (xa) prelude esentato dai tipi nuovi; (xb) tipo `parent` ancora non controllato (e le unioni
+  che lo nominano; `self` dentro trait e closure); (xc) `ReflectionNamedType` al posto di `ReflectionUnionType` per
+  `(X&Y)|null`; (xd) gli avvisi NAN delle espressioni costanti escono a run-time, non alla compilazione (ordine diverso
+  quando la riga ha altre uscite prima), e manca «coerced to array» sul cast `(array)NAN`; (xe) `printf("%e", NAN)` e
+  `number_format(NAN)`; (xf) radici di tipo rimaste, lotto 34: costanti di classe tipizzate, `++`/`--` al limite
+  («Cannot increment property … past its maximal value»), `__get` contro proprietà tipizzata rimossa, ritorni non
+  controllati negli hook e per riferimento.
