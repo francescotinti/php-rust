@@ -114,3 +114,39 @@ pub(super) fn pipe_rhs(callable: &Expression, line: Line) -> Result<(), LowerErr
         _ => Ok(()),
     }
 }
+
+/// S-195 lot 33: the literal types (`false`, `true`, a standalone `null`) and the intersections (`A&B`, `(A&B)|null`),
+/// which used to lower to "no type" and switched the whole check off — also for every union that named one. The prelude
+/// is exempt: its internal classes declare such types over bodies that were never held to them.
+pub(super) fn lower_hint_more(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
+    if &lo.unit_file()[..] == b"prelude" {
+        return None;
+    }
+    let kind = match hint {
+        Hint::False(_) => HintKind::Lit(Some(false)),
+        Hint::True(_) => HintKind::Lit(Some(true)),
+        Hint::Null(_) => return Some(TypeHint { kind: HintKind::Lit(None), nullable: true }),
+        Hint::Parenthesized(p) => return super::lower_hint(lo, p.hint),
+        Hint::Intersection(_) => {
+            let mut names = Vec::new();
+            if !inter_members(lo, hint, &mut names) {
+                return None;
+            }
+            HintKind::Inter(names)
+        }
+        _ => return None,
+    };
+    Some(TypeHint { kind, nullable: false })
+}
+
+fn inter_members(lo: &Lowerer, hint: &Hint, out: &mut Vec<Box<[u8]>>) -> bool {
+    match hint {
+        Hint::Intersection(i) => inter_members(lo, i.left, out) && inter_members(lo, i.right, out),
+        Hint::Parenthesized(p) => inter_members(lo, p.hint, out),
+        Hint::Identifier(id) if !super::is_reserved_type_name(super::bare_last_segment(id)) => {
+            out.push(lo.resolve_class(id));
+            true
+        }
+        _ => false,
+    }
+}

@@ -1,0 +1,2 @@
+<?php
+$n = NAN; $k = [(string)1.5 => 1]; $o = new stdClass; $o->{"p"} = $n; var_dump($o, (array)$o, array_keys([$n]), array_flip(["a"]), array_unique([$n, $n]), sort($k), array_map("strval", [$n]), usort($k, fn($a, $b) => 0)); echo INF, " ", -INF, " ", 1.0, " ", 0.1 + 0.2, "\n"; var_dump("x" . 1e100, 1.5 . "", NAN === NAN); $s = "abc"; var_dump(str_contains($s, $n), $s < $n, $s == $n, strcmp($s, $n));

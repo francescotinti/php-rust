@@ -11238,10 +11238,10 @@ impl<'m> Vm<'m> {
                     Err(v.value_name_for_error())
                 }
             }
+            HintKind::Lit(b) => if matches!((b, v), (Some(x), Zval::Bool(y)) if x == y) { Ok(value) } else { Err(v.value_name_for_error()) },
+            HintKind::Inter(ns) => if ns.iter().all(|n| self.value_satisfies_class(v, n)) { Ok(value) } else { Err(v.value_name_for_error()) },
             HintKind::Union(members) => {
-                // zend_verify_arg_type on a union: an exact (check-only or
-                // same-scalar) member accepts as-is; only then weak mode tries
-                // scalar coercion member by member in declared order.
+                // zend_verify_arg_type on a union: an exact (check-only or same-scalar) member accepts as-is; only then weak mode tries scalar coercion.
                 let exact = |k: &HintKind| -> bool {
                     match k {
                         HintKind::Scalar(ScalarType::Int) => matches!(v, Zval::Long(_)),
@@ -11259,6 +11259,8 @@ impl<'m> Vm<'m> {
                                 || self.value_satisfies_class(v, b"Traversable")
                         }
                         HintKind::Class(name) => self.value_satisfies_class(v, name),
+                        HintKind::Lit(b) => matches!((b, v), (Some(x), Zval::Bool(y)) if x == y),
+                        HintKind::Inter(ns) => ns.iter().all(|n| self.value_satisfies_class(v, n)),
                         HintKind::Union(_) => false, // unions do not nest
                     }
                 };
@@ -14726,7 +14728,7 @@ fn typehint_descriptor(hint: &Option<TypeHint>) -> Zval {
         HintKind::Class(c) => (c, false),
         // Composite hints reflect through `reflect_type_descriptor` (the
         // side-carried `ReflectType`), not this single-type descriptor.
-        HintKind::Union(_) => return Zval::Bool(false),
+        _ => return Zval::Bool(false),
     };
     let mut a = php_types::PhpArray::new();
     a.insert(Key::Str(PhpStr::new(b"name".to_vec())), Zval::Str(PhpStr::new(name.to_vec())));

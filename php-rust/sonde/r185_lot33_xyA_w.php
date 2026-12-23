@@ -1,0 +1,9 @@
+<?php
+interface X{} interface Y{} interface Z{} class A implements X{} class B implements X,Y{} class D extends B implements Z {}
+$vals = ['i0'=>0,'i1'=>1,'i5'=>5,'f'=>1.5,'f0'=>0.0,'se'=>'','sa'=>'a','s5'=>'5','t'=>true,'fa'=>false,'n'=>null,'ar'=>[],'A'=>new A,'B'=>new B,'D'=>new D,'std'=>new stdClass,'cl'=>function(){}, 'str'=>new class { function __toString(){ return "ts"; } }];
+function p((X&Y)|A $v){ return $v; } function r($v): (X&Y)|A { return $v; } class P { public (X&Y)|A $q; public static (X&Y)|A $sq; function __construct(public (X&Y)|A $pp) {} function m((X&Y)|A $v): (X&Y)|A { return $v; } }
+$af = fn((X&Y)|A $v): (X&Y)|A => $v;
+foreach ($vals as $n=>$v) { echo "== $n\n"; foreach (['p','r',$af,[new P(null),'m']] as $f) { try { var_dump($f($v)); } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
+ try { $o=new P($v); var_dump($o->pp); } catch (TypeError $e) { echo $e->getMessage(),"\n"; }
+ try { $o->q=$v; var_dump($o->q);} catch (Throwable $e) {echo $e->getMessage(),"\n";}
+ try { P::$sq=$v; var_dump(P::$sq);} catch (Throwable $e) {echo $e->getMessage(),"\n";} }

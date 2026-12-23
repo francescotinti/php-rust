@@ -3586,8 +3586,8 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
                 _ => Some(TypeHint { kind: HintKind::Union(members), nullable }),
             };
         }
-        // Intersection / `parent` / `mixed` / `void` / literal types stay unenforced (lowered to `None`) for now.
-        _ => return None,
+        // Literal types and intersections: php85::lower_hint_more. `parent` / `mixed` / `void` stay unenforced (lowered to `None`).
+        other => return php85::lower_hint_more(lo, other),
     };
     Some(TypeHint { kind, nullable: false })
 }

@@ -608,6 +608,10 @@ pub enum HintKind {
     /// value — an exact/check match first, then (weak mode) scalar coercion in
     /// declared order. `null` membership is folded into `TypeHint.nullable`.
     Union(Vec<HintKind>),
+    /// A literal type: `false` / `true` (`Some`), or a standalone `null` (`None`). Accepts that value only, never by conversion.
+    Lit(Option<bool>),
+    /// An intersection (`A&B`): accepted when the value is an instance of every member.
+    Inter(Vec<Box<[u8]>>),
 }
 
 /// One member of a union / intersection [`ReflectType`]: a named type with its
@@ -648,7 +652,7 @@ impl TypeHint {
         if let HintKind::Union(members) = &self.kind {
             let rank = |k: &HintKind| -> u8 {
                 match k {
-                    HintKind::Class(_) => 0,
+                    HintKind::Class(_) | HintKind::Inter(_) => 0,
                     HintKind::Callable => 1,
                     HintKind::Object => 2,
                     HintKind::Array => 3,
@@ -657,14 +661,14 @@ impl TypeHint {
                     HintKind::Scalar(ScalarType::Int) => 6,
                     HintKind::Scalar(ScalarType::Float) => 7,
                     HintKind::Scalar(ScalarType::Bool) => 8,
-                    HintKind::Union(_) => 9,
+                    HintKind::Union(_) | HintKind::Lit(_) => 9,
                 }
             };
             let mut ordered: Vec<&HintKind> = members.iter().collect();
             ordered.sort_by_key(|k| rank(k)); // stable: declared order within a rank
             let mut parts: Vec<String> = ordered
                 .into_iter()
-                .map(|k| TypeHint { kind: k.clone(), nullable: false }.display_name())
+                .map(|k| { let s = TypeHint { kind: k.clone(), nullable: false }.display_name(); if matches!(k, HintKind::Inter(_)) { format!("({s})") } else { s } })
                 .collect();
             if self.nullable {
                 parts.push("null".to_string());
@@ -682,6 +686,9 @@ impl TypeHint {
             HintKind::Object => "object".into(),
             HintKind::Class(name) => String::from_utf8_lossy(name).into_owned().into(),
             HintKind::Union(_) => unreachable!("handled above"),
+            HintKind::Lit(None) => return "null".to_string(),
+            HintKind::Lit(Some(b)) => if *b { "true" } else { "false" }.into(),
+            HintKind::Inter(ns) => { let s = ns.iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect::<Vec<_>>().join("&"); if self.nullable { return format!("({s})|null"); } s.into() }
         };
         if self.nullable && matches!(self.kind, HintKind::Iterable) {
             format!("{base}|null")
