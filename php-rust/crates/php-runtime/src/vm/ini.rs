@@ -39,6 +39,11 @@ use std::collections::BTreeMap;
 
 use super::*;
 
+thread_local! {
+    /// Whether `fiber.stack_size` was written since the table was built (an explicit empty value counts, like Zend).
+    static FIBER_STACK_SET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// `ini_get_all()` access bits: PHP_INI_USER — the level `ini_set` needs.
 const INI_USER: i64 = 1;
 /// PHP_INI_PERDIR (php.ini / .htaccess only): `session.auto_start` and the
@@ -165,6 +170,7 @@ impl IniTable {
         // The cycle-collector switch (WP-46): honoured live — gc_enable()/
         // gc_disable() mirror here, and an ini_set lands in Vm::gc_enabled.
         add("zend.enable_gc", "1", INI_ALL, true, false);
+add("fiber.stack_size", "", INI_ALL, true, false); FIBER_STACK_SET.with(|c| c.set(false)); // S-195 lot 35
         add("zend.assertions", "1", INI_ALL, true, false); // S-195 lot 31: the gate of assert() (compile/assert_gate)
         // Diagnostics-display directives (CLI defaults; the web SAPI swaps in
         // its own at request init — html_errors=1, output_buffering=4096).
@@ -493,6 +499,14 @@ impl<'m> Vm<'m> {
                 return Ok(Zval::Bool(false));
             }
         }
+        // (S-195 lot 35) OnUpdateFiberStackSize: a negative size is refused; any accepted write makes the size explicit.
+        if name == b"fiber.stack_size" {
+            if leading_long(&value) < 0 {
+                self.diags.push(Diag::Warning("fiber.stack_size must be a positive number".to_string()));
+                return Ok(Zval::Bool(false));
+            }
+            FIBER_STACK_SET.with(|c| c.set(true));
+        }
         if deprecated_off_default && value != global {
             self.diags.push(Diag::Deprecated(format!(
                 "ini_set(): {} INI setting is deprecated",
@@ -530,6 +544,13 @@ impl<'m> Vm<'m> {
             self.gc_idle_set([false; 2]);
         }
         Ok(Zval::Str(PhpStr::new(old)))
+    }
+
+    /// Whether an explicit `fiber.stack_size` is under Zend's minimum (two pages of 16 KiB here; phpr's fibers own no
+    /// C stack, the refusal is reproduced for its message).
+    pub(super) fn fiber_stack_too_small(&self) -> bool {
+        let v = self.ini.get(b"fiber.stack_size").unwrap_or(b"");
+        (FIBER_STACK_SET.with(|c| c.get()) || !v.is_empty()) && leading_long(v) < 32768
     }
 
     /// The hidden `__assert_on` (compile/assert_gate): whether `assert()` runs (`zend.assertions` is 1).

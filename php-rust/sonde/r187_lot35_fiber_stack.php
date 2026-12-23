@@ -1,0 +1,2 @@
+<?php
+var_dump(ini_get("fiber.stack_size"), ini_set("fiber.stack_size","-1"), ini_get("fiber.stack_size")); $f = new Fiber(function(){ echo "in\n"; }); $f->start(); var_dump(ini_set("fiber.stack_size","")); try { $f = new Fiber(function(){ echo "in\n"; }); $f->start(); } catch (Throwable $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } var_dump(ini_set("fiber.stack_size","32767")); try { $f = new Fiber(function(){}); $f->start(); } catch (Throwable $e) { echo get_class($e),": ",$e->getMessage(),"\n"; }

@@ -1712,7 +1712,9 @@ impl<'m> super::Vm<'m> {
                 out.insert(Key::Int(2), Zval::Null);
             }
         }
-        out.insert(Key::Int(3), Zval::Str(PhpStr::new(func_name.to_vec())));
+        // (The dump name carries the class: reflection wants the bare function name.)
+        let bare = func_name.iter().position(|&c| c == b'{').or_else(|| func_name.windows(2).rposition(|w| w == b"::").map(|i| i + 2)).unwrap_or(0);
+        out.insert(Key::Int(3), Zval::Str(PhpStr::new(func_name[bare..].to_vec())));
         out.insert(Key::Int(4), Zval::Bool(is_done));
         Ok(Zval::Array(Rc::new(out)))
     }

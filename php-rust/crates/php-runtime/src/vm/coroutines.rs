@@ -10,7 +10,12 @@ impl<'m> Vm<'m> {
     pub(super) fn make_generator(&mut self, mut frame: Frame<'m>) -> Zval {
         let id = self.next_id();
         frame.ext_mut().gen_id = Some(id);
-        let func_name = frame.func.name.to_vec().into_boxed_slice();
+        // (S-195 lot 35) Zend's dump names a method's generator `Class::name`, a closure's `Class::{closure:…}`.
+        let func_name = match frame.class {
+            Some(cid) => [&self.classes[cid].name[..], b"::", &frame.func.name[..]].concat(),
+            None => frame.func.name.to_vec(),
+        }
+        .into_boxed_slice();
         self.generators.insert(id, frame);
         Zval::Generator(Rc::new(RefCell::new(GenState {
             id,
@@ -605,6 +610,9 @@ impl<'m> Vm<'m> {
         }
         if self.fiber_status(id).is_some() {
             return Err(self.fiber_error("Cannot start a fiber that has already been started"));
+        }
+        if self.fiber_stack_too_small() {
+            return Err(self.gen_exception("Fiber stack size is too small, it needs to be at least 32768 bytes"));
         }
         let callable = match obj {
             Zval::Object(o) => {

@@ -1,0 +1,2 @@
+<?php
+class P { function gen(){ yield 1; } } class C extends P { use T; } trait T { function tg(){ yield 1; } static function ts(){ yield 2; } } function g(){ yield 1; } $c=new C; var_dump($c->gen(), $c->tg(), C::ts(), g(), (function(){ yield 1; })()); print_r($c->gen()); $cl = function(){ yield 1; }; print_r($cl->call($c)); class D { function m(){ return (fn() => yield 1)(); } } var_dump((new D)->m()); $r=new ReflectionGenerator(g()); var_dump($r->getFunction()->name);
