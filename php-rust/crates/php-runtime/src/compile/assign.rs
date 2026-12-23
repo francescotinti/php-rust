@@ -5,6 +5,8 @@ use super::*;
 mod static_silent;
 #[path = "static_ref_arg.rs"]
 mod static_ref_arg;
+#[path = "call_ref_arg.rs"]
+mod call_ref_arg;
 #[path = "var_dyn_place.rs"]
 mod var_dyn_place;
 use var_dyn_place::var_dyn_base;
@@ -1475,6 +1477,11 @@ impl super::FnCompiler<'_> {
     /// trailing `DerefTop`).
     pub(super) fn ret_operand(&mut self, e: &Expr) -> R<()> {
         if !self.returns_ref { return self.expr(e); }
+        self.raw_call(e)
+    }
+
+    /// A call compiled so that a reference it gives stays raw on the stack (also `compile/call_ref_arg`).
+    pub(super) fn raw_call(&mut self, e: &Expr) -> R<()> {
         if let ExprKind::MethodCall { object, method, args, named, nullsafe } = &e.kind {
             let root = self.chain_enter();
             self.expr(object)?;

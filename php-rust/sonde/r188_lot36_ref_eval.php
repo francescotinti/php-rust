@@ -1,0 +1,2 @@
+<?php
+function r(&$x){$x=9;} $i=1; try{ r($i++); }catch(Error $e){echo $e->getMessage(),"\n";} try{ r(++$i); }catch(Error $e){echo $e->getMessage(),"\n";} try{ r($i ?: 2); }catch(Error $e){echo $e->getMessage(),"\n";} try{ r((int)$i); }catch(Error $e){echo $e->getMessage(),"\n";} var_dump($i); try{ r(match(true){true=>$i}); }catch(Error $e){echo $e->getMessage(),"\n";} try{ r(1, $i++); }catch(Error $e){echo $e->getMessage(),"\n";} var_dump($i);

@@ -1643,6 +1643,7 @@ impl<'a> super::FnCompiler<'a> {
                             self.emit(Op::MakeRef { base, steps: steps.into() });
                             continue;
                         }
+                        if self.call_ref_arg(a)? { continue; } if !matches!(a.kind, ExprKind::AppendArg(_) | ExprKind::Index { .. } | ExprKind::PropGet { .. } | ExprKind::PropGetDyn { .. }) { self.expr(a)?; self.emit(Op::Pop); } // S-195 lot 36: evaluated, then refused
                         let msg = if in_pack {
                             format!(
                                 "{}(): Argument #{} could not be passed by reference",
