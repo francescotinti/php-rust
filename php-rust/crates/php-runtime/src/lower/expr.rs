@@ -1144,7 +1144,7 @@ impl<'f> Lowerer<'f> {
                 let name = match f.function {
                     // S-195 p.97: an unqualified name in a namespace is decided at run time (NUL-marked): `NS\f`, else the global `f`.
                     Expression::Identifier(Identifier::Local(l)) if !self.cur_namespace.is_empty() && !self.use_functions.contains_key(&l.value.to_ascii_lowercase()) => [&super::join_ns(&self.cur_namespace, l.value)[..], b"\0"].concat().into(),
-                    Expression::Identifier(id) => self.resolve_fn_name(id),
+                    Expression::Identifier(id) => { let n = self.resolve_fn_name(id); if n.eq_ignore_ascii_case(b"die") { b"exit"[..].into() } else { n } } // (S-195 lot 37: `die(...)` is `exit`)
                     // `$prev(...)` / `($expr)(...)`: FCC on a dynamic callable
                     // *value* is exactly `Closure::fromCallable($value)` (a value
                     // that is already a Closure passes through unchanged).

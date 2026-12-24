@@ -7,6 +7,8 @@ use mago_syntax::ast::{Argument, Expression, FunctionCall, Identifier, UnaryPref
 
 #[path = "float_default.rs"]
 mod float_default;
+#[path = "trait_dep.rs"]
+mod trait_dep;
 #[path = "ticks.rs"]
 pub(in crate::lower) mod ticks;
 #[path = "arg_var_dyn.rs"]

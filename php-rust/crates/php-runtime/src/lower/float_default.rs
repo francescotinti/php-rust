@@ -9,6 +9,16 @@ use crate::lower::{compile_checks, Lowerer};
 use mago_syntax::ast::Hint;
 
 impl Lowerer<'_> {
+    /// A parameter default: only an integer LITERAL is converted (S-195 lot 37) — a constant default keeps its
+    /// expression for Reflection and is converted where the argument is bound.
+    pub(in crate::lower) fn float_default_lit(hint: Option<&Hint>, e: Expr) -> Expr {
+        match &e.kind {
+            ExprKind::Int(_) => Self::float_default(hint, e),
+            ExprKind::Unary(UnOp::Neg | UnOp::Plus, inner) if matches!(inner.kind, ExprKind::Int(_)) => Self::float_default(hint, e),
+            _ => e,
+        }
+    }
+
     pub(in crate::lower) fn float_default(hint: Option<&Hint>, e: Expr) -> Expr {
         if !hint.is_some_and(compile_checks::wants_float) {
             return e;

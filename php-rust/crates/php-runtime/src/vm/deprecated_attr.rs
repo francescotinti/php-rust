@@ -69,6 +69,26 @@ impl<'m> Vm<'m> {
         self.raise_diagnostic(16384, &msg, line)
     }
 
+    /// `__trait_dep(trait, user, args)` (S-195 lot 37): the class-like `user` being declared uses a trait that carries
+    /// `#[\Deprecated(args)]`; emitted by the lowering at the statement of the declaration (`lower/trait_dep.rs`).
+    pub(super) fn ho_trait_dep(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let top = self.frames.len() - 1;
+        let strict = self.frames[top].module.strict;
+        // (the line is the declaration's keyword: the argument array carries the lines of the attribute)
+        let line = match args.get(3) { Some(Zval::Long(n)) => *n as Line, _ => self.cur_line(top) };
+        let mut it = args.into_iter();
+        let shown = |z: Option<Zval>| match z.map(|z| z.deref_clone()) {
+            Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
+            _ => String::new(),
+        };
+        let mut msg = format!("Trait {} used by {} is deprecated", shown(it.next()), shown(it.next()));
+        let attr_args = self.attr_strings("Deprecated", it.next().unwrap_or(Zval::Null), strict)?;
+        finish(&mut msg, &attr_args);
+        self.flush_diags(line)?;
+        self.raise_diagnostic(16384, &msg, line)?;
+        Ok(Zval::Null)
+    }
+
     /// An implicit conversion is about to run the `__toString` `callee` of class `defc` (S-195 lot 23): these entries
     /// build the frame themselves, so the notice of [`Vm::enter_callee`] is raised here, in the converting frame.
     #[inline]

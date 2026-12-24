@@ -177,7 +177,7 @@ impl<'f> Lowerer<'f> {
         static_props.extend(t_static);
         consts.extend(t_consts);
         in_progress.remove(key);
-        self.defer = saved_defer;
+        self.defer = saved_defer; let dep = self.trait_dep_args(&t.attribute_lists, line)?;
         self.traits.insert(
             key.to_vec(),
             LoweredTrait {
@@ -186,7 +186,7 @@ impl<'f> Lowerer<'f> {
                 props,
                 static_props,
                 consts,
-                abstract_methods, abstract_lsp,
+                abstract_methods, abstract_lsp, dep,
                 closures: trait_closures,
                 closure_base: clo_start as u32,
                 external: false,
@@ -1888,7 +1888,7 @@ impl<'f> Lowerer<'f> {
                 });
             }
             let default = match &p.default_value {
-                Some(d) => Some(self.lower_expr(d.value)?),
+                Some(d) => Some(Self::float_default_lit(p.hint.as_ref(), self.lower_expr(d.value)?)),
                 None => None,
             };
             // A typed parameter with a literal `null` default is implicitly
