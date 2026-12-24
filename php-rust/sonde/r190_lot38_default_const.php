@@ -1,0 +1,2 @@
+<?php
+const NV=null; const SV="s"; const IV=5; const FV=1.5; function a(int $a = NV){ return $a; } function b(int $a = SV){ return $a; } function c(float $a = IV){ return $a; } function d(?int $a = NV){ return $a; } function e(string $a = IV){ return $a; } function g(int $a = FV){ return $a; } class K{ const C=null; function m(int $a = self::C){ return $a; } } foreach(["a","b","c","d","e","g"] as $fn){ try { var_dump($fn()); } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } } try { var_dump((new K)->m()); } catch (Error $e) { echo $e->getMessage(),"\n"; }

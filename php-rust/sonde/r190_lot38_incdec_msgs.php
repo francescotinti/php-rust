@@ -1,0 +1,2 @@
+<?php
+class Foo { public int $bar = PHP_INT_MAX; public int $lo = PHP_INT_MIN; public ?int $n = PHP_INT_MAX; public int|string $u = PHP_INT_MAX; public int|float $w = PHP_INT_MAX; public static int $s = PHP_INT_MAX; } $f=new Foo; foreach([fn()=>++$f->bar, fn()=>$f->bar++, fn()=>--$f->lo, fn()=>$f->lo--, fn()=>++$f->n, fn()=>++$f->u, fn()=>++$f->w, fn()=>++Foo::$s, fn()=>Foo::$s--, fn()=>$f->bar+=1] as $c){ try { var_dump($c()); } catch (Error $e) { echo get_class($e),": ",$e->getMessage(),"\n"; } } var_dump($f->w);

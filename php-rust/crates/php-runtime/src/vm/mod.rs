@@ -5716,7 +5716,7 @@ impl<'m> Vm<'m> {
         //    diagnostic suppressed by a user handler does NOT update last_error, and
         //    recording is independent of `error_reporting` (which gates only the
         //    visible render below).
-        self.last_error = Some((errno, message.as_bytes().to_vec(), line));
+        let prev = self.last_error.replace((errno, message.as_bytes().to_vec(), line)); if self.repeated_error(prev, message, line) { return Ok(()); }
         // An enclosing `@` swallows the default render through the masked
         // `error_level` (BEGIN_SILENCE `&= 4437`) — the gate below — while the
         // `last_error` record above still happened, like PHP's error_get_last
@@ -15398,12 +15398,12 @@ fn allowed_targets_str(flags: i64) -> String {
 /// A string argument as traces and match errors show it: single-quoted, cut to 15 bytes + `...`,
 /// escaped as Zend's smart_str_append_escaped does.
 fn bt_quoted(b: &[u8]) -> String {
-    let mut shown = Vec::with_capacity(b.len().min(15) + 5);
-    for &c in &b[..b.len().min(15)] {
+    let max = ini::BT_STR_MAX.with(|c| c.get()); let mut shown = Vec::with_capacity(b.len().min(max) + 5);
+    for &c in &b[..b.len().min(max)] {
         let e: &[u8] = match c { b'\n' => b"\\n", b'\r' => b"\\r", b'\t' => b"\\t", 0x0c => b"\\f", 0x0b => b"\\v", b'\\' => b"\\\\", 0x1b => b"\\e", _ => b"" };
         if !e.is_empty() { shown.extend_from_slice(e) } else if !(32..=126).contains(&c) { shown.extend_from_slice(format!("\\x{c:02X}").as_bytes()) } else { shown.push(c) }
     }
-    format!("'{}{}'", String::from_utf8_lossy(&shown), if b.len() > 15 { "..." } else { "" })
+    format!("'{}{}'", String::from_utf8_lossy(&shown), if b.len() > max { "..." } else { "" })
 }
 
 /// `Foo::Bar` when the value is an enum case: Zend prints the case in traces and match errors.
@@ -18735,7 +18735,7 @@ fn match_case_repr(v: &Zval) -> String {
         Zval::Double(d) => {
             let s = String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d)).into_owned(); if s.bytes().all(|b| b.is_ascii_digit() || b == b'-') { s + ".0" } else { s } // zero_frac
         }
-        Zval::Str(s) => bt_quoted(s.as_bytes()),
+        Zval::Str(s) => if ini::BT_STR_MAX.with(|c| c.get()) == 0 { "of type string".to_string() } else { bt_quoted(s.as_bytes()) },
         Zval::Array(_) => "of type array".to_string(),
         Zval::Closure(_) => "of type Closure".to_string(),
         Zval::Object(_) if enum_case_text(v).is_some() => enum_case_text(v).unwrap_or_default(),

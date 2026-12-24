@@ -1900,9 +1900,9 @@ impl<'m> super::Vm<'m> {
                     // Coerce a just-filled scalar-hinted default (step 14). A valid
                     // constant default always coerces; keep the value otherwise.
                     let v = self.frames[top].slots[*slot as usize].clone();
-                    if let Ok(c) = coerce_to_hint(v, &hint, &mut self.diags, self.frames[top].module.strict) {
-                        self.frames[top].slots[*slot as usize] = c;
-                    }
+                    match coerce_to_hint(v, &hint, &mut self.diags, self.frames[top].module.strict) {
+                        Ok(c) => self.frames[top].slots[*slot as usize] = c,
+                        Err(given) => return Err(self.default_arg_error(top, *slot as usize, hint, given)) }
                 }
                 Op::CheckArity { required, exactly } => {
                     let argc = self.frames[top].argc;
@@ -5358,7 +5358,7 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if let Some(ocid) = object_class_id(&obj) {
-                        newv = self.coerce_typed_prop_write(ocid, &name, newv)?;
+                        newv = self.incdec_prop_typed(ocid, &name, &old, *inc, newv)?;
                     }
                     if let Some(dropped) = write_property_at(&obj, &key, slot_idx, newv.clone())? {
                         self.gc_note(&dropped);
@@ -5934,7 +5934,7 @@ impl<'m> super::Vm<'m> {
                         ))
                     })?;
                     let oid = object_id(&recv);
-                    let start = self.target_class_id(*target, top)?;
+                    let start = self.target_class_id(*target, top).map_err(|e| match e { PhpError::Error(m) if m.starts_with("Cannot access \"parent\" when current") => PhpError::Error(m.replacen("access", "use", 1)), e => e })?;
                     // A user `get`/`set` hook on the named class runs as a frame.
                     // Extra arguments are ignored — it is an ordinary user function.
                     if let Some(func) = self.prop_hook(start, &prop, *set) {
@@ -6372,7 +6372,7 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
-                    let newv = self.static_typed(*target, &name, top, newv)?; *cell.borrow_mut() = newv.clone();
+                    self.incdec_static_range(*target, &name, top, &old, &newv, *inc)?; let newv = self.static_typed(*target, &name, top, newv)?; *cell.borrow_mut() = newv.clone();
                     self.frames[top].stack.push(if *pre { newv } else { old });
                 }
                 Op::StaticPropGetDynName => {

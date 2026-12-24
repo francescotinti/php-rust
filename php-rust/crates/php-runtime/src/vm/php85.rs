@@ -15,7 +15,7 @@ mod static_typed;
 #[path = "preg_delim.rs"]
 pub(in crate::vm) mod preg_delim;
 #[path = "magic_get_typed.rs"]
-mod magic_get_typed;
+mod magic_get_typed; #[path = "typed_edges.rs"] mod typed_edges; #[path = "repeat_err.rs"] mod repeat_err;
 #[path = "lot18_builtins.rs"]
 mod lot18_builtins;
 #[path = "ini_parse.rs"]
