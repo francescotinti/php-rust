@@ -38,10 +38,46 @@ impl<'m> Vm<'m> {
         )))
     }
 
+    /// `$o->name` resolved as undeclared on class `cid`: when the class has a STATIC `name` that `scope` may see, Zend's
+    /// Notice comes first and the access goes on as a dynamic one (S-195 lot 37).
+    #[inline]
+    pub(super) fn static_as_dyn(&mut self, cid: ClassId, name: &[u8], scope: Option<ClassId>) {
+        if self.classes[cid].static_props.is_empty() && self.classes[cid].parent.is_none() {
+            return;
+        }
+        self.static_as_dyn_slow(cid, name, scope)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn static_as_dyn_slow(&mut self, cid: ClassId, name: &[u8], scope: Option<ClassId>) {
+        // The read half of `$o->p ?? d` (the `PropGet` behind a fetch gate) is silent, as Zend's BP_VAR_IS fetch.
+        if let Some(f) = self.frames.last() {
+            let (ops, ip) = (&f.func.ops, f.ip);
+            let gate = |back: usize| ip >= back && matches!(ops.get(ip - back), Some(Op::PropIssetFetchGate { .. }));
+            if ip >= 1 && matches!(ops.get(ip - 1), Some(Op::PropGet { .. })) && (gate(3) || gate(4)) {
+                return;
+            }
+        }
+        // (the static the scope sees: the one the class shows it, else a private one of the scope's own)
+        let shown = find_static_prop(&self.classes, cid, name).is_some_and(|(decl, idx)| visible_from(&self.classes, scope, self.classes[decl].static_props[idx].visibility, decl));
+        let own = scope.is_some_and(|s| class_is_a(&self.classes, cid, s) && self.classes[s].static_props.iter().any(|p| p.name.as_ref() == name && p.visibility == Visibility::Private));
+        if shown || own {
+            self.diags.push(Diag::Notice(format!(
+                "Accessing static property {}::${} as non static",
+                String::from_utf8_lossy(&self.classes[cid].name),
+                String::from_utf8_lossy(name)
+            )));
+        }
+    }
+
     /// The write funnel is about to create the property `name` on `o` (a dynamic name, a nested leaf): the
     /// deprecation, or the refusal, of a dynamic creation — as `Op::PropSet` raises it for a literal name.
     pub(super) fn dyn_prop_born(&mut self, o: &Rc<RefCell<Object>>, cid: ClassId, name: &[u8], top: usize) -> Result<(), PhpError> {
         let dynamic = matches!(resolve_prop_access(&self.classes, cid, name, self.frames[top].class), PropAccess::Dynamic);
+        if dynamic {
+            self.static_as_dyn(cid, name, self.frames[top].class);
+        }
         if dynamic && !o.borrow().props.contains(name) && !self.dyn_prop_ok(cid, name)? {
             self.diags.push(Diag::Deprecated(format!(
                 "Creation of dynamic property {}::${} is deprecated",
