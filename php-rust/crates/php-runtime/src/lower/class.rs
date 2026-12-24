@@ -815,7 +815,7 @@ impl<'f> Lowerer<'f> {
         // `__CLASS__`/`__METHOD__` in any method body resolve to this class name
         // (step 49). Restored after the member loop; an early error here aborts
         // the whole lowering, so the leak-on-error path is harmless.
-        let saved_cls = self.cur_class.replace(name.clone());
+        let saved_cls = self.cur_class.replace(name.clone()); let saved_fnc = self.cur_function.take(); // (lot 40: no function inside a class body)
         for member in members {
             match member {
                 ClassLikeMember::Property(p) => {
@@ -841,7 +841,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
-        self.cur_class = saved_cls;
+        self.cur_class = saved_cls; self.cur_function = saved_fnc;
         // Flatten any `use TraitName;` members into this class (step 21). The class's own declarations take
         // precedence and come first; trait members follow, so the instance layout / dump order matches PHP's
         // (own props before trait props).
