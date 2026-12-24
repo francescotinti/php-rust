@@ -25,6 +25,8 @@ pub(in crate::lower) mod parse_msg;
 pub(in crate::lower) mod halt;
 #[path = "const_ty.rs"]
 mod const_ty;
+#[path = "ce_prop.rs"]
+pub(in crate::lower) mod ce_prop;
 
 impl<'f> Lowerer<'f> {
     /// (S-195 lot 35) The line Zend reports a call at: the method name of `->m()` / `::m()`, the class of `new C`, the

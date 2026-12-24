@@ -434,7 +434,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 if let ClassLikeConstantSelector::Expression(x) = &c.constant { self.cexpr(x.expression, dynamic, off); }
             }
             Expression::Access(Access::Property(PropertyAccess { object, property, .. }) | Access::NullSafeProperty(NullSafePropertyAccess { object, property, .. })) => {
-                self.cexpr(object, dynamic, off);
+                self.cexpr(object, dynamic, off); super::php85::ce_prop::note(property.span().start.offset);
                 match property {
                     ClassLikeMemberSelector::Variable(_) => self.fail(INVALID.into(), off),
                     ClassLikeMemberSelector::Expression(x) => self.cexpr(x.expression, dynamic, off),
@@ -939,6 +939,7 @@ pub(super) fn wants_float(h: &Hint<'_>) -> bool {
 pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>, src: &'ast [u8]) -> Option<(String, u32)> {
     let s = Scope { ext: None, prop: None, hook: None, ns: b"", class: None, in_fn: false, loops: 0, ret: None, body: None, closure: false, parent: false, constexpr: false, decl: 0, typed: false, fn_at: 0, type_at: None, ro: false, by_ref: false, braced: false, method: None, params: None };
     let mut c = Checker { lists: Vec::new(), s, src, parse: None, compile: None, uses: Vec::new(), opaque: false, lead: Vec::new(), ns_braced: None, pending: Vec::new(), imports: Default::default(), seen: Vec::new() };
+    super::php85::ce_prop::reset();
     c.walk(Node::Program(program));
     c.due(u32::MAX);
     c.parse.or(c.compile)
