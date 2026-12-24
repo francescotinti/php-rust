@@ -4151,3 +4151,66 @@ cause ed effetti fatto prima degli edit: sei radici scollegate, ordinate per res
   su null dice «assign»; (g) metodo statico chiamato direttamente sul trait: «Class "T" not found» (Zend depreca e
   risponde); (h) testo di Reflection di un default `__CLASS__ . 'x'`; (i) `property_hooks/gh20270` (argomenti
   nominati a un hook implicito); (l) metodo su oggetto diverso da `$this` passato per riferimento per via dinamica.
+
+## Lotto 37 — trait deprecati, statica letta come d'istanza, `__get` su tipizzata, radici minute (pin G161 `a54d39c620ac3e14`)
+
+Terzo lotto dei «quasi passati», in autonomia (via dell'utente del 23/12 sera: più lotti nella notte, ciascuno col piano
+di cause ed effetti prima degli edit). Nove radici scollegate, scelte perché ognuna chiude più test o è un testo/regola
+di poco rischio; ordine per classe di rischio (testo → avviso nuovo → errore nuovo).
+
+- **Piano (causa → effetto atteso)**: `#[Deprecated]` su un trait non modellato → 8 test di `attributes/deprecated/traits`;
+  nessun avviso sull'accesso d'istanza a una statica → 5 test; `__get` non tenuto al tipo → 3–4 test di
+  `typed_properties`; le altre (default float, `defined`, `method_exists`, delimitatori PCRE, `die(...)`) un test l'una.
+  In corsa la sonda di `strict_002` ha mostrato una nona radice comune a 27 test del corpus: `error_reporting` dato
+  all'avvio non diventava la maschera viva.
+- **Che cosa entra**:
+  1. **`#[Deprecated]` su un trait** (`lower/trait_dep.rs`, host nascosta `__trait_dep`): alla dichiarazione di
+     classe, enum o trait che lo usa esce «Trait T used by C is deprecated[ since X][, msg]» (E_USER_DEPRECATED, riga
+     della parola chiave, prima che la classe sia registrata).
+  2. **«Accessing static property C::$p as non static»** (`vm/dyn_props.rs`): Notice su lettura, scrittura e
+     `unset` d'istanza quando esiste una statica visibile con quel nome (o una privata dello scope chiamante) e
+     nessun `__get`/`__set` la serve; muto per `isset`/`??`/`empty`. Guardia in linea: costo solo sul sentiero
+     delle proprietà dinamiche di classi con statiche o genitore.
+  3. **`__get` per una proprietà tipizzata dichiarata e poi `unset`** (`vm/magic_get_typed.rs`): il valore è
+     convertito come un'assegnazione o TypeError «Value of type … returned from C::__get() must be compatible with
+     unset property C::$p of type T». Il cancello sonde di prova ha morso due volte (`u14_strict_magic`,
+     `z07_readonly_vis_strict`: in modo stretto un int per `string|float` va allargato, non rifiutato): curato
+     nello stesso pin, ripassato a 0 morsi.
+  4. **Default intero di un parametro il cui tipo ammette float e non int** → float (anche per Reflection).
+  5. **`defined("\\NAME")`** toglie una barra iniziale.
+  6. **`method_exists("Figlio", "privatoDelGenitore")`** per NOME di classe è false (per oggetto resta true).
+  7. **Delimitatori e modificatori PCRE** (`vm/preg_delim.rs`): Warning di Zend («Empty regular expression»,
+     «Delimiter must not be alphanumeric, backslash, or NUL byte», «No ending delimiter», «Unknown modifier», «NUL
+     byte is not a valid modifier») sulle sei funzioni `preg_*`.
+  8. **`die(...)`** come callable di prima classe si chiama `exit`.
+  9. **`error_reporting` come INI d'avvio** (`php -d`, sezione `--INI--`): il valore numerico è la maschera viva
+     (prima restava E_ALL: uscivano i Deprecated che il test spegneva). I valori scritti con costanti restano come prima.
+- **Uscito dal piano** (candidati dei prossimi lotti): `$this` legato nei metodi statici chiamati da istanza
+  (`bug27304`, `dynamic_call/bug77877`: molti siti `frame.this`), statiche di trait per classe usante
+  (`traits/language013`), conversione al tipo del ritorno per riferimento (`bug70117`, `gh18736`, `try/bug72215_*`),
+  «Cannot access trait constant Foo::A directly» (`traits/constant_004`).
+- **Matrici** (oracle ↔ dev ↔ G160) per radice, con forme negative; uguali all'oracle salvo i residui.
+- **Cancelli sul pin G161**: batteria rc 0 (6.326 test); sonde G160 → G161 **0 morsi** (righe uguali all'oracle
+  209.509 → 209.631 su 6.572 sonde); `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484, Assertions: 11991,
+  Errors: 3, Failures: 10», nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin; 3.867 G di istruzioni sul pin, 3.862 G su G160: +0,14 %, costo annotato). Denti: `lot37_roots.rs` (9) + dente LOC;
+  sonde `r189_lot37_*`.
+- **Corpus Zend** (`total: 5305`): 4.453 → **4.476** pass (577 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+  Ventitré usciti: `attributes/deprecated/traits/{basic,inheritance,insteadof_unused_warnings,multiple_traits,
+  throwing_error_handler,trait_using_trait,with_conflicts}`, `bug30820`, `bug76860`, `bug76860_2`, `strict_002`,
+  `inheritance/bug79862`, `call_user_functions/bug32290`, `constants/bug42820`, `exit/exit_as_function`,
+  `frameless_bug_001`, `method_exists_002`, `namespaces/bug47593`, `typed_properties_030/040/072/074`,
+  `union_types/legal_default_values`.
+- **Incidente dichiarato**: per rilanciare la catena dopo la cura dei due morsi ho fermato la MIA gamba WordPress a
+  metà; la guardia `uploads-guard` è rimasta col backup pendente e la corsa successiva si è rifiutata (rc 4). Ripristino
+  con la procedura prevista (`uploads-guard.sh restore`, verificato: 3 file), poi gamba rifatta per intero. Regola: una
+  gamba WordPress non si uccide; se accade, `restore` prima di ogni altra corsa.
+- **Disco**: 9,5 GB liberi all'avvio dei cancelli pesanti, swap 1,1 GB; nulla liberato.
+- **Residui dichiarati**: (a) l'avviso «as non static» manca ancora su `+=`/`++` dopo che la proprietà dinamica
+  esiste, sul riferimento, sulla scrittura a indice e nel `list()` (mai in più: solo avvisi mancanti); (b) statica
+  protetta letta da fuori: Zend dà Error «Cannot access protected property», noi Warning di proprietà indefinita;
+  (c) classe ANONIMA che usa un trait deprecato: nessun avviso; (d) se il gestore lancia, la classe resta dichiarata;
+  (e) `method_exists` sul nome di un trait; (f) `ReflectionFunction` della closure di `exit(...)`; (g)
+  `delayed_target_validation/with_Deprecated` (deprecazione di un hook); (h) `error_reporting` d'avvio scritto con
+  costanti (`E_ALL & ~E_NOTICE`) e le altre direttive d'avvio con specchio vivo (`precision`,
+  `serialize_precision`, `zend.enable_gc`, `zend.exception_ignore_args`, `zend.exception_string_param_max_len`,
+  `ignore_repeated_errors`, `arg_separator.output`): misurate, in fila per il lotto 38.
