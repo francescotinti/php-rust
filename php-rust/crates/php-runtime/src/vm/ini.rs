@@ -754,6 +754,10 @@ impl<'m> Vm<'m> {
                 let v = normalize_bool_ini(k, v.clone());
                 e.global = v.clone();
                 e.local = v;
+                // S-195 lot 37: the startup value is the live mask too (a value spelled with constants is left alone)
+                if k == b"error_reporting" && !e.local.windows(2).any(|w| w == b"E_") {
+                    self.error_level = leading_long(trim_ascii(&e.local));
+                }
                 if k == b"date.timezone" {
                     // Invalid zones stay in the table but leave the engine
                     // default (UTC) untouched, like timelib's lazy fallback.
