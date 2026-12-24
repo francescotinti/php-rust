@@ -28,6 +28,8 @@ mod use_checks;
 mod hook_checks;
 #[path = "syntax_checks.rs"]
 mod syntax_checks;
+#[path = "fold_checks.rs"]
+mod fold_checks;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind { Class, Abstract, Anon, Interface, Trait, Enum }
@@ -875,6 +877,8 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 if let Some(args) = &a.argument_list { self.cargs(args, "Cannot use unpacking in attribute argument list", at); }
             }
             Node::Expression(Expression::Access(Access::ClassConstant(c))) if self.s.constexpr => self.const_class(c, off),
+            Node::Expression(Expression::Access(Access::ClassConstant(c))) if matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(b"class")) => self.class_folded(c.class, off),
+            Node::Expression(Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. })) if !self.s.constexpr => self.spread_folded(elements.iter(), off),
             Node::Expression(Expression::Access(Access::ClassConstant(ClassConstantAccess { class, .. }) | Access::StaticProperty(StaticPropertyAccess { class, .. }))) if illegal_class(class) => self.fail("Illegal class name".into(), off),
             Node::Use(u) => {
                 if let UseItems::Sequence(seq) = &u.items {
