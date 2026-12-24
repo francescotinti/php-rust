@@ -42,7 +42,10 @@ impl<'m> Vm<'m> {
                 Zval::Closure(_) => "Closure".to_string(),
                 _ => "mixed".to_string(),
             };
-            return Err(PhpError::TypeError(format!("{attr}::__construct(): Argument #{n} (${pname}) must be of type ?string, {given} given")));
+            // (S-195 lot 40) the refusal is the constructor's own: it is a frame of the trace, called where the function is.
+            let shown: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
+            let at = self.native_method(if attr == "Deprecated" { b"Deprecated" } else { b"NoDiscard" }, b"__construct", &shown);
+            return self.native_leave(at, Err(PhpError::TypeError(format!("{attr}::__construct(): Argument #{n} (${pname}) must be of type ?string, {given} given"))));
         }
         Ok(Zval::Array(Rc::new(out)))
     }
