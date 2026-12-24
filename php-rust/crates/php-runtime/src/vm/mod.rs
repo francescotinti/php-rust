@@ -5603,7 +5603,7 @@ impl<'m> Vm<'m> {
         let engine = if let Some(hit) = self.preg_cache.get(pat) {
             hit.clone()
         } else {
-            let engine = crate::preg::compile(pat).map(Rc::new);
+            let engine = if php85::preg_delim::delimiter_error(pat).is_some() { None } else { crate::preg::compile(pat).map(Rc::new) }; // (S-195 lot 37: Zend judges delimiters and modifiers first)
             self.preg_cache.insert(pat.to_vec(), engine.clone());
             engine
         };
@@ -14941,7 +14941,7 @@ host_builtins! {
     b"get_class" => vm.ho_get_class(args),
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
-    b"__clone_with" => vm.ho_clone_with(args),
+    b"__clone_with" => vm.ho_clone_with(args), b"__trait_dep" => vm.ho_trait_dep(args),
     b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),

@@ -1863,7 +1863,7 @@ impl<'m> super::Vm<'m> {
         let Some(name_arg) = args.first() else {
             return Ok(Zval::Bool(false));
         };
-        let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec();
+        let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec(); let cname = cname.strip_prefix(b"\\").map(|c| c.to_vec()).unwrap_or(cname); // (`defined('\\NAME')` is the same constant: S-195 lot 37)
         self.class_const_class_autoload(&cname);
         Ok(Zval::Bool(self.constant_known(&cname)))
     }
@@ -3224,7 +3224,7 @@ impl<'m> super::Vm<'m> {
         let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
         if Self::is_closure_invoke(&a0.deref_clone(), m.as_bytes()) { return Ok(Zval::Bool(true)); }
         let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else { return Ok(Zval::Bool(false)); };
-        // Every closure value has `__invoke` (no method table behind it).
+        if !matches!(a0.deref_clone(), Zval::Object(_)) { if let Some((d, i)) = resolve_method_runtime(&self.classes, cid, m.as_bytes()) { if d != cid && self.classes[d].methods[i].visibility == Visibility::Private { return Ok(Zval::Bool(false)); } } } // S-195 lot 37: by class NAME, an ancestor's private method is not the class's
         // Abstract/interface-declared methods exist in Zend's function table
         // even without a body — the reflect walk covers them.
         Ok(Zval::Bool(
@@ -3297,7 +3297,7 @@ impl<'m> super::Vm<'m> {
         let callback = args[1].deref_clone();
         let subject =
             convert::to_zstr_cast(&args[2].deref_clone(), &mut self.diags).as_bytes().to_vec();
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile(&pat).or_else(|| self.preg_bad("preg_replace_callback", &pat)) else {
             return Ok((Zval::Null, Zval::Long(0)));
         };
         // Byte-true subject handling: an invalid-UTF-8 subject fails a /u
@@ -3515,7 +3515,7 @@ impl<'m> super::Vm<'m> {
         let mut pairs = Vec::with_capacity(pats.len());
         let mut any_unicode = false;
         for (i, p) in pats.iter().enumerate() {
-            let Some(re) = self.preg_compile(p) else {
+            let Some(re) = self.preg_compile(p).or_else(|| self.preg_bad("preg_replace", p)) else {
                 return Ok((Zval::Null, Zval::Long(0)));
             };
             any_unicode |= crate::preg::pattern_is_unicode(p);
@@ -3629,7 +3629,7 @@ impl<'m> super::Vm<'m> {
             None => 0,
         };
         let invert = flags & 1 != 0; // PREG_GREP_INVERT
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile(&pat).or_else(|| self.preg_bad("preg_grep", &pat)) else {
             return Ok(Zval::Bool(false));
         };
         let entries: Vec<(Key, Zval)> =
@@ -3758,7 +3758,7 @@ impl<'m> super::Vm<'m> {
             Some(a) => convert::to_long_cast(&a.deref_clone(), &mut self.diags),
             None => 0,
         };
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile(&pat).or_else(|| self.preg_bad("preg_split", &pat)) else {
             return Ok(Zval::Bool(false));
         };
         let no_empty = flags & 1 != 0;
@@ -4056,7 +4056,7 @@ impl<'m> super::Vm<'m> {
         let pat = pat_z.as_bytes();
         let subject_z = convert::to_zstr_cast(&args[1].deref_clone(), &mut self.diags);
         let subject = subject_z.as_bytes();
-        let Some(re) = self.preg_compile(pat) else {
+        let Some(re) = self.preg_compile(pat).or_else(|| self.preg_bad("preg_match", pat)) else {
             return Ok((Zval::Bool(false), Zval::Null));
         };
         let flags = match args.get(3) {
@@ -4112,7 +4112,7 @@ impl<'m> super::Vm<'m> {
         let pat = convert::to_zstr_cast(&args[0].deref_clone(), &mut self.diags).as_bytes().to_vec();
         let subject =
             convert::to_zstr_cast(&args[1].deref_clone(), &mut self.diags).as_bytes().to_vec();
-        let Some(re) = self.preg_compile(&pat) else {
+        let Some(re) = self.preg_compile(&pat).or_else(|| self.preg_bad("preg_match_all", &pat)) else {
             return Ok((Zval::Bool(false), Zval::Null));
         };
         let flags = match args.get(3) {

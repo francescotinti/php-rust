@@ -1,0 +1,35 @@
+//! S-195 lot 37 — `__get` answering for a declared, typed property that was `unset`: Zend holds the answer to the
+//! property's type (zend_std_read_property: the value is coerced as an assignment would, or the read is a TypeError).
+
+use super::*;
+
+impl<'m> Vm<'m> {
+    /// `name` is a typed property of `cid` that `scope` may access: the `__get` that serves it is checked.
+    pub(in crate::vm) fn magic_get_typed(&self, cid: ClassId, name: &[u8], scope: Option<ClassId>) -> bool {
+        prop_type_decl(&self.classes, cid, name).is_some() && matches!(resolve_prop_access(&self.classes, cid, name, scope), PropAccess::Slot { .. })
+    }
+
+    /// Run `__get` (method `at.1` of class `at.0`, object id `at.2`) to its end and judge what it returned.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn magic_get_checked(&mut self, at: (ClassId, usize, u32), target: Zval, cid: ClassId, name: &[u8]) -> Result<Zval, PhpError> {
+        let baseline = self.frames.len();
+        self.push_magic_prop(at.0, at.1, at.2, MagicKind::Get, target, name, None, None, false);
+        let v = self.drive_to_return(baseline)?.deref_clone();
+        match self.coerce_typed_prop_write(cid, name, v.clone()) {
+            Err(PhpError::TypeError(m)) => {
+                // (strict mode, int answered for a union with float: the widened value was left in the stash)
+                if let Some(w) = self.widen_stash.take() { return Ok(w); }
+                let Some((decl, _)) = prop_type_decl(&self.classes, cid, name) else { return Err(PhpError::TypeError(m)) };
+                let cls = String::from_utf8_lossy(&self.classes[decl].name).into_owned();
+                let ty = m.rsplit_once(" of type ").map(|(_, t)| t.to_string()).unwrap_or_default();
+                Err(PhpError::TypeError(format!(
+                    "Value of type {} returned from {cls}::__get() must be compatible with unset property {cls}::${} of type {ty}",
+                    v.value_name_for_error(),
+                    String::from_utf8_lossy(name)
+                )))
+            }
+            r => r,
+        }
+    }
+}

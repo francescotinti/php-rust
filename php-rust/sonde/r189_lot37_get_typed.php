@@ -1,0 +1,2 @@
+<?php
+class C{ public int $p=1; public ?string $s="a"; function __get($n){ echo "get $n\n"; return $n==="p" ? "5" : 7; } } $o=new C; unset($o->p,$o->s); var_dump($o->p,$o->s); class D{ public int $p=1; function __get($n){ return "x"; } } $o=new D; unset($o->p); try{ var_dump($o->p);}catch(TypeError $e){ echo $e->getMessage(),"\n"; } class E{ private int $p=1; function __get($n){ return "x"; } } var_dump((new E)->p);

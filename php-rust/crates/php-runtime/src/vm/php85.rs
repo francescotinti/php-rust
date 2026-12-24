@@ -12,6 +12,10 @@ pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::a
 
 #[path = "static_typed.rs"]
 mod static_typed;
+#[path = "preg_delim.rs"]
+pub(in crate::vm) mod preg_delim;
+#[path = "magic_get_typed.rs"]
+mod magic_get_typed;
 #[path = "lot18_builtins.rs"]
 mod lot18_builtins;
 #[path = "ini_parse.rs"]
