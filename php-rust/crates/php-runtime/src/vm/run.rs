@@ -1156,7 +1156,7 @@ impl<'m> super::Vm<'m> {
                 PropAccess::Denied { decl, vis } => {
                     return Err(prop_access_error(&self.classes, decl, name, vis))
                 }
-                PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur); Cow::Borrowed(&name[..]) }
+                PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur)?; Cow::Borrowed(&name[..]) }
             };
             // PHP 8.4 asymmetric visibility: a declared slot whose set
             // visibility excludes this scope cannot be assigned (the
@@ -1310,7 +1310,7 @@ impl<'m> super::Vm<'m> {
                                 if let Some(i) = pi.slot {
                                     ic.fill(b.class_id, sk, i);
                                 }
-                            } else if !ci.static_props.is_empty() || ci.parent.is_some() { self.static_as_dyn(b.class_id as usize, &name, cur); }
+                            } else if !ci.static_props.is_empty() || ci.parent.is_some() { self.static_as_dyn(b.class_id as usize, &name, cur)?; }
                             // deref_clone: a slot holding a Ref
                             // reads as its inner value (same as
                             // read_property).
@@ -1380,7 +1380,7 @@ impl<'m> super::Vm<'m> {
                     }
                     Cow::Borrowed(k)
                 }
-                PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur); Cow::Borrowed(&name[..]) }
+                PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur)?; Cow::Borrowed(&name[..]) }
                 PropAccess::Denied { decl, vis } => {
                     return Err(prop_access_error(&self.classes, decl, &name, vis))
                 }
@@ -5103,7 +5103,7 @@ impl<'m> super::Vm<'m> {
                         }
                         key = match resolve_prop_access(&self.classes, o.borrow().class_id as usize, &name, cur) {
                             PropAccess::Slot { key: k, .. } => Cow::Borrowed(k),
-                            PropAccess::Dynamic => { self.static_as_dyn(cid, &name[..], cur); Cow::Borrowed(&name[..]) }
+                            PropAccess::Dynamic => { self.static_as_dyn(cid, &name[..], cur)?; Cow::Borrowed(&name[..]) }
                             PropAccess::Denied { decl, vis } => {
                                 return Err(prop_access_error(&self.classes, decl, &name, vis))
                             }
@@ -5196,7 +5196,7 @@ impl<'m> super::Vm<'m> {
                                 slot_idx = slot;
                                 Cow::Borrowed(k)
                             }
-                            PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur); Cow::Borrowed(&name[..]) }
+                            PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur)?; Cow::Borrowed(&name[..]) }
                             PropAccess::Denied { decl, vis } => {
                                 return Err(prop_access_error(&self.classes, decl, &name, vis))
                             }
@@ -5316,7 +5316,7 @@ impl<'m> super::Vm<'m> {
                                 }
                                 Cow::Borrowed(k)
                             }
-                            PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur); Cow::Borrowed(&name[..]) }
+                            PropAccess::Dynamic => { self.static_as_dyn(ocid, &name[..], cur)?; Cow::Borrowed(&name[..]) }
                             PropAccess::Denied { decl, vis } => {
                                 return Err(prop_access_error(&self.classes, decl, &name, vis))
                             }
@@ -5594,7 +5594,7 @@ impl<'m> super::Vm<'m> {
                             self.push_magic_prop(defc, midx, oid, MagicKind::Unset, target.clone(), &name, None, Some(discard), false);
                             continue;
                         }
-                        check_prop_access(&self.classes, cur, o.borrow().class_id as usize, &name)?; self.static_as_dyn(hcid, &name, cur);
+                        check_prop_access(&self.classes, cur, o.borrow().class_id as usize, &name)?; self.static_as_dyn(hcid, &name, cur)?;
                         // `unset` takes the readonly *write* path (after the
                         // visibility check, so a private/protected one reports the
                         // access error first, matching PHP): an initialised

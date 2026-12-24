@@ -41,11 +41,18 @@ impl<'m> Vm<'m> {
     /// `$o->name` resolved as undeclared on class `cid`: when the class has a STATIC `name` that `scope` may see, Zend's
     /// Notice comes first and the access goes on as a dynamic one (S-195 lot 37).
     #[inline]
-    pub(super) fn static_as_dyn(&mut self, cid: ClassId, name: &[u8], scope: Option<ClassId>) {
-        if self.classes[cid].static_props.is_empty() && self.classes[cid].parent.is_none() {
-            return;
+    ///
+    /// S-195 lot 39: an undeclared name that starts with a NUL byte is refused here, as zend_get_property_offset
+    /// does for every access that is not a silent one (isset, `??`).
+    pub(super) fn static_as_dyn(&mut self, cid: ClassId, name: &[u8], scope: Option<ClassId>) -> Result<(), PhpError> {
+        if name.first() == Some(&0) {
+            return Err(PhpError::Error("Cannot access property starting with \"\\0\"".to_string()));
         }
-        self.static_as_dyn_slow(cid, name, scope)
+        if self.classes[cid].static_props.is_empty() && self.classes[cid].parent.is_none() {
+            return Ok(());
+        }
+        self.static_as_dyn_slow(cid, name, scope);
+        Ok(())
     }
 
     #[cold]
@@ -76,7 +83,7 @@ impl<'m> Vm<'m> {
     pub(super) fn dyn_prop_born(&mut self, o: &Rc<RefCell<Object>>, cid: ClassId, name: &[u8], top: usize) -> Result<(), PhpError> {
         let dynamic = matches!(resolve_prop_access(&self.classes, cid, name, self.frames[top].class), PropAccess::Dynamic);
         if dynamic {
-            self.static_as_dyn(cid, name, self.frames[top].class);
+            self.static_as_dyn(cid, name, self.frames[top].class)?;
         }
         if dynamic && !o.borrow().props.contains(name) && !self.dyn_prop_ok(cid, name)? {
             self.diags.push(Diag::Deprecated(format!(
