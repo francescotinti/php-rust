@@ -4337,3 +4337,62 @@ prese dalla mappa `near163` (differenza dell'uscita INTERA oracle↔pin sui 564 
   scartato, il conto valido è quello del runner dev sull'albero del pin.
 - **Fuori dal lotto, in attesa**: radice H (Deprecated dei tipi di ritorno provvisori) da indagare in sola lettura e
   presentare a parte; `precision`; famiglia della vita degli oggetti; avviso NAN→stringa e `objects_015`.
+
+## Lotto 41 — `eval` non compilabile = Fatal, comportamento sulle forme rare (pin G165 `0f46a972f69d173c`)
+
+Lotto notturno del 24–25/12, in autonomia («si procedi in autonomia»). Decisione dell'utente su `eval`: errore
+visibile («si se poi dopo correggi via via le radici»).
+
+- **Che cosa entra** (tre commit; solo la punta è compilata e provata):
+  1. `121b6ec0` — `->` su un non-enum in un'espressione costante = Error «Fetching properties on non-enums in constant
+     expressions is not allowed», dopo la valutazione del nome calcolato (`lower/ce_prop.rs`, nuovo: il verificatore
+     marca gli accessi, il lowering avvolge l'oggetto nella nascosta `__ce_obj`). `static $s = …` resta libero.
+  2. `bab68cdc` — `#[\Deprecated]` sui metodi magici e sui distruttori: i tre imbuti (`push_magic_prop`, `push_magic_call`,
+     `push_magic_call_named`) e i due ingressi dei distruttori ora alzano l'avviso; `__call`/`__callStatic` col
+     nome del metodo chiamato («Method K::q() is deprecated»).
+  3. `db93117b` — Otto radici che condividono `vm/mod.rs`, `vm/run.rs`, `vm/const_ty.rs`, `lower/expr.rs`, `compile/expr.rs`,
+     `compile/assign.rs`:
+     - `eval` di codice che phpr non sa abbassare o compilare = **Fatal** «phpr: eval()'d code is not supported
+       yet: …» (prima `false` muto). Misura sulle gambe dev con `PHPR_LOG=warn`: 0 righe su ORM, 0 su WordPress;
+     - `self::m(...)`/`static::m(...)` come callable di prima classe in `eval`, unità incluse e closure (l'unica
+       forma che il Fatal ha scoperto sulle sonde: 201 righe in tre file, curata nello stesso pin);
+     - `C::X` rispetta la visibilità della costante (privata: «Undefined constant» attraverso un'altra classe,
+       «Cannot access private constant» da un altro scope; protetta: solo scope imparentati); a compilazione se lo
+       scope è fisso, dalla VM altrimenti; Reflection (frame del prelude) esente;
+     - voci CLI di `$_SERVER`: `PATH_TRANSLATED`, `DOCUMENT_ROOT`, `REQUEST_TIME`, `REQUEST_TIME_FLOAT`;
+     - `$o->$nome ?? d` chiede `__isset` prima di `__get` (dava il valore di `__get` anche con `__isset` falso);
+     - argomenti nominati verso un parametro `&` di una funzione nota: elementi, proprietà e statiche fanno alias,
+       un nome ignoto finisce nel variadico `&...`;
+     - `$r = &$f(...)`: gli argomenti della chiamata dinamica viaggiano come posti; un risultato che non è un
+       riferimento viene ASSEGNATO al bersaglio senza spezzarne l'alias;
+     - variabile indefinita come argomento di una chiamata dinamica: avviso sulla riga della chiamata.
+- **Cura ritirata dal lotto, in attesa dell'utente — chiavi float/null sulle letture quiete** (`isset`/`empty`/`??`,
+  `unset`, `array_key_exists`): le matrici erano identiche all'oracle e il cancello di prova a 0 morsi, ma la
+  batteria ha un test ESISTENTE rosso, `fetchdim_guard_float_key_deprecation_survives` (`php-runtime/tests/eval.rs`),
+  che fissa come voluto il silenzio di phpr su `$a[9.5] ?? 'D'` («residual divergence … pinned»). L'oracle emette
+  «Deprecated: Implicit conversion from float 9.5 to int loses precision». Per regola il test non si tocca nel
+  lotto: cura tolta dall'albero, patch in `s195-attrezzi/scratch/cura-chiavi-float-lotto41.patch` (+ `.run-hunks.txt`
+  per le due righe di `vm/run.rs`). **Da decidere**: emendare quell'asserzione al testo dell'oracle e riammettere la
+  cura (vale `type_coercion/float_to_int/non-rep-float-as-int-extra2`; da rifinire la precisione del numero nel
+  testo, `empty_str_offset` vuole 17 cifre).
+- **Cancelli sul pin G165**: batteria rc 0; sonde G164 → G165 **0 morsi** (210.455 → 210.860 su 6.627 sonde);
+  `fin85` contro s192 rc 0 (32 blocchi a 0 morsi); **gamba ORM** sana, nessun nome nuovo; **WordPress intero** sano
+  su dev e pin («Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73», 3.869 G di istruzioni). Denti: `lot41_roots.rs` (20) + dente LOC; sonde `r192_lot41_*`. Il Fatal di `eval` non
+  ha un dente a oracle (l'oracle quel codice lo esegue): lo coprono le gambe e la misura a 0 righe.
+- **Corpus Zend** (`total: 5305`, runner dev sull'albero del pin): 4.518 → **4.536** pass (523 fail, 246 skip). Zero
+  pass→fail. Usciti dai falliti 18: i cinque `prop_const_expr/non_enums*`, `attributes/deprecated/functions/{001,
+  magic_call,throwing_error_handler_001}`, `named_params/{references,variadic,cannot_pass_by_ref}`,
+  `magic_methods/bug75420.{1,2,5}`, `first_class_callable/first_class_callable_refs`, `closures/closure_014`,
+  `arrow_functions/006`, `inheritance/bug78344`. **Skip→fail dichiarato (1)**:
+  `first_class_callable/constexpr/gh19637_closure_scope` (non compilava su G164; ora cade su
+  `new ReflectionFunction(strrev(...))` in un attributo — difetto vecchio).
+- **Morsi al cancello di prova, curati prima dei denti** (3, tutti sulla cura degli argomenti nominati): con un
+  nome che ripete un posizionale, o col risultato di un builtin, l'avviso «Only variables should be passed by
+  reference» usciva prima dell'errore del legatore. Quei due casi restano al legatore, come prima.
+- **Residui dichiarati**: valore temporaneo a un parametro `&` in una chiamata DINAMICA (`$f(1+1)`: l'oracle lancia
+  «could not be passed by reference», phpr passa una copia — serve una maschera per sito); avviso «must be passed
+  by reference, value given» per le callback dei builtin (`array_map`, `usort`: `bug67856`, `bug72598`, `bug79979`);
+  frame `Closure->__invoke()`; `[...__LINE__]` in una funzione mai chiamata; `$k->fc(...)` su `__call` deprecato
+  (l'oracle avvisa due volte); `uf(strlen("x"))` a un parametro `&` (Zend piega il builtin puro in un letterale).
+- **Fuori dal lotto, in attesa**: radice H (tipi di ritorno provvisori: 4 test, tocca WordPress); `precision`; vita
+  degli oggetti; avviso NAN→stringa e `objects_015`.
