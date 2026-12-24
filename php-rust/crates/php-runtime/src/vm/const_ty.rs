@@ -78,13 +78,33 @@ impl<'m> Vm<'m> {
 
     /// `constant()` / `defined()`: the refusal of a `Class::NAME` the calling scope may not see (`shown` as written).
     pub(in crate::vm) fn const_refusal(&self, shown: &[u8], cname: &[u8]) -> Option<String> {
-        use crate::hir::Visibility;
         let (decl, idx) = self.class_const_ref(cname)?;
         let p = cname.windows(2).position(|w| w == b"::")?;
         let cls = cname[..p].strip_prefix(b"\\").unwrap_or(&cname[..p]);
         let looked = *self.class_index.get(super::LcKey::new(cls).as_slice())?;
-        let scope = self.frames[self.frames.len() - 1].class;
         let shown = String::from_utf8_lossy(shown.strip_prefix(b"\\").unwrap_or(shown));
+        self.vis_refusal(looked, decl, idx, self.frames.len() - 1, &shown)
+    }
+
+    /// A class constant read as `C::X` in frame `top` (S-195 lot 41): its visibility, then its `#[\Deprecated]`.
+    #[inline]
+    pub(in crate::vm) fn const_seen(&mut self, looked: super::ClassId, decl: super::ClassId, idx: usize, top: usize) -> Result<(), PhpError> {
+        if self.classes[decl].consts[idx].visibility != crate::hir::Visibility::Public { self.const_hidden(looked, decl, idx, top)?; }
+        self.const_deprecated(decl, idx, top)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn const_hidden(&self, looked: super::ClassId, decl: super::ClassId, idx: usize, top: usize) -> Result<(), PhpError> {
+        let shown = format!("{}::{}", String::from_utf8_lossy(&self.classes[looked].name), String::from_utf8_lossy(&self.classes[decl].consts[idx].name));
+        self.vis_refusal(looked, decl, idx, top, &shown).map_or(Ok(()), |m| Err(PhpError::Error(m)))
+    }
+
+    /// Zend's rule: private = the declaring class itself, asked by name of that class; protected = a related scope.
+    fn vis_refusal(&self, looked: super::ClassId, decl: super::ClassId, idx: usize, top: usize, shown: &str) -> Option<String> {
+        use crate::hir::Visibility;
+        if self.frames[top].func.file.as_ref() == b"prelude" { return None; } // (Reflection reads every constant)
+        let scope = self.frames[top].class;
         match self.classes[decl].consts[idx].visibility {
             Visibility::Public => None,
             // (a private constant is not inherited: through a child it does not exist)
@@ -101,5 +121,20 @@ impl<'m> Vm<'m> {
         let target = if matches!(args.first(), Some(Zval::Bool(true))) { ClassTarget::ParentScope } else { ClassTarget::SelfScope };
         let cid = self.target_class_id(target, self.frames.len() - 1).map_err(class_name_err)?;
         Ok(Zval::Str(php_types::PhpStr::new(self.classes[cid].name.to_vec())))
+    }
+
+    /// The hidden `__ce_obj` (lower/ce_prop): the object of a `->` in a constant expression. An object that is not
+    /// an enum case is refused; a computed name (second argument) is kept for `__ce_name`.
+    pub(in crate::vm) fn ho_ce_obj(&mut self, mut args: Vec<Zval>) -> Result<Zval, PhpError> {
+        if args.len() > 1 {
+            self.ce_name = args.pop();
+        }
+        let obj = args.pop().unwrap_or(Zval::Null);
+        if let Zval::Object(o) = &obj.deref_clone() {
+            if self.classes[o.borrow().class_id as usize].enum_cases.is_empty() {
+                return Err(PhpError::Error("Fetching properties on non-enums in constant expressions is not allowed".to_string()));
+            }
+        }
+        Ok(obj)
     }
 }

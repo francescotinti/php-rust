@@ -1,0 +1,2 @@
+<?php
+function t3(&$a=null,$b=null,&$c=null){ $a++; } function g(){ return 5; } t3(a: g()); echo "after\n"; try { t3(a: 1+2); } catch (Error $e) { echo $e->getMessage(), "\n"; } try { t3(b: 1, c: 1+2); } catch (Error $e) { echo $e->getMessage(), "\n"; } function t2($x=0, &...$r){} try { t2(k: 1+2); } catch (Error $e) { echo $e->getMessage(), "\n"; } $v=1; try { t3($v, a: 2); } catch (Error $e) { echo $e->getMessage(); }

@@ -1,0 +1,2 @@
+<?php
+class T { function __isset($x){ echo "isset($x)\n"; return $x !== 'no'; } function __get($x){ echo "get($x)\n"; return $x === 'nul' ? null : 42; } } $o=new T; $n="foo"; var_dump($o->$n ?? 12); $n="no"; var_dump($o->$n ?? 12); $n="nul"; var_dump($o->$n ?? 12); var_dump($o->{"a"."b"} ?? 1); class P { public $d = 5; private $h = 6; } $p = new P; $n='d'; var_dump($p->$n ?? 0); $n='h'; var_dump($p->$n ?? 0); $q=null; var_dump($q->$n ?? 'nb');

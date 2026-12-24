@@ -1,0 +1,2 @@
+<?php
+class A { private const P = 1; protected const Q = 2; static function own(){ return self::P + static::Q; } } class B extends A { static function t(){ try { return A::P; } catch (Error $e) { return $e->getMessage(); } } static function q(){ return A::Q + parent::Q; } } var_dump(A::own(), B::t(), B::q()); try { echo A::Q; } catch (Error $e) { echo $e->getMessage(), "\n"; } try { echo A::P; } catch (Error $e) { echo $e->getMessage(); }

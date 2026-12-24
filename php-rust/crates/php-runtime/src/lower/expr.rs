@@ -1062,7 +1062,7 @@ impl<'f> Lowerer<'f> {
     fn lower_access(&mut self, access: &Access, line: Line) -> Result<ExprKind, LowerError> {
         match access {
             Access::Property(p) => {
-                let object = self.lower_expr(p.object)?;
+                let object = php85::ce_prop::guard(self.lower_expr(p.object)?, p.property.span().start.offset);
                 match self.member_sel(&p.property, line)? {
                     MemberSel::Static(name) => {
                         if matches!(object.kind, ExprKind::This) {
@@ -1070,15 +1070,15 @@ impl<'f> Lowerer<'f> {
                         }
                         Ok(ExprKind::PropGet { object: Box::new(object), name, nullsafe: false })
                     }
-                    MemberSel::Dynamic(name) => Ok(ExprKind::PropGetDyn {
+                    MemberSel::Dynamic(name) => { let (object, name) = php85::ce_prop::guard_dyn(object, name); Ok(ExprKind::PropGetDyn {
                         object: Box::new(object),
                         name: Box::new(name),
                         nullsafe: false,
-                    }),
+                    }) }
                 }
             }
             Access::NullSafeProperty(p) => {
-                let object = Box::new(self.lower_expr(p.object)?);
+                let object = Box::new(php85::ce_prop::guard(self.lower_expr(p.object)?, p.property.span().start.offset));
                 match self.member_sel(&p.property, line)? {
                     MemberSel::Static(name) => Ok(ExprKind::PropGet { object, name, nullsafe: true }),
                     MemberSel::Dynamic(name) => Ok(ExprKind::PropGetDyn {
@@ -1198,7 +1198,7 @@ impl<'f> Lowerer<'f> {
                         Expr { line, kind: ExprKind::Str(cn.to_vec().into()) }
                     }
                     // S-195: the class is read at run time (the late-static class; the scope a closure was rebound to).
-                    c @ (ClassRef::Static | ClassRef::SelfClass) if self.cur_class.is_some() => Expr { line, kind: ExprKind::ClassConst { class: c, name: Box::from(&b"class"[..]) } },
+                    c @ (ClassRef::Static | ClassRef::SelfClass) if self.cur_class.is_some() || self.cur_function.as_deref().is_none_or(|f| f.starts_with(b"{closure")) => Expr { line, kind: ExprKind::ClassConst { class: c, name: Box::from(&b"class"[..]) } },
                     ClassRef::SelfClass | ClassRef::Static => match self.cur_class.clone() {
                         Some(c) => Expr { line, kind: ExprKind::Str(c.to_vec().into()) },
                         None => {

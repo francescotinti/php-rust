@@ -1128,7 +1128,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(value.clone());
                 }
                 let discard = php_types::zcell(Zval::Null);
-                self.push_magic_prop(defc, midx, oid, MagicKind::Set, target.clone(), name, Some(value), Some(discard), false);
+                self.push_magic_prop(defc, midx, oid, MagicKind::Set, target.clone(), name, Some(value), Some(discard), false)?;
                 return Ok(());
             }
             // Storage slot (mangled for an accessible private); per-instance
@@ -1357,7 +1357,7 @@ impl<'m> super::Vm<'m> {
                 self.magic_applies(o, &name, cur, MagicKind::Get, b"__get")
             {
                 if self.magic_get_typed(cid, &name, cur) { let v = self.magic_get_checked((defc, midx, oid), target.clone(), cid, &name)?; self.frames[top].stack.push(v); return Ok(()); } // S-195 lot 37 (else the return flows via Ret)
-                self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false);
+                self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false)?;
                 return Ok(());
             }
             // Single resolution decides visibility AND the storage key
@@ -3235,7 +3235,7 @@ impl<'m> super::Vm<'m> {
                             ));
                             let line = self.cur_line(top);
                             self.flush_diags(line)?;
-                            php_types::zcell(other)
+                            match (base, steps.is_empty().then(|| self.frames[top].slots.get(match base { FieldBase::Local(s) => *s as usize, _ => usize::MAX })).flatten()) { (_, Some(Zval::Ref(rc))) => { let rc = Rc::clone(rc); let _old = std::mem::replace(&mut *rc.borrow_mut(), other); rc } _ => php_types::zcell(other) } // (lot 41: a value is ASSIGNED — an alias the target already has stays)
                         }
                     };
                     let value = cell.borrow().clone();
@@ -5069,7 +5069,7 @@ impl<'m> super::Vm<'m> {
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Get, b"__get")
                         {
-                            self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false);
+                            self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false)?;
                             continue;
                         }
                         key = self.prop_storage_key(o.borrow().class_id as usize, &name, cur);
@@ -5098,7 +5098,7 @@ impl<'m> super::Vm<'m> {
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Get, b"__get")
                         {
-                            if self.magic_get_typed(cid, &name, cur) { let v = self.magic_get_checked((defc, midx, oid), target.clone(), cid, &name)?; self.frames[top].stack.push(v); continue; } self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false);
+                            if self.magic_get_typed(cid, &name, cur) { let v = self.magic_get_checked((defc, midx, oid), target.clone(), cid, &name)?; self.frames[top].stack.push(v); continue; } self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false)?;
                             continue;
                         }
                         key = match resolve_prop_access(&self.classes, o.borrow().class_id as usize, &name, cur) {
@@ -5130,7 +5130,7 @@ impl<'m> super::Vm<'m> {
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Get, b"__get")
                         {
-                            self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false);
+                            if let Some(at) = self.magic_applies(o, &name, cur, MagicKind::Isset, b"__isset") { if !self.dyn_isset_gate(at, &target, &name)? { self.frames[top].stack.push(Zval::Null); continue; } } self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), &name, None, None, false)?;
                             continue;
                         }
                         key = self.prop_storage_key(o.borrow().class_id as usize, &name, cur);
@@ -5387,7 +5387,7 @@ impl<'m> super::Vm<'m> {
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Isset, b"__isset")
                         {
-                            self.push_magic_prop(defc, midx, oid, MagicKind::Isset, target.clone(), &name, None, None, true);
+                            self.push_magic_prop(defc, midx, oid, MagicKind::Isset, target.clone(), &name, None, None, true)?;
                             continue;
                         }
                         let ocid = o.borrow().class_id as usize;
@@ -5426,7 +5426,7 @@ impl<'m> super::Vm<'m> {
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Isset, b"__isset")
                         {
-                            self.push_magic_prop(defc, midx, oid, MagicKind::Isset, target.clone(), &name, None, None, true);
+                            self.push_magic_prop(defc, midx, oid, MagicKind::Isset, target.clone(), &name, None, None, true)?;
                             continue;
                         }
                         let ocid = o.borrow().class_id as usize;
@@ -5518,7 +5518,7 @@ impl<'m> super::Vm<'m> {
                         {
                             // __isset's return (coerced to bool via ret_bool) is the
                             // result.
-                            self.push_magic_prop(defc, midx, oid, MagicKind::Isset, target.clone(), &name, None, None, true);
+                            self.push_magic_prop(defc, midx, oid, MagicKind::Isset, target.clone(), &name, None, None, true)?;
                             continue;
                         }
                         // No magic: an inaccessible declared property reads as not-set.
@@ -5591,7 +5591,7 @@ impl<'m> super::Vm<'m> {
                             self.magic_applies(o, &name, cur, MagicKind::Unset, b"__unset")
                         {
                             let discard = php_types::zcell(Zval::Null);
-                            self.push_magic_prop(defc, midx, oid, MagicKind::Unset, target.clone(), &name, None, Some(discard), false);
+                            self.push_magic_prop(defc, midx, oid, MagicKind::Unset, target.clone(), &name, None, Some(discard), false)?;
                             continue;
                         }
                         check_prop_access(&self.classes, cur, o.borrow().class_id as usize, &name)?; self.static_as_dyn(hcid, &name, cur)?;
@@ -6086,7 +6086,7 @@ impl<'m> super::Vm<'m> {
                     let name = convert::to_zstr_cast(&nv, &mut self.diags).as_bytes().to_vec();
                     if &name[..] == b"class" && !matches!(func.ops.get(ip.wrapping_sub(1)), Some(Op::Nop)) { let n = self.classes[cid].name.to_vec(); self.frames[top].stack.push(Zval::Str(PhpStr::new(n))); continue; } // (lot 40) a run-time "class" is the class name; the literal stays an undefined constant
                     if let Some((decl, idx)) = find_const_runtime(&self.classes, cid, &name) {
-                        self.const_deprecated(decl, idx, top)?; let thunk: &'m Func = &self.classes[decl].consts[idx].func;
+                        self.const_seen(cid, decl, idx, top)?; let thunk: &'m Func = &self.classes[decl].consts[idx].func;
                         let v = self.run_value_thunk(thunk, Some(decl))?;
                         self.frames[top].stack.push(v);
                     } else if let Some(ci) = self.enum_case_idx(cid, &name) {
@@ -6144,7 +6144,7 @@ impl<'m> super::Vm<'m> {
                             String::from_utf8_lossy(&name)
                         )));
                     };
-                    self.const_deprecated(decl, idx, top)?; let thunk = &self.classes[decl].consts[idx].func;
+                    self.const_seen(start, decl, idx, top)?; let thunk = &self.classes[decl].consts[idx].func;
                     let mut frame = Frame::new(thunk, self.class_mod(decl));
                     frame.class = Some(decl);
                     frame.static_class = Some(decl);
@@ -6198,7 +6198,7 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             )));
                         };
-                        self.const_deprecated(decl, idx, top)?; let thunk = &self.classes[decl].consts[idx].func;
+                        self.const_seen(cid, decl, idx, top)?; let thunk = &self.classes[decl].consts[idx].func;
                         let mut frame = Frame::new(thunk, self.class_mod(decl));
                         frame.class = Some(decl);
                         frame.static_class = Some(decl);

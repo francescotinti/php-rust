@@ -1410,17 +1410,17 @@ impl<'a> super::FnCompiler<'a> {
             .map(|(nm, _)| {
                 fd.params
                     .iter()
-                    .find(|p| fd.slots[p.slot as usize][..] == nm[..])
-                    .is_some_and(|p| p.by_ref)
+                    .find(|p| !p.variadic && fd.slots[p.slot as usize][..] == nm[..])
+                    .map_or(fd.params.last().is_some_and(|p| p.variadic && p.by_ref), |p| p.by_ref) // (lot 41: an unknown name lands on `&...$rest`)
             })
             .collect();
         let variadic = fd.params.last().filter(|p| p.variadic).map(|p| p.by_ref);
         self.push_call_args(args, &by_ref, &fname, &pnames, variadic)?;
-        for ((_, expr), &br) in named.iter().zip(&named_by_ref) {
-            match (&expr.kind, br) {
-                (ExprKind::Var(slot), true) => {
-                    self.emit(Op::PushRef(*slot));
-                }
+        let fd_variadic = variadic.is_some();
+        for (ni, ((_, expr), &br)) in named.iter().zip(&named_by_ref).enumerate() {
+            match (&expr.kind, br) { (ExprKind::Var(slot), true) => { self.emit(Op::PushRef(*slot)); }
+                // (lot 41) any other place bound to a by-reference parameter is sent as the positional route sends it
+                (_, true) => self.named_ref_arg(expr, pnames.iter().position(|p| p[..] == named[ni].0[..]).filter(|&i| !fd_variadic || i + 1 < pnames.len()), args.len(), &fname, &pnames)?,
                 _ => self.expr(expr)?,
             }
         }
@@ -2304,7 +2304,7 @@ impl<'a> super::FnCompiler<'a> {
         match target {
             ClassTarget::Class(cid) => match self.find_class_const(cid, name) {
                 Some((decl, idx)) => {
-                    self.emit(Op::ClassConst { class: decl, idx: idx as u32 });
+                    if self.ctx.classes[decl].consts[idx].visibility != crate::hir::Visibility::Public && !self.const_seen_here(cid, decl, idx) { self.push_class_value(class)?; self.emit(Op::ClassConstFromValue { name: name.into() }); } else { self.emit(Op::ClassConst { class: decl, idx: idx as u32 }); } // (lot 41) a hidden constant read from elsewhere is judged when it runs
                 }
                 // An enum case `E::Case` (Session A): materialise its singleton at
                 // run time. Cases are matched case-sensitively (like PHP); a backed

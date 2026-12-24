@@ -444,9 +444,7 @@ impl<'a> super::FnCompiler<'a> {
                 self.build_args_array(args)?;
                 self.emit(Op::CallValueArgs);
             } else {
-                for a in args {
-                    self.expr(a)?;
-                }
+                self.push_dyn_args(args)?; // (lot 41) places, as on any dynamic call: a `&$p` of the callee aliases the caller's cell
                 self.emit(Op::CallValue { argc: args.len() as u32 });
             }
             self.emit(Op::BindRefToChecked { base, steps: steps.into() });
@@ -1502,4 +1500,55 @@ impl super::FnCompiler<'_> {
 
 pub(super) fn ret_is_call(opt: &Option<Expr>) -> bool {
     matches!(opt, Some(Expr { kind: ExprKind::Call { .. } | ExprKind::CallDynamic { .. } | ExprKind::MethodCall { .. }, .. }))
+}
+
+impl super::FnCompiler<'_> {
+    /// S-195 lot 41: whether the class constant `decl::consts[idx]`, asked through class `looked`, is visible from the
+    /// class being compiled — decided here when the scope is fixed; otherwise (a closure, another class) the VM judges.
+    pub(super) fn const_seen_here(&self, looked: usize, decl: usize, idx: usize) -> bool {
+        use crate::hir::Visibility;
+        let classes = self.ctx.classes;
+        let is_a = |mut a: usize, b: usize| loop {
+            if a == b { break true; }
+            match classes[a].parent { Some(p) => a = p, None => break false }
+        };
+        match (classes[decl].consts[idx].visibility, self.cur_class) {
+            (Visibility::Public, _) => true,
+            _ if self.closure_scope => false,
+            (Visibility::Private, scope) => looked == decl && scope == Some(decl),
+            (Visibility::Protected, Some(s)) => is_a(s, decl) || is_a(decl, s),
+            (Visibility::Protected, None) => false,
+        }
+    }
+
+    /// S-195 lot 41: a named argument bound to the by-reference parameter `at` of a callee known here (`None`: it
+    /// lands on `&...$rest`). The positional route's cases (`push_call_args`), with the parameter's own number.
+    pub(super) fn named_ref_arg(&mut self, a: &Expr, at: Option<usize>, npos: usize, fname: &[u8], pnames: &[Box<[u8]>]) -> R<()> {
+        // A name that repeats a positional argument, or the result of a builtin (Zend folds the pure ones into a
+        // literal): the binder speaks, as it did.
+        let builtin = matches!(&a.kind, ExprKind::Call { name, .. } if !self.ctx.funcs.iter().any(|f| ascii_eq_ignore_case(&f.name, name)));
+        if builtin || at.is_some_and(|i| i < npos) {
+            return self.expr(a);
+        }
+        if self.static_ref_arg(a)? {
+            return Ok(());
+        }
+        if let Some(place) = expr_field_place(a) {
+            let (base, steps) = self.field_path(&place)?;
+            self.emit(Op::MakeRef { base, steps: steps.into() });
+            return Ok(());
+        }
+        if self.call_ref_arg(a)? {
+            return Ok(());
+        }
+        self.expr(a)?;
+        let f = String::from_utf8_lossy(fname);
+        let msg = match at {
+            Some(i) => format!("{f}(): Argument #{} (${}) could not be passed by reference", i + 1, String::from_utf8_lossy(&pnames[i])),
+            None => format!("{f}(): Argument #{} could not be passed by reference", pnames.len()),
+        };
+        let k = self.konst(Const::Str(php_types::PhpStr::new(msg.into_bytes())));
+        self.emit(Op::Fatal(k));
+        Ok(())
+    }
 }

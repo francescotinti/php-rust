@@ -459,11 +459,17 @@ fn seed_cli_superglobals(
     let str_zval = |b: &[u8]| Zval::Str(PhpStr::new(b.to_vec()));
     let server_array = || {
         let mut s = env_array();
-        s.insert(Key::from_bytes(b"argv"), Zval::Array(Rc::new(argv_array())));
-        s.insert(Key::from_bytes(b"argc"), Zval::Long(argv.len() as i64));
+        // (S-195 lot 41) the CLI's own entries, in Zend's order; the request time is the start of the run.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        s.insert(Key::from_bytes(b"PHP_SELF"), str_zval(script));
         s.insert(Key::from_bytes(b"SCRIPT_NAME"), str_zval(script));
         s.insert(Key::from_bytes(b"SCRIPT_FILENAME"), str_zval(script));
-        s.insert(Key::from_bytes(b"PHP_SELF"), str_zval(script));
+        s.insert(Key::from_bytes(b"PATH_TRANSLATED"), str_zval(script));
+        s.insert(Key::from_bytes(b"DOCUMENT_ROOT"), str_zval(b""));
+        s.insert(Key::from_bytes(b"REQUEST_TIME_FLOAT"), Zval::Double(now));
+        s.insert(Key::from_bytes(b"REQUEST_TIME"), Zval::Long(now as i64));
+        s.insert(Key::from_bytes(b"argv"), Zval::Array(Rc::new(argv_array())));
+        s.insert(Key::from_bytes(b"argc"), Zval::Long(argv.len() as i64));
         s
     };
     // Seed the data superglobals by their fixed store index (see SUPERGLOBAL_NAMES).
@@ -789,7 +795,7 @@ pub fn vm_new<'m>(
         gc_buf_head: 0, cb_log: (0, Vec::new()),
         gc_probe_mark: 0,
         gc_flight: (0, 0),
-        host_weak: false, zpp_off: false,
+        host_weak: false, ce_name: None, zpp_off: false,
         magic_memo: Default::default(),
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
@@ -3339,7 +3345,7 @@ pub struct Vm<'m> {
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
     gc_flight: (usize, usize), // buffer length and frame index at the last destructor launch (`gc_flight_holds`)
-    zpp_off: bool, host_weak: bool, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
+    zpp_off: bool, host_weak: bool, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
     /// `gc_collect_cycles`): a candidate the sweep popped that was not
@@ -4452,7 +4458,7 @@ impl<'m> Vm<'m> {
                 o.borrow().gc.set_destructed(true);
                 #[cfg(feature = "gc-census")]
                 gc_census::destructor();
-                let callee = &self.classes[defc].methods[midx].func;
+                let callee = &self.classes[defc].methods[midx].func; self.magic_deprecated(callee, defc, None)?; // (lot 41: `#[\Deprecated]` on the destructor)
                 let mut frame = Frame::new(callee, self.class_mod(defc));
                 frame.this = Some(Zval::Object(Rc::clone(&o)));
                 frame.class = Some(defc);
@@ -6210,7 +6216,7 @@ impl<'m> Vm<'m> {
         let program = match self.lower_unit(&efile, src, &mut eval_pure)? {
             Ok(p) => p,
             Err(crate::LowerError::Fatal { message, line }) => return Err(self.eval_lower_fatal(message, line)),
-            Err(e) => { log::warn!(target: "phpr::eval", "eval skipped, not lowered: {e:?}"); return Ok(Zval::Bool(false)) } // BUG(port): silent
+            Err(e) => { log::warn!(target: "phpr::eval", "eval refused, not lowered: {e:?}"); let line = if let crate::LowerError::Unsupported { line, .. } = &e { (*line).max(1) } else { 1 }; return Err(self.eval_lower_fatal(format!("phpr: eval()'d code is not supported yet: {e}"), line)) } // BUG(port): Zend runs it; refused aloud (S-195 lot 41, user's decision) instead of a silent false
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
@@ -6219,7 +6225,7 @@ impl<'m> Vm<'m> {
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
             Ok(m) => m,
-            Err(e) => { log::warn!(target: "phpr::eval", "eval skipped, not compiled: {e:?}"); return Ok(Zval::Bool(false)) } // BUG(port): silent
+            Err(e) => { log::warn!(target: "phpr::eval", "eval refused, not compiled: {e:?}"); return Err(self.eval_lower_fatal(format!("phpr: eval()'d code is not supported yet: {e:?}"), 1)) } // BUG(port): as above
         };
         // Window closes before relocation (drive_unit): small under-count,
         // labeled in design61.
@@ -11564,8 +11570,9 @@ impl<'m> Vm<'m> {
         method: &[u8],
         positional: Vec<Zval>,
         named: Vec<(Box<[u8]>, Zval)>,
-    ) {
+    ) -> Result<(), PhpError> {
         let callee = &self.classes[defc].methods[midx].func;
+        self.magic_deprecated(callee, defc, Some(method))?;
         let m = self.class_mod(defc);
         let mut frame = self.pooled_frame(callee, m);
         frame.argc = callee.n_params;
@@ -11587,6 +11594,7 @@ impl<'m> Vm<'m> {
         frame.class = Some(defc);
         frame.static_class = Some(static_class);
         self.push_bound(frame);
+        Ok(())
     }
 
     /// undefined-method error. Shared by `Op::MethodCall`.
@@ -11676,7 +11684,7 @@ impl<'m> Vm<'m> {
                     // pushed by a dynamic call (SEND_VAR_EX).
                     let cf = &self.classes[cdefc].methods[cmidx].func;
                     let set_deref = deref && cf.by_ref && !cf.is_generator;
-                    self.push_magic_call(cdefc, cmidx, Some(this), cid, method, decay_args(args));
+                    self.push_magic_call(cdefc, cmidx, Some(this), cid, method, decay_args(args))?;
                     if set_deref {
                         self.frames
                             .last_mut()
@@ -11764,6 +11772,7 @@ impl<'m> Vm<'m> {
         args: &mut [Zval],
         callee: Option<&Func>,
     ) -> Result<(), PhpError> {
+        let pending = self.diags.len();
         for (i, a) in args.iter_mut().enumerate() {
             let Zval::ArgPlace(p) = a else { continue };
             let snap = matches!(p.base, ArgPlaceBase::LocalSnap(_)); // S-195: value captured at the send (vm/arg_slot)
@@ -11797,6 +11806,11 @@ impl<'m> Vm<'m> {
             } else {
                 self.arg_place_read(top, base, &p)?
             };
+        }
+        // (S-195 lot 41) what the read of an argument said belongs to the line of the CALL, before the callee is entered
+        if self.diags.len() > pending {
+            let line = self.cur_line(top);
+            self.flush_diags(line)?;
         }
         Ok(())
     }
@@ -11897,7 +11911,7 @@ impl<'m> Vm<'m> {
             }
             if let Some((defc, midx, oid)) = self.magic_applies(o, name, cur, MagicKind::Get, b"__get") {
                 let baseline = self.frames.len();
-                self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), name, None, None, false);
+                self.push_magic_prop(defc, midx, oid, MagicKind::Get, target.clone(), name, None, None, false)?;
                 return self.drive_to_return(baseline);
             }
             key = match resolve_prop_access(&self.classes, o.borrow().class_id as usize, name, cur) {
@@ -12048,11 +12062,11 @@ impl<'m> Vm<'m> {
                 // call (SEND_VAR_EX); named values ride string-keyed alongside.
                 let (args, named) = self.settled(args, named)?; if !named.is_empty() && (via_call.is_some() || resolve_method_runtime(&self.classes, start, b"__callStatic").is_some()) { named_call::magic_named_check(&named)?; }
                 if let Some((tv, oc, cdefc, cmidx)) = via_call {
-                    self.push_magic_call_named(cdefc, cmidx, Some(tv), oc, method, decay_args(args), named);
+                    self.push_magic_call_named(cdefc, cmidx, Some(tv), oc, method, decay_args(args), named)?;
                 } else if let Some((cdefc, cmidx)) =
                     resolve_method_runtime(&self.classes, start, b"__callStatic")
                 {
-                    self.push_magic_call_named(cdefc, cmidx, None, start, method, decay_args(args), named);
+                    self.push_magic_call_named(cdefc, cmidx, None, start, method, decay_args(args), named)?;
                 } else {
                     return Err(match resolved {
                         Some((defc, midx)) => method_access_error(
@@ -14179,8 +14193,9 @@ impl<'m> Vm<'m> {
         static_class: ClassId,
         method: &[u8],
         args: Vec<Zval>,
-    ) {
+    ) -> Result<(), PhpError> {
         let callee = &self.classes[defc].methods[midx].func;
+        self.magic_deprecated(callee, defc, Some(method))?;
         let m = self.class_mod(defc);
         let mut frame = self.pooled_frame(callee, m);
         // A magic accessor is always invoked with exactly its declared
@@ -14196,6 +14211,7 @@ impl<'m> Vm<'m> {
         frame.class = Some(defc);
         frame.static_class = Some(static_class);
         self.push_bound(frame);
+        Ok(())
     }
 
     /// Push a magic property-accessor frame (`__get`/`__set`/`__isset`/`__unset`),
@@ -14214,9 +14230,10 @@ impl<'m> Vm<'m> {
         extra: Option<Zval>,
         ret_cell: Option<Rc<RefCell<Zval>>>,
         ret_bool: bool,
-    ) {
+    ) -> Result<(), PhpError> {
         let lsb = object_class_id(&recv).unwrap_or(defc);
         let callee = &self.classes[defc].methods[midx].func;
+        self.magic_deprecated(callee, defc, None)?;
         let m = self.class_mod(defc);
         let mut frame = self.pooled_frame(callee, m);
         // A magic accessor is always invoked with exactly its declared
@@ -14239,6 +14256,7 @@ impl<'m> Vm<'m> {
         self.magic_guard.insert(key.clone());
         frame.ext_mut().guard_release.push(key);
         self.frames.push(frame);
+        Ok(())
     }
 
     /// The compiled `get`/`set` hook of property `name` on class `cid`, if any
@@ -14942,7 +14960,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args), b"__trait_dep" => vm.ho_trait_dep(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args),
+    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => Ok(vm.ce_name.take().unwrap_or(Zval::Null)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args), b"__fiber_cb" => vm.ho_fiber_cb(args),
