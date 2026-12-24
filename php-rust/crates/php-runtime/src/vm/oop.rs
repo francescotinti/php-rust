@@ -1310,6 +1310,7 @@ impl<'m> Vm<'m> {
                 self.destructed.insert(id);
                 o.borrow().gc.set_destructed(true);
                 let callee = &self.classes[defc].methods[midx].func;
+                if self.magic_deprecated(callee, defc, None).is_err_and(|e| self.dtor_error(e)) { return true; }
                 let m = self.class_mod(defc);
                 let mut frame = self.pooled_frame(callee, m);
                 frame.this = Some(Zval::Object(Rc::clone(o)));
@@ -1555,7 +1556,7 @@ impl<'m> Vm<'m> {
                     let cf = &self.classes[cdefc].methods[cmidx].func;
                     let set_deref = deref && cf.by_ref && !cf.is_generator;
                     let (positional, named) = self.settled(positional, named)?; named_call::magic_named_check(&named)?;
-                    self.push_magic_call_named(cdefc, cmidx, Some(this), cid, method, positional, named);
+                    self.push_magic_call_named(cdefc, cmidx, Some(this), cid, method, positional, named)?;
                     if set_deref {
                         self.frames
                             .last_mut()

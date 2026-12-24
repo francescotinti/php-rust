@@ -53,6 +53,23 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn deprecated_notice(&mut self, func: &'m Func, module: &'m Module, class: Option<ClassId>, line: Line) -> Result<(), PhpError> {
+        self.deprecated_notice_as(func, module, class, line, None)
+    }
+
+    /// S-195 lot 41: a magic method entered by the engine (`__get`, `__call`, `__destruct`, …) carrying the attribute
+    /// — the funnels build its frame themselves. `__call` / `__callStatic` are shown under the name that was called.
+    #[inline]
+    pub(super) fn magic_deprecated(&mut self, callee: &'m Func, defc: ClassId, called: Option<&[u8]>) -> Result<(), PhpError> {
+        if callee.attributes.is_empty() {
+            return Ok(());
+        }
+        let line = self.cur_line(self.frames.len() - 1);
+        self.deprecated_notice_as(callee, self.class_mod(defc), Some(defc), line, called)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn deprecated_notice_as(&mut self, func: &'m Func, module: &'m Module, class: Option<ClassId>, line: Line, called: Option<&[u8]>) -> Result<(), PhpError> {
         let is = |a: &&crate::bytecode::CompiledAttribute| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Deprecated");
         let Some(attr) = func.attributes.iter().find(is) else { return Ok(()) };
         self.flush_diags(line)?; // S-195 p.56: what the caller left pending goes first, through the handler (and in ITS frame)
@@ -60,7 +77,7 @@ impl<'m> Vm<'m> {
         self.frames.push(Frame::new(&attr.args_thunk, module));
         let args = self.drive_to_return(baseline)?;
         let args = self.attr_strings("Deprecated", args, module.strict)?;
-        let name = String::from_utf8_lossy(&func.name);
+        let name = String::from_utf8_lossy(called.unwrap_or(&func.name));
         let mut msg = match class {
             Some(cid) if !name.starts_with("{closure") => {
                 format!("Method {}::{}() is deprecated", String::from_utf8_lossy(&self.classes[cid].name), name)

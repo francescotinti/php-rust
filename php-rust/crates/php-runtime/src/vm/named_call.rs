@@ -528,7 +528,7 @@ impl<'m> Vm<'m> {
                 if let (2, Some((n, _))) = (via.1, named.first()) {
                     return Err(PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(n))));
                 }
-                self.push_magic_call_named(defc, midx, this, cid, method, args, named);
+                self.push_magic_call_named(defc, midx, this, cid, method, args, named)?;
                 Ok(())
             }
             None => Err(undefined_method(&self.classes, cid, method)),

@@ -14,7 +14,7 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(in crate::vm) fn magic_get_checked(&mut self, at: (ClassId, usize, u32), target: Zval, cid: ClassId, name: &[u8]) -> Result<Zval, PhpError> {
         let baseline = self.frames.len();
-        self.push_magic_prop(at.0, at.1, at.2, MagicKind::Get, target, name, None, None, false);
+        self.push_magic_prop(at.0, at.1, at.2, MagicKind::Get, target, name, None, None, false)?;
         let v = self.drive_to_return(baseline)?.deref_clone();
         match self.coerce_typed_prop_write(cid, name, v.clone()) {
             Err(PhpError::TypeError(m)) => {
@@ -31,5 +31,16 @@ impl<'m> Vm<'m> {
             }
             r => r,
         }
+    }
+
+    /// S-195 lot 41: `$o->$name ?? d` on a magic property — `__isset` decides first (run to its end here), as the
+    /// fetch gate does for a literal name; `false` = the default is taken and `__get` never runs.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn dyn_isset_gate(&mut self, at: (ClassId, usize, u32), target: &Zval, name: &[u8]) -> Result<bool, PhpError> {
+        let base = self.frames.len();
+        self.push_magic_prop(at.0, at.1, at.2, MagicKind::Isset, target.clone(), name, None, None, true)?;
+        let v = self.drive_to_return(base)?;
+        Ok(convert::is_true_silent(&v))
     }
 }
