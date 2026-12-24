@@ -2,12 +2,12 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4486 pass, 567 fail, 252 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4489 pass, 564 fail, 252 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (567 falliti)
+## Famiglie (564 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
@@ -16,8 +16,8 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | uscita mancante o troncata | 43 | 29 | 4 | 25 |
 | nostro diagnostico in più | 37 | 24 | 3 | 21 |
 | forma del dump (id oggetto, chiavi, ricorsione) | 37 | 20 | 5 | 15 |
-| errore a run-time atteso, non lanciato | 35 | 26 | 5 | 21 |
 | traccia dello stack diversa | 35 | 29 | 6 | 23 |
+| errore a run-time atteso, non lanciato | 32 | 26 | 4 | 22 |
 | errore non catturato con testo diverso | 22 | 22 | 0 | 22 |
 | Deprecated atteso, non emesso | 20 | 13 | 4 | 9 |
 | Warning atteso, non emesso | 20 | 18 | 2 | 16 |
@@ -102,18 +102,6 @@ Firme singole (21): assign_ref_error_var_handling.phpt · bug39542.phpt · bug70
 
 Firme singole (15): constexpr/constant_expressions_cast.phpt · disable_classes_warning.phpt · dynamic_call/bug77877.phpt · enum/gh8176.phpt · generators/generator_closure_collection.phpt · list/list_reference_006.phpt · list/list_reference_007.phpt · magic_methods/bug75420.5.phpt · readonly_props/readonly_containing_object.phpt · type_declarations/iterable/iterable_001.phpt · type_declarations/typed_properties_107.phpt · type_declarations/variance/class_order_autoload6.phpt · type_declarations/variance/class_order_autoload_error5.phpt · type_declarations/variance/class_order_autoload_error9.phpt · unset/unset_prop_recursion.phpt
 
-## errore a run-time atteso, non lanciato (35)
-
-| Test | Firma | Causa | Esempi |
-|---:|---|---|---|
-| 4 | `Fatal error: Uncaught Error: Cannot access property starting with "…" in F` | nome di proprietà che inizia con NUL: Error non lanciato | bug29015.phpt · magic_methods/bug52484.phpt · magic_methods/bug52484_2.phpt · magic_methods/bug52484_3.phpt |
-| 4 | `Fatal error: Uncaught Error: Fetching properties on non-enums in constant expressions is not allowed in F` | espressioni costanti: `->` su non-enum deve lanciare | prop_const_expr/non_enums.phpt · prop_const_expr/non_enums_catchable.phpt · prop_const_expr/non_enums_cost.phpt · prop_const_expr/non_enums_nullsafe.phpt |
-| 2 | `Fatal error: Uncaught Error: Cannot use temporary expression in write context in F` | temporaneo in contesto di scrittura per riferimento: Error (di compilazione o run-time) non modellato | varSyntax/tempDimFetchByRefError.phpt · varSyntax/tempPropFetchByRefError.phpt |
-| 2 | `Fatal error: Uncaught Error: Class "…" not found in FghN_N_definition.inc:N` |  | constexpr/gh7771_1.phpt · constexpr/gh7771_2.phpt |
-| 2 | `Fatal error: Uncaught Error: Object of class B could not be converted to string in F` | espressioni costanti: `->` su non-enum deve lanciare | prop_const_expr/rhs_object.phpt · prop_const_expr/rhs_object_nullsafe.phpt |
-
-Firme singole (21): array_multisort_exception.phpt · array_unpack/gh9769.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · bug47572.phpt · closures/closure_019.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/gh9916-009.phpt · fibers/ticks.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · inheritance/bug78344.phpt · inheritance/gh15907.phpt · line_numbers/gh8821.phpt · magic_methods/bug38624.phpt · magic_methods/bug48248.phpt · match/027.phpt · oss_fuzz_438780145.phpt · return_types/010.phpt · serialize/bug70121.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt
-
 ## traccia dello stack diversa (35)
 
 | Test | Firma | Causa | Esempi |
@@ -126,6 +114,17 @@ Firme singole (21): array_multisort_exception.phpt · array_unpack/gh9769.phpt �
 | 2 | `#N {main}  ⇒  #N /Volumes/Extreme ProF: Fiber->__destruct()` |  | fibers/suspend-in-force-close-fiber.phpt · fibers/throw-during-fiber-destruct.phpt |
 
 Firme singole (23): attributes/031_backtrace.phpt · attributes/deprecated/type_validation_002.phpt · attributes/deprecated/type_validation_003.phpt · attributes/deprecated/type_validation_004.phpt · attributes/nodiscard/type_validation_002.phpt · attributes/nodiscard/type_validation_003.phpt · attributes/nodiscard/type_validation_004.phpt · backtrace/fatal_error_backtraces_003.phpt · bug60909_1.phpt · enum/update-class-constant-failure.phpt · exception_ignore_args.phpt · exceptions/bug53511.phpt · fibers/suspend-in-force-close-fiber-after-shutdown.phpt · first_class_callable/constexpr/attributes_scope_002.phpt · function_arguments/sensitive_parameter_eval_call.phpt · generators/backtrace_multi_yield_from.phpt · gh16799.phpt · gh20183_002.phpt · gh_21699_parent.phpt · temporary_cleaning/temporary_cleaning_017.phpt · use_unlinked_class.phpt · weakrefs/gh17442_1.phpt · weakrefs/gh17442_2.phpt
+
+## errore a run-time atteso, non lanciato (32)
+
+| Test | Firma | Causa | Esempi |
+|---:|---|---|---|
+| 4 | `Fatal error: Uncaught Error: Fetching properties on non-enums in constant expressions is not allowed in F` | espressioni costanti: `->` su non-enum deve lanciare | prop_const_expr/non_enums.phpt · prop_const_expr/non_enums_catchable.phpt · prop_const_expr/non_enums_cost.phpt · prop_const_expr/non_enums_nullsafe.phpt |
+| 2 | `Fatal error: Uncaught Error: Cannot use temporary expression in write context in F` | temporaneo in contesto di scrittura per riferimento: Error (di compilazione o run-time) non modellato | varSyntax/tempDimFetchByRefError.phpt · varSyntax/tempPropFetchByRefError.phpt |
+| 2 | `Fatal error: Uncaught Error: Class "…" not found in FghN_N_definition.inc:N` |  | constexpr/gh7771_1.phpt · constexpr/gh7771_2.phpt |
+| 2 | `Fatal error: Uncaught Error: Object of class B could not be converted to string in F` | espressioni costanti: `->` su non-enum deve lanciare | prop_const_expr/rhs_object.phpt · prop_const_expr/rhs_object_nullsafe.phpt |
+
+Firme singole (22): array_multisort_exception.phpt · array_unpack/gh9769.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · bug47572.phpt · closures/closure_019.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/gh9916-009.phpt · fibers/ticks.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · inheritance/bug78344.phpt · inheritance/gh15907.phpt · line_numbers/gh8821.phpt · magic_methods/bug38624.phpt · magic_methods/bug48248.phpt · magic_methods/bug52484.phpt · match/027.phpt · oss_fuzz_438780145.phpt · return_types/010.phpt · serialize/bug70121.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt
 
 ## errore non catturato con testo diverso (22)
 

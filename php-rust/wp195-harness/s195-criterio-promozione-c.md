@@ -4261,3 +4261,30 @@ phpr non ha in tabella (l'`ini_set` risponde false, il valore d'avvio si perde) 
   con operandi invertiti (`objects_015`: tocca il differenziale di php-types, da portare all'utente prima);
   `__METHOD__` nelle costanti di una classe dichiarata dentro una funzione (`constants/bug76430`);
   `('\bar')()` letterale (`dynamic_fully_qualified_call`).
+
+## Lotto 39 — nome di proprietà che inizia con NUL (pin G163 `57c0aa07569892b0`)
+
+Quinto lotto della notte, piccolo per scelta: l'ultima finestra utile prima del rientro dell'utente bastava per una
+radice sola, presa dalla fila misurata del lotto 38 perché il suo punto di sorgente coincideva con la guardia già
+scritta nel lotto 37 (`static_as_dyn`, i siti «proprietà non dichiarata»).
+
+- **Piano (causa → effetto atteso)**: phpr toglieva il NUL iniziale e proseguiva col resto del nome → 4 test
+  (`bug29015`, `magic_methods/bug52484`, `_2`, `_3`). Rischio guardato in matrice: i nomi storpiati
+  (`\0Classe\0prop`) di cast, `serialize`, Reflection, `ArrayObject` non devono essere toccati.
+- **Che cosa entra**: lettura e scrittura di `$o->{"\0x"}` su un oggetto che non la dichiara e senza metodo magico
+  che la serva → Error «Cannot access property starting with "\0"» (`vm/dyn_props.rs`, controllo davanti alla
+  guardia del lotto 37; `isset`, `??`, `empty`, `property_exists` restano muti).
+- **Cancelli sul pin G163**: batteria rc 0 (6.337 test); sonde G162 → G163 **0 morsi** (209.814 → 209.825 su 6.583
+  sonde); `fin85` contro s192 rc 0; **gamba ORM** sana, nessun nome nuovo; **WordPress intero** «Tests: 30472,
+  Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin; 3.869 G di istruzioni, 3.864 G su G162).
+  Denti: `lot39_roots.rs` (3) + dente LOC; sonde `r191_lot39_*`.
+- **Corpus Zend** (`total: 5305`): 4.486 → **4.489** pass (564 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+  Tre usciti: `bug29015`, `magic_methods/bug52484_2`, `magic_methods/bug52484_3`.
+- **CI del lotto 38** (`584bbdc0`): build rc 0, batteria rc 0, 567 falliti identici ai locali.
+- **Residui dichiarati**: `unset($o->$k)` e il riferimento `&$o->$k` con nome dinamico (passano dal sentiero dei
+  percorsi: `magic_methods/bug52484` resta fallito), la scrittura annidata `$o->$k["a"] = 1`, e `++`/`.=` che
+  danno ancora il Warning «Undefined property» prima dell'Error; «Notice: Illegal member variable name» nel cast
+  `(object)` di un array con chiave che inizia con NUL.
+- **Incidente dichiarato** (attrezzi): una mia ricerca Serena con regex su più righe ha tenuto occupato il server
+  per due attese da 10 minuti (02:02–02:23); da lì ricerche locali sui file già letti. Regola: niente `(.*\n){0,N}`
+  nei pattern di `search_for_pattern` sui file grossi.
