@@ -4288,3 +4288,52 @@ scritta nel lotto 37 (`static_as_dyn`, i siti «proprietà non dichiarata»).
 - **Incidente dichiarato** (attrezzi): una mia ricerca Serena con regex su più righe ha tenuto occupato il server
   per due attese da 10 minuti (02:02–02:23); da lì ricerche locali sui file già letti. Regola: niente `(.*\n){0,N}`
   nei pattern di `search_for_pattern` sui file grossi.
+
+## Lotto 40 — testo, tracce ed errori sulle forme rare (pin G164 `65cad6416f1f2171`)
+
+Primo lotto dopo la notte dei lotti 36–39, dal piano approvato dall'utente («approvo»): dodici radici scollegate
+prese dalla mappa `near163` (differenza dell'uscita INTERA oracle↔pin sui 564 falliti di G163).
+
+- **Che cosa entra** (cinque commit; solo la punta è compilata e provata):
+  1. `17ce4043` — argomento rifiutato di `#[Deprecated]`/`#[NoDiscard]`: la traccia ha il frame
+     `Deprecated->__construct()` (`vm/deprecated_attr.rs`).
+  2. `0779bdb6` — Fatal di compilazione sui letterali piegati (`lower/fold_checks.rs`, nuovo): `[...42]`,
+     `(1+2)::class`, `[]::class`.
+  3. `82e46d5b` — `constant()`/`defined()` con `self::`/`static::`/`parent::` **e visibilità** delle costanti
+     di classe (radice vecchia scoperta dalla cura: 6 morsi «lost error» al primo cancello di prova su
+     `r34j_k1_scope_semantics`, curata nello stesso pin come vuole la regola; cancello non toccato).
+  4. `f34427b3` — `__METHOD__`/`__FUNCTION__` vuoti in una costante di classe (`lower/class.rs`).
+  5. `56e5dc75` — otto radici che condividono `vm/run.rs`, `vm/mod.rs`, `compile/func.rs`, `compile/expr.rs`:
+     superglobale tolta dallo script («Undefined global variable $_SERVER»; il runner `.phpt` ora semina le
+     superglobali come la CLI); `zend.exception_ignore_args`; niente «, called in» quando chiama un interno;
+     `self::`/`parent::` nel codice principale di un'unità (`eval`, `include`) risolti a run-time; testo
+     «Cannot access "static" when no class scope is active»; ritorno per riferimento (fine corpo, proprietà come
+     posti, `return` di un generatore `&`); costante di trait letta direttamente; `C::{$n}` con `$n = "class"`;
+     nome letterale con barra iniziale `("\\bar")()`.
+- **`eval` saltati in silenzio** (nota del side-agent): la cura copre `self::`/`parent::`; per tutti gli altri casi
+  il comportamento NON cambia (`eval` rende ancora `false`), ma i due siti ora scrivono una riga `WARN phpr::eval`.
+  Misura con `PHPR_LOG=warn PHPR_LOG_FILE=…` sulle gambe dev: **0 righe su ORM, 0 su WordPress intero** (file di
+  log creati e vuoti). Trasformare il `false` muto in errore visibile resta una decisione dell'utente.
+- **Cancelli sul pin G164**: batteria rc 0 (6.361 test); sonde G163 → G164 **0 morsi** (209.935 → 210.375 su 6.607
+  sonde); `fin85` contro s192 rc 0; **gamba ORM** sana, nessun nome nuovo; **WordPress intero** «Tests: 30472,
+  Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73» (dev e pin; 3.870 G di istruzioni, 3.869 G su G163).
+  Denti: `lot40_roots.rs` (24) + dente LOC; sonde `r192_lot40_*`.
+- **Corpus Zend** (`total: 5305`, runner dev sull'albero del pin): 4.489 → **4.518** pass (540 fail, 247 skip). Zero
+  pass→fail. 26 usciti dai falliti (i sei `type_validation` degli attributi, `globals_001–004`,
+  `exception_ignore_args`, `self_in_eval`, `lsb/lsb_014`, `traits/constant_004`, `constants/bug76430`, …) più
+  cinque ex-saltati che ora passano. **Skip→fail dichiarati (2)**, non compilavano su G163:
+  `class_name/self_class_const_in_unknown_scope` (`const BAR = self::class` in cima: testo «when no class scope is
+  active») e `property_hooks/parent_get_not_in_class` (Fatal di compilazione atteso).
+- **CI del lotto 39** (`9845d7c4`): build rc 0, batteria rc 0, 564 falliti identici ai locali.
+- **Residui dichiarati**: frame `Closure->__invoke()` nelle tracce (`closures/closure_059`); `gc/bug65372`,
+  `pipe_operator_reference_context`, `dereference_012`, `bug75573`, `yield_ref_function_call_by_reference`
+  (risultato per riferimento di chiamate statiche/pipe/yield: radice del lotto 41); `$q = &C::m()` non compila;
+  `instanceof self` e tipo `self` di una closure nel codice principale; `isset($GLOBALS)`; la sintassi `C::X`
+  NON controlla ancora la visibilità delle costanti (radice a sé, da mettere in fila).
+- **Incidenti dichiarati**: (a) la prima versione dell'avviso sulle superglobali faceva fallire nel runner ogni
+  lettura di `$_SERVER` (il runner non seminava): visto sui bersagli prima dei cancelli, corretto seminando;
+  (b) una mia modifica a `returns_ref` rompeva i generatori per riferimento (9 pass→fail al corpus di prova),
+  rifatta più stretta (`gen_ref`); (c) un corpus lanciato per errore col runner canonico del 4/12 (2.677 pass):
+  scartato, il conto valido è quello del runner dev sull'albero del pin.
+- **Fuori dal lotto, in attesa**: radice H (Deprecated dei tipi di ritorno provvisori) da indagare in sola lettura e
+  presentare a parte; `precision`; famiglia della vita degli oggetti; avviso NAN→stringa e `objects_015`.
