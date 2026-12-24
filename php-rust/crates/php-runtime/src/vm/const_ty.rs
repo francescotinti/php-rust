@@ -56,6 +56,45 @@ impl<'m> Vm<'m> {
         })
     }
 
+    /// `defined()` / `constant()` given `self::X`, `static::X` or `parent::X` (S-195 lot 40): the name with the class
+    /// of the calling scope in place of the keyword.
+    pub(in crate::vm) fn scoped_const(&self, name: Vec<u8>) -> Result<Vec<u8>, PhpError> {
+        let Some(p) = name.windows(2).position(|w| w == b"::") else { return Ok(name) };
+        let word = match &name[..p].to_ascii_lowercase()[..] {
+            b"self" => "self",
+            b"static" => "static",
+            b"parent" => "parent",
+            _ => return Ok(name),
+        };
+        let f = &self.frames[self.frames.len() - 1];
+        let Some(scope) = f.class else { return Err(PhpError::Error(format!("Cannot access \"{word}\" when no class scope is active"))) };
+        let cid = match word {
+            "static" => f.static_class.unwrap_or(scope),
+            "parent" => self.classes[scope].parent.ok_or_else(|| PhpError::Error("Cannot access \"parent\" when current class scope has no parent".to_string()))?,
+            _ => scope,
+        };
+        Ok([&self.classes[cid].name[..], &name[p..]].concat())
+    }
+
+    /// `constant()` / `defined()`: the refusal of a `Class::NAME` the calling scope may not see (`shown` as written).
+    pub(in crate::vm) fn const_refusal(&self, shown: &[u8], cname: &[u8]) -> Option<String> {
+        use crate::hir::Visibility;
+        let (decl, idx) = self.class_const_ref(cname)?;
+        let p = cname.windows(2).position(|w| w == b"::")?;
+        let cls = cname[..p].strip_prefix(b"\\").unwrap_or(&cname[..p]);
+        let looked = *self.class_index.get(super::LcKey::new(cls).as_slice())?;
+        let scope = self.frames[self.frames.len() - 1].class;
+        let shown = String::from_utf8_lossy(shown.strip_prefix(b"\\").unwrap_or(shown));
+        match self.classes[decl].consts[idx].visibility {
+            Visibility::Public => None,
+            // (a private constant is not inherited: through a child it does not exist)
+            Visibility::Private if looked != decl => Some(format!("Undefined constant {shown}")),
+            Visibility::Private => (scope != Some(decl)).then(|| format!("Cannot access private constant {shown}")),
+            Visibility::Protected => (!scope.is_some_and(|s| super::oop::class_is_a(&self.classes, s, decl) || super::oop::class_is_a(&self.classes, decl, s)))
+                .then(|| format!("Cannot access protected constant {shown}")),
+        }
+    }
+
     /// The hidden `__scope_class`: `self::class` / `parent::class` where the scope is known only at run time (a
     /// closure, a trait method).
     pub(in crate::vm) fn ho_scope_class(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {

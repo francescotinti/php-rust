@@ -1863,9 +1863,9 @@ impl<'m> super::Vm<'m> {
         let Some(name_arg) = args.first() else {
             return Ok(Zval::Bool(false));
         };
-        let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec(); let cname = cname.strip_prefix(b"\\").map(|c| c.to_vec()).unwrap_or(cname); // (`defined('\\NAME')` is the same constant: S-195 lot 37)
+        let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec(); let cname = cname.strip_prefix(b"\\").map(|c| c.to_vec()).unwrap_or(cname); let cname = self.scoped_const(cname)?; // (`defined('\\NAME')` is the same constant: S-195 lot 37; `static::X`: lot 40)
         self.class_const_class_autoload(&cname);
-        Ok(Zval::Bool(self.constant_known(&cname)))
+        Ok(Zval::Bool(self.constant_known(&cname) && self.const_refusal(&cname, &cname).is_none()))
     }
     /// `constant($name)` (B3): the value of user constant `name`, else the engine
     /// constant, else the catchable "Undefined constant" `Error`.
@@ -1875,7 +1875,7 @@ impl<'m> super::Vm<'m> {
                 "constant() expects exactly 1 argument, 0 given".to_string(),
             ));
         };
-        let cname = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec();
+        let shown = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec(); let cname = self.scoped_const(shown.clone())?; // (lot 40: `static::X`)
         let key = cname.strip_prefix(b"\\").unwrap_or(&cname); // (`constant('\\NAME')` is the same constant)
         if let Some(v) = self.constants.get(key) {
             let (v, top) = (v.clone(), self.frames.len().saturating_sub(1)); // a deprecated constant says so here too (S-195 lot 23); not to the prelude's ReflectionConstant
@@ -1889,7 +1889,7 @@ impl<'m> super::Vm<'m> {
         // parent/interface chain and evaluate its value thunk in the declaring
         // class's context (the thunk ref is `'m`, so it survives `&mut self`).
         self.class_const_class_autoload(&cname);
-        if let Some((decl, idx)) = self.class_const_ref(&cname) {
+        if let Some(m) = self.const_refusal(&shown, &cname) { return Err(PhpError::Error(m)); } if let Some((decl, idx)) = self.class_const_ref(&cname) {
             self.const_deprecated(decl, idx, self.frames.len().saturating_sub(1))?; let thunk: &'m Func = &self.classes[decl].consts[idx].func;
             return self.run_value_thunk(thunk, Some(decl));
         }
@@ -1899,7 +1899,7 @@ impl<'m> super::Vm<'m> {
         }
         if let Some(p) = cname.windows(2).position(|w| w == b"::") { // `Class::NAME`: an unknown class first, else the unquoted name
             let cls = String::from_utf8_lossy(&cname[..p]).into_owned(); let known = self.class_index.contains_key(LcKey::new(cls.trim_start_matches('\\').as_bytes()).as_slice());
-            return Err(PhpError::Error(if known { format!("Undefined constant {}", String::from_utf8_lossy(cname.strip_prefix(b"\\").unwrap_or(&cname))) } else if let Some(t) = self.trait_named(cls.as_bytes()) { format!("Cannot access trait constant {t}::{} directly", String::from_utf8_lossy(&cname[p + 2..])) } else { format!("Class \"{cls}\" not found") })); }
+            return Err(PhpError::Error(if known { format!("Undefined constant {}", String::from_utf8_lossy(shown.strip_prefix(b"\\").unwrap_or(&shown))) } else if let Some(t) = self.trait_named(cls.as_bytes()) { format!("Cannot access trait constant {t}::{} directly", String::from_utf8_lossy(&cname[p + 2..])) } else { format!("Class \"{cls}\" not found") })); }
         Err(PhpError::Error(format!(
             "Undefined constant \"{}\"",
             String::from_utf8_lossy(&cname)
