@@ -4214,3 +4214,50 @@ di poco rischio; ordine per classe di rischio (testo → avviso nuovo → errore
   costanti (`E_ALL & ~E_NOTICE`) e le altre direttive d'avvio con specchio vivo (`precision`,
   `serialize_precision`, `zend.enable_gc`, `zend.exception_ignore_args`, `zend.exception_string_param_max_len`,
   `ignore_repeated_errors`, `arg_separator.output`): misurate, in fila per il lotto 38.
+
+## Lotto 38 — direttive INI assenti, `++`/`--` oltre il campo degli int tipizzati, default da costante (pin G162 `c2363d0cf9869ec7`)
+
+Quarto lotto della notte in autonomia. Il piano nasce da una misura: per ogni fallito del corpus, le direttive della
+sezione `--INI--` (script `scratch/inikeys.py`) e le sonde `php -d` oracle ↔ dev. Causa comune trovata: direttive che
+phpr non ha in tabella (l'`ini_set` risponde false, il valore d'avvio si perde) o che non hanno lo specchio vivo.
+
+- **Piano (causa → effetto atteso)**: direttive assenti → 4 test (`exception_024`, `match/048`, `ignore_repeated_*`);
+  messaggio di `++` oltre PHP_INT_MAX → 1–2 test; default da costante non giudicato → 2 test; testo del `parent`
+  negli hook → 1 test. Scelte le radici col punto di sorgente già individuato; le altre restano in fila (sotto).
+- **Che cosa entra**:
+  1. **`zend.exception_string_param_max_len`** (0…1.000.000, default 15): lunghezza delle stringhe nelle tracce;
+     con 0 l'`UnhandledMatchError` dice «of type string». Vale da `ini_set`, `ini_restore` e all'avvio.
+  2. **`ignore_repeated_errors` / `ignore_repeated_source`** (`vm/repeat_err.rs`): il messaggio uguale all'ultimo
+     registrato non si mostra né si registra nel log se viene dalla stessa riga e file (o da ovunque con
+     `ignore_repeated_source`); il gestore utente lo riceve comunque, `error_get_last` lo tiene.
+  3. **`++`/`--` di una proprietà int (d'istanza o statica) il cui tipo non ha float**, a fine campo: TypeError
+     «Cannot increment property C::$p of type int past its maximal value» / «Cannot decrement … minimal value»
+     (`vm/typed_edges.rs`). Prima: «Cannot assign float», e il decremento a PHP_INT_MIN lasciava il valore in silenzio.
+  4. **Default di parametro dato da una costante**: giudicato come un argomento passato quando il prologo lo
+     riempie (`function f(int $a = NULL_CONST)` senza argomento → TypeError dell'argomento). Solo tipi scalari.
+  5. **`parent::$p::get()` in una classe senza genitore**: «Cannot use "parent" when current class scope has no parent».
+- **Matrici** (oracle ↔ dev ↔ G161), con forme negative (default letterali, nullable, unioni, modo stretto, hook con
+  genitore): uguali all'oracle salvo i residui.
+- **Cancelli sul pin G162**: batteria rc 0 (6.334 test); sonde G161 → G162 **0 morsi** (righe uguali all'oracle
+  209.744 → 209.781 su 6.580 sonde); `fin85` contro s192 rc 0; **gamba ORM** «Tests: 3484, Assertions: 11991,
+  Errors: 3, Failures: 10», nessun nome nuovo; **WordPress intero** «Tests: 30472, Assertions: 4558029, Failures: 2,
+  Warnings: 86, Skipped: 73» (dev e pin; 3.864 G di istruzioni sul pin, 3.867 G su G161). Denti: `lot38_roots.rs`
+  (8) + dente LOC; sonde `r190_lot38_*`.
+- **Corpus Zend** (`total: 5305`): 4.476 → **4.486** pass (567 fail, 252 skip). Zero pass→fail, nessun nome nuovo.
+  Dieci usciti: `exceptions/exception_024`, `exceptions/exception_025`, `ignore_repeated_errors`,
+  `ignore_repeated_source`, `match/048`, `property_hooks/parent_get_in_class_with_no_parent`,
+  `type_declarations/scalar_constant_defaults`, `scalar_constant_defaults_error`, `typed_properties_019`,
+  `typed_properties_038`.
+- **CI del lotto 37** (`517fd355`): build rc 0, batteria rc 0, 577 falliti identici ai locali (`corpus-FAIL` atteso:
+  la lista congelata è quella di s109).
+- **Residui dichiarati**: (a) incremento di un RIFERIMENTO tenuto da una proprietà tipizzata («Cannot increment a
+  reference held by property…») e incrementi su percorso annidato; (b) default da costante per tipi non scalari
+  (`array $a = NULL_CONST`, classi); (c) `ini_restore` di `ignore_repeated_*` non provato.
+- **In fila, misurato** (sonde in `scratch`/`p36/l38_*`, `l39_*`): `zend.exception_ignore_args` (tracce senza
+  argomenti + `match/049`), `precision`/`serialize_precision` (nessuno specchio: né `-d` né `ini_set`),
+  `zend.enable_gc` e `arg_separator.output` d'avvio, `error_reporting` d'avvio scritto con costanti; proprietà il
+  cui nome inizia con NUL («Cannot access property starting with "\0"», 4 test: `bug29015`, `bug52484*`);
+  `->` su non-enum nelle espressioni costanti (4 test `prop_const_expr/non_enums*`); confronto oggetto ↔ stringa
+  con operandi invertiti (`objects_015`: tocca il differenziale di php-types, da portare all'utente prima);
+  `__METHOD__` nelle costanti di una classe dichiarata dentro una funzione (`constants/bug76430`);
+  `('\bar')()` letterale (`dynamic_fully_qualified_call`).
