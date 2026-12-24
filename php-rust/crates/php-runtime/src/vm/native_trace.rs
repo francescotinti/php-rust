@@ -170,6 +170,13 @@ impl<'m> Vm<'m> {
         self.native_calls.iter().any(|m| m.depth == k && self.native_caller(m).is_some())
     }
 
+    /// Whether the running frame was called by internal code — a host builtin that a trace shows, or the prelude standing
+    /// in for one: Zend's argument TypeError then has no «called in» (S-195 lot 40).
+    pub(super) fn internal_caller(&self) -> bool {
+        let top = self.frames.len() - 1;
+        self.native_site(top) || self.trace_caller(top).is_some_and(|c| self.frames[c].func.file.as_ref() == b"prelude")
+    }
+
     /// The marks frame `k` is running (innermost first), each with its call-site frame — `None` when another internal
     /// function called it (`array_map('strlen', …)`: `[internal function]`). `skip` leaves out the ones at that
     /// depth: the running `debug_backtrace()` itself.
@@ -230,7 +237,8 @@ impl<'m> Vm<'m> {
                 s.extend_from_slice(ty);
             }
             s.extend_from_slice(function);
-            s.extend_from_slice(format!("({})\n", args.joined()).as_bytes());
+            let no_args = super::ini::BT_NO_ARGS.with(|c| c.get());
+            s.extend_from_slice(if no_args { "()\n".to_string() } else { format!("({})\n", args.joined()) }.as_bytes());
             let mut fr = PhpArray::new();
             if let Some((file, line)) = at {
                 fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file.to_vec())));
@@ -241,7 +249,7 @@ impl<'m> Vm<'m> {
                 fr.insert(Key::from_bytes(b"class"), Zval::Str(PhpStr::new(c.to_vec())));
                 fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(ty.to_vec())));
             }
-            fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(args.into_array())));
+            if !no_args { fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(args.into_array()))); }
             let _ = arr.append(Zval::Array(Rc::new(fr)));
             *i += 1;
         }

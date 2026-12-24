@@ -10,6 +10,16 @@ impl<'m> Vm<'m> {
         self.seed_traits.iter().find(|(_, t)| t.name.eq_ignore_ascii_case(bare)).map(|(_, t)| String::from_utf8_lossy(&t.name).into_owned())
     }
 
+    /// `T::C` with `T` a trait (S-195 lot 40): the «not found» `e` of the lookup becomes Zend's refusal.
+    pub(in crate::vm) fn trait_const_err(&self, class: &Zval, name: &Zval, e: PhpError) -> PhpError {
+        if let (Zval::Str(c), Zval::Str(n)) = (class.deref_clone(), name) {
+            if let Some(t) = self.trait_named(c.as_bytes()) {
+                return PhpError::Error(format!("Cannot access trait constant {t}::{} directly", String::from_utf8_lossy(n.as_bytes())));
+            }
+        }
+        e
+    }
+
     /// `new T`: the «not found» `e` of the lookup, replaced where the name is a trait's (or an engine class's).
     pub(in crate::vm) fn new_refused_t(&self, class: &Zval, e: PhpError) -> PhpError {
         if let Zval::Str(s) = class.deref_clone() {

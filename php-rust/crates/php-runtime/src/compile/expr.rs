@@ -338,7 +338,7 @@ impl<'a> super::FnCompiler<'a> {
                 // callee at run time. With argument unpacking (`$f(...$a)`) the
                 // arguments are built into a runtime array and expanded by
                 // `CallValueArgs` (the value-callee analogue of `MethodCallDynamicArgs`).
-                self.expr(callee)?;
+                match &callee.kind { ExprKind::Str(s) if s.first() == Some(&b'\\') && !s.contains(&b':') => { let k = self.konst(Const::Str(php_types::PhpStr::new(s[1..].to_vec()))); self.emit(Op::PushConst(k)); } _ => self.expr(callee)? } // (lot 40) a literal name: Zend drops the leading backslash while compiling
                 if args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) {
                     self.build_args_array(args)?;
                     self.emit(Op::CallValueArgs);
@@ -764,7 +764,7 @@ impl<'a> super::FnCompiler<'a> {
             ExprKind::ClassConst { class, name } => self.class_const(class, name)?,
             ExprKind::ClassConstDyn { class, name } => {
                 self.push_class_value(class)?;
-                self.expr(name)?;
+                self.expr(name)?; if matches!(&name.kind, ExprKind::Str(s) if &s[..] == b"class") { self.emit(Op::Nop); } // (lot 40) the literal is an undefined constant: marked for the VM
                 self.emit(Op::ClassConstDynamic);
             }
             ExprKind::StaticPropDyn { class, name } => {

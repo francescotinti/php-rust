@@ -103,8 +103,8 @@ pub(super) fn compile_body(
 ) -> R<Func> {
     let n_params = params.len() as u32;
     let mut c = FnCompiler::new(ctx, n_locals, cur_class, is_main, slot_names);
-    c.returns_ref = by_ref;
-    c.closure_scope = closure_scope;
+    c.returns_ref = by_ref; c.gen_ref = by_ref && is_generator;
+    c.closure_scope = closure_scope || (is_main && cur_class.is_none()); // (lot 40) a unit's own code: the scope is the includer's, known when it runs
     c.closure_shift = closure_shift;
     // Default-parameter prologue (PAR): fill any omitted optional parameter with
     // its default before the body runs. Runs in the callee frame, so a default
@@ -121,6 +121,11 @@ pub(super) fn compile_body(
     // A body that runs off the end returns NULL (PHP's implicit return) — with a declared type: "none returned".
     if ret_hint.is_some() && !is_generator && !by_ref { let at = c.emit(Op::CallHostBuiltin { name: b"__ret_none"[..].into(), argc: 0 }) as usize; if c.lines[at] == 0 { c.lines[at] = def_line; } }
     let null = c.konst(Const::Null);
+    if by_ref && !is_generator && !is_main { // (lot 40) running off the end of a `function &f()` returns no variable: the notice of RETURN_BY_REF
+        let k = c.konst(Const::Str(php_types::PhpStr::new(&b"Only variable references should be returned by reference"[..])));
+        let at = c.emit(Op::EmitNotice(k)) as usize;
+        if c.lines[at] == 0 { c.lines[at] = def_line; }
+    }
     c.emit(Op::PushConst(null));
     c.emit(Op::Ret);
     // In-place jump threading (WP-34) — every target is final here (blocks

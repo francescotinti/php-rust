@@ -338,7 +338,7 @@ pub fn run_phpt_opts(src: &[u8], name: &[u8], reg: &Registry, opts: RunOpts) -> 
     // optional fatal message, and additionally reports a construct its compiler
     // rejects (a coverage gap, skipped distinctly).
     let run: Result<(Vec<u8>, Option<String>), TestResult> =
-        match php_runtime::vm::run_source_with_ini(name, source, reg, &ini) {
+        match php_runtime::vm::run_source_with_argv(name, source, reg, &[name], &ini) { // (S-195 lot 40) run-tests is the CLI: its superglobals are seeded
             Ok(o) => Ok((o.rendered, o.fatal.as_ref().map(|e| e.message().to_string()))),
             Err(php_runtime::vm::VmRunError::Unsupported(what)) => {
                 Err(TestResult::skip("vm-unsupported", what))

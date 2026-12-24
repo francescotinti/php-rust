@@ -3533,7 +3533,7 @@ fn is_returnable_lvalue(e: &Expression) -> bool {
         // `return $obj->prop;` / `return $this->$name;` — a (non-nullsafe) property
         // access is a place `lower_place` accepts, so it returns a real reference
         // (D-13.3) rather than copying with the by-ref Notice.
-        Expression::Access(mago_syntax::ast::Access::Property(_)) => true,
+        Expression::Access(mago_syntax::ast::Access::Property(_) | mago_syntax::ast::Access::StaticProperty(_)) => true, // (static: lot 40)
         Expression::Parenthesized(p) => is_returnable_lvalue(p.expression),
         _ => false,
     }

@@ -1809,8 +1809,8 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::LoadSuperglobal(idx) => {
                     // `$_SERVER` (&c.) read: the value lives in the VM-level store,
-                    // resolved by name — correct from any unit/frame. Silent like
-                    // `LoadGlobal`.
+                    // resolved by name — correct from any unit/frame.
+                    if matches!(self.superglobals[*idx as usize], Zval::Undef) { self.sg_undef(top, *idx)?; } // (unset: lot 40)
                     let v = read_slot(&self.superglobals[*idx as usize]);
                     self.frames[top].stack.push(v);
                 }
@@ -4443,7 +4443,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::AllocStatic => {
                     let cid = self.frames[top].static_class.ok_or_else(|| {
-                        PhpError::Error("Cannot use \"static\" in the global scope".to_string())
+                        PhpError::Error("Cannot access \"static\" when no class scope is active".to_string())
                     })?;
                     self.check_new_ctor_access(self.frames[top].class, cid)?;
                     let obj = self.alloc_object(cid)?;
@@ -6081,10 +6081,10 @@ impl<'m> super::Vm<'m> {
                     let nv = self.frames[top].stack.pop().expect("ClassConstDynamic name").deref_clone();
                     let classval =
                         self.frames[top].stack.pop().expect("ClassConstDynamic class");
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => return Err(self.trait_const_err(&classval, &nv, e)) };
                     if !matches!(nv, Zval::Str(_)) { return Err(PhpError::TypeError(format!("Cannot use value of type {} as class constant name", nv.error_type_name()))); }
                     let name = convert::to_zstr_cast(&nv, &mut self.diags).as_bytes().to_vec();
-                    // NB: a literal `C::{'class'}` is an Undefined constant in PHP; a run-time "class" should be the class name (residual).
+                    if &name[..] == b"class" && !matches!(func.ops.get(ip.wrapping_sub(1)), Some(Op::Nop)) { let n = self.classes[cid].name.to_vec(); self.frames[top].stack.push(Zval::Str(PhpStr::new(n))); continue; } // (lot 40) a run-time "class" is the class name; the literal stays an undefined constant
                     if let Some((decl, idx)) = find_const_runtime(&self.classes, cid, &name) {
                         self.const_deprecated(decl, idx, top)?; let thunk: &'m Func = &self.classes[decl].consts[idx].func;
                         let v = self.run_value_thunk(thunk, Some(decl))?;
@@ -6124,7 +6124,7 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::ClassConstDyn { name } => {
                     let start = self.frames[top].static_class.ok_or_else(|| {
-                        PhpError::Error("Cannot use \"static\" in the global scope".to_string())
+                        PhpError::Error("Cannot access \"static\" when no class scope is active".to_string())
                     })?;
                     let Some((decl, idx)) = find_const_runtime(&self.classes, start, &name) else {
                         // An enum case is not a `consts` thunk: materialize its
@@ -6179,7 +6179,7 @@ impl<'m> super::Vm<'m> {
                             }
                         }
                     } else {
-                        let cid = self.resolve_dynamic_class(&classval)?;
+                        let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => return Err(self.trait_const_err(&classval, &Zval::Str(PhpStr::new(name.to_vec())), e)) };
                         let Some((decl, idx)) = find_const_runtime(&self.classes, cid, &name) else {
                             // An enum case is not a `consts` thunk: materialize its
                             // interned singleton (the runtime mirror of Op::EnumCase).

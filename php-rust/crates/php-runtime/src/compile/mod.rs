@@ -636,7 +636,7 @@ struct FnCompiler<'a> {
     /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
     /// bare `return;`) then raises the "Only variable references should be returned
     /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
-    returns_ref: bool,
+    returns_ref: bool, gen_ref: bool, // (lot 40) gen_ref: a by-reference GENERATOR — the & is the yield's, its `return` is plain
     /// Names of the HIR-allocated local slots (without the leading `$`), used to
     /// label the "Undefined variable" warning at a source-level `$x` read. Empty
     /// for bodies with no named locals (const / prop-init thunks).
@@ -734,7 +734,7 @@ impl<'a> FnCompiler<'a> {
             closure_scope: false,
             closure_shift: 0,
             is_main,
-            returns_ref: false,
+            returns_ref: false, gen_ref: false,
             slot_names,
             n_locals,
             n_temps_cur: 0,
@@ -1286,7 +1286,7 @@ impl<'a> FnCompiler<'a> {
                 // A plain `return <expr>;` (or bare `return;`) inside a `function
                 // &f()` means the operand is a non-lvalue: PHP raises a notice and
                 // returns by value (D-13.4). The condition is known at compile time.
-                if self.returns_ref && !assign::ret_is_call(opt) {
+                if self.returns_ref && !self.gen_ref && !assign::ret_is_call(opt) {
                     let k = self.konst(Const::Str(php_types::PhpStr::new(
                         &b"Only variable references should be returned by reference"[..],
                     )));

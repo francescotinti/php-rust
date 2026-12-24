@@ -1,0 +1,2 @@
+<?php
+class Par { const PC="pc"; private const PPC="ppc"; protected const PRC="prc"; static function a(){ return constant("self::PPC").constant("static::PC"); } } class Kid extends Par { static function t($s){ try { var_dump(constant($s)); } catch (Error $e) { echo $e->getMessage(),"\n"; } var_dump(defined($s)); } } var_dump(Par::a()); foreach (["self::PPC","parent::PPC","static::PC","Par::PPC","Kid::PPC","self::PRC","self::NOPE"] as $s) Kid::t($s); try { constant("self::X"); } catch (Error $e) { echo $e->getMessage(); }

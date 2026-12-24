@@ -6209,7 +6209,8 @@ impl<'m> Vm<'m> {
         let efile = { let top = self.frames.len() - 1; [&self.frames[top].module.file[..], format!("({}) : eval()'d code", self.cur_line(top)).as_bytes()].concat() };
         let program = match self.lower_unit(&efile, src, &mut eval_pure)? {
             Ok(p) => p,
-            Err(crate::LowerError::Fatal { message, line }) => return Err(self.eval_lower_fatal(message, line)), Err(_) => return Ok(Zval::Bool(false)),
+            Err(crate::LowerError::Fatal { message, line }) => return Err(self.eval_lower_fatal(message, line)),
+            Err(e) => { log::warn!(target: "phpr::eval", "eval skipped, not lowered: {e:?}"); return Ok(Zval::Bool(false)) } // BUG(port): silent
         };
         let elide = self.elide_seed_len();
         self.accumulate_seed(&program);
@@ -6218,7 +6219,7 @@ impl<'m> Vm<'m> {
         let netw = CensusNetWindow::open();
         let module = match self.compile_unit_module(&program, &stubs, elide) {
             Ok(m) => m,
-            Err(_) => return Ok(Zval::Bool(false)),
+            Err(e) => { log::warn!(target: "phpr::eval", "eval skipped, not compiled: {e:?}"); return Ok(Zval::Bool(false)) } // BUG(port): silent
         };
         // Window closes before relocation (drive_unit): small under-count,
         // labeled in design61.
@@ -13636,8 +13637,8 @@ impl<'m> Vm<'m> {
             };
             s.extend_from_slice(fname);
             s.push(b'(');
-            let joined = frame_args.joined();
-            s.extend_from_slice(joined.as_bytes());
+            let no_args = ini::BT_NO_ARGS.with(|c| c.get()); // zend.exception_ignore_args (lot 40)
+            if !no_args { s.extend_from_slice(frame_args.joined().as_bytes()); }
             s.extend_from_slice(b")\n");
 
             let mut fr = PhpArray::new();
@@ -13654,8 +13655,7 @@ impl<'m> Vm<'m> {
                 let ty: &[u8] = if is_static { b"::" } else { b"->" };
                 fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(ty.to_vec())));
             }
-            let argsarr = frame_args.into_array();
-            fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(argsarr)));
+            if !no_args { fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(frame_args.into_array()))); }
             let _ = arr.append(Zval::Array(Rc::new(fr)));
             i += 1;
         }
@@ -13704,7 +13704,7 @@ impl<'m> Vm<'m> {
         match target {
             ClassTarget::Class(cid) => Ok(self.rb(cid)),
             ClassTarget::Static => self.frames[top].static_class.ok_or_else(|| {
-                PhpError::Error("Cannot use \"static\" in the global scope".to_string())
+                PhpError::Error("Cannot access \"static\" when no class scope is active".to_string())
             }),
             ClassTarget::SelfScope => self.frames[top].class.ok_or_else(|| {
                 PhpError::Error("Cannot access \"self\" when no class scope is active".to_string())
@@ -18727,6 +18727,9 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
 /// `eval::match_case_repr`): scalars print their value (strings quoted), and
 /// composite/object values print `of type <name>`.
 fn match_case_repr(v: &Zval) -> String {
+    if ini::BT_NO_ARGS.with(|c| c.get()) { // zend.exception_ignore_args: the type alone
+        return match v.deref_clone() { Zval::Object(o) => format!("of type {}", String::from_utf8_lossy(o.borrow().class_name.as_bytes())), o => format!("of type {}", o.type_name_for_error()) };
+    }
     match v {
         Zval::Long(i) => i.to_string(),
         Zval::Bool(true) => "true".to_string(),

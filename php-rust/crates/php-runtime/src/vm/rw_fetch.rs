@@ -34,6 +34,16 @@ impl<'m> Vm<'m> {
         self.flush_now(top)
     }
 
+    /// A data superglobal read as a whole after `unset($_SERVER)` (S-195 lot 40).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn sg_undef(&mut self, top: usize, idx: u8) -> Result<(), PhpError> {
+        // (an embedder that seeds no superglobal at all — the test runner, a bare module — keeps the silent null)
+        if self.superglobals.iter().take(7).all(|v| matches!(v, Zval::Undef)) { return Ok(()); }
+        self.diags.push(Diag::Warning(format!("Undefined global variable ${}", String::from_utf8_lossy(crate::bytecode::SUPERGLOBAL_NAMES[idx as usize]))));
+        self.flush_now(top)
+    }
+
     /// `$n->p++` / `$n->p OP= x` on what is not an object: the Error Zend throws, with its verb.
     #[cold]
     #[inline(never)]

@@ -44,6 +44,8 @@ thread_local! {
     static FIBER_STACK_SET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// `zend.exception_string_param_max_len`: bytes of a string argument shown in a trace (S-195 lot 38).
     pub(super) static BT_STR_MAX: std::cell::Cell<usize> = const { std::cell::Cell::new(15) };
+    /// `zend.exception_ignore_args`: a Throwable's trace carries no arguments (S-195 lot 40).
+    pub(super) static BT_NO_ARGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// `ini_get_all()` access bits: PHP_INI_USER — the level `ini_set` needs.
@@ -175,6 +177,7 @@ impl IniTable {
 add("fiber.stack_size", "", INI_ALL, true, false); FIBER_STACK_SET.with(|c| c.set(false)); // S-195 lot 35
         add("ignore_repeated_errors", "0", INI_ALL, true, false); add("ignore_repeated_source", "0", INI_ALL, true, false); // S-195 lot 38 (vm/repeat_err)
         add("zend.exception_string_param_max_len", "15", INI_ALL, true, false); BT_STR_MAX.with(|c| c.set(15)); // S-195 lot 38
+        add("zend.exception_ignore_args", "0", INI_ALL, true, false); BT_NO_ARGS.with(|c| c.set(false)); // S-195 lot 40
         add("zend.assertions", "1", INI_ALL, true, false); // S-195 lot 31: the gate of assert() (compile/assert_gate)
         // Diagnostics-display directives (CLI defaults; the web SAPI swaps in
         // its own at request init — html_errors=1, output_buffering=4096).
@@ -511,6 +514,9 @@ impl<'m> Vm<'m> {
             }
             BT_STR_MAX.with(|c| c.set(n as usize));
         }
+        if name == b"zend.exception_ignore_args" {
+            BT_NO_ARGS.with(|c| c.set(ini_bool(&value)));
+        }
         // (S-195 lot 35) OnUpdateFiberStackSize: a negative size is refused; any accepted write makes the size explicit.
         if name == b"fiber.stack_size" {
             if leading_long(&value) < 0 {
@@ -611,6 +617,9 @@ impl<'m> Vm<'m> {
                 entry.local = entry.global.clone();
                 if name == b"zend.exception_string_param_max_len" {
                     BT_STR_MAX.with(|c| c.set(leading_long(&entry.local).clamp(0, 1_000_000) as usize));
+                }
+                if name == b"zend.exception_ignore_args" {
+                    BT_NO_ARGS.with(|c| c.set(ini_bool(&entry.local)));
                 }
             }
         }
@@ -775,6 +784,9 @@ impl<'m> Vm<'m> {
                 }
                 if k == b"zend.exception_string_param_max_len" && (0..=1_000_000).contains(&leading_long(&e.local)) {
                     BT_STR_MAX.with(|c| c.set(leading_long(&e.local) as usize));
+                }
+                if k == b"zend.exception_ignore_args" {
+                    BT_NO_ARGS.with(|c| c.set(ini_bool(&e.local)));
                 }
                 if k == b"date.timezone" {
                     // Invalid zones stay in the table but leave the engine

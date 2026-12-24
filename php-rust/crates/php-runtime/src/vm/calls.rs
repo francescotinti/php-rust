@@ -1992,7 +1992,7 @@ impl<'m> Vm<'m> {
             return PhpError::TypeError(head);
         }
         PhpError::TypeErrorAt {
-            msg: format!("{head}, called in {file} on line {call_line}"),
+            msg: if self.internal_caller() { head } else { format!("{head}, called in {file} on line {call_line}") },
             file: self.module.file.to_vec().into_boxed_slice(),
             line: f.line,
         }
