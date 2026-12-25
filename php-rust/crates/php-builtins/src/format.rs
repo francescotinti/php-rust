@@ -452,6 +452,7 @@ fn format_one(conv: u8, arg: &Zval, spec: &Spec, diags: &mut Diags) -> Vec<u8> {
         }
         b'f' | b'F' => {
             let v = convert::to_double(arg);
+            if let Some(w) = non_finite(v) { return w; }
             let prec = spec.precision.unwrap_or(6).max(0) as usize;
             let neg = v.is_sign_negative() && v != 0.0;
             let mag = format!("{:.*}", prec, v.abs()).into_bytes();
@@ -459,6 +460,7 @@ fn format_one(conv: u8, arg: &Zval, spec: &Spec, diags: &mut Diags) -> Vec<u8> {
         }
         b'e' | b'E' => {
             let v = convert::to_double(arg);
+            if let Some(w) = non_finite(v) { return w; }
             let prec = spec.precision.unwrap_or(6).max(0) as usize;
             let neg = v.is_sign_negative() && v != 0.0;
             let mag = format_exp(v.abs(), prec, conv == b'E');
@@ -488,6 +490,12 @@ fn format_one(conv: u8, arg: &Zval, spec: &Spec, diags: &mut Diags) -> Vec<u8> {
         // Unknown conversion: emit nothing (the directive is consumed).
         _ => Vec::new(),
     }
+}
+
+/// %e, %E, %f, %F of a value that is not finite: the bare word, with no sign and no padding (php_sprintf_appenddouble).
+fn non_finite(v: f64) -> Option<Vec<u8>> {
+    if v.is_nan() { return Some(b"NaN".to_vec()); }
+    v.is_infinite().then(|| if v < 0.0 { b"-INF".to_vec() } else { b"INF".to_vec() })
 }
 
 /// PHP exponential form: `1.234568e+4` — always a sign, no leading zeros.
