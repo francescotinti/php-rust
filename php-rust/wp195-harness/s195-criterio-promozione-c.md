@@ -4439,3 +4439,33 @@ Secondo lotto della notte del 24–25/12, in autonomia. Lotto piccolo per scelta
   `iterator_apply` con callback `&` (l'oracle avvisa, phpr no); `[$o, 'parent::m']` non distinto.
 - **Fuori dal lotto, in attesa** (invariato): cura delle chiavi float (patch salvata, decide l'utente); radice H;
   `precision`; vita degli oggetti; avviso NAN→stringa e `objects_015`.
+
+## Lotto 43 — tre radici di testo (pin G167 `f496879bdf514007`)
+
+Terzo lotto della notte del 24–25/12, in autonomia; piccolo per restare dentro la finestra.
+
+- **Che cosa entra** (tre commit; solo la punta è compilata e provata):
+  1. `c47a6027` — lettura temporanea verso un parametro `&` di una funzione nota (`byRef(C[0])`, `byRef([1,2][0])`,
+     `byRef("abc"[0])`, `byRef(K::C[0])`, `byRef(func_get_args()[0])`): Error «Cannot use temporary expression in
+     write context» al posto di «could not be passed by reference» (`compile/call_ref_arg.rs`, `temp_root`).
+  2. `3d42fe94` — `unset($o->$nome)` con un nome che comincia per NUL: «Cannot access property starting with "\0"»
+     anche sul camminatore a passi (`field_unset_prop_step`), dopo il turno di `__unset`.
+  3. `b81a9e96` — letterale non stringa prima di `::` in un'espressione costante: «Class name must be a valid object or
+     a string» col nome calcolato (`[]::{A}`), «Illegal class name» col nome semplice; davanti a `::class` un numero è
+     «Illegal class name», null/booleani/array restano «(expression)::class cannot be used in constant expressions»
+     (null e booleani prima arrivavano a run-time). Porta anche denti e sonde del lotto.
+- **Cancelli sul pin G167**: batteria rc 0; sonde G166 → G167 **0 morsi** (211.884 → 211.902 su 6.643 sonde); `fin85`
+  contro s192 rc 0 (32 blocchi a 0 morsi); **gamba ORM** sana, nessun nome nuovo (dev e pin); **WordPress intero** sano
+  su dev e pin («Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73», 3.866 G di istruzioni);
+  registro dei rifiuti di `eval`: 0 righe. Denti: `lot43_roots.rs` (9) + dente LOC; sonde `r192_lot43_*`.
+- **Corpus Zend** (`total: 5305`, runner dev sull'albero del pin): 4.540 → **4.544** pass (515 fail, 246 skip). Zero
+  pass→fail, nessuno skip→fail. Usciti dai falliti 4: `gh12102_1`, `gh12102_3`, `magic_methods/bug52484`, `oss_fuzz_59764`.
+- **Morsi al cancello di prova, curati prima dei denti** (2 morsi + 1 pass→fail, una sola forma): `(letterale)::class`
+  prendeva «Illegal class name» al posto di «(expression)::class…» (`constexpr/class_on_expression_in_constant_expression`).
+- **Residui dichiarati**: con la funzione dichiarata PRIMA della chiamata Zend dà la stessa frase come Fatal di
+  COMPILAZIONE (phpr lancia l'Error a run-time; `func_get_args()[0]` lì vuole «Cannot use result of built-in function
+  in write context»); radici che sono chiamate (`f()[0]`, `f()->p`, `array_keys($a)[0]`: l'oracle le lega o dà l'errore
+  del fetch, phpr «could not be passed by reference»); chiamate DINAMICHE (`$fn([0,1][0])`,
+  `varSyntax/tempDimFetchByRefError`: serve la maschera per sito); `("a"."b")::A` e `("K")::class` nelle costanti;
+  `const` dentro un blocco `try` (l'oracle dà Parse error, phpr lo accetta — visto in matrice, senza test);
+  `self::class` in una `const` fuori da classe (testo «when no class scope is active», `class_name/self_class_const_in_unknown_scope`).

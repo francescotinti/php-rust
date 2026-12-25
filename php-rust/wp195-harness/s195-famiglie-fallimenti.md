@@ -2,30 +2,30 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4540 pass, 519 fail, 246 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4544 pass, 515 fail, 246 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (519 falliti)
+## Famiglie (515 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
-| valore/ordine diverso | 188 | 107 | 19 | 88 |
+| valore/ordine diverso | 186 | 106 | 18 | 88 |
 | nostro Fatal/errore dove Zend prosegue | 78 | 53 | 11 | 42 |
 | uscita mancante o troncata | 41 | 28 | 4 | 24 |
 | forma del dump (id oggetto, chiavi, ricorsione) | 36 | 19 | 5 | 14 |
 | nostro diagnostico in più | 35 | 24 | 3 | 21 |
 | traccia dello stack diversa | 27 | 21 | 6 | 15 |
-| errore a run-time atteso, non lanciato | 25 | 23 | 2 | 21 |
+| errore a run-time atteso, non lanciato | 24 | 22 | 2 | 20 |
 | errore non catturato con testo diverso | 21 | 21 | 0 | 21 |
 | Deprecated atteso, non emesso | 18 | 11 | 4 | 7 |
 | Warning atteso, non emesso | 18 | 16 | 2 | 14 |
-| Fatal di compilazione con testo diverso | 17 | 16 | 1 | 15 |
+| Fatal di compilazione con testo diverso | 16 | 15 | 1 | 14 |
 | diagnostico con testo/riga diversi | 12 | 11 | 1 | 10 |
 | Notice atteso, non emesso | 3 | 2 | 1 | 1 |
 
-## valore/ordine diverso (188)
+## valore/ordine diverso (186)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
@@ -40,7 +40,6 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | 4 | `string(N) "…"  ⇒  int(N)` | (firma generica: valori diversi — cause miste, da leggere test per test) | assign_typed_ref_result.phpt · bug70117.phpt · return_types/return_reference_separation.phpt · static_variables/static_variables_recursive.phpt |
 | 3 | `Exit status is: N  ⇒  Exit status is: N` | stato d'uscita di `exit` nelle forme con argomenti nominati/valori | exit/exit_named_arg.phpt · exit/exit_statements.phpt · exit/exit_values.phpt |
 | 2 | `Cannot decrement a reference held by property class@anonymous::$v of type int past its minimal value  ⇒  double` |  | type_declarations/typed_properties_062.phpt · type_declarations/typed_properties_063.phpt |
-| 2 | `Cannot use temporary expression in write context  ⇒  byRef(): Argument #N ($v) could not be passed by reference` | temporaneo in contesto di scrittura per riferimento: Error (di compilazione o run-time) non modellato | gh12102_1.phpt · gh12102_3.phpt |
 | 2 | `N: Start destruct  ⇒  Shutdown` | fiber: distruzione dei fiber sospesi allo spegnimento e forma/numero dei loro oggetti | fibers/destructors_001.phpt · fibers/destructors_004.phpt |
 | 2 | `NULL  ⇒  array(N) {` | (firma generica: valori diversi — cause miste, da leggere test per test) | bug79784.phpt · objects/objects_034.phpt |
 | 2 | `Next Exception in F  ⇒  thrown in /Volumes/Extreme ProF` |  | ex_func_null_during_property_write.phpt · generators/gh14387.phpt |
@@ -115,14 +114,14 @@ Firme singole (21): assign_ref_error_var_handling.phpt · bug39542.phpt · bug70
 
 Firme singole (15): attributes/031_backtrace.phpt · bug60909_1.phpt · enum/update-class-constant-failure.phpt · exceptions/bug53511.phpt · fibers/suspend-in-force-close-fiber-after-shutdown.phpt · first_class_callable/constexpr/attributes_scope_002.phpt · function_arguments/sensitive_parameter_eval_call.phpt · generators/backtrace_multi_yield_from.phpt · gh16799.phpt · gh20183_002.phpt · gh_21699_parent.phpt · temporary_cleaning/temporary_cleaning_017.phpt · use_unlinked_class.phpt · weakrefs/gh17442_1.phpt · weakrefs/gh17442_2.phpt
 
-## errore a run-time atteso, non lanciato (25)
+## errore a run-time atteso, non lanciato (24)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 2 | `Fatal error: Uncaught Error: Cannot use temporary expression in write context in F` | temporaneo in contesto di scrittura per riferimento: Error (di compilazione o run-time) non modellato | varSyntax/tempDimFetchByRefError.phpt · varSyntax/tempPropFetchByRefError.phpt |
 | 2 | `Fatal error: Uncaught Error: Class "…" not found in FghN_N_definition.inc:N` |  | constexpr/gh7771_1.phpt · constexpr/gh7771_2.phpt |
 
-Firme singole (21): array_multisort_exception.phpt · array_unpack/gh9769.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · bug47572.phpt · closures/closure_019.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/gh9916-009.phpt · fibers/ticks.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · inheritance/gh15907.phpt · line_numbers/gh8821.phpt · magic_methods/bug38624.phpt · magic_methods/bug48248.phpt · magic_methods/bug52484.phpt · match/027.phpt · oss_fuzz_438780145.phpt · return_types/010.phpt · serialize/bug70121.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt
+Firme singole (20): array_multisort_exception.phpt · array_unpack/gh9769.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · bug47572.phpt · closures/closure_019.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/gh9916-009.phpt · fibers/ticks.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · inheritance/gh15907.phpt · line_numbers/gh8821.phpt · magic_methods/bug38624.phpt · magic_methods/bug48248.phpt · match/027.phpt · oss_fuzz_438780145.phpt · return_types/010.phpt · serialize/bug70121.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt
 
 ## errore non catturato con testo diverso (21)
 
@@ -151,13 +150,13 @@ Firme singole (7): attributes/delayed_target_validation/with_Deprecated.phpt · 
 
 Firme singole (14): attributes/nodiscard/005.phpt · bug79792.phpt · bug79979.phpt · class_properties_const.phpt · declare/bug69092.2.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · foreach/bug73792.phpt · generators/errors/resume_running_generator_error_003.phpt · multibyte/multibyte_encoding_007.phpt · offsets/array_offset.phpt · property_hooks/unserialize.phpt · type_coercion/nan_to_other.phpt
 
-## Fatal di compilazione con testo diverso (17)
+## Fatal di compilazione con testo diverso (16)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 2 | `Parse error: syntax error, unexpected token "…", expecting "…" in F  ⇒  Parse error: syntax error, unexpected token "…" in /Volumes/Extreme ProF` |  | bug43343.phpt · namespaces/ns_088.phpt |
 
-Firme singole (15): bug64660.phpt · gh18026.phpt · grammar/alternative_offset_syntax_in_encaps_string.phpt · grammar/bug70430.phpt · heredoc_nowdoc/flexible-heredoc-error8.phpt · inheritance/argument_restriction_005.phpt · namespaces/ns_094.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · oss_fuzz_59764.phpt · property_hooks/bug003.phpt · property_hooks/parent_get_not_in_class.phpt · short_echo_as_identifier.phpt · traits/bug81192.phpt · traits/error_010.phpt · type_declarations/variance/infinite_recursion.phpt
+Firme singole (14): bug64660.phpt · gh18026.phpt · grammar/alternative_offset_syntax_in_encaps_string.phpt · grammar/bug70430.phpt · heredoc_nowdoc/flexible-heredoc-error8.phpt · inheritance/argument_restriction_005.phpt · namespaces/ns_094.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · property_hooks/bug003.phpt · property_hooks/parent_get_not_in_class.phpt · short_echo_as_identifier.phpt · traits/bug81192.phpt · traits/error_010.phpt · type_declarations/variance/infinite_recursion.phpt
 
 ## diagnostico con testo/riga diversi (12)
 
