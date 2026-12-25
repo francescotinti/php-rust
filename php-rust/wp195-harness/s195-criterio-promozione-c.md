@@ -4497,3 +4497,50 @@ Quarto e ultimo lotto della notte del 24–25/12, in autonomia: una sola radice,
   la cura sta sul percorso caldo delle chiamate di metodo e vuole la sua sonda di costo; (2) `magic_methods/bug61025` —
   `$obj()` con `__invoke` privato: l'oracle lo chiama (anche da `call_user_func`/`array_map`), phpr lancia «Call to
   private method»; (3) `getDefaultProperties` come sopra; (4) `iterator_apply` con callback `&` non avvisa.
+
+## Lotto 45 — «replica l'oracle»: chiavi float, metodi statici senza `$this`, `__invoke` non pubblico (pin G169 `e372380c4c337813`)
+
+Delibera dell'utente del 25/12 sulle decisioni lasciate aperte dalla notte: **«replica dove possibile il comportamento
+di oracle»**. Il lotto riammette la cura ritirata dal lotto 41 e cura i due difetti di comportamento presentati.
+
+- **Che cosa entra** (tre commit, `214c2388`, `eeed11d1`, `fa6dc5b4`; cinque radici, due coppie condividono un file):
+  1. **Chiavi float sulle letture quiete** (`$a[9.5] ?? 'D'`, `isset`, `empty`, `array_key_exists`, `unset`, offset di
+     stringa): ora emettono «Implicit conversion from float … loses precision» / «not representable» come l'oracle. È la
+     patch salvata del lotto 41, applicata senza modifiche. **Emenda dichiarata e autorizzata dalla delibera**: il test
+     esistente `fetchdim_guard_float_key_deprecation_survives` (`php-runtime/tests/eval.rs`) fissava il vecchio silenzio
+     di `??`; quell'asserzione ora attende l'uscita dell'oracle. Nessun altro test o cancello è stato toccato.
+  2. **Un metodo statico non ha `$this`** (`bug27304`): raggiunto da un oggetto (`$o->s()`, `$this->s()`, `self::s()`
+     /`parent::s()`/`C::s()` da un metodo d'istanza, `[$o,'s']`, `$o->s(...)`) il frame teneva l'oggetto: `isset($this)`
+     vero, `$this->p` funzionava, le closure nascevano legate, `self::metodoDIstanza()` girava invece di lanciare.
+     **Difetto vecchio (anche s192).** Cura SENZA rami sul percorso caldo delle chiamate: il corpo di ogni metodo statico
+     si apre con una host nascosta `__no_this` che toglie l'oggetto dal frame (la classe chiamata resta in
+     `static_class`); le due op prendono la riga della prima istruzione, così gli avvisi d'ingresso tengono la riga.
+  3. **`__callStatic` tiene la classe chiamata**: `self::assente()` da un metodo statico (anche dentro una closure)
+     arrivava a `__callStatic` con la classe di `self`; ora con quella inoltrata (`static::class` giusto).
+  4. **`__invoke` non pubblico chiamato come valore** (`magic_methods/bug61025`): `$o()`, `call_user_func($o)`,
+     `array_map($o, …)`, `$o(...)`, `Closure::fromCallable($o)` lo chiamano come Zend; resta rifiutato solo
+     `$o->__invoke()` scritto per esteso.
+  5. **Callable che nomina la classe, dato a un builtin** (`call_user_func('P::sm')`, `['P','sm']`, `array_map`…) da
+     un metodo di un oggetto di una classe figlia: la classe chiamata è quella dell'oggetto (zend_is_callable adotta
+     `$this`); la chiamata diretta `P::sm()` e quella dinamica `$f()` restano su `P`. Radice scoperta dal cancello di
+     prova: la cura 2 toglieva l'oggetto che prima mascherava il difetto (un morso, `r32h_static_frames`), curata nello
+     stesso pin senza toccare il cancello.
+- **Matrici** (contro oracle): chiavi float (array, stringa, annidate, `ArrayObject`), metodi statici (15 forme di
+  chiamata, closure, generatori, `debug_backtrace`, trait, enum, default), `__invoke` privato/protetto/ereditato,
+  17 forme di callable: tutte identiche. La sonda `r32h_static_frames` (550 righe) passa da 176 differenze
+  dall'oracle a **zero**.
+- **Cancelli sul pin G169**: batteria rc 0; cancello di prova G168 → dev prima 6 morsi (5 = riga 0 degli avvisi
+  d'ingresso, 1 = radice 5), poi **0**; sonde G168 → G169 **0 morsi** (212.035 → 212.309 su 6.660 sonde); `fin85` contro
+  s192 rc 0 (32 blocchi a 0 morsi); **gamba ORM** sana, nessun nome nuovo (dev e pin); **WordPress intero** sano su dev e
+  pin («Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73»); registro dei rifiuti di `eval`:
+  0 righe. Denti: `lot45_roots.rs` (10) + dente LOC; sonde `r192_lot45_*`. `TREE-EQUALS-PIN`
+  (`64bef8f5f8d5b717af083ff876facab1fd3f76df`).
+- **Costo annotato** (fase 1: si recupera dopo): WordPress 3.867 G → 3.880 G di istruzioni (+0,35 %, una corsa per
+  pin, dentro c'è anche la deriva fra corse). La host `__no_this` costa una chiamata per ogni ingresso in un metodo
+  statico; un'op dedicata la ridurrebbe a poche istruzioni.
+- **Corpus Zend** (`total: 5305`, runner dev sull'albero del pin): 4.545 → **4.550** pass (509 fail, 246 skip). Zero
+  pass→fail, nessuno skip→fail. Usciti dai falliti: `bug27304`, `dynamic_call/bug77877`, `lsb/lsb_022`,
+  `magic_methods/bug61025`, `type_coercion/float_to_int/non-rep-float-as-int-extra2`.
+- **Residui dichiarati**: `__invoke` non pubblico con argomenti NOMINATI passa ancora dal controllo di visibilità;
+  `getDefaultProperties()` e `iterator_apply` con callback `&` come al lotto 44. Restano da presentare: avviso
+  NAN→stringa (con l'emenda al differenziale di `php-types`), `precision`, vita degli oggetti, radice H.
