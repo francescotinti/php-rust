@@ -2,30 +2,30 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4550 pass, 509 fail, 246 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4572 pass, 503 fail, 230 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (509 falliti)
+## Famiglie (503 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
-| valore/ordine diverso | 183 | 103 | 18 | 85 |
-| nostro Fatal/errore dove Zend prosegue | 78 | 53 | 11 | 42 |
-| uscita mancante o troncata | 39 | 27 | 3 | 24 |
-| nostro diagnostico in più | 35 | 24 | 3 | 21 |
+| valore/ordine diverso | 182 | 102 | 18 | 84 |
+| nostro Fatal/errore dove Zend prosegue | 74 | 52 | 10 | 42 |
+| uscita mancante o troncata | 40 | 28 | 3 | 25 |
 | forma del dump (id oggetto, chiavi, ricorsione) | 35 | 18 | 5 | 13 |
+| nostro diagnostico in più | 34 | 23 | 3 | 20 |
 | traccia dello stack diversa | 27 | 21 | 6 | 15 |
 | errore a run-time atteso, non lanciato | 24 | 22 | 2 | 20 |
 | errore non catturato con testo diverso | 21 | 21 | 0 | 21 |
-| Warning atteso, non emesso | 18 | 16 | 2 | 14 |
+| Warning atteso, non emesso | 17 | 15 | 2 | 13 |
 | Fatal di compilazione con testo diverso | 16 | 15 | 1 | 14 |
 | diagnostico con testo/riga diversi | 15 | 13 | 2 | 11 |
 | Deprecated atteso, non emesso | 15 | 10 | 2 | 8 |
 | Notice atteso, non emesso | 3 | 2 | 1 | 1 |
 
-## valore/ordine diverso (183)
+## valore/ordine diverso (182)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
@@ -48,15 +48,14 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | 2 | `int(N)  ⇒  NULL` | (firma generica: valori diversi — cause miste, da leggere test per test) | gh13178_4.phpt · try/bug72215_3.phpt |
 | 2 | `int(N)  ⇒  string(N) "…"` | (firma generica: valori diversi — cause miste, da leggere test per test) | type_declarations/typed_properties_064.phpt · type_declarations/typed_properties_073.phpt |
 
-Firme singole (85): array_unpack/classes.phpt · assert/bug71922.phpt · assert/disable_assert_function.phpt · asymmetric_visibility/static_props.phpt · attributes/012_ast_export.phpt · attributes/delayed_target_validation/has_runtime_errors.phpt · attributes/delayed_target_validation/validator_Deprecated.phpt · backtrace/debug_backtrace_with_include_and_this.phpt · bug42767.phpt · bug68797.phpt · bug71336.phpt · bug74084.phpt · bug75218.phpt · clone/clone_with_010.phpt · closures/closure_059.phpt · closures/closure_compare.phpt · closures/closure_const_expr/attributes_ast_printing.phpt · coalesce/assign_coalesce_002.phpt · coalesce/assign_coalesce_003.phpt · constants/halt_compiler/bug48930.phpt · enum/ast-dumper.phpt · enum/backed-duplicate-int.phpt · enum/backed-duplicate-string.phpt · enum/backed-mismatch.phpt · enum/spl-object-storage.phpt · errmsg/errmsg_020.phpt · eval_constant_resolution.phpt · exceptions/bug47771.phpt · exceptions/bug73350.phpt · exceptions/exception_026.phpt · falsetoarray_002.phpt · fe_fetch_dtor_exception.phpt · fibers/destructors_005.phpt · fibers/destructors_006.phpt · fibers/fatal-error-with-multiple-fibers.phpt · fibers/gh10496-001.phpt · first_class_callable/constexpr/attributes_ast_printing.phpt · foreach/foreach_reference.phpt · frameless_jmp_004.phpt · generators/bug71980.phpt · generators/generator_method_by_ref.phpt · generators/gh15275-006.phpt · generators/gh15866.phpt · generators/mutli_yield_from_with_exception.phpt · generators/yield_from_force_closed.phpt · generators/yield_from_throw_with_throwing_exception.phpt · get_class_methods/bug64239_1.phpt · get_mangled_object_vars.phpt · gh10634.phpt · gh18736.phpt · gh19280.phpt · gh19304.phpt · inheritance/bug43200.phpt · lazy_objects/gh15999_001.phpt · lazy_objects/skipLazyInitialization.phpt · magic_methods/bug29368_3.phpt · match/028.phpt · methods-on-non-objects-usort.phpt · multibyte/multibyte_encoding_002.phpt · multibyte/multibyte_encoding_003.phpt · operator_unsupported_types.phpt · pipe_operator/call_by_ref.phpt · property_hooks/cache.phpt · property_hooks/dump.phpt · property_hooks/final_prop_promoted_ast.phpt · property_hooks/get_type_check.phpt · property_hooks/gh17101.phpt · property_hooks/gh17376.phpt · property_hooks/gh18000.phpt · property_hooks/gh20270.phpt · property_hooks/parent_wrong_property_info.phpt · property_hooks/private_override.phpt · resource_key.phpt · str_offset_006.phpt · string_to_number_comparison.phpt · temporary_cleaning/temporary_cleaning_013.phpt · try/catch_novar_2.phpt · try/try_finally_023.phpt · type_declarations/typed_class_constants_ast_print.phpt · type_declarations/typed_properties_058.phpt · type_declarations/typed_properties_065.phpt · type_declarations/typed_properties_083.phpt · type_declarations/typed_properties_108.phpt · type_declarations/union_types/incdec_prop.phpt · weakrefs/weakmap_error_conditions.phpt
+Firme singole (84): array_unpack/classes.phpt · assert/bug71922.phpt · assert/disable_assert_function.phpt · asymmetric_visibility/static_props.phpt · attributes/012_ast_export.phpt · attributes/delayed_target_validation/has_runtime_errors.phpt · attributes/delayed_target_validation/validator_Deprecated.phpt · backtrace/debug_backtrace_with_include_and_this.phpt · bug42767.phpt · bug68797.phpt · bug71336.phpt · bug74084.phpt · clone/clone_with_010.phpt · closures/closure_059.phpt · closures/closure_compare.phpt · closures/closure_const_expr/attributes_ast_printing.phpt · coalesce/assign_coalesce_002.phpt · coalesce/assign_coalesce_003.phpt · constants/halt_compiler/bug48930.phpt · enum/ast-dumper.phpt · enum/backed-duplicate-int.phpt · enum/backed-duplicate-string.phpt · enum/backed-mismatch.phpt · enum/spl-object-storage.phpt · errmsg/errmsg_020.phpt · eval_constant_resolution.phpt · exceptions/bug47771.phpt · exceptions/bug73350.phpt · exceptions/exception_026.phpt · falsetoarray_002.phpt · fe_fetch_dtor_exception.phpt · fibers/destructors_005.phpt · fibers/destructors_006.phpt · fibers/fatal-error-with-multiple-fibers.phpt · fibers/gh10496-001.phpt · first_class_callable/constexpr/attributes_ast_printing.phpt · foreach/foreach_reference.phpt · frameless_jmp_004.phpt · generators/bug71980.phpt · generators/generator_method_by_ref.phpt · generators/gh15275-006.phpt · generators/gh15866.phpt · generators/mutli_yield_from_with_exception.phpt · generators/yield_from_force_closed.phpt · generators/yield_from_throw_with_throwing_exception.phpt · get_class_methods/bug64239_1.phpt · get_mangled_object_vars.phpt · gh10634.phpt · gh18736.phpt · gh19280.phpt · gh19304.phpt · inheritance/bug43200.phpt · lazy_objects/gh15999_001.phpt · lazy_objects/skipLazyInitialization.phpt · magic_methods/bug29368_3.phpt · match/028.phpt · methods-on-non-objects-usort.phpt · multibyte/multibyte_encoding_002.phpt · multibyte/multibyte_encoding_003.phpt · operator_unsupported_types.phpt · pipe_operator/call_by_ref.phpt · property_hooks/cache.phpt · property_hooks/dump.phpt · property_hooks/final_prop_promoted_ast.phpt · property_hooks/get_type_check.phpt · property_hooks/gh17101.phpt · property_hooks/gh17376.phpt · property_hooks/gh18000.phpt · property_hooks/gh20270.phpt · property_hooks/parent_wrong_property_info.phpt · property_hooks/private_override.phpt · resource_key.phpt · str_offset_006.phpt · string_to_number_comparison.phpt · temporary_cleaning/temporary_cleaning_013.phpt · try/catch_novar_2.phpt · try/try_finally_023.phpt · type_declarations/typed_class_constants_ast_print.phpt · type_declarations/typed_properties_058.phpt · type_declarations/typed_properties_065.phpt · type_declarations/typed_properties_083.phpt · type_declarations/typed_properties_108.phpt · type_declarations/union_types/incdec_prop.phpt · weakrefs/weakmap_error_conditions.phpt
 
-## nostro Fatal/errore dove Zend prosegue (78)
+## nostro Fatal/errore dove Zend prosegue (74)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 9 | `Fatal error: Uncaught Error: Class "…" not found in /Volumes/Extreme ProF` | classe non trovata dove Zend la risolve (autoload/ordine di dichiarazione) — gruppo eterogeneo, da leggere | bug21478.phpt · bug41026.phpt · bug72767.phpt · bug78406.phpt |
 | 6 | `Fatal error: Uncaught Error: Closure::fromCallable(): Argument #N ($v) is not callable in /Volumes/Extreme Pro` | callable di prima classe in espressioni costanti / su metodi non ancora risolvibili | attributes/deprecated/functions/gh17866.phpt · closures/bug78689.phpt · first_class_callable/constexpr/autoload.phpt · first_class_callable/constexpr/error_static_call_trait_method_001.phpt |
-| 4 | `Fatal error: declare(encoding) value must be a literal in /Volumes/Extreme ProF` |  | declare/declare_001.phpt · declare/declare_002.phpt · declare/declare_003.phpt · declare/declare_004.phpt |
 | 3 | `Fatal error: Uncaught Error: Undefined constant "…" in /Volumes/Extreme ProF` | costante non definita dove Zend la risolve — da leggere | assert/gh16293_001.phpt · assert/gh16293_002.phpt · constants/bug46304.phpt |
 | 2 | `Fatal error: Cannot use [] for reading in /Volumes/Extreme ProF` | `$a[]` in lettura dentro un argomento: rifiuto in compilazione dove Zend decide a run-time | ArrayAccess/ArrayAccess_indirect_append.phpt · func_arg_fetch_optimization.phpt |
 | 2 | `Fatal error: The "…" expression can only be used inside a function in /Volumes/Extreme ProF` | `yield` dentro un hook di proprietà rifiutato | property_hooks/generator_hook.phpt · property_hooks/generator_hook_002.phpt |
@@ -68,7 +67,7 @@ Firme singole (85): array_unpack/classes.phpt · assert/bug71922.phpt · assert/
 
 Firme singole (42): assign_dim_obj_null_return.phpt · attributes/011_inheritance.phpt · attributes/013_class_scope.phpt · attributes/020_userland_attribute_validation.phpt · bug34064.phpt · bug60825.phpt · bug71266.phpt · call_user_functions/call_user_func_001.phpt · clone/ast.phpt · closures/bug69802_2.phpt · closures/closure_get_current.phpt · constexpr/gh10014.phpt · enum/backed-tryFrom-casing.phpt · enum/empty-from.phpt · enum/value-property-type.phpt · exceptions/bug73338.phpt · exceptions/exception_during_by_reference_magic_get.phpt · exceptions/gh10695_5.phpt · first_class_callable/constexpr/gh19637_closure_scope.phpt · generators/bug74954.phpt · generators/yield_from_deep_recursion.phpt · gh12102_2.phpt · gh8548.phpt · heredoc_nowdoc/bug79934.phpt · iap_on_object_deprecated.phpt · in-de-crement/oss_fuzz_63802.phpt · indirect_reference_this.phpt · lazy_objects/gh20657-002.phpt · list/bug73663.phpt · magic_methods/overloaded_prop_assign_op_refs.phpt · nullsafe_operator/001.phpt · offset_assign.phpt · property_hooks/array_access.phpt · property_hooks/ast_printing.phpt · register_shutdown_function_refcount.phpt · str_offset_007.phpt · traits/bug63911.phpt · traits/constant_019.phpt · traits/constant_020.phpt · traits/constant_021.phpt · try/bug73337.phpt · try/try_finally_022.phpt
 
-## uscita mancante o troncata (39)
+## uscita mancante o troncata (40)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
@@ -76,17 +75,7 @@ Firme singole (42): assign_dim_obj_null_return.phpt · attributes/011_inheritanc
 | 5 | `string(N) "…"` | (firma generica: valori diversi — cause miste, da leggere test per test) | bug38779_1.phpt · bug70089.phpt · constants/gh10709.phpt · foreach/foreach_018.phpt |
 | 4 | `` | (firma generica: valori diversi — cause miste, da leggere test per test) | closures/closure_034.phpt · closures/closure_035.phpt · foreach/foreach_016.phpt · lazy_objects/gh20873.phpt |
 
-Firme singole (24): ArrayAccess/bug71731.phpt · array_merge_recursive_next_key_overflow.phpt · bug79919.phpt · dynamic_call/bug54910.phpt · dynamic_call/dynamic_call_non_static.phpt · dynamic_prop_deprecation_002.phpt · exceptions/gh10695_6.phpt · generators/bug69740.phpt · generators/exception_during_shutdown.phpt · generators/finally/run_on_dtor.phpt · gh10169.phpt · gh19613.phpt · illegal_offset_unset_isset_empty.phpt · lazy_objects/oss_fuzz_71407.phpt · magic_methods/bug71359.phpt · nullsafe_operator/016.phpt · nullsafe_operator/026.phpt · property_hooks/gh20479.phpt · property_hooks/set_value_parameter_type_variance_004.phpt · readonly_classes/readonly_class_unserialize_error.phpt · recursive_array_comparison.phpt · try/bug71604_2.phpt · type_declarations/typed_class_constants_diamond_error1.phpt · type_declarations/union_types/anonymous_class.phpt
-
-## nostro diagnostico in più (35)
-
-| Test | Firma | Causa | Esempi |
-|---:|---|---|---|
-| 6 | `Warning: Undefined variable $v in /Volumes/Extreme ProF` | avviso «Undefined variable» in più — gruppo eterogeneo (by-ref opzionali, arrow fn, residuo (s) di `$$n`) | add_optional_by_ref_arg.phpt · arrow_functions/005.phpt · assign_dim_ref_free.phpt · bug71300.phpt |
-| 5 | `Warning: Undefined array key N in /Volumes/Extreme ProF` | attributi: `getAttributes()[N]` vuoto (attributi non riportati in queste posizioni) | attributes/017_closure_scope.phpt · autoload/bug78868.phpt · enum/case-attributes.phpt · list/list_keyed_evaluation_order_3.phpt |
-| 3 | `Notice: Only variable references should be returned by reference in /Volumes/Extreme ProF` | Notice in più sul ritorno per riferimento (`return f();` / espressione da funzione `&`): Zend non avvisa in queste forme | bug75573.phpt · gc/bug65372.phpt · pipe_operator_reference_context.phpt |
-
-Firme singole (21): assign_ref_error_var_handling.phpt · bug39542.phpt · bug70083.phpt · exception_stream_wrapper.phpt · exceptions/exception_during_include_stat.phpt · exceptions/exception_from_toString.phpt · exceptions/gh10695_7.phpt · generators/yield_ref_function_call_by_reference.phpt · get_defined_vars.phpt · gh10072.phpt · gh17162.phpt · gh8548_2.phpt · list/list_keyed_non_literals.phpt · magic_methods/bug30889.phpt · magic_methods/bug36214.phpt · magic_methods/bug39449.phpt · magic_methods/bug50394.phpt · magic_methods/bug70223.phpt · string_offset_as_object.phpt · traits/get_declared_traits_004.phpt · weakrefs/weakmap_basic_map_behavior.phpt
+Firme singole (25): ArrayAccess/bug71731.phpt · array_merge_recursive_next_key_overflow.phpt · bug79919.phpt · dynamic_call/bug54910.phpt · dynamic_call/dynamic_call_non_static.phpt · dynamic_prop_deprecation_002.phpt · exception_stream_wrapper.phpt · exceptions/gh10695_6.phpt · generators/bug69740.phpt · generators/exception_during_shutdown.phpt · generators/finally/run_on_dtor.phpt · gh10169.phpt · gh19613.phpt · illegal_offset_unset_isset_empty.phpt · lazy_objects/oss_fuzz_71407.phpt · magic_methods/bug71359.phpt · nullsafe_operator/016.phpt · nullsafe_operator/026.phpt · property_hooks/gh20479.phpt · property_hooks/set_value_parameter_type_variance_004.phpt · readonly_classes/readonly_class_unserialize_error.phpt · recursive_array_comparison.phpt · try/bug71604_2.phpt · type_declarations/typed_class_constants_diamond_error1.phpt · type_declarations/union_types/anonymous_class.phpt
 
 ## forma del dump (id oggetto, chiavi, ricorsione) (35)
 
@@ -99,6 +88,16 @@ Firme singole (21): assign_ref_error_var_handling.phpt · bug39542.phpt · bug70
 | 2 | `object(B)#N (N) {  ⇒  object(B)#N (N) {` | (firma generica: valori diversi — cause miste, da leggere test per test) | constants/gh10709_2.phpt · constants/gh10709_3.phpt |
 
 Firme singole (13): constexpr/constant_expressions_cast.phpt · disable_classes_warning.phpt · enum/gh8176.phpt · generators/generator_closure_collection.phpt · list/list_reference_006.phpt · list/list_reference_007.phpt · readonly_props/readonly_containing_object.phpt · type_declarations/iterable/iterable_001.phpt · type_declarations/typed_properties_107.phpt · type_declarations/variance/class_order_autoload6.phpt · type_declarations/variance/class_order_autoload_error5.phpt · type_declarations/variance/class_order_autoload_error9.phpt · unset/unset_prop_recursion.phpt
+
+## nostro diagnostico in più (34)
+
+| Test | Firma | Causa | Esempi |
+|---:|---|---|---|
+| 6 | `Warning: Undefined variable $v in /Volumes/Extreme ProF` | avviso «Undefined variable» in più — gruppo eterogeneo (by-ref opzionali, arrow fn, residuo (s) di `$$n`) | add_optional_by_ref_arg.phpt · arrow_functions/005.phpt · assign_dim_ref_free.phpt · bug71300.phpt |
+| 5 | `Warning: Undefined array key N in /Volumes/Extreme ProF` | attributi: `getAttributes()[N]` vuoto (attributi non riportati in queste posizioni) | attributes/017_closure_scope.phpt · autoload/bug78868.phpt · enum/case-attributes.phpt · list/list_keyed_evaluation_order_3.phpt |
+| 3 | `Notice: Only variable references should be returned by reference in /Volumes/Extreme ProF` | Notice in più sul ritorno per riferimento (`return f();` / espressione da funzione `&`): Zend non avvisa in queste forme | bug75573.phpt · gc/bug65372.phpt · pipe_operator_reference_context.phpt |
+
+Firme singole (20): assign_ref_error_var_handling.phpt · bug39542.phpt · bug70083.phpt · exceptions/exception_during_include_stat.phpt · exceptions/exception_from_toString.phpt · exceptions/gh10695_7.phpt · generators/yield_ref_function_call_by_reference.phpt · get_defined_vars.phpt · gh10072.phpt · gh17162.phpt · gh8548_2.phpt · list/list_keyed_non_literals.phpt · magic_methods/bug30889.phpt · magic_methods/bug36214.phpt · magic_methods/bug39449.phpt · magic_methods/bug50394.phpt · magic_methods/bug70223.phpt · string_offset_as_object.phpt · traits/get_declared_traits_004.phpt · weakrefs/weakmap_basic_map_behavior.phpt
 
 ## traccia dello stack diversa (27)
 
@@ -129,14 +128,14 @@ Firme singole (20): array_multisort_exception.phpt · array_unpack/gh9769.phpt �
 
 Firme singole (21): assign_ref_to_overloaded_prop.phpt · attributes/030_strict_types.phpt · bug51827.phpt · bug71221.phpt · bug76534.phpt · bug80781.phpt · class_name/self_class_const_in_unknown_scope.phpt · closures/closure_static_property_error.phpt · constants/bug41633_2.phpt · constants/bug41633_3.phpt · constants/bug74657.phpt · constexpr/constant_expressions_self_referencing_array.phpt · exceptions/exception_008.phpt · exceptions/exception_009.phpt · exceptions/exception_delayed_message.phpt · exceptions/exception_during_variance_autoload.phpt · fibers/destructors_008.phpt · fibers/throw-in-multiple-destroyed-fibers-after-shutdown.phpt · first_class_callable/constexpr/error_unknown_class.phpt · lazy_objects/gh20085.phpt · named_params/call_user_func_array_variadic.phpt
 
-## Warning atteso, non emesso (18)
+## Warning atteso, non emesso (17)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 2 | `Warning: Undefined variable $v in F` |  | magic_methods/bug76667.phpt · unset/unset_non_array.phpt |
 | 2 | `Warning: ref(): Argument #N ($v) must be passed by reference, value given in F` | callback con parametro per riferimento chiamata per valore: avviso non emesso | bug72598.phpt · bug72598_2.phpt |
 
-Firme singole (14): attributes/nodiscard/005.phpt · bug79792.phpt · bug79979.phpt · class_properties_const.phpt · declare/bug69092.2.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · foreach/bug73792.phpt · generators/errors/resume_running_generator_error_003.phpt · isset/isset_array.phpt · multibyte/multibyte_encoding_007.phpt · property_hooks/unserialize.phpt · type_coercion/nan_to_other.phpt
+Firme singole (13): attributes/nodiscard/005.phpt · bug79792.phpt · bug79979.phpt · class_properties_const.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · foreach/bug73792.phpt · generators/errors/resume_running_generator_error_003.phpt · isset/isset_array.phpt · multibyte/multibyte_encoding_007.phpt · property_hooks/unserialize.phpt · type_coercion/nan_to_other.phpt
 
 ## Fatal di compilazione con testo diverso (16)
 

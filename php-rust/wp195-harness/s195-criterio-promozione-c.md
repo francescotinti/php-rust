@@ -4582,3 +4582,66 @@ Approvato dall'utente il 25/12 («sì … calcola cause, impatto degli effetti, 
   merito (`min(1, "1")` è `'1'` in Zend, `1` in phpr: Zend ha percorsi distinti per due argomenti, per più
   argomenti e per la forma ad array); `sort()`/`rsort()` con NAN (dipende dall'algoritmo di `zend_sort`);
   `max(9223372036854775807, 9223372036854775808.0)`. Matrici in `s195-attrezzi/scratch/p46/`.
+
+## Lotto 47 — le quattro categorie di saltati: ini, builtin, parse, estensioni (pin G171 `2136e5ce208e98e1`)
+
+Chiesto dall'utente il 25/12 («completare ini, builtin mancante, parse e estensioni — poi attributi e reflection — poi
+vita degli oggetti»): è la tappa 1 di tre. Le quattro categorie valevano 34 saltati sul pin G170.
+
+- **Cause e impatto, prima degli edit**: censimento dei 34 per motivo; per ogni radice una matrice contro l'oracle con
+  forme valide, negative e su più righe (`(...)` 40 forme, `__halt_compiler`/`namespace` 22, `declare(encoding)` 18
+  per due valori di `zend.multibyte`, include da wrapper 12, `auto_prepend_file` 4). Matrici in
+  `s195-attrezzi/scratch/p47/`.
+- **Che cosa entra** (tre commit: `b6e2a32f`, `ddd4c720`, `9cfd4949`; le correzioni che toccano gli stessi file sono
+  raggruppate e il messaggio lo dice):
+  1. **Runner**: `{PWD}` e `{TMP}` in `--INI--`; **`opcache` dichiarata** fra le estensioni del runner senza
+     implementarla (phpr non ha una cache da modellare: il test giudica il solo risultato del linguaggio). È una
+     scelta segnalata dal side-agent e rimessa all'utente: una riga, si toglie senza conseguenze.
+  2. **`auto_prepend_file`** registrata ed eseguita prima dello script (non prima del codice di `-r`, come l'oracle);
+     file assente = Warning e Fatal d'avvio di PHP («in Unknown on line 0»).
+  3. **`zend.multibyte`** registrata e **`declare(encoding=…)`** secondo Zend: «Encoding must be a literal», l'avviso
+     «declare(encoding=...) ignored because Zend multibyte feature is turned off by settings», «Unsupported encoding
+     [n]», «Encoding declaration pragma must be the very first statement in the script».
+  4. **include/require da un wrapper di stream utente** (`bug78340`): l'unità si legge dal wrapper, il nome del file è
+     l'URL, `include_once` per URL; apertura rifiutata = l'avviso col testo di `include`. Uno schema di una lettera è
+     per PHP una lettera di unità, non un wrapper (allineata `user_wrapper_url`).
+  5. **Difetto vecchio trovato dalla matrice, su ogni pin (anche G170 e file veri)**: un'unità inclusa DENTRO UNA
+     FUNZIONE, quando lo script principale ha temporanei del compilatore (basta `W::$f['k'] = …`), legava le sue
+     variabili ai nomi sbagliati di chi include (`$x` compariva come `argc`, «Undefined variable $x» dopo
+     l'include). Causa: le posizioni riservate ai temporanei di `main` nella tabella dei globali hanno tutte il nome
+     vuoto e, nel seme del lowering dell'unità, collassavano in uno slot solo, spostando ogni indice successivo.
+     Cura: ogni posizione riservata tiene il suo slot (`lower/mod.rs`).
+  6. **Fatal di Zend dove il parser di mago si ferma**: «Cannot create Closure for new expression», «Cannot create
+     Closure as attribute argument», «Cannot combine nullsafe operator with Closure creation» (anche come controllo
+     di compilazione per le catene che mago accetta), «__HALT_COMPILER() can only be used from the outermost scope»,
+     «Cannot mix bracketed namespace declarations with unbracketed namespace declarations».
+- **Cancelli sul pin G171**: batteria rc 0 (6.442 verdi); cancello di prova G170 → dev **0 morsi**; sonde G170 → G171
+  **0 morsi** (212.485 → 212.548 su 6.687 sonde); `fin85` contro s192 rc 0 (0 morsi); **gamba ORM** sana, nessun nome
+  nuovo (dev e pin); **WordPress intero** sano su dev e pin («Tests: 30472, Assertions: 4558029, Failures: 2,
+  Warnings: 86, Skipped: 73», 3.877 G di istruzioni, G170 3.883). Denti: `lot47_roots.rs` (20) + dente LOC; sonde
+  `r192_lot47_*` (19). `TREE-EQUALS-PIN` (`c85da8412fecf1865ba1a0222e30a29f1ef8b5f0`).
+- **Corpus Zend** (`total: 5305`, runner di sviluppo sull'albero del pin): **4.572 pass** (+22), 503 fail, 230 skip.
+  Zero pass→fail, zero skip→fail. Fail→pass (6): `bug75218`, `declare/bug69092.2`, `declare/declare_001…004`.
+  Skip→pass (16): `bug38779`, `bug78340`, `constants/halt_compiler/halt03`, `declare/bug69092`, `exit/bug79948`,
+  `first_class_callable_008/011/012/013/assert2/assert3`, `gh12366`, `gh20113`,
+  `name_collision/delayed_early_binding_redeclaration`, `namespaces/ns_081`, `oss_fuzz_60741`.
+  Nota di processo: una prima lettura del corpus «sul pin» fatta col runner della target canonica (fermo al 04/12) dava
+  2.677 pass: numero falso, scartato (`corpus-G171.stale-runner.out`); il runner valido è quello di sviluppo.
+- **Resa sulle quattro categorie**: 13 dei 34 passano (ini 2/2, parse 8/12, estensioni 2/12, builtin 1/8).
+  **Residui dichiarati (21)**: 7 `debug_zval_dump` (decisione 19/12: con la vita degli oggetti, tappa 3);
+  3 script in Shift_JIS (`multibyte_encoding_001/004/005`: serve il lexer multibyte); `grammar/semi_reserved_003`
+  (il lexer di mago si ferma su `->__halt_compiler`); `inheritance/gh16508` (vuole il Fatal del legame anticipato
+  rinviato di opcache); `bug78770` (intl); 8 di `zend_test`: observer (2), `*CastableNoOperations` (2),
+  `DimensionHandlersNoArrayAccess` (2), `get_open_basedir` (1), `zend_test_compile_to_ast` (1, va con la stampa
+  dell'AST nella tappa 2).
+- **Residui delle matrici** (vecchi e distinti, non curati): `$a?->b::c(...)`; `f($a?->b)(...)` (un avviso in più);
+  `foo(..., 1)` («unsupported construct»); `__halt_compiler` nella sintassi alternativa, senza `;` e come corpo di
+  `while` senza graffe; `namespace x;` dentro una funzione; nomi di codifica a stringa non giudicati con
+  `zend.multibyte` acceso.
+- **Radice nuova trovata, NON curata, da presentare** — *supertipo dichiarato più in basso nello stesso file*: phpr
+  accetta in silenzio `class B extends A { function f(int $x){} } class A { function f(){} }`, `class B extends A {}
+  final class A {}`, `class B implements I {} interface I { function f(); }` (l'oracle dà Fatal alla riga della
+  figlia) e le issa tutte (`class_exists` vero prima della dichiarazione; in Zend falso, e una catena a tre in
+  ordine inverso è «Class "B" not found»). Cura candidata: non issare la classe il cui supertipo è ancora da
+  abbassare e dichiararla a run-time col rinvio esistente. Cambia un comportamento visibile (ordine delle
+  dichiarazioni): vuole un piano suo e la gamba WordPress.
