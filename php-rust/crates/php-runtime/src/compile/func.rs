@@ -102,7 +102,7 @@ pub(super) fn compile_body(
     closure_shift: i32,
 ) -> R<Func> {
     let n_params = params.len() as u32;
-    let mut c = FnCompiler::new(ctx, n_locals, cur_class, is_main, slot_names);
+    let no_this = super::assign::STATIC_BODY.take(); let mut c = FnCompiler::new(ctx, n_locals, cur_class, is_main, slot_names);
     c.returns_ref = by_ref; c.gen_ref = by_ref && is_generator;
     c.closure_scope = closure_scope || (is_main && cur_class.is_none()); // (lot 40) a unit's own code: the scope is the includer's, known when it runs
     c.closure_shift = closure_shift;
@@ -111,12 +111,13 @@ pub(super) fn compile_body(
     // may reference earlier parameters.
     c.param_prologue(params)?;
     if matches!(c.ops.first(), Some(Op::CheckArity { .. })) { c.lines[0] = def_line; } // S-194 C3a: an ArgumentCountError reports the declaration line, like PHP
+    let nt = c.ops.len(); if no_this { c.emit(Op::CallHostBuiltin { name: b"__no_this"[..].into(), argc: 0 }); c.emit(Op::Pop); } // (S-195 lot 45) a static method has no $this
     if contains_try(body) {
         // S-195: the entry delivery point of a function with a `try` — a PAIR of `Nop`s (`Vm::diag_point`).
         c.emit(Op::Nop);
         c.emit(Op::Nop);
     }
-    c.block(body)?;
+    c.block(body)?; if no_this { let l = c.lines.get(nt + 2).copied().filter(|l| *l != 0).unwrap_or(def_line); (c.lines[nt], c.lines[nt + 1]) = (l, l); } // (entry diagnostics keep their line)
     c.resolve_gotos()?;
     // A body that runs off the end returns NULL (PHP's implicit return) — with a declared type: "none returned".
     if ret_hint.is_some() && !is_generator && !by_ref { let at = c.emit(Op::CallHostBuiltin { name: b"__ret_none"[..].into(), argc: 0 }) as usize; if c.lines[at] == 0 { c.lines[at] = def_line; } }

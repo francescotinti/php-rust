@@ -19,4 +19,11 @@ impl<'m> Vm<'m> {
     pub(in crate::vm) fn ho_has_this(&mut self, args: &[Zval]) -> Zval {
         Zval::Bool(self.frames.last().is_some_and(|f| f.this.is_some()) == args.is_empty())
     }
+
+    /// The hidden __no_this, first thing in the body of a static method (S-195 lot 45): the frame forgets the
+    /// object the call came through. The called class stays in `static_class`.
+    pub(in crate::vm) fn ho_no_this(&mut self) -> Zval {
+        if let Some(f) = self.frames.last_mut() { f.this = None; }
+        Zval::Null
+    }
 }

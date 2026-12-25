@@ -6,6 +6,12 @@
 
 use super::*;
 
+thread_local! {
+    /// Raised by the class compiler just before the body of a static method, taken by `compile_body`: such a body
+    /// opens by dropping the object it was reached through (`$o->s()`, `$this->s()`, `self::s()` in an instance).
+    pub(in crate::compile) static STATIC_BODY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl<'a> super::super::FnCompiler<'a> {
     /// Push the value of class::$name, or null where the property cannot be read. The class is evaluated first,
     /// then a dynamic name, each once (the order of Zend).
