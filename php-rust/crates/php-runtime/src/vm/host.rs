@@ -3015,6 +3015,7 @@ impl<'m> super::Vm<'m> {
                 "get_class_methods() expects exactly 1 argument, 0 given".to_string(),
             ));
         };
+        if let Some(z) = super::php85::engine_classes::class_methods(&a.deref_clone()) { return Ok(z); }
         let start = self.class_arg_to_id(a.deref_clone(), "get_class_methods")?;
         let cur = self.frames[self.frames.len() - 1].class;
         let mut arr = PhpArray::new();
@@ -3222,7 +3223,7 @@ impl<'m> super::Vm<'m> {
             ));
         };
         let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
-        if Self::is_closure_invoke(&a0.deref_clone(), m.as_bytes()) { return Ok(Zval::Bool(true)); }
+        if let Some(b) = super::php85::engine_classes::method_exists(&a0.deref_clone(), m.as_bytes()) { return Ok(Zval::Bool(b)); }
         let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else { return Ok(Zval::Bool(false)); };
         if !matches!(a0.deref_clone(), Zval::Object(_)) { if let Some((d, i)) = resolve_method_runtime(&self.classes, cid, m.as_bytes()) { if d != cid && self.classes[d].methods[i].visibility == Visibility::Private { return Ok(Zval::Bool(false)); } } } // S-195 lot 37: by class NAME, an ancestor's private method is not the class's
         // Abstract/interface-declared methods exist in Zend's function table
@@ -7350,7 +7351,7 @@ impl<'m> super::Vm<'m> {
                 let _ = self.resolve_class_autoload(&name)?;
             }
         }
-        let ok = if syntax_only { Self::callable_syntax_only(&v) } else { self.scope_word_note_of(&v); self.rel_note(&v); self.is_value_callable(&v) };
+        let ok = if syntax_only { Self::callable_syntax_only(&v) || (matches!(v, Zval::Object(_)) && self.is_value_callable(&v)) } else { self.scope_word_note_of(&v); self.rel_note(&v); self.is_value_callable(&v) };
         Ok(Zval::Bool(ok))
     }
 
@@ -7361,7 +7362,7 @@ impl<'m> super::Vm<'m> {
             Zval::Array(a) => {
                 a.len() == 2
                     && a.get(&Key::Int(0))
-                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_)))
+                        .is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)))
                     && a.get(&Key::Int(1)).is_some_and(|z| matches!(z.deref_clone(), Zval::Str(_)))
             }
             Zval::Ref(r) => Self::callable_syntax_only(&r.borrow()),
@@ -7408,6 +7409,8 @@ impl<'m> super::Vm<'m> {
                         let cls = match &c {
                             Zval::Str(cs) => Some(cs.as_bytes().to_vec()),
                             Zval::Object(o) => Some(o.borrow().class_name.as_bytes().to_vec()),
+                            Zval::Closure(_) => Some(b"Closure".to_vec()),
+                            Zval::Generator(_) => Some(b"Generator".to_vec()),
                             _ => None,
                         };
                         if let Some(mut n) = cls {

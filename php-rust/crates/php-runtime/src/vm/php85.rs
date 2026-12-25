@@ -27,6 +27,8 @@ mod lot19_builtins;
 pub(in crate::vm) use lot19_builtins::{noted, resources_reset};
 #[path = "declared_order.rs"]
 mod declared_order;
+#[path = "engine_classes.rs"]
+pub(in crate::vm) mod engine_classes;
 pub(in crate::vm) use declared_order::{alias_at, alias_reset};
 #[path = "pcntl_wait.rs"]
 mod pcntl_wait;

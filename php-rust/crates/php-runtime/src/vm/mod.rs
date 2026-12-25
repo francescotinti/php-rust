@@ -8901,6 +8901,9 @@ impl<'m> Vm<'m> {
             Some(v) => convert::to_bool(v, &mut self.diags),
             None => default_allow_string,
         };
+        if let Some(b) = php85::engine_classes::is_a(&args.first().cloned().unwrap_or(Zval::Null).deref_clone(), &args.get(1).cloned().unwrap_or(Zval::Null).deref_clone(), allow_string, allow_self) {
+            return Ok(Zval::Bool(b)); // (a closure, a generator: no compiled class to look up)
+        }
         let subj_cid = match args.first().cloned().unwrap_or(Zval::Null).deref_clone() {
             Zval::Object(o) => Some(o.borrow().class_id as usize),
             Zval::Str(s) if allow_string => {

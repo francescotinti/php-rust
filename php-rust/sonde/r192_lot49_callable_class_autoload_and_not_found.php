@@ -1,0 +1,6 @@
+<?php
+spl_autoload_register(static function ($class) { echo "Autoloading {$class}\n"; if ($class === 'Au') { eval('class Au { public static function m() { echo "Called ", __METHOD__, "\n"; } }'); } });
+class Foo { public static function __callStatic(string $n, array $a) { echo "cs\n"; } public function inst() {} private static function priv() {} public static function pub() { return 1; } }
+class Bar { public static function m2() {} private static function pv() {} function __call($n, $a) {} }
+try { Closure::fromCallable('Nope::x'); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }try { Closure::fromCallable(['Nope3', 'x']); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }try { $c = Closure::fromCallable('Au::m'); $c(); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }var_dump(is_callable('Nope4::x'), is_callable(['Nope5', 'x']));try { $n = 'Nope6'; $x = $n::x(...); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }try { $x = \Ns\Nope7::x(...); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }try { array_map('Nope8::x', [1]); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }try { $f = 'Nope9::x'; $f(...); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }
+
