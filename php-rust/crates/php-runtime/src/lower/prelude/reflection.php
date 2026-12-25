@@ -1182,7 +1182,7 @@ class ReflectionProperty implements Reflector {
     public function getDocComment() { return $this->__info['doc'] ?? false; }
     // `private(set)` on a wider property makes it final (8.4).
     public function isFinal() { return ($this->__info['final'] ?? false) || (($this->__info['setVis'] ?? '') === 'private' && $this->__info['visibility'] !== 'private'); }
-    public function isAbstract() { return false; }
+    public function isAbstract() { return $this->__info['abstract'] ?? false; }
     // Asymmetric visibility and hooks (8.4), from `__reflect_prop_details` (ORM's
     // RuntimeReflectionService probes these on each mapped field).
     public function isProtectedSet() { return ($this->__info['setVis'] ?? '') === 'protected'; }
@@ -1398,6 +1398,7 @@ class ReflectionExtension implements Reflector {
                 'PCNTL_EIO' => 5, 'PCNTL_EISDIR' => 21, 'PCNTL_ELOOP' => 62,
                 'PCNTL_EMFILE' => 24, 'PCNTL_ENAMETOOLONG' => 63, 'PCNTL_ENFILE' => 23,
                 'PCNTL_ENOENT' => 2, 'PCNTL_ENOEXEC' => 8, 'PCNTL_ENOTDIR' => 20,
+        if ($this->__info['abstract'] ?? false) { $m |= 64; }
                 'PCNTL_ETXTBSY' => 26, 'PCNTL_ENOSPC' => 28, 'PCNTL_EUSERS' => 68,
             ];
         }

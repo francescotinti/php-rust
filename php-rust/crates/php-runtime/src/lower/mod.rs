@@ -1305,7 +1305,8 @@ impl<'f> Lowerer<'f> {
     /// Note a `$this-><name>` access seen while lowering a property-hook body: if
     /// it targets the hooked property itself, the property is backed (step 50).
     fn note_this_prop(&mut self, name: &[u8]) {
-        if self.hook_prop.as_deref() == Some(name) {
+        // (Zend looks at the hook body alone: a closure or a class nested in it has its own function name.)
+        if self.hook_prop.as_deref() == Some(name) && self.cur_function.as_deref().is_some_and(|f| f.first() == Some(&b'$')) {
             self.hook_backed = true;
         }
     }

@@ -56,6 +56,9 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                 p.name.clone()
             };
             let was_backed = flat_defaults.iter().any(|(k, _, _, _, _)| k.as_ref() == p.name.as_ref()); // S-195 lot 36: storage inherited from a plain ancestor stays
+            // `abstract public $x { get; }`: a contract with no body and no storage (S-195 lot 48: it was taken for a
+            // plain property, and the virtual property implementing it became backed and writable).
+            let contract = !p.abstract_hooks.is_empty() && p.get_hook.is_none() && p.set_hook.is_none() && !p.backed;
             if p.get_hook.is_some() || p.set_hook.is_some() {
                 let inherited_backed = backed_seen.contains(p.name.as_ref());
                 let entry = prop_hooks.entry(p.name.clone()).or_insert(PropHooks {
@@ -75,7 +78,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                 if let Some(s) = &p.set_hook {
                     entry.set = Some(compile_hook(s, ctx, x));
                 }
-            } else {
+            } else if !contract {
                 // A plain (re)declaration is BACKED, but any inherited hooks
                 // REMAIN — Zend inherits hooks like methods (GH-19044: a
                 // child's `public protected(set) mixed $foo = 1;` under a
@@ -88,7 +91,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             }
             // A virtual hooked property has no backing storage: keep it out of the
             // instance layout (not allocated, not dumped). Backed ones stay.
-            let virtual_prop = (p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed && !was_backed;
+            let virtual_prop = ((p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed && !was_backed) || (contract && !was_backed);
             if !virtual_prop {
                 decl_of.insert(skey.clone(), x);
                 match flat_defaults.iter_mut().find(|(k, _, _, _, _)| k.as_ref() == skey.as_ref()) {
@@ -386,6 +389,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     set_visibility: p.set_visibility,
                     declaring_class: x,
                     readonly: p.readonly, is_final: p.is_final,
+                    contract: if p.get_hook.is_none() && p.set_hook.is_none() && !p.backed { p.abstract_hooks.iter().fold(0, |m, h| m | if h.as_ref() == b"set" { 2 } else { 1 }) } else { 0 },
                     type_hint: p.hint.clone(),
                     reflect_type: p.reflect_type.clone(),
                     hooks: None,

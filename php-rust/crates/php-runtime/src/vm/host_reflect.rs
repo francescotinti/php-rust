@@ -940,9 +940,10 @@ impl<'m> super::Vm<'m> {
                     None => b"",
                 };
                 put(&mut a, b"setVis", Zval::Str(PhpStr::new(set_vis.to_vec())));
-                put(&mut a, b"virtual", Zval::Bool(pi.hooks.as_ref().is_some_and(|h| !h.backed)));
+                put(&mut a, b"virtual", Zval::Bool(pi.hooks.as_ref().is_some_and(|h| !h.backed) || (pi.contract != 0 && pi.hooks.is_none())));
+                put(&mut a, b"abstract", Zval::Bool(pi.contract != 0 && pi.hooks.is_none()));
                 let mut hooks = php_types::PhpArray::new();
-                for (name, on) in [(&b"get"[..], pi.hooks.as_ref().is_some_and(|h| h.get.is_some())), (&b"set"[..], pi.hooks.as_ref().is_some_and(|h| h.set.is_some()))] {
+                for (name, on) in [(&b"get"[..], pi.hooks.as_ref().map_or(pi.contract & 1 != 0, |h| h.get.is_some())), (&b"set"[..], pi.hooks.as_ref().map_or(pi.contract & 2 != 0, |h| h.set.is_some()))] {
                     if on {
                         let _ = hooks.append(Zval::Str(PhpStr::new(name.to_vec())));
                     }
