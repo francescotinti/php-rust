@@ -1027,6 +1027,8 @@ pub fn number_format(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
         None => b",".to_vec(),
     };
 
+    // Not finite: the C library's word, whatever the sign and the separators (_php_math_number_format_ex).
+    if !num.is_finite() { return Ok(Zval::Str(php_types::PhpStr::new(if num.is_nan() { &b"nan"[..] } else { &b"inf"[..] }))); }
     let (mut negative, int_digits, frac_digits) = round_decimal(num, decimals);
     // -0 prints without a sign.
     if int_digits.iter().all(|&d| d == b'0') && frac_digits.iter().all(|&d| d == b'0') {
