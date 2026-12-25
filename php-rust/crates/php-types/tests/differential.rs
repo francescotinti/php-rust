@@ -209,7 +209,13 @@ set_error_handler(function ($no, $msg) {
 });
 "#,
     );
+    // A concatenation with a literal NAN is folded at compile time, where its warning is raised before the handler exists: there both operands are run-time values.
+    s.push_str("$nan = NAN;\n");
     for (id, expr) in cases {
+        let expr = &match expr.split_once(") . (") {
+            Some((l, r)) if id.ends_with("_.") && expr.contains("(NAN)") => format!("($x = {l})) . ($y = ({r})").replace("(NAN)", "($nan)"),
+            _ => expr.clone(),
+        };
         s.push_str(&format!(
             "echo \"===CASE {id}===\\n\";\ntry {{ $r = ({expr}); echo \"R:\"; var_dump($r); }} catch (\\Throwable $e) {{ echo \"E:\", get_class($e), \":\", $e->getMessage(), \"\\n\"; }}\n"
         ));
