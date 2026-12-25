@@ -1996,8 +1996,8 @@ impl<'m> super::Vm<'m> {
                     }
                 }
             }
-            for (k, v) in entries {
-                let mapped = if null_cb { v } else { self.call_callable(cb.clone(), vec![v])? };
+            for ((k, v), (_, raw)) in entries.into_iter().zip(Rc::clone(&arrays[0]).iter()) {
+                let v = if matches!(raw, Zval::Ref(_)) { raw.clone() } else { v }; let mapped = if null_cb { v } else { self.call_callable(cb.clone(), vec![v])? }; // (lot 42) an element that is a reference reaches a `&$p` of the callback as one
                 out.insert(k, mapped);
             }
         } else {
