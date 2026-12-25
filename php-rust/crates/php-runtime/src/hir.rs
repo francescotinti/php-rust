@@ -511,6 +511,10 @@ pub struct FnDecl {
     pub closure_shift: i32,
     /// `#[Attr(args)]` attributes on the `function`/method declaration, retained
     /// for `ReflectionFunction`/`ReflectionMethod::getAttributes()` (empty for
+    /// The `static` variables of a TRAIT method (S-195 lot 50): the ids its body was lowered with are `[.0, .1)`,
+    /// and `.2` is added to each when the body is compiled — every class the method is copied into (and every alias)
+    /// has its own cells, as in Zend. All zero for everything else.
+    pub statics: (u32, u32, i32),
     /// closures, hooks, and unattributed functions).
     pub attributes: Vec<HirAttribute>,
     /// A composite (union/intersection) declared *return* type, for

@@ -135,7 +135,7 @@ impl<'f> Lowerer<'f> {
                     abstract_methods.push(m.name.value.into()); abstract_lsp.extend(self.lower_method(m, line, &mut Vec::new())?.lsp)
                 }
                 ClassLikeMember::Method(m) => {
-                    methods.push(self.lower_method(m, line, &mut props)?)
+                    let s0 = self.static_count as u32; let mut d = self.lower_method(m, line, &mut props)?; d.decl.statics = (s0, self.static_count as u32, 0); methods.push(d)
                 }
                 ClassLikeMember::Constant(c) => self.lower_class_const(c, &mut consts, line)?,
                 ClassLikeMember::TraitUse(u) => uses.push(u),
@@ -332,7 +332,7 @@ impl<'f> Lowerer<'f> {
                     }
                     from_trait.insert(m_lc, (torig.clone(), m.decl.name.clone()));
                     let mut m = m.clone();
-                    m.decl.closure_shift = mshift;
+                    m.decl.closure_shift = mshift; self.own_statics(&mut m.decl);
                     methods.push(m);
                 }
                 for p in &lt.props {
@@ -435,7 +435,7 @@ impl<'f> Lowerer<'f> {
                         src.visibility = v;
                     } else if a.fin && src.visibility == Visibility::Private { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); }
                     self.alias_clash(uses, &from_trait, (a.trait_lc.as_deref(), &a.method_orig), new_name, consumer_name, line)?; methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
-                    methods.push(src);
+                    self.own_statics(&mut src.decl); methods.push(src);
                 }
                 None => {
                     if a.vis.is_some() || a.fin {
@@ -1590,7 +1590,7 @@ impl<'f> Lowerer<'f> {
                 ret_hint: None,
                 ret_reflect_type: None,
                 defining_class: None,
-                closure_shift: 0,
+                closure_shift: 0, statics: (0, 0, 0),
                 attributes: self.lower_attributes(&hook.attribute_lists, line)?,
                 line: self.line_of(hook.name.span),
                 end_line: 0,
@@ -1722,7 +1722,7 @@ impl<'f> Lowerer<'f> {
                 ret_hint,
                 ret_reflect_type,
                 defining_class: None,
-                closure_shift: 0,
+                closure_shift: 0, statics: (0, 0, 0),
                 attributes,
                 line,
                 end_line: self.line_of_end(method.span()),
@@ -1786,7 +1786,7 @@ impl<'f> Lowerer<'f> {
             ret_hint,
             ret_reflect_type,
             defining_class: None,
-                closure_shift: 0,
+                closure_shift: 0, statics: (0, 0, 0),
             attributes,
             line,
             end_line: self.line_of_end(func.span()),
@@ -2052,7 +2052,7 @@ impl<'f> Lowerer<'f> {
             // A closure/arrow inherits the lexically enclosing class so its body
             // can use `self::`/`parent::`/`new self` (resolved at compile time).
             defining_class: self.cur_class.clone(),
-                closure_shift: 0,
+                closure_shift: 0, statics: (0, 0, 0),
             attributes,
             line,
             // A closure/arrow's end line is not tracked; fall back to the op-line

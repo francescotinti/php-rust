@@ -102,7 +102,7 @@ pub(super) fn compile_body(
     closure_shift: i32,
 ) -> R<Func> {
     let n_params = params.len() as u32;
-    let no_this = super::assign::STATIC_BODY.take(); let mut c = FnCompiler::new(ctx, n_locals, cur_class, is_main, slot_names);
+    let no_this = super::assign::STATIC_BODY.take(); let mut c = FnCompiler::new(ctx, n_locals, cur_class, is_main, slot_names); c.static_shift = super::assign::STATIC_SHIFT.take();
     c.returns_ref = by_ref; c.gen_ref = by_ref && is_generator;
     c.closure_scope = closure_scope || (is_main && cur_class.is_none()); // (lot 40) a unit's own code: the scope is the includer's, known when it runs
     c.closure_shift = closure_shift;

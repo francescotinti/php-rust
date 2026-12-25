@@ -191,7 +191,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         .methods
         .iter()
         .map(|m| {
-            super::assign::STATIC_BODY.set(m.is_static); let func = match compile_body(
+            super::assign::STATIC_BODY.set(m.is_static); super::assign::STATIC_SHIFT.set(m.decl.statics.2); let func = match compile_body(
                 &m.decl.name,
                 &m.decl.file,
                 &m.decl.body,

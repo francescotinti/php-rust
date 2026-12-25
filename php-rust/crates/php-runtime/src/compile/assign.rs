@@ -2,7 +2,7 @@
 use super::*;
 
 #[path = "static_silent.rs"]
-mod static_silent; pub(in crate::compile) use static_silent::STATIC_BODY;
+mod static_silent; pub(in crate::compile) use static_silent::{STATIC_BODY, STATIC_SHIFT};
 #[path = "static_ref_arg.rs"]
 mod static_ref_arg;
 #[path = "call_ref_arg.rs"]

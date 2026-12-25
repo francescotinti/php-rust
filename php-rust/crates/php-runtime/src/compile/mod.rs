@@ -628,7 +628,7 @@ struct FnCompiler<'a> {
     closure_scope: bool,
     /// Added to every emitted closure index (see [`FnDecl::closure_shift`]); 0
     /// except for a trait body flattened in from another unit.
-    closure_shift: i32,
+    closure_shift: i32, static_shift: i32, // (lot 50) added to the ids of the body's `static` variables: a method copied from a trait
     /// True only for the top-level script body: a destruction sweep
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
@@ -732,7 +732,7 @@ impl<'a> FnCompiler<'a> {
             ctx,
             cur_class,
             closure_scope: false,
-            closure_shift: 0,
+            closure_shift: 0, static_shift: 0,
             is_main,
             returns_ref: false, gen_ref: false,
             slot_names,
@@ -1372,7 +1372,7 @@ impl<'a> FnCompiler<'a> {
                 // program-global static index; sharing it across calls (and across
                 // recursion) gives `static` its persistence.
                 for b in bindings {
-                    let id = b.id as u32;
+                    let id = (b.id as i64 + self.static_shift as i64) as u32;
                     let guard = self.emit(Op::StaticGuard { id, skip: Addr::MAX });
                     match &b.init {
                         Some(e) => self.expr(e)?,

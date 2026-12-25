@@ -10,6 +10,9 @@ thread_local! {
     /// Raised by the class compiler just before the body of a static method, taken by `compile_body`: such a body
     /// opens by dropping the object it was reached through (`$o->s()`, `$this->s()`, `self::s()` in an instance).
     pub(in crate::compile) static STATIC_BODY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Raised beside it for a method copied from a trait (S-195 lot 50): what is added to the ids of its `static`
+    /// variables ([`crate::hir::FnDecl::statics`]), so each using class has its own cells.
+    pub(in crate::compile) static STATIC_SHIFT: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
 }
 
 impl<'a> super::super::FnCompiler<'a> {

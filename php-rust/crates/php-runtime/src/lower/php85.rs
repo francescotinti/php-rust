@@ -29,6 +29,16 @@ mod const_ty;
 pub(in crate::lower) mod ce_prop;
 
 impl<'f> Lowerer<'f> {
+    /// (S-195 lot 50) A trait method copied into a class-like (or aliased): the copy takes `static` variables of its
+    /// own — fresh ids for the range its body was lowered with, applied when the body is compiled.
+    pub(super) fn own_statics(&mut self, d: &mut crate::hir::FnDecl) {
+        let (a, b, _) = d.statics;
+        if b > a {
+            d.statics.2 = self.static_count as i32 - a as i32;
+            self.static_count += (b - a) as usize;
+        }
+    }
+
     /// (S-195 lot 35) The line Zend reports a call at: the method name of `->m()` / `::m()`, the class of `new C`, the
     /// opening parenthesis of a dynamic callee; a named function call starts at its name already (compile/call_line).
     pub(super) fn call_line(&self, e: &Expression, line: Line) -> Line {
