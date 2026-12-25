@@ -4396,3 +4396,46 @@ visibile («si se poi dopo correggi via via le radici»).
   (l'oracle avvisa due volte); `uf(strlen("x"))` a un parametro `&` (Zend piega il builtin puro in un letterale).
 - **Fuori dal lotto, in attesa**: radice H (tipi di ritorno provvisori: 4 test, tocca WordPress); `precision`; vita
   degli oggetti; avviso NAN→stringa e `objects_015`.
+
+## Lotto 42 — callback dei builtin e parametri `&`, `#[\NoDiscard]` sui magici, nome calcolato nelle espressioni costanti (pin G166 `22d3ffeda74dbf1a`)
+
+Secondo lotto della notte del 24–25/12, in autonomia. Lotto piccolo per scelta: chiuso con margine sulla finestra.
+
+- **Che cosa entra** (quattro commit; solo la punta è compilata e provata):
+  1. `9033f3e8` — `#[\NoDiscard]` su `__call`/`__callStatic`: l'avviso esce col nome chiamato («The return value of
+     method Clazz::test() should either be used…»), dallo stesso aggancio dell'avviso `#[\Deprecated]` del lotto 41.
+  2. `b01bbd1b` — `array_map` con un solo array: un elemento che è un riferimento arriva alla callback come
+     riferimento (un `&$p` tipizzato converte la variabile del chiamante; `array_map(null, …)` conserva l'alias).
+  3. `a0403a62` — `->` in un'espressione costante: il nome calcolato si converte PRIMA del giudizio sull'oggetto
+     («Object of class B could not be converted to string» e non «Fetching properties on non-enums…»). Per `?->{…}`
+     il giudizio è trattenuto (`__ce_hold`) e lo pronuncia il nome: un oggetto nullo continua a non valutarlo.
+  4. `e5dc548e` — callback di un builtin (`array_map`, `usort`, `array_filter`, `preg_replace_callback`,
+     `call_user_func[_array]`) con un parametro `&` che riceve un valore: «Warning: f(): Argument #1 ($p) must be
+     passed by reference, value given», una volta per chiamata, metodi come `Classe::metodo`. Bandiera `cb_refs`
+     alzata solo da `call_callable`, letta sul ramo lento di `enter_callee`. **Nello stesso commit la radice vecchia
+     che l'avviso ha scoperto**: `array_walk`/`array_walk_recursive` chiedevano «primo parametro per riferimento?»
+     solo a closure e nomi di funzione, quindi una callback METODO (`[$o,'m']`, `'C::m'`, `['self','m']`,
+     `$o->m(...)`, `__invoke`) non riscriveva nulla. Porta anche denti e sonde del lotto.
+- **Difetto vecchio e muto trovato dal cancello WordPress**: `array_walk($post_types, [$wpdb, 'escape_by_ref'])` non
+  escapava nulla su tutti i pin precedenti (G165 e s192 compresi). La prima gamba dev del lotto ha dato **356 errori**
+  («wpdb::escape_by_ref(): Argument #1 ($data) must be passed by reference, value given»): l'avviso nuovo diceva il
+  vero. Curata la radice, gamba rifatta: riga sana. Nessun cancello è stato toccato.
+- **Cancelli sul pin G166**: batteria rc 0; sonde G165 → G166 **0 morsi** (210.892 → 211.854 righe uguali all'oracle su
+  6.634 sonde); `fin85` contro s192 rc 0 (32 blocchi a 0 morsi); **gamba ORM** sana, nessun nome nuovo (dev e pin);
+  **WordPress intero** sano su dev (seconda gamba) e pin («Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86,
+  Skipped: 73», 3.868 G di istruzioni; G165: 3.869 G); registro dei rifiuti di `eval`: 0 righe su ORM e WordPress.
+  Denti: `lot42_roots.rs` (7) + dente LOC; sonde `r192_lot42_*`.
+- **Corpus Zend** (`total: 5305`, runner dev sull'albero del pin): 4.536 → **4.540** pass (519 fail, 246 skip). Zero
+  pass→fail, nessuno skip→fail. Usciti dai falliti 4: `attributes/nodiscard/002`, `bug67856`,
+  `prop_const_expr/rhs_object`, `prop_const_expr/rhs_object_nullsafe`.
+- **Morsi e regressi presi dentro il lotto, curati prima dei pesanti**: 2 morsi al cancello di prova
+  (`r14p_d0{1,2}_byref_typed`: `array_map('rfs', [&$x])` avvisava perché l'elemento arrivava dereferenziato → radice 2);
+  1 pass→fail al corpus di prova (`prop_const_expr/basic_nullsafe`: il nome di `?->{…}` veniva valutato su null → `__ce_hold`).
+- **Provata e tolta prima dei cancelli** (non è un ritiro: mai entrata in un cancello): rifiuto del nome di proprietà
+  con NUL iniziale in `unset($this->$prop)` (`magic_methods/bug52484`) — il percorso è `FieldUnset` a passi, non
+  `PropUnset`: da rifare lì.
+- **Residui dichiarati**: l'avviso per i bersagli BUILTIN (`call_user_func_array('str_replace', …)`: `bug79979`);
+  `bug72598`/`bug72598_2` (riferimento perso dopo `array_slice`: phpr tace; causa non ancora analizzata);
+  `iterator_apply` con callback `&` (l'oracle avvisa, phpr no); `[$o, 'parent::m']` non distinto.
+- **Fuori dal lotto, in attesa** (invariato): cura delle chiavi float (patch salvata, decide l'utente); radice H;
+  `precision`; vita degli oggetti; avviso NAN→stringa e `objects_015`.

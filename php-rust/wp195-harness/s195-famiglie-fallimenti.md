@@ -2,12 +2,12 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4536 pass, 523 fail, 246 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4540 pass, 519 fail, 246 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (523 falliti)
+## Famiglie (519 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
@@ -18,9 +18,9 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | nostro diagnostico in più | 35 | 24 | 3 | 21 |
 | traccia dello stack diversa | 27 | 21 | 6 | 15 |
 | errore a run-time atteso, non lanciato | 25 | 23 | 2 | 21 |
-| errore non catturato con testo diverso | 23 | 22 | 1 | 21 |
-| Warning atteso, non emesso | 20 | 18 | 2 | 16 |
+| errore non catturato con testo diverso | 21 | 21 | 0 | 21 |
 | Deprecated atteso, non emesso | 18 | 11 | 4 | 7 |
+| Warning atteso, non emesso | 18 | 16 | 2 | 14 |
 | Fatal di compilazione con testo diverso | 17 | 16 | 1 | 15 |
 | diagnostico con testo/riga diversi | 12 | 11 | 1 | 10 |
 | Notice atteso, non emesso | 3 | 2 | 1 | 1 |
@@ -124,22 +124,12 @@ Firme singole (15): attributes/031_backtrace.phpt · bug60909_1.phpt · enum/upd
 
 Firme singole (21): array_multisort_exception.phpt · array_unpack/gh9769.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · bug47572.phpt · closures/closure_019.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/gh9916-009.phpt · fibers/ticks.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · inheritance/gh15907.phpt · line_numbers/gh8821.phpt · magic_methods/bug38624.phpt · magic_methods/bug48248.phpt · magic_methods/bug52484.phpt · match/027.phpt · oss_fuzz_438780145.phpt · return_types/010.phpt · serialize/bug70121.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt
 
-## errore non catturato con testo diverso (23)
+## errore non catturato con testo diverso (21)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
-| 2 | `Fatal error: Uncaught Error: Object of class B could not be converted to string in F  ⇒  Fatal error: Uncaught Error: Fetching properties on non-enums in constant expressions is not allowed in /Volum` |  | prop_const_expr/rhs_object.phpt · prop_const_expr/rhs_object_nullsafe.phpt |
 
 Firme singole (21): assign_ref_to_overloaded_prop.phpt · attributes/030_strict_types.phpt · bug51827.phpt · bug71221.phpt · bug76534.phpt · bug80781.phpt · class_name/self_class_const_in_unknown_scope.phpt · closures/closure_static_property_error.phpt · constants/bug41633_2.phpt · constants/bug41633_3.phpt · constants/bug74657.phpt · constexpr/constant_expressions_self_referencing_array.phpt · exceptions/exception_008.phpt · exceptions/exception_009.phpt · exceptions/exception_delayed_message.phpt · exceptions/exception_during_variance_autoload.phpt · fibers/destructors_008.phpt · fibers/throw-in-multiple-destroyed-fibers-after-shutdown.phpt · first_class_callable/constexpr/error_unknown_class.phpt · lazy_objects/gh20085.phpt · named_params/call_user_func_array_variadic.phpt
-
-## Warning atteso, non emesso (20)
-
-| Test | Firma | Causa | Esempi |
-|---:|---|---|---|
-| 2 | `Warning: Undefined variable $v in F` |  | magic_methods/bug76667.phpt · unset/unset_non_array.phpt |
-| 2 | `Warning: ref(): Argument #N ($v) must be passed by reference, value given in F` | callback con parametro per riferimento chiamata per valore: avviso non emesso | bug72598.phpt · bug72598_2.phpt |
-
-Firme singole (16): attributes/nodiscard/002.phpt · attributes/nodiscard/005.phpt · bug67856.phpt · bug79792.phpt · bug79979.phpt · class_properties_const.phpt · declare/bug69092.2.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · foreach/bug73792.phpt · generators/errors/resume_running_generator_error_003.phpt · multibyte/multibyte_encoding_007.phpt · offsets/array_offset.phpt · property_hooks/unserialize.phpt · type_coercion/nan_to_other.phpt
 
 ## Deprecated atteso, non emesso (18)
 
@@ -151,6 +141,15 @@ Firme singole (16): attributes/nodiscard/002.phpt · attributes/nodiscard/005.ph
 | 2 | `Deprecated: Implicit conversion from float N.N to int loses precision in F` | Deprecated «Implicit conversion from float» non emesso su offset di stringa/array in isset/empty | bug72347.phpt · isset/isset_array.phpt |
 
 Firme singole (7): attributes/delayed_target_validation/with_Deprecated.phpt · attributes/delayed_target_validation/with_ReturnTypeWillChange.phpt · callable_self_parent_static_deprecation.phpt · tentative_type_early_binding.phpt · type_declarations/typed_properties_043.phpt · type_declarations/variance/internal_parent/incompatible_return_type.phpt · type_declarations/variance/internal_parent/missing_return_type.phpt
+
+## Warning atteso, non emesso (18)
+
+| Test | Firma | Causa | Esempi |
+|---:|---|---|---|
+| 2 | `Warning: Undefined variable $v in F` |  | magic_methods/bug76667.phpt · unset/unset_non_array.phpt |
+| 2 | `Warning: ref(): Argument #N ($v) must be passed by reference, value given in F` | callback con parametro per riferimento chiamata per valore: avviso non emesso | bug72598.phpt · bug72598_2.phpt |
+
+Firme singole (14): attributes/nodiscard/005.phpt · bug79792.phpt · bug79979.phpt · class_properties_const.phpt · declare/bug69092.2.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · foreach/bug73792.phpt · generators/errors/resume_running_generator_error_003.phpt · multibyte/multibyte_encoding_007.phpt · offsets/array_offset.phpt · property_hooks/unserialize.phpt · type_coercion/nan_to_other.phpt
 
 ## Fatal di compilazione con testo diverso (17)
 
