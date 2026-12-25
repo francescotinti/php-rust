@@ -1,0 +1,2 @@
+<?php
+const C = [[7,8]]; class K { const C = [3]; static $s = [9]; } function test() { $a = [[1,2]]; foreach ([fn() => byRef(C[0]), fn() => byRef([1,2][0]), fn() => byRef("abc"[0]), fn() => byRef(K::C[0]), fn() => byRef(C[0][1]), fn() => byRef(K::$s[0]), fn() => byRef(func_get_args()[0])] as $f) { try { $f(1); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } byRef($a[0][1]); } function byRef(&$arg) { echo "in:", json_encode($arg), "\n"; } test();

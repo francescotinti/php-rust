@@ -191,6 +191,24 @@ fn foldable(e: &Expression<'_>) -> bool {
     }
 }
 
+/// A literal that is not a string where a class is expected (`[]::{A}`, `(1)::A`): Zend folds it and refuses it by itself.
+fn lit_non_string(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::Parenthesized(p) => lit_non_string(p.expression),
+        Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. }) => elements.iter().all(|el| matches!(el, ArrayElement::Value(v) if matches!(v.value, Expression::Literal(_)))),
+        Expression::Literal(l) => !matches!(l, Literal::String(_)),
+        _ => false,
+    }
+}
+
+/// (an array literal before `::class` keeps the "(expression)::class" wording; a scalar one is an illegal name there too)
+fn scalar_lit(e: &Expression<'_>) -> bool {
+    match e {
+        Expression::Parenthesized(p) => scalar_lit(p.expression),
+        e => matches!(e, Expression::Literal(Literal::Integer(_) | Literal::Float(_))), // (numbers only: null and booleans keep the wording too)
+    }
+}
+
 fn is_null(e: &Expression<'_>) -> bool {
     match e {
         Expression::Parenthesized(p) => is_null(p.expression),
@@ -427,6 +445,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Expression::ArrayAppend(a) => self.cexpr(a.array, dynamic, off),
             Expression::Access(Access::ClassConstant(c)) => {
                 self.const_class(c, off);
+                if lit_non_string(c.class) { let name = matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(b"class")); return self.fail(if name && !scalar_lit(c.class) { "(expression)::class cannot be used in constant expressions" } else if matches!(&c.constant, ClassLikeConstantSelector::Identifier(_)) { "Illegal class name" } else { "Class name must be a valid object or a string" }.into(), off); } // (lot 43)
                 if !matches!(c.class, Expression::Identifier(_) | Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)) && !foldable(c.class) {
                     let name = matches!(&c.constant, ClassLikeConstantSelector::Identifier(i) if i.value.eq_ignore_ascii_case(b"class"));
                     return self.fail(if name { "(expression)::class cannot be used in constant expressions" } else { "Dynamic class names are not allowed in compile-time class constant references" }.into(), off);

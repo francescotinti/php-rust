@@ -1,0 +1,2 @@
+<?php
+class A { function __unset($prop) { echo "magic\n"; unset($this->$prop); } } $a = new A(); $prop = "\0"; try { unset($a->$prop); } catch (Error $e) { echo get_class($e), ": ", addcslashes($e->getMessage(), "\0"), "\n"; } $s = new stdClass; $s->x = 1; $n = "\0A\0x"; try { unset($s->$n); echo "no error\n"; } catch (Error $e) { echo addcslashes($e->getMessage(), "\0"), "\n"; } $e2 = ""; unset($s->$e2); unset($s->x, $s->nope); var_dump($s);
