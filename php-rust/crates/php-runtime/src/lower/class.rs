@@ -1067,8 +1067,8 @@ impl<'f> Lowerer<'f> {
             // class when its `new` executes — defer the whole expression (the
             // constructor arguments are part of the snippet and evaluate in the
             // caller's scope via the VM's scope bridge).
-            Err(LowerError::UndefinedClass { name: missing, .. })
-                if self.deferrable(&missing) =>
+            Err(e) if match &e { LowerError::UndefinedClass { name: missing, .. } => self.deferrable(missing), LowerError::Fatal { message, .. } => message.contains(" and must therefore be declared abstract or implement the remaining method"), _ => false } =>
+            // (S-195 lot 49: so is Zend's link-time Fatal for abstract members left — it belongs to the `new`)
             {
                 self.restore_body_ctx(ctx);
                 let idx = self.push_deferred(anon.span(), Box::default(), "class", true);
