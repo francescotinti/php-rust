@@ -2,16 +2,16 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4544 pass, 515 fail, 246 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4545 pass, 514 fail, 246 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (515 falliti)
+## Famiglie (514 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
-| valore/ordine diverso | 186 | 106 | 18 | 88 |
+| valore/ordine diverso | 185 | 106 | 18 | 88 |
 | nostro Fatal/errore dove Zend prosegue | 78 | 53 | 11 | 42 |
 | uscita mancante o troncata | 41 | 28 | 4 | 24 |
 | forma del dump (id oggetto, chiavi, ricorsione) | 36 | 19 | 5 | 14 |
@@ -25,13 +25,13 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | diagnostico con testo/riga diversi | 12 | 11 | 1 | 10 |
 | Notice atteso, non emesso | 3 | 2 | 1 | 1 |
 
-## valore/ordine diverso (186)
+## valore/ordine diverso (185)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 23 | `int(N)  ⇒  int(N)` | (firma generica: valori diversi — cause miste, da leggere test per test) | ErrorException_construct.phpt · bug52614.phpt · bug70662.phpt · dereference/dereference_006.phpt |
-| 11 | `string(N) "…"  ⇒  string(N) "…"` | (firma generica: valori diversi — cause miste, da leggere test per test) | bug76383.phpt · constants/bug63976.phpt · constants/gh17222.phpt · exceptions/bug54043.phpt |
 | 10 | `C::__destruct  ⇒  N` | fiber: distruzione dei fiber sospesi allo spegnimento e forma/numero dei loro oggetti | fibers/gh10340-003.phpt · fibers/gh9735-001.phpt · fibers/gh9735-002.phpt · fibers/gh9735-003.phpt |
+| 10 | `string(N) "…"  ⇒  string(N) "…"` | (firma generica: valori diversi — cause miste, da leggere test per test) | bug76383.phpt · constants/gh17222.phpt · exceptions/bug54043.phpt · fibers/gc-cycle-result.phpt |
 | 9 | `bool(true)  ⇒  bool(false)` | (firma generica: valori diversi — cause miste, da leggere test per test) | closures/bug77627.phpt · closures/closure_016.phpt · closures/closure_020.phpt · gh19305-001.phpt |
 | 8 | `  ⇒  Failures:` | matrice degli offset (`offsets/*_container_offset_behaviour`): il test conta i propri fallimenti — da leggere il primo | offsets/ArrayAccess_container_offset_behaviour.phpt · offsets/ArrayObject_container_offset_behaviour.phpt · offsets/array_container_offset_behaviour.phpt · offsets/false_container_offset_behaviour.phpt |
 | 6 | `array(N) {  ⇒  array(N) {` | (firma generica: valori diversi — cause miste, da leggere test per test) | attributes/constants/constant_redefined_addition.phpt · ctor_promotion/ctor_promotion_by_ref.phpt · enum/name-property.phpt · gh16648.phpt |

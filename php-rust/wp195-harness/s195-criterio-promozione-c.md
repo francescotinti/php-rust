@@ -4469,3 +4469,31 @@ Terzo lotto della notte del 24–25/12, in autonomia; piccolo per restare dentro
   `varSyntax/tempDimFetchByRefError`: serve la maschera per sito); `("a"."b")::A` e `("K")::class` nelle costanti;
   `const` dentro un blocco `try` (l'oracle dà Parse error, phpr lo accetta — visto in matrice, senza test);
   `self::class` in una `const` fuori da classe (testo «when no class scope is active», `class_name/self_class_const_in_unknown_scope`).
+
+## Lotto 44 — default di proprietà ereditati e `self::` (pin G168 `9a06af3b3431f123`)
+
+Quarto e ultimo lotto della notte del 24–25/12, in autonomia: una sola radice, trovata leggendo `constants/bug63976`.
+
+- **Che cosa entra** (un commit, `94f9c3d0`): il default non costante di una proprietà EREDITATA si compila nella classe
+  che lo ha dichiarato. Prima il thunk `{prop-init}` di ogni classe ricompilava i default ereditati nel contesto della
+  foglia: `class Foo { const T = "foo"; public $t = self::T; } class Bar extends Foo { const T = "bar"; }` dava
+  `(new Bar)->t === "bar"`; `self::class` e `parent::C` si leggevano contro la classe istanziata; una costante
+  PRIVATA del genitore diventava «Undefined constant Bar::X» (Fatal). **Difetto vecchio, presente su tutti i pin
+  (s192 compreso)**, non visto da ORM né da WordPress. Cura: `compile/class.rs` ricorda per ogni slot la classe la cui
+  dichiarazione è in vigore (`decl_of`), `compile_prop_init` cambia `cur_class` a ogni voce. Il default di un trait
+  appartiene alla classe che usa il trait (verificato in matrice).
+- **Matrice** (9 forme contro oracle e G167): 8 identiche (semplice, ridichiarata a tre livelli, costante privata,
+  trait, `self::class`/`__CLASS__`, `parent::` + enum, classe anonima/astratta + `serialize`/`clone`, statiche +
+  `new static` + `newInstanceWithoutConstructor`); la nona mostra un difetto vecchio e distinto, non toccato:
+  `ReflectionClass::getDefaultProperties()` rende NULL i default non costanti e perde l'ordine dell'oracle.
+- **Cancelli sul pin G168**: batteria rc 0; sonde G167 → G168 **0 morsi** (211.942 → 211.967 su 6.650 sonde); `fin85`
+  contro s192 rc 0 (32 blocchi a 0 morsi); **gamba ORM** sana, nessun nome nuovo (dev e pin); **WordPress intero** sano
+  su dev e pin («Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73», 3.867 G di istruzioni);
+  registro dei rifiuti di `eval`: 0 righe. Denti: `lot44_roots.rs` (7) + dente LOC; sonde `r192_lot44_*`.
+- **Corpus Zend** (`total: 5305`, runner dev sull'albero del pin): 4.544 → **4.545** pass (514 fail, 246 skip). Zero
+  pass→fail, nessuno skip→fail. Uscito dai falliti: `constants/bug63976`.
+- **Difetti di comportamento visti nella stessa lettura, NON curati (da presentare)**: (1) `bug27304` — un metodo
+  `static` chiamato su un'istanza (`$b->test()`, `$this->test()`, `[$b,'test']`) riceve `$this` (`isset($this)` vero):
+  la cura sta sul percorso caldo delle chiamate di metodo e vuole la sua sonda di costo; (2) `magic_methods/bug61025` —
+  `$obj()` con `__invoke` privato: l'oracle lo chiama (anche da `call_user_func`/`array_map`), phpr lancia «Call to
+  private method»; (3) `getDefaultProperties` come sopra; (4) `iterator_apply` con callback `&` non avvisa.
