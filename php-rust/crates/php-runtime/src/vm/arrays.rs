@@ -83,7 +83,7 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
             // through one-byte strings — the per-key walk it replaces saw a
             // single-key slice at every level, so `silent_get_path`'s
             // final-step restriction never applied here).
-            Zval::Str(s) => match string_offset(s, k) {
+            Zval::Str(s) => match { if rest.is_empty() { super::null_offset::note(k, true); } string_offset(s, k) } { // (a float offset speaks only as the last step)
                 Some(byte) if rest.is_empty() => SilentOut::Verdict(match mode {
                     IsMode::Exists => true,
                     IsMode::Truthy => {

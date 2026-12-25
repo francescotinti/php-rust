@@ -1141,7 +1141,8 @@ pub fn array_key_exists(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
             ))
         }
     };
-    let k = zval_to_key(key, ctx);
+    // (S-195 lot 41) a float key says what the offset says: lossy = Deprecated, out of range = Warning.
+    let k = if let Zval::Double(d) = key { Key::Int(convert::dval_to_lval_safe(*d, ctx.diags)) } else { zval_to_key(key, ctx) };
     Ok(Zval::Bool(arr.contains_key(&k)))
 }
 

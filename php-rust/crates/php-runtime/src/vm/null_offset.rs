@@ -5,28 +5,38 @@
 //! without a null key pays one tag test per key and nothing else.
 
 use super::*;
-use std::cell::Cell;
+use std::cell::RefCell;
 
 thread_local! {
-    static SEEN: Cell<u32> = const { Cell::new(0) };
+    /// What the quiet walks met, in order: `None` = a null key, `Some(f)` = a float key (S-195 lot 41: its
+    /// "loses precision" / "not representable" diagnostics are raised by isset, empty and ?? too).
+    static SEEN: RefCell<Vec<(Option<f64>, bool)>> = const { RefCell::new(Vec::new()) }; // (key, applied to a string)
 }
 
-/// The key of a quiet array fetch; a null one is noted.
+/// The key of a quiet array fetch; a null or a float one is noted.
 pub(super) fn key_is(k: &Zval) -> Option<Key> {
-    if matches!(k, Zval::Null) {
-        SEEN.with(|c| c.set(c.get() + 1));
-    }
+    note(k, false);
     coerce_key_silent(k)
 }
 
+/// The same note for a key applied to a string offset.
+#[inline]
+pub(super) fn note(k: &Zval, on_str: bool) {
+    match k {
+        Zval::Null if !on_str => SEEN.with(|c| c.borrow_mut().push((None, false))),
+        Zval::Double(d) => SEEN.with(|c| c.borrow_mut().push((Some(*d), on_str))),
+        _ => {}
+    }
+}
+
 pub(super) fn has_null(keys: &[Zval]) -> bool {
-    keys.iter().any(|k| matches!(k, Zval::Null))
+    keys.iter().any(|k| matches!(k, Zval::Null | Zval::Double(_)))
 }
 
 /// Forget the notes of a walk that decided nothing (the general path walks again).
 pub(super) fn forget(keys: &[Zval]) {
     if has_null(keys) {
-        SEEN.with(|c| c.set(0));
+        SEEN.with(|c| c.borrow_mut().clear());
     }
 }
 
@@ -42,8 +52,26 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn null_offsets(&mut self) {
-        for _ in 0..SEEN.with(|c| c.replace(0)) {
-            self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string()));
+        for seen in SEEN.with(|c| std::mem::take(&mut *c.borrow_mut())) {
+            match seen {
+                (None, _) => self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string())),
+                (Some(d), on_str) => {
+                    convert::dval_to_lval_safe(d, &mut self.diags);
+                    // (a string offset out of the int range is, besides the Warning, also the lossy conversion)
+                    if on_str && !d.is_nan() && !(d >= i64::MIN as f64 && d < -(i64::MIN as f64)) {
+                        self.diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", String::from_utf8_lossy(&php_types::dtoa::double_to_precision(d, 14)))));
+                    }
+                }
+            }
+        }
+    }
+
+    /// `unset($a[$k])`: the walk is silent, a float key speaks here.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn unset_keys_noted(&mut self, keys: &[Zval]) {
+        for k in keys {
+            if let Zval::Double(d) = k.deref_clone() { convert::dval_to_lval_safe(d, &mut self.diags); }
         }
     }
 
@@ -53,6 +81,7 @@ impl<'m> Vm<'m> {
         if matches!(key, Zval::Null) && matches!(base, Zval::Array(_)) {
             self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string()));
         }
+        if let (Zval::Double(d), Zval::Array(_)) = (key, base) { convert::dval_to_lval_safe(*d, &mut self.diags); }
         Ok(read_dim_nullable(base, key))
     }
 

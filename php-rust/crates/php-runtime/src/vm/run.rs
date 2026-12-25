@@ -2863,7 +2863,7 @@ impl<'m> super::Vm<'m> {
                             DimBase::Superglobal(i) => &mut self.superglobals[*i as usize],
                         };
                         let mut aa = None;
-                        unset_into(cell, &keys, &mut aa);
+                        unset_into(cell, &keys, &mut aa); if super::null_offset::has_null(&keys) { self.unset_keys_noted(&keys); }
                         self.drain_unset_aa(aa, top)?;
                         None
                     };
@@ -6761,7 +6761,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(Zval::Bool(empty));
                 }
                 Op::FieldUnset { base, steps } => {
-                    let keys = self.pop_field_keys(top, &steps);
+                    let keys = self.pop_field_keys(top, &steps); if super::null_offset::has_null(&keys) && steps.iter().any(|s| matches!(s, FieldStep::Index)) { self.unset_keys_noted(&keys); }
                     // `unset($o->magic)` reached through the path walker (a
                     // dynamic name): `__unset` dispatches like Op::PropUnset —
                     // on the initialized-proxy instance, or the uninitialized
