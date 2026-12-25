@@ -4789,3 +4789,61 @@ Tappa 2, terzo lotto, approvato dall'utente il 25/12 («procedi come proposto pe
   avviso di `getStaticPropertyValue` su un trait. Composizione: `bug63911` (stesso metodo da due trait che usano lo
   stesso trait), `error_010` (testo). Dal lotto 49: il rinvio del Fatal «abstract methods» della classe anonima
   riconosce l'errore dal TESTO del messaggio (nota del side-agent): da irrobustire con una variante dedicata.
+
+## Lotto 51 — quando una classe viene dichiarata, e opcache come guscio (pin G175 `d78ad4b3b27e40aa`)
+
+Due decisioni dell'utente del 25/12 sera, dopo la ripresentazione dei dati: **opcache = gusci inerti** («b»), **supertipo
+dichiarato più in basso = A e B insieme**, A prima e B ritirabile da sola. Giudice: WordPress intero più ORM.
+
+- **La regola di Zend, provata sull'oracle** (34 forme, 15 divergevano; poi altre 37 forme di controllo, in
+  `s195-attrezzi/scratch/p50/h51*`): senza opcache Zend lega **alla compilazione** solo una classe senza interfacce,
+  senza trait e col genitore già legato. Ogni altra — `class C implements I`, `class C { use T; }`, una classe con
+  `__toString` (`Stringable` implicito), **ogni enum**, la figlia di una di queste — esiste **dalla sua riga in poi**.
+  phpr le rendeva disponibili tutte dalla prima riga del file. La nota del side-agent lo ha segnalato per tempo: B è
+  più larga del caso «genitore più in basso» presentato all'utente e sposta il punto di dichiarazione di quasi tutte le
+  classi del codice reale.
+- **Che cosa entra** (cinque commit: `cddb7db4`, `d3d7ac24`, `cbb5e0c1`, `fd078cd0`, `12592277`):
+  1. **Cura A — collegamento col supertipo più in basso** (`d3d7ac24`): firma incompatibile, genitore `final`, metodo
+     astratto non implementato, metodo d'interfaccia mancante non davano NESSUN Fatal quando il supertipo stava più in
+     basso (la classe era compilata prima del supertipo e mai più giudicata). Ora la classe si ricompila alla sua
+     riga, contro il supertipo ormai noto, e il Fatal esce lì, dopo l'output di ciò che è già girato, come in Zend.
+  2. **Cura B — dichiarazione alla riga** (`cbb5e0c1`, commit a sé): la regola di Zend qui sopra. La classe tiene il
+     posto e il corpo con cui è stata compilata; aspetta la sua riga soltanto il NOME (nessuna seconda compilazione nel
+     caso comune). Una classe che si dichiara prima di un supertipo del suo stesso file riceve «Class "X" not found».
+  3. **Valori calcolati dei `case` degli enum** (`cddb7db4`): `case A = 1 << 2`, `case B = self::X . '_b'`,
+     `case C = Altro::Caso->value` facevano rifiutare l'intero script («unsupported construct»: 3 test saltati). Curato
+     in questo lotto perché con B ogni enum si raggiunge per nome, e lì il valore mancava IN SILENZIO.
+  4. **`Serializable` alla dichiarazione** (dentro A): l'avviso di deprecazione e il Fatal degli enum escono anche per
+     le classi dichiarate alla loro riga e per quelle legate a run-time.
+  5. **opcache come guscio** (`fd078cd0`): `extension_loaded('Zend OPcache')`, le 54 direttive `opcache.*` coi default
+     e i livelli d'accesso dell'oracle, le otto funzioni `opcache_*` che rispondono come a cache mai partita. Con
+     `opcache.enable_cli=1` resta l'issata della classe col solo genitore più in basso (legame anticipato differito).
+- **B è ritirabile da sola, provato**: l'albero con la sola A (commit `d3d7ac24`) è stato costruito col profilo di
+  sviluppo dopo il ritaglio: compila, 709 test unitari verdi, e nella matrice differiscono dall'oracle soltanto le 16
+  forme di B. (Non ha passato i cancelli pesanti: solo la punta è pin.)
+- **Tre percorsi provati prima di quello tenuto** — la cura è cambiata due volte davanti ai cancelli, senza toccarli:
+  (i) ricompilare ogni classe rinviata alla sua riga: 5 pass→fail nel corpus (avviso `Serializable` perso, enum senza
+  valore) e doppia compilazione; (ii) tenere la classe compilata ma togliere il nome anche alla compilazione delle
+  classi seguenti: **tre test unitari esistenti rossi** (`instance_of_cache_repeats_and_late_class`,
+  `instanceof_self_parent_interface_and_false`, `methods_ci_table_matches_walking_scan`), PHP corretto anche per
+  l'oracle: la figlia di una classe rinviata finiva nella ricompilazione a run-time, che in quel percorso non trova il
+  supertipo. I test NON sono stati emendati; (iii) la forma tenuta: il nome resta noto alla compilazione del file, la
+  VM controlla alla dichiarazione che il supertipo sia già dichiarato.
+- **Cancelli sul pin G175**: batteria rc 0; cancello di prova G174 → dev **0 morsi**; sonde G174 → G175 **0 morsi**
+  (213.617 → 213.707 su 6.740 sonde); `fin85` contro s192 rc 0 (0 morsi). Denti: `lot51_roots.rs` (21) + dente LOC;
+  sonde `r192_lot51_*` (21). `TREE-EQUALS-PIN` (`c2ca414ca8d5cb7679fe23dc56274edb49f907a7`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico. **WordPress intero** su dev e pin: riga sana «Tests: 30472 … Failures: 2», elenco identico.
+- **Costo, guardato come chiesto dalla nota**: WordPress 3.862,1 G di istruzioni contro 3.864,2 G del pin G174
+  (**−0,05 %**): nessun costo misurabile, perché nel caso comune la classe non si ricompila.
+- **Corpus Zend** (`total: 5305`): **4.614 pass** (+4), 464 fail, 227 skip. Zero pass→fail, zero skip→fail.
+  Fail→pass: `inheritance/gh15907`. Skip→pass (3): `enum/backed-int-const-expr`, `enum/backed-string-heredoc`,
+  `prop_const_expr/enum_initializer`.
+- **Residui dichiarati**: con `opcache.enable_cli=1` l'issata è quella vecchia di phpr per la classe col solo
+  genitore più in basso (la catena a tre e i controlli di collegamento in quel modo non sono replicati;
+  `inheritance/gh16508` resta saltato com'era); una classe dichiarata dentro il corpo di un metodo mentre si compila
+  una classe issata è trattata come issata; la classe che estende una classe ricompilata «alla cieca» passa dalla
+  ricompilazione a run-time; alla dichiarazione Zend farebbe partire l'autoload del supertipo mancante, phpr no;
+  `get_loaded_extensions(true)` e `ini_get_all('Zend OPcache')`; valori calcolati degli enum: Fatal di tipo sbagliato e
+  di valore duplicato non modellati, un valore che lancia lascia il `case` senza valore; argomenti delle `opcache_*`
+  non validati. Resta dal lotto 49: rinvio «abstract methods» della classe anonima riconosciuto dal testo.
