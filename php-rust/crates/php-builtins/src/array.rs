@@ -1310,7 +1310,7 @@ pub fn array_count_values(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError
             Zval::Str(s) => Key::from_zstr(s),
             _ => {
                 ctx.diags.push(php_types::Diag::Warning(
-                    "array_count_values(): Can only count scalar values, entry skipped".to_string(),
+                    "array_count_values(): Can only count string and integer values, entry skipped".to_string(),
                 ));
                 continue;
             }
@@ -1352,7 +1352,7 @@ pub fn array_change_key_case(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpEr
 
 /// array_flip($array): swap keys and values. Only int|string values become
 /// keys; others are skipped.
-pub fn array_flip(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
+pub fn array_flip(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_flip")?;
     let mut out = PhpArray::new();
     for (k, v) in arr.iter() {
@@ -1363,7 +1363,10 @@ pub fn array_flip(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
         let new_key = match &v {
             Zval::Long(i) => Key::Int(*i),
             Zval::Str(s) => Key::from_zstr(s),
-            _ => continue,
+            _ => {
+                ctx.diags.push(php_types::Diag::Warning("array_flip(): Can only flip string and integer values, entry skipped".to_string()));
+                continue;
+            }
         };
         out.insert(new_key, key_to_zval(&k));
     }
@@ -1382,7 +1385,11 @@ pub fn array_combine(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     }
     let mut out = PhpArray::new();
     for ((_, kv), (_, vv)) in keys.iter().zip(values.iter()) {
-        let key = zval_to_key(kv, ctx);
+        // A key that is neither an int nor a string is its string (zval_get_string): 1.5 is "1.5", NAN warns.
+        let key = match kv.deref_clone() {
+            Zval::Long(i) => Key::Int(i),
+            other => Key::from_zstr(&ctx.to_zstr(&other)),
+        };
         out.insert(key, vv.clone());
     }
     Ok(Zval::Array(Rc::new(out)))
