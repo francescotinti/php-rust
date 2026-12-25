@@ -422,6 +422,7 @@ class ReflectionClass implements Reflector {
         return $out;
     }
     public function implementsInterface($interface) {
+        if (strcasecmp(ltrim($interface, '\\'), $this->name) === 0 && interface_exists($this->name, false)) { return true; } // (an interface implements itself)
         return in_array($interface, class_implements($this->name), true);
     }
     public function isSubclassOf($class) {

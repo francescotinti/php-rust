@@ -908,9 +908,7 @@ pub(super) fn is_instance_of(
 ) -> bool {
     // `Stringable` is auto-implemented (step 24-1): any class with a resolvable
     // `__toString` satisfies it, even without an explicit `implements Stringable`.
-    if stringable == Some(target)
-        && resolve_method_runtime(classes, class_id, b"__toString").is_some()
-    {
+    if stringable == Some(target) && carries_tostring(classes, class_id) {
         return true;
     }
     let mut cur = Some(class_id);
@@ -919,6 +917,25 @@ pub(super) fn is_instance_of(
             return true;
         }
         if classes[c].interfaces.iter().any(|&i| iface_is_a(classes, i, target)) {
+            return true;
+        }
+        cur = classes[c].parent;
+    }
+    false
+}
+
+/// Whether `class_id` carries `__toString`, with a body or as a contract: an interface or an abstract class that
+/// only declares it is `Stringable` to Zend as well (S-195 lot 49).
+pub(super) fn carries_tostring(classes: &[&CompiledClass], class_id: ClassId) -> bool {
+    fn declared(classes: &[&CompiledClass], c: ClassId) -> bool {
+        classes[c].abstract_methods.iter().any(|m| m.eq_ignore_ascii_case(b"__tostring")) || classes[c].interfaces.iter().any(|&i| declared(classes, i))
+    }
+    if resolve_method_runtime(classes, class_id, b"__toString").is_some() {
+        return true;
+    }
+    let mut cur = Some(class_id);
+    while let Some(c) = cur {
+        if declared(classes, c) {
             return true;
         }
         cur = classes[c].parent;
