@@ -55,6 +55,10 @@ mod serialize_refusal;
 pub(in crate::vm) mod zend_test;
 #[path = "enum_serial.rs"]
 mod enum_serial;
+#[path = "declare_link.rs"]
+mod declare_link;
+#[path = "opcache.rs"]
+pub(in crate::vm) mod opcache;
 #[path = "closure_statics.rs"]
 mod closure_statics;
 #[path = "settype.rs"]

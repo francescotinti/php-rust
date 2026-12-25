@@ -2461,13 +2461,8 @@ impl<'a> super::FnCompiler<'a> {
         if !cd.is_enum {
             return None;
         }
-        let i = cd.enum_cases.iter().position(|c| c.name.as_ref() == name)?;
-        let case = &cd.enum_cases[i];
-        let materialisable = match &case.value {
-            None => true,
-            Some(e) => const_eval_in_class(e, cid, self.ctx, 0).is_some(),
-        };
-        materialisable.then_some(i as u32)
+        // (lot 51: a backed case whose value does not fold carries a thunk — every case is materialisable)
+        cd.enum_cases.iter().position(|c| c.name.as_ref() == name).map(|i| i as u32)
     }
 
     /// Resolve a class name (case-insensitive) to its [`ClassId`].

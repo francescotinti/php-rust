@@ -12002,7 +12002,7 @@ impl<'m> Vm<'m> {
                 self.frames[top].stack.push(v);
                 return Ok(());
             }
-            let backed = self.classes[start].enum_cases.iter().any(|c| c.value.is_some());
+            let backed = self.classes[start].enum_cases.iter().any(|c| c.value.is_some() || c.thunk.is_some());
             if backed {
                 let try_from = method.eq_ignore_ascii_case(b"tryFrom");
                 if try_from || method.eq_ignore_ascii_case(b"from") {
@@ -13404,6 +13404,7 @@ impl<'m> Vm<'m> {
         rc
     }
 
+        self.enum_case_computed(class, case, &rc); // (lot 51) vm/declare_link
     /// `E::cases()` (step 23): a sequential array of every case singleton in
     /// declaration order. Works on pure and backed enums alike. Mirrors
     /// `eval::enum_cases`.
@@ -13437,10 +13438,7 @@ impl<'m> Vm<'m> {
         // name the STUB type "string|int" except the int-backed TypeError,
         // which Zend words as "int". Backing type inferred from the first
         // case's value constant.
-        let int_backed = matches!(
-            self.classes[cid].enum_cases.first().and_then(|c| c.value.as_ref()),
-            Some(crate::bytecode::Const::Int(_))
-        );
+        let int_backed = !self.classes[cid].enum_cases.is_empty() && matches!(self.enum_case(cid, 0).borrow().props.get(b"value"), Some(Zval::Long(_)));
         let strict = self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict);
         let type_err = |types: &str, given: &str| {
             PhpError::TypeError(format!(

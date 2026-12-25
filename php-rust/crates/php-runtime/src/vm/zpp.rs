@@ -508,7 +508,7 @@ impl<'m> Vm<'m> {
     /// `from`/`tryFrom` (they are no entries of the method table).
     pub(super) fn enum_static(&self, cid: ClassId, m: &[u8]) -> bool {
         let cases = &self.classes[cid].enum_cases;
-        let backed = cases.iter().any(|c| c.value.is_some());
+        let backed = cases.iter().any(|c| c.value.is_some() || c.thunk.is_some());
         !cases.is_empty() && (m.eq_ignore_ascii_case(b"cases") || (backed && (m.eq_ignore_ascii_case(b"from") || m.eq_ignore_ascii_case(b"tryFrom"))))
     }
 
