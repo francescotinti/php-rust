@@ -152,7 +152,7 @@ impl<'m> Vm<'m> {
                 let bytes = s.as_bytes();
                 match bytes.windows(2).position(|w| w == b"::") {
                     Some(pos) => {
-                        let cid = self.resolve_dynamic_class(&Zval::Str(PhpStr::new(bytes[..pos].to_vec())))?;
+                        let cv = Zval::Str(PhpStr::new(bytes[..pos].to_vec())); let cid = match self.resolve_dynamic_class(&cv) { Ok(c) => c, Err(e) => self.trait_class(&cv, e)? };
                         self.dispatch_static_call(top, cid, &bytes[pos + 2..].to_vec(), false, args, named, None)
                     }
                     None => self.invoke_fn_named(&bytes.to_vec(), args, named),
@@ -167,7 +167,7 @@ impl<'m> Vm<'m> {
                 match &elems[0] {
                     Zval::Object(_) => self.dispatch_instance_call_named(top, elems[0].clone(), &method, args, named, false),
                     Zval::Str(_) => {
-                        let cid = self.resolve_dynamic_class(&elems[0])?;
+                        let cid = match self.resolve_dynamic_class(&elems[0]) { Ok(c) => c, Err(e) => self.trait_class(&elems[0], e)? };
                         self.dispatch_static_call(top, cid, &method, false, args, named, None)
                     }
                     c @ Zval::Closure(_) if Self::is_closure_invoke(c, &method) => self.invoke_value_named(c.clone(), args, named),
@@ -413,7 +413,7 @@ impl<'m> Vm<'m> {
         if let Some(c) = class {
             let lc = c.strip_prefix(b"\\").unwrap_or(&c).to_ascii_lowercase();
             if !self.class_index.contains_key(&lc[..]) && !["self", "parent", "static"].iter().any(|w| lc == w.as_bytes()) {
-                self.resolve_class_autoload(&c)?;
+                if self.resolve_class_autoload(&c)?.is_none() { self.trait_shadow(&c); }
             }
         }
         Ok(())
@@ -436,7 +436,10 @@ impl<'m> Vm<'m> {
                     self.resolve_class_autoload(b).map_err(Some)?;
                 }
                 let missing = || (!explicit).then(|| PhpError::Error(format!("Class \"{}\" not found", String::from_utf8_lossy(b.strip_prefix(b"\\").unwrap_or(b)))));
-                (self.scope_word_class(b).filter(|_| explicit).or_else(|| self.class_index.get(&lc[..]).copied()).ok_or_else(missing)?, None)
+                let known = self.scope_word_class(b).filter(|_| explicit).or_else(|| self.class_index.get(&lc[..]).copied());
+                // S-195 lot 50: a trait's own name reaches its entry (the `T::m(...)` syntax with Zend's notice).
+                let known = match known { Some(c) => Some(c), None => self.trait_fcc(b, method, explicit).map_err(Some)? };
+                (known.ok_or_else(missing)?, None)
             }
             // S-195 lot 49: `$closure->__invoke(...)` is the closure itself; any other name is not a method of Closure.
             Zval::Closure(_) if method.eq_ignore_ascii_case(b"__invoke") => return Ok(target.clone()),

@@ -92,7 +92,7 @@ impl<'m> Vm<'m> {
     /// takes null as its value (the answer is then false: the ordinary read follows).
     pub(in crate::vm) fn ho_sp_undef(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
         let (Some(class), Some(name)) = (args.first(), args.get(1)) else { return Ok(Zval::Bool(false)) };
-        let start = self.resolve_dynamic_class(class)?;
+        let start = match self.resolve_dynamic_class(class) { Ok(c) => c, Err(e) => self.trait_class(class, e)? };
         let name = convert::to_zstr_cast(name, &mut self.diags);
         let Some((decl, idx)) = find_static_prop(&self.classes, start, name.as_bytes()) else { return Ok(Zval::Bool(false)) };
         if !self.sp_is_uninit(decl, idx) {
@@ -114,7 +114,7 @@ impl<'m> Vm<'m> {
     /// converted in place, as Zend does), and the references to the old storage are no longer held to it.
     pub(in crate::vm) fn ho_sp_bind(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
         let (Some(class), Some(name), Some(Zval::Long(slot))) = (args.first(), args.get(1), args.get(2)) else { return Ok(Zval::Null) };
-        let start = self.resolve_dynamic_class(class)?;
+        let start = match self.resolve_dynamic_class(class) { Ok(c) => c, Err(e) => self.trait_class(class, e)? };
         let name = convert::to_zstr_cast(name, &mut self.diags);
         let Some((decl, _)) = find_static_prop(&self.classes, start, name.as_bytes()) else { return Ok(Zval::Null) };
         let top = self.frames.len() - 1;

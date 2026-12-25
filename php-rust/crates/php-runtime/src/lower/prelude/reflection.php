@@ -210,7 +210,7 @@ class ReflectionClass implements Reflector {
             $kind = ($this->isAbstract() ? 'abstract ' : '') . ($this->isFinal() ? 'final ' : '') . 'class';
         }
         elseif ($this->isInterface()) { $head = 'Interface'; $kind = 'interface'; }
-        elseif ($this->isTrait()) { $head = 'Class'; $kind = 'trait'; }
+        elseif ($this->isTrait()) { $head = 'Trait'; $kind = 'trait'; }
         else {
             $head = 'Class';
             $kind = ($this->isAbstract() ? 'abstract ' : '') . ($this->isFinal() ? 'final ' : '') . 'class';
@@ -402,8 +402,9 @@ class ReflectionClass implements Reflector {
         }
         return $out;
     }
-    public function hasConstant($name) { return defined($this->name . '::' . $name); }
-    public function getConstant($name) { return constant($this->name . '::' . $name); }
+    // A trait's constants cannot be read as `T::C` (Zend refuses): Reflection reads its table.
+    public function hasConstant($name) { return defined($this->name . '::' . $name) || ($this->isTrait() && array_key_exists($name, __reflect_class_constants($this->name))); }
+    public function getConstant($name) { return $this->isTrait() ? (__reflect_class_constants($this->name)[$name] ?? false) : constant($this->name . '::' . $name); }
     public function getConstants($filter = null) {
         return $filter === null
             ? __reflect_class_constants($this->name)

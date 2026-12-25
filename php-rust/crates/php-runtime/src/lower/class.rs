@@ -189,7 +189,7 @@ impl<'f> Lowerer<'f> {
                 abstract_methods, abstract_lsp, dep,
                 closures: trait_closures,
                 closure_base: clo_start as u32,
-                external: false,
+                external: false, at: (self.unit_file().into(), line, self.line_of_end(t.span())),
             },
         );
         Ok(())

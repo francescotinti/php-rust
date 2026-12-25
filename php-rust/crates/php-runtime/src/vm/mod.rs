@@ -728,7 +728,7 @@ pub fn vm_new<'m>(
                     .collect()
             })
             .unwrap_or_default(),
-        seed_traits: main_hir.map(|p| p.traits.clone()).unwrap_or_default(),
+        seed_traits: main_hir.map(|p| p.traits.clone()).unwrap_or_default(), trait_shadows: Vec::new(), trait_pending: None,
         seed_static: main_hir.map_or(0, |p| p.static_count),
         seed_globals: main_hir.map(|p| p.slots.clone()).unwrap_or_default(),
         linked_functions: HashMap::default(),
@@ -3107,7 +3107,7 @@ pub struct Vm<'m> {
     /// every loaded unit's declared traits, keyed by bare lowercase name, so a
     /// later (e.g. autoloaded) unit's `use T` resolves a trait an earlier unit
     /// declared. Traits never enter the class table, hence a separate image.
-    seed_traits: Vec<(Vec<u8>, crate::hir::LoweredTrait)>,
+    seed_traits: Vec<(Vec<u8>, crate::hir::LoweredTrait)>, trait_shadows: Vec<(Vec<u8>, Option<ClassId>)>, trait_pending: Option<Vec<u8>>, // (lot 50) vm/trait_shadow
     /// The static-cell id high-water mark carried into a seeded unit's lowering, so
     /// its `static $x` cells get ids past every already-loaded unit's (Phase 3).
     seed_static: usize,
@@ -6507,7 +6507,7 @@ impl<'m> Vm<'m> {
             self.unit_chain_fp =
                 fp_mix(self.unit_chain_fp, b"mint-class", &leaked.classes[i].name);
             if !leaked.conditional_classes.contains(&i) {
-                self.class_index_put(leaked.classes[i].name.to_ascii_lowercase(), self.classes.len() - 1);
+                let key = self.class_key(&leaked.classes[i].name); self.class_index_put(key, self.classes.len() - 1);
             }
         }
 
@@ -14911,7 +14911,7 @@ macro_rules! host_builtins {
                 $name: &[u8],
                 $args: &mut [Zval],
             ) -> Option<Result<Zval, PhpError>> {
-                let $vm = self;
+                self.trait_reflect_args($name, $args); let $vm = self;
                 match $name {
                     $( $( $slit )|+ => Some($sbody) , )+
                     _ => None,

@@ -619,6 +619,8 @@ impl<'m> super::Vm<'m> {
                 // An interface is not reported as abstract by Reflection (only an
                 // abstract *class* is), though it carries `is_abstract` internally.
                 is_abstract = cc.is_abstract && !matches!(cc.instantiable, Instantiable::Interface);
+            } else if let Some((_, t)) = self.seed_traits.iter().find(|(_, t)| t.name.eq_ignore_ascii_case(&key)) {
+                is_abstract = !t.abstract_methods.is_empty(); // (lot 50) a trait is abstract by the methods it requires
             }
         }
         let mut a = php_types::PhpArray::new();
@@ -659,7 +661,7 @@ impl<'m> super::Vm<'m> {
         };
         let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
         let cid = *self.class_index.get(&key).ok_or_else(|| {
-            PhpError::Error(format!("Class \"{}\" does not exist", String::from_utf8_lossy(&raw)))
+            PhpError::Error(match self.trait_named(&raw) { Some(t) => format!("Cannot instantiate trait {t}"), None => format!("Class \"{}\" does not exist", String::from_utf8_lossy(&raw)) })
         })?;
         let init = args.get(1).cloned().unwrap_or(Zval::Null);
         let options = match args.get(2).map(|v| v.deref_clone()) {
@@ -1752,6 +1754,7 @@ impl<'m> super::Vm<'m> {
     /// reference (or the key/argument is invalid). Two elements that alias the same
     /// reference report the same id — the contract `ReflectionReference::getId()`
     /// relies on (Symfony var-exporter / deepclone reference tracking). The id is
+        if !t.at.0.is_empty() && &t.at.0[..] != b"prelude" { return Some((t.at.0.to_vec(), t.at.1, t.at.2)); } // (lot 50) the declaration itself
     /// the reference cell's address rendered as text; only equality is meaningful.
     pub(super) fn ho_reflect_ref_id(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(Zval::Array(a)) = args.first() else {

@@ -3675,7 +3675,7 @@ impl<'m> super::Vm<'m> {
                     // `self.classes` directly. A name already in use is the PHP fatal.
                     let cid = class;
                     let cc = self.classes[*cid];
-                    let key = cc.name.to_ascii_lowercase();
+                    let key = self.class_key(&cc.name);
                     if let Some(&old) = self.class_index.get(&key) {
                         // Zend's non-throwable E_COMPILE_ERROR
                         // (zend_class_redeclaration_error), located at the
@@ -6007,7 +6007,7 @@ impl<'m> super::Vm<'m> {
                     let args = self.pop_keys(top, *argc);
                     let classval =
                         self.frames[top].stack.pop().expect("StaticCallDynamic class");
-                    let start = self.resolve_dynamic_class(&classval)?;
+                    let start = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_call(&classval, &method, e)? };
                     // A dynamic class is non-forwarding, like a named class.
                     self.dispatch_static_call(top, start, &method, false, args, Vec::new(), None)?;
                 }
@@ -6018,7 +6018,7 @@ impl<'m> super::Vm<'m> {
                     let (args, named) = split_args_from_array_value(argsval);
                     let classval =
                         self.frames[top].stack.pop().expect("StaticCallDynamicArgs class");
-                    let start = self.resolve_dynamic_class(&classval)?;
+                    let start = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_call(&classval, &method, e)? };
                     self.dispatch_static_call(top, start, &method, false, args, named, None)?;
                 }
                 Op::StaticCallDynamicMethod { argc } => {
@@ -6029,7 +6029,7 @@ impl<'m> super::Vm<'m> {
                         self.frames[top].stack.pop().expect("StaticCallDynamicMethod class");
                     // PHP validates the class before the method name: `$a::$b()` with
                     // both invalid reports the class error first.
-                    let start = self.resolve_dynamic_class(&classval)?;
+                    let start = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_call(&classval, &dyn_method_name(&mval).unwrap_or_default(), e)? };
                     let method = dyn_method_name(&mval)?;
                     // A dynamic class is non-forwarding, like a named static call.
                     self.dispatch_static_call(top, start, &method, false, args, Vec::new(), None)?;
@@ -6045,7 +6045,7 @@ impl<'m> super::Vm<'m> {
                     let classval =
                         self.frames[top].stack.pop().expect("StaticCallDynamicMethodArgs class");
                     // PHP validates the class before the method name.
-                    let start = self.resolve_dynamic_class(&classval)?;
+                    let start = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_call(&classval, &dyn_method_name(&mval).unwrap_or_default(), e)? };
                     let method = dyn_method_name(&mval)?;
                     self.dispatch_static_call(top, start, &method, false, args, named, None)?;
                 }
@@ -6383,13 +6383,13 @@ impl<'m> super::Vm<'m> {
                     let name: Box<[u8]> =
                         convert::to_zstr_cast(&nameval, &mut self.diags).as_bytes().to_vec().into();
                     let classval = self.frames[top].stack[n - 2].clone();
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_class(&classval, e)? };
                     let cell = match self.ensure_static(ClassTarget::Class(cid), &name, top, ip)? {
                         Some(c) => c,
                         None => continue,
                     };
                     self.frames[top].stack.pop(); // name
-                    self.frames[top].stack.pop(); // class
+                    self.frames[top].stack.pop(); self.trait_prop_notice(cid, &name)?; // class
                     let v = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     self.frames[top].stack.push(v);
                 }
@@ -6399,13 +6399,13 @@ impl<'m> super::Vm<'m> {
                     let name: Box<[u8]> =
                         convert::to_zstr_cast(&nameval, &mut self.diags).as_bytes().to_vec().into();
                     let classval = self.frames[top].stack[n - 2].clone();
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_class(&classval, e)? };
                     let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "modify")? {
                         Some(c) => c,
                         None => continue,
                     };
                     self.frames[top].stack.pop(); // name
-                    self.frames[top].stack.pop(); // class
+                    self.frames[top].stack.pop(); self.trait_prop_notice(cid, &name)?; // class
                     let value = self.frames[top].stack.pop().expect("StaticPropSetDynName value"); let value = self.static_typed(ClassTarget::Class(cid), &name, top, value)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
@@ -6414,35 +6414,35 @@ impl<'m> super::Vm<'m> {
                     // The class reference is on top; peek it so a scheduled init
                     // thunk can re-run this op without losing it (PAR).
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_class(&classval, e)? };
                     let cell = match self.ensure_static(ClassTarget::Class(cid), &name, top, ip)? {
                         Some(c) => c,
                         None => continue,
                     };
-                    self.frames[top].stack.pop(); // remove the class reference
+                    self.frames[top].stack.pop(); self.trait_prop_notice(cid, &name)?; // remove the class reference
                     let v = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     self.frames[top].stack.push(v);
                 }
                 Op::StaticPropSetDynamic { name } => {
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_class(&classval, e)? };
                     let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "modify")? {
                         Some(c) => c,
                         None => continue,
                     };
-                    self.frames[top].stack.pop(); // class
+                    self.frames[top].stack.pop(); self.trait_prop_notice(cid, &name)?; // class
                     let value = self.frames[top].stack.pop().expect("StaticPropSetDynamic value"); let value = self.static_typed(ClassTarget::Class(cid), &name, top, value)?;
                     *cell.borrow_mut() = value.clone();
                     self.frames[top].stack.push(value);
                 }
                 Op::StaticPropOpSetDynamic { name, op } => {
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_class(&classval, e)? };
                     let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "indirectly modify")? {
                         Some(c) => c,
                         None => continue,
                     };
-                    self.frames[top].stack.pop(); // class
+                    self.frames[top].stack.pop(); self.trait_prop_notice(cid, &name)?; // class
                     let rhs = self.frames[top].stack.pop().expect("StaticPropOpSetDynamic rhs");
                     let old = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     #[cfg(feature = "op-census")]
@@ -6457,12 +6457,12 @@ impl<'m> super::Vm<'m> {
                     // `$cls::$p++` (PAR): peek the class ref so a scheduled init
                     // thunk can re-run this op; pop it once the cell is ready.
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
-                    let cid = self.resolve_dynamic_class(&classval)?;
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_class(&classval, e)? };
                     let cell = match self.ensure_static_w(ClassTarget::Class(cid), &name, top, ip, "indirectly modify")? {
                         Some(c) => c,
                         None => continue,
                     };
-                    self.frames[top].stack.pop(); // class
+                    self.frames[top].stack.pop(); self.trait_prop_notice(cid, &name)?; // class
                     let old = self.sp_val(&cell, ClassTarget::Class(cid), &name, top)?;
                     let mut newv = old.clone();
                     if *inc {

@@ -147,6 +147,8 @@ pub struct LoweredTrait {
     /// True when this trait was seeded from another unit (so its closures are NOT
     /// in the current unit's table and must be re-appended on flatten).
     pub external: bool,
+    /// Where the trait is declared (S-195 lot 50): file, first and last line — Reflection reports them.
+    pub at: (Box<[u8]>, Line, Line),
     /// The argument array of the trait's `#[\Deprecated]`, when it carries one (`lower/trait_dep.rs`).
     pub dep: Option<Expr>,
 }
@@ -509,12 +511,12 @@ pub struct FnDecl {
     /// unit's closure table, so the indices baked into the body must shift by the
     /// append offset (the cross-unit trait-closure fix). 0 for everything else.
     pub closure_shift: i32,
-    /// `#[Attr(args)]` attributes on the `function`/method declaration, retained
-    /// for `ReflectionFunction`/`ReflectionMethod::getAttributes()` (empty for
     /// The `static` variables of a TRAIT method (S-195 lot 50): the ids its body was lowered with are `[.0, .1)`,
     /// and `.2` is added to each when the body is compiled — every class the method is copied into (and every alias)
     /// has its own cells, as in Zend. All zero for everything else.
     pub statics: (u32, u32, i32),
+    /// `#[Attr(args)]` attributes on the `function`/method declaration, retained
+    /// for `ReflectionFunction`/`ReflectionMethod::getAttributes()` (empty for
     /// closures, hooks, and unattributed functions).
     pub attributes: Vec<HirAttribute>,
     /// A composite (union/intersection) declared *return* type, for

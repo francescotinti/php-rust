@@ -61,6 +61,8 @@ mod closure_statics;
 mod settype;
 #[path = "trait_names.rs"]
 mod trait_names;
+#[path = "trait_shadow.rs"]
+mod trait_shadow;
 #[path = "rel_callable.rs"]
 mod rel_callable;
 #[path = "const_ty.rs"]

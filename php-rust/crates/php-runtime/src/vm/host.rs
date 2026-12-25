@@ -3016,7 +3016,7 @@ impl<'m> super::Vm<'m> {
             ));
         };
         if let Some(z) = super::php85::engine_classes::class_methods(&a.deref_clone()) { return Ok(z); }
-        let start = self.class_arg_to_id(a.deref_clone(), "get_class_methods")?;
+        let start = match self.class_arg_to_id(a.deref_clone(), "get_class_methods") { Ok(c) => c, Err(e) => self.trait_class(&a, e)? }; // (lot 50) a trait's own name
         let cur = self.frames[self.frames.len() - 1].class;
         let mut arr = PhpArray::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
@@ -3224,7 +3224,7 @@ impl<'m> super::Vm<'m> {
         };
         let m = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
         if let Some(b) = super::php85::engine_classes::method_exists(&a0.deref_clone(), m.as_bytes()) { return Ok(Zval::Bool(b)); }
-        let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())? else { return Ok(Zval::Bool(false)); };
+        let Some(cid) = self.class_id_from_value_autoload(&a0.deref_clone())?.or_else(|| self.trait_class(a0, PhpError::Error(String::new())).ok()) else { return Ok(Zval::Bool(false)); };
         if !matches!(a0.deref_clone(), Zval::Object(_)) { if let Some((d, i)) = resolve_method_runtime(&self.classes, cid, m.as_bytes()) { if d != cid && self.classes[d].methods[i].visibility == Visibility::Private { return Ok(Zval::Bool(false)); } } } // S-195 lot 37: by class NAME, an ancestor's private method is not the class's
         // Abstract/interface-declared methods exist in Zend's function table
         // even without a body — the reflect walk covers them.
@@ -3244,7 +3244,7 @@ impl<'m> super::Vm<'m> {
             ));
         };
         let v = a0.deref_clone(); if !matches!(v, Zval::Object(_) | Zval::Str(_) | Zval::Closure(_) | Zval::Generator(_)) { return Err(PhpError::TypeError(format!("property_exists(): Argument #1 ($object_or_class) must be of type object|string, {} given", v.value_name_for_error()))); }
-        let Some(cid) = self.class_id_from_value_autoload(&v)? else {
+        let Some(cid) = self.class_id_from_value_autoload(&v)?.or_else(|| self.trait_class(&v, PhpError::Error(String::new())).ok()) else {
             return Ok(Zval::Bool(false));
         };
         let pname_z = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
@@ -7348,7 +7348,7 @@ impl<'m> super::Vm<'m> {
                 _ => None,
             };
             if let Some(name) = class_name {
-                let _ = self.resolve_class_autoload(&name)?;
+                if self.resolve_class_autoload(&name)?.is_none() { self.trait_shadow(&name); }
             }
         }
         let ok = if syntax_only { Self::callable_syntax_only(&v) || (matches!(v, Zval::Object(_)) && self.is_value_callable(&v)) } else { self.scope_word_note_of(&v); self.rel_note(&v); self.is_value_callable(&v) };

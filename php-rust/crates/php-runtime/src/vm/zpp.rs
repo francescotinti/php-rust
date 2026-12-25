@@ -313,7 +313,7 @@ impl<'m> Vm<'m> {
         if let Some(c) = &class { self.scope_word_note(c); }
         self.rel_note(&v);
         if let Some(c) = class.filter(|c| !c.is_empty() && !is_scope_word(c)) {
-            let _ = self.resolve_class_autoload(&c)?;
+            if self.resolve_class_autoload(&c)?.is_none() { self.trait_shadow(&c); } // (lot 50) a trait's own name: its entry
         }
         // (An array is judged by its members 0 and 1, whatever `is_value_callable` makes of two others.)
         let keyed = matches!(&v, Zval::Array(a) if a.len() != 2 || (a.get(&Key::Int(0)).is_some() && a.get(&Key::Int(1)).is_some()));
@@ -474,7 +474,7 @@ impl<'m> Vm<'m> {
     pub(super) fn callable_class_id(&self, v: &Zval) -> Option<ClassId> {
         match v {
             Zval::Str(s) if is_scope_word(s.as_bytes()) => self.scope_word_class(s.as_bytes()),
-            _ => self.class_id_from_value(v),
+            _ => self.class_id_from_value(v).or_else(|| self.trait_built(v)),
         }
     }
 
@@ -494,7 +494,7 @@ impl<'m> Vm<'m> {
             }
         } else {
             let bare = class.strip_prefix(b"\\").unwrap_or(class);
-            match self.class_index.get(&bare.to_ascii_lowercase()[..]).copied() {
+            match self.class_index.get(&bare.to_ascii_lowercase()[..]).copied().or_else(|| self.trait_built_name(bare)) {
                 Some(cid) => cid,
                 // (`Closure`, `Generator`: engine classes with no entry in the class table.)
                 None if [&b"closure"[..], b"generator"].iter().any(|w| bare.eq_ignore_ascii_case(w)) => return None,

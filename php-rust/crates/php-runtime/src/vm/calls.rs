@@ -694,7 +694,7 @@ impl<'m> Vm<'m> {
                 if let Some(pos) = bytes.windows(2).position(|w| w == b"::") {
                     let cls = Zval::Str(PhpStr::new(bytes[..pos].to_vec()));
                     let method = bytes[pos + 2..].to_vec();
-                    let cid = self.resolve_dynamic_class(&cls)?;
+                    let cid = match self.resolve_dynamic_class(&cls) { Ok(c) => c, Err(e) => self.trait_class(&cls, e)? };
                     let top = self.frames.len() - 1;
                     self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
                 } else {
@@ -788,7 +788,7 @@ impl<'m> Vm<'m> {
                 self.dispatch_instance_call(top, cid, elems[0].clone(), &method, args, None, false)
             }
             Zval::Str(_) => {
-                let cid = self.resolve_dynamic_class(&elems[0])?;
+                let cid = match self.resolve_dynamic_class(&elems[0]) { Ok(c) => c, Err(e) => self.trait_class(&elems[0], e)? };
                 self.dispatch_static_call(top, cid, &method, false, args, Vec::new(), None)
             }
             c @ Zval::Closure(_) if Self::is_closure_invoke(c, &method) => self.invoke_value(c.clone(), args),
