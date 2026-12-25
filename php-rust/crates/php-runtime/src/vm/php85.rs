@@ -294,6 +294,13 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn nodiscard_notice(&mut self, func: &'m Func, module: &'m Module, class: Option<ClassId>, line: Line) -> Result<(), PhpError> {
+        self.nodiscard_notice_as(func, module, class, line, None)
+    }
+
+    /// (lot 42) `called`: the name a `__call` / `__callStatic` trampoline was reached under.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn nodiscard_notice_as(&mut self, func: &'m Func, module: &'m Module, class: Option<ClassId>, line: Line, called: Option<&[u8]>) -> Result<(), PhpError> {
         let is = |a: &&crate::bytecode::CompiledAttribute| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"NoDiscard");
         let Some(attr) = func.attributes.iter().find(is) else { return Ok(()) };
         let dropped = !self.host_weak
@@ -318,7 +325,7 @@ impl<'m> Vm<'m> {
         self.frames.push(Frame::new(&attr.args_thunk, module));
         let args = self.drive_to_return(baseline)?;
         let args = self.attr_strings("NoDiscard", args, module.strict)?;
-        let name = String::from_utf8_lossy(&func.name);
+        let name = String::from_utf8_lossy(called.unwrap_or(&func.name));
         let mut msg = match class {
             Some(cid) => format!("The return value of method {}::{}()", String::from_utf8_lossy(&self.classes[cid].name), name),
             None => format!("The return value of function {name}()"),

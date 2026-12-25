@@ -64,7 +64,8 @@ impl<'m> Vm<'m> {
             return Ok(());
         }
         let line = self.cur_line(self.frames.len() - 1);
-        self.deprecated_notice_as(callee, self.class_mod(defc), Some(defc), line, called)
+        self.deprecated_notice_as(callee, self.class_mod(defc), Some(defc), line, called)?;
+        if called.is_some() { self.nodiscard_notice_as(callee, self.class_mod(defc), Some(defc), line, called) } else { Ok(()) }
     }
 
     #[cold]
