@@ -774,6 +774,45 @@ impl<'m> super::Vm<'m> {
                 for n in out {
                     let _ = a.append(Zval::Str(PhpStr::new(n)));
                 }
+    /// `__reflect_prop_list($class)`: `[declaringClass, name]` for every property `ReflectionClass::getProperties`
+    /// lists, in Zend's order: the class's own declarations in source order (static ones where they were written),
+    /// then each ancestor's that the class does not redeclare. An ancestor's private property is not listed.
+    pub(super) fn ho_reflect_prop_list(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
+        let mut out = php_types::PhpArray::new();
+        let Some(first) = args.first() else { return Ok(Zval::Array(Rc::new(out))) };
+        let raw = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
+        let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
+        if php_types::is_opaque_handle_class(&key) {
+            return Ok(Zval::Array(Rc::new(out)));
+        }
+        let Some(&cid) = self.class_index.get(&key) else { return Ok(Zval::Array(Rc::new(out))) };
+        let mut seen: HashSet<Vec<u8>> = HashSet::default();
+        let mut next = Some(cid);
+        while let Some(ci) = next {
+            let cls = &self.classes[ci];
+            let own = &cls.own_prop_vis;
+            let mut listed: Vec<(&[u8], Visibility)> = Vec::with_capacity(own.len() + cls.static_props.len());
+            for i in 0..=own.len() {
+                for sp in cls.static_props.iter().filter(|sp| (sp.before as usize).min(own.len()) == i) {
+                    listed.push((&sp.name, sp.visibility));
+                }
+                if let Some((n, v)) = own.get(i) {
+                    listed.push((n, *v));
+                }
+            }
+            for (n, v) in listed {
+                if (ci != cid && v == Visibility::Private) || !seen.insert(n.to_vec()) {
+                    continue;
+                }
+                let mut pair = php_types::PhpArray::new();
+                let _ = pair.append(Zval::Str(PhpStr::new(cls.name.to_vec())));
+                let _ = pair.append(Zval::Str(PhpStr::new(n.to_vec())));
+                let _ = out.append(Zval::Array(Rc::new(pair)));
+            }
+            next = cls.parent;
+        }
+        Ok(Zval::Array(Rc::new(out)))
+    }
             }
         }
         Ok(Zval::Array(Rc::new(a)))

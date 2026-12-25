@@ -14949,6 +14949,7 @@ host_builtins! {
     b"__reflect_class_loc" => vm.ho_reflect_class_loc(args),
     b"__reflect_class_real_name" => vm.ho_reflect_class_real_name(args),
     vec:
+    b"__reflect_prop_list" => vm.ho_reflect_prop_list(args),
     b"gc_collect_cycles" => vm.ho_gc_collect_cycles(args),
     b"gc_enable" => vm.ho_gc_enable(true),
     b"gc_disable" => vm.ho_gc_enable(false),

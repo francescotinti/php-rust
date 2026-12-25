@@ -1325,7 +1325,7 @@ impl<'f> Lowerer<'f> {
             let name: Box<[u8]> = strip_dollar(var.name).into();
             if is_static {
                 static_out.push(crate::hir::StaticPropDecl {
-                    name,
+                    name, before: out.len() as u32,
                     visibility, set_visibility: set_visibility_of(plain.modifiers.iter()),
                     hint: self.lower_prop_hint(plain.hint.as_ref(), &default), default, is_final: plain.modifiers.iter().any(|m| m.is_final()), typed: plain.hint.is_some(), ty: self.prop_ty(plain.hint.as_ref()), attributes: self.lower_attributes(&plain.attribute_lists, line)?,
                 });

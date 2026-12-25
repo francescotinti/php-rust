@@ -266,7 +266,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             if sp.typed {
                 crate::vm::php85::ANY_STATIC_TYPED.store(true, std::sync::atomic::Ordering::Relaxed);
             }
-            CompiledStaticProp { name: sp.name.clone(), visibility: sp.visibility, set_visibility: sp.set_visibility, init, hint: sp.hint.clone(), uninit: sp.typed && sp.default.is_none() }
+            CompiledStaticProp { name: sp.name.clone(), before: sp.before, visibility: sp.visibility, set_visibility: sp.set_visibility, init, hint: sp.hint.clone(), uninit: sp.typed && sp.default.is_none() }
         })
         .collect();
 

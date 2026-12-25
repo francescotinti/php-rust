@@ -370,17 +370,11 @@ class ReflectionClass implements Reflector {
     public function getProperty($name) { return new ReflectionProperty($this->name, $name); }
     public function getProperties($filter = null) {
         $out = [];
-        foreach (__reflect_prop_names($this->name) as $n) {
-            // Construct each with the DECLARING class as scope so the ancestor-
-            // private guard in the ctor does not fire (it would otherwise abort
-            // enumeration). Zend then OMITS an ancestor's private property from a
-            // subclass' getProperties() (_addproperty: PRIVATE && prop_info->ce !=
-            // ce), matching hasProperty()/getProperty() which reject it.
-            $decl = __reflect_prop_declaring_class($this->name, $n);
-            $rp = new ReflectionProperty($decl === false ? $this->name : $decl, $n);
-            if ($decl !== false && strcasecmp($decl, $this->name) !== 0 && $rp->isPrivate()) {
-                continue;
-            }
+        // The host lists [declaring class, name] in Zend's order (own declarations first, static ones
+        // included, an ancestor's private ones left out); the filter keeps a property that has ANY of its bits.
+        foreach (__reflect_prop_list($this->name) as $pair) {
+            $rp = new ReflectionProperty($pair[0], $pair[1]);
+            if ($filter !== null && ($rp->getModifiers() & $filter) === 0) { continue; }
             $out[] = $rp;
         }
         return $out;
