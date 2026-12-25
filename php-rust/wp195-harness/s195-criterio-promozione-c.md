@@ -4544,3 +4544,41 @@ di oracle»**. Il lotto riammette la cura ritirata dal lotto 41 e cura i due dif
 - **Residui dichiarati**: `__invoke` non pubblico con argomenti NOMINATI passa ancora dal controllo di visibilità;
   `getDefaultProperties()` e `iterator_apply` con callback `&` come al lotto 44. Restano da presentare: avviso
   NAN→stringa (con l'emenda al differenziale di `php-types`), `precision`, vita degli oggetti, radice H.
+
+## Lotto 46 — avviso NAN→stringa riammesso e cinque builtin (pin G170 `b4469bc429a5c78b`)
+
+Approvato dall'utente il 25/12 («sì … calcola cause, impatto degli effetti, e procedi»), nel solco della delibera
+«replica l'oracle». Chiude il residuo (ya) del lotto 34.
+
+- **Cause e impatto, prima degli edit**: matrice di 70 forme di NAN verso stringa contro l'oracle. L'oracle avvisa su
+  30 (concatenazione, `.=`, `echo`/`print`, interpolazione, `implode`/`join`, `strval`, `(string)`,
+  `sprintf('%s')`/`vsprintf`/`printf`, `print_r`, parametri `string`, `sort` con stringhe, `array_unique`,
+  `array_combine`); tace su confronti, `json_encode`, `var_export`, `var_dump`, `serialize`, chiavi d'array.
+  Prima della cura phpr divergeva su 34 forme; dopo, su **una** (`max`). La stessa matrice ha mostrato le cinque
+  radici di builtin sotto, scollegate fra loro.
+- **Che cosa entra** (quattro commit: `06707f6e`, `dec2c77b`, `8456dd41`, `c42e0469`):
+  1. **«unexpected NAN value was coerced to string» su ogni conversione a stringa** (`convert::to_zstr`): è la cura
+     del lotto 33 riapplicata identica. **Emenda dichiarata e approvata** del differenziale di `php-types`: i casi di
+     concatenazione con NAN usavano letterali, che Zend piega alla compilazione (l'avviso esce prima del gestore: il
+     lato oracle era cieco); ora usano operandi a run-time. Nient'altro del differenziale cambia; il punto (3) del
+     lotto 34 (ordine degli avvisi di `-1.5 & NAN`) non si è presentato: il differenziale passa.
+  2. **`sprintf` `%e`/`%E`/`%f`/`%F` su NAN e ±INF**: «NaN», «INF», «-INF» nudi, senza riempimento né `+`
+     (prima «NaNe+0», «inf», riempiti).
+  3. **`number_format` su NAN e ±INF**: «nan», «inf» (prima «0»).
+  4. **`array_flip`** avvisa per ogni valore che salta («Can only flip string and integer values, entry skipped»);
+     **`array_count_values`**: testo «Can only count string and integer values, entry skipped»; **`array_combine`**:
+     la chiave che non è intero né stringa è la sua stringa (1.5 → `"1.5"`, prima troncata a intero; NAN → `"NAN"`
+     col suo avviso, prima la voce spariva). Cambia un risultato: guardato sulle gambe.
+- **Cancelli sul pin G170**: batteria rc 0 (differenziale compreso); cancello di prova G169 → dev **0 morsi** al primo
+  giro; sonde G169 → G170 **0 morsi** (212.369 → 212.455 su 6.668 sonde: rientrano le righe dei 52 morsi dichiarati al
+  lotto 34); `fin85` contro s192 rc 0 (32 blocchi a 0 morsi); **gamba ORM** sana, nessun nome nuovo (dev e pin);
+  **WordPress intero** sano su dev e pin («Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73»,
+  3.883 G di istruzioni; i Warnings restano 86: i nuovi avvisi di `array_flip` non compaiono nella suite). Denti:
+  `lot46_roots.rs` (8) + dente LOC; sonde `r192_lot46_*`. `TREE-EQUALS-PIN`
+  (`66f4ff89a47a81599c457b153222e8039811c836`).
+- **Corpus Zend** (`total: 5305`): invariato, 4.550 pass (509 fail, 246 skip). Zero pass→fail. La resa di questo
+  lotto è sulle sonde e sui builtin, non sul corpus.
+- **Residui dichiarati** (visti dalla matrice, non curati): `max()`/`min()` con NAN e, a due argomenti, sui pari
+  merito (`min(1, "1")` è `'1'` in Zend, `1` in phpr: Zend ha percorsi distinti per due argomenti, per più
+  argomenti e per la forma ad array); `sort()`/`rsort()` con NAN (dipende dall'algoritmo di `zend_sort`);
+  `max(9223372036854775807, 9223372036854775808.0)`. Matrici in `s195-attrezzi/scratch/p46/`.
