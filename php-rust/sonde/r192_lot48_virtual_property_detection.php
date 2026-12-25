@@ -1,0 +1,3 @@
+<?php
+class T { public $p1 { get => $this->p1; } public $p2 { get => fn() => $this->p2; } public $p3 { get => function () { return $this->p3; }; } public $p4 { get => $this->p1; } public $p5 { get {} } public $p6 { set { $this->p6 = $value; } } public $p7 { set {} } public $p8 { get => 1; set => $value; } public $p9 { get => new class { function t() { $this->p9; } }; } public $pa; public $pb { get => static fn() => 1; } public $pc { get { $n = 'pc'; return $this->$n; } } public $pe { set => $value; } public $pf { get { return isset($this->pf); } } }
+foreach ((new ReflectionClass('T'))->getProperties() as $p) echo $p->name, ':', var_export($p->isVirtual(), true), ' ';

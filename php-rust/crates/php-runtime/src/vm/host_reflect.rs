@@ -136,7 +136,7 @@ impl<'m> super::Vm<'m> {
         let key = cname.strip_prefix(b"\\").unwrap_or(&cname).to_ascii_lowercase();
         let Some(&cid) = self.class_index.get(&key) else { return empty() };
         let Some(&ra_cid) = self.class_index.get(&b"reflectionattribute"[..]) else { return empty() };
-        let Some(ci) = self.classes[cid].consts.iter().position(|k| k.name.as_ref() == name.as_slice()) else { return empty() };
+        let Some(list) = self.classconst_attr_list(cid, &name) else { return empty() };
         let filter: Option<Vec<u8>> = match args.get(2).map(|v| v.deref_clone()) {
             Some(Zval::Str(s)) => {
                 let raw = s.as_bytes();
@@ -144,7 +144,7 @@ impl<'m> super::Vm<'m> {
             }
             _ => None,
         };
-        let matches: Vec<(usize, Vec<u8>)> = self.classes[cid].consts[ci].attributes
+        let matches: Vec<(usize, Vec<u8>)> = list
             .iter()
             .enumerate()
             .filter(|(_, a)| match &filter {
@@ -177,8 +177,7 @@ impl<'m> super::Vm<'m> {
         let cid = self.class_index.get(&cname.strip_prefix(b"\\").unwrap_or(&cname).to_ascii_lowercase()).copied().unwrap_or(0);
         let name = match args.get(1) { Some(Zval::Str(s)) => s.as_bytes().to_vec(), _ => Vec::new() };
         let idx = match args.get(2) { Some(Zval::Long(i)) => *i as usize, _ => 0 };
-        if let Some(ci) = self.classes[cid].consts.iter().position(|k| k.name.as_ref() == name.as_slice()) {
-            let list = &self.classes[cid].consts[ci].attributes;
+        if let Some(list) = self.classconst_attr_list(cid, &name) {
             if let Some(attr) = list.get(idx) {
                 let attr_name = attr.name.to_vec();
                 let siblings: Vec<Vec<u8>> = list.iter().map(|a| a.name.to_vec()).collect();
@@ -213,14 +212,15 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_reflect_param_attributes(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let empty = || Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         let class = convert::to_zstr_cast(args.first().unwrap_or(&Zval::Null), &mut self.diags).as_bytes().to_vec();
-        let func = convert::to_zstr_cast(args.get(1).unwrap_or(&Zval::Null), &mut self.diags).as_bytes().to_vec();
+        let func = match args.get(1).map(|v| v.deref_clone()) { Some(Zval::Closure(_)) | None => Vec::new(), Some(v) => convert::to_zstr_cast(&v, &mut self.diags).as_bytes().to_vec() };
         let pos = match args.get(2).map(|v| v.deref_clone()) { Some(Zval::Long(n)) => n as usize, _ => return empty() };
         let Some(&ra_cid) = self.class_index.get(&b"reflectionattribute"[..]) else { return empty() };
         let filter: Option<Vec<u8>> = match args.get(3).map(|v| v.deref_clone()) {
             Some(Zval::Str(s)) => { let raw = s.as_bytes(); Some(raw.strip_prefix(b"\\").unwrap_or(raw).to_vec()) }
             _ => None,
         };
-        let Some((f, _)) = self.resolve_param_owner(&class, &func) else { return empty() };
+        let clos = args.get(1).map(|v| v.deref_clone()).filter(|v| matches!(v, Zval::Closure(_)));
+        let Some((f, _, _)) = self.param_owner(&args) else { return empty() };
         let Some(list) = f.param_attributes.get(pos) else { return empty() };
         let matches: Vec<(usize, Vec<u8>)> = list
             .iter()
@@ -238,7 +238,7 @@ impl<'m> super::Vm<'m> {
                 let mut b = o.borrow_mut();
                 b.props.set(b"name", Zval::Str(PhpStr::new(aname)));
                 b.props.set(b"__paramclass", Zval::Str(PhpStr::new(class.clone())));
-                b.props.set(b"__paramfunc", Zval::Str(PhpStr::new(func.clone())));
+                b.props.set(b"__paramfunc", clos.clone().unwrap_or_else(|| Zval::Str(PhpStr::new(func.clone()))));
                 b.props.set(b"__parampos", Zval::Long(pos as i64));
                 b.props.set(b"__index", Zval::Long(idx as i64));
             }
@@ -249,7 +249,48 @@ impl<'m> super::Vm<'m> {
     /// `__reflect_param_attr_new($class, $func, $pos, $index)` — run the parameter
     /// attribute's `new Attr(args)` thunk (validates TARGET_PARAMETER /
     /// repeatability first).
+    /// The function owning a parameter-attribute handle `($class, $func, …)`, the class its thunks run in and, for a
+    /// closure VALUE in `$func`, the module that compiled it (a closure has no name to be found by: its scope is the
+    /// one it is bound to now).
+    fn param_owner(&self, args: &[Zval]) -> Option<(&'m Func, Option<ClassId>, Option<&'m Module>)> {
+        if let Some(Zval::Closure(cl)) = args.get(1).map(|v| v.deref_clone()) {
+            let Some(name) = &cl.named else {
+                let (f, m) = self.closure_func_mod(&cl)?;
+                return Some((f, cl.scope, Some(m)));
+            };
+            // (`f(...)` / `$o->m(...)`: the function it wraps, found by its name)
+            let nm = name.as_bytes();
+            let owner = match nm.windows(2).position(|w| w == b"::") { Some(p) => self.resolve_param_owner(&nm[..p], &nm[p + 2..]), None => self.resolve_param_owner(b"", nm) };
+            return owner.map(|(f, c)| (f, c, None));
+        }
+        let s = |i: usize| match args.get(i).map(|v| v.deref_clone()) { Some(Zval::Str(s)) => s.as_bytes().to_vec(), _ => Vec::new() };
+        self.resolve_param_owner(&s(0), &s(1)).map(|(f, c)| (f, c, None))
+    }
+    /// Run the `new`/arguments thunk of a parameter attribute of a closure value; `None`: not a closure handle.
+    fn closure_param_attr(&mut self, args: &[Zval], get_args: bool) -> Option<Result<Zval, PhpError>> {
+        if !matches!(args.get(1).map(|v| v.deref_clone()), Some(Zval::Closure(_))) {
+            return None;
+        }
+        let (f, ctx, m) = self.param_owner(args)?;
+        let (pos, idx) = (match args.get(2) { Some(Zval::Long(i)) => *i as usize, _ => 0 }, match args.get(3) { Some(Zval::Long(i)) => *i as usize, _ => 0 });
+        let list = f.param_attributes.get(pos)?;
+        let attr = list.get(idx)?;
+        if !get_args {
+            let siblings: Vec<Vec<u8>> = list.iter().map(|a| a.name.to_vec()).collect();
+            if let Err(e) = self.validate_attr(&attr.name.to_vec(), &siblings, 32, "parameter") {
+                return Some(Err(e));
+            }
+        }
+        let baseline = self.frames.len();
+        let module = m.unwrap_or_else(|| ctx.map(|c| self.class_mod(c)).unwrap_or(self.module));
+        let mut frame = Frame::new(if get_args { &attr.args_thunk } else { &attr.new_thunk }, module);
+        frame.class = ctx;
+        frame.static_class = ctx;
+        self.frames.push(frame);
+        Some(self.drive_to_return(baseline))
+    }
     pub(super) fn ho_reflect_param_attr_new(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        if let Some(r) = self.closure_param_attr(&args, false) { return r; }
         let Some((thunk, ctx)) = self.param_attr_thunk(&args, false) else { return Ok(Zval::Null) };
         let class = match args.first() { Some(Zval::Str(s)) => s.as_bytes().to_vec(), _ => Vec::new() };
         let func = match args.get(1) { Some(Zval::Str(s)) => s.as_bytes().to_vec(), _ => Vec::new() };
@@ -275,6 +316,7 @@ impl<'m> super::Vm<'m> {
     /// `__reflect_param_attr_args($class, $func, $pos, $index)` — run the parameter
     /// attribute's argument-array thunk.
     pub(super) fn ho_reflect_param_attr_args(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        if let Some(r) = self.closure_param_attr(&args, true) { return r; }
         let Some((thunk, ctx)) = self.param_attr_thunk(&args, true) else {
             return Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         };
@@ -732,6 +774,45 @@ impl<'m> super::Vm<'m> {
         }
         Ok(Zval::Array(Rc::new(a)))
     }
+    /// `__reflect_prop_list($class)`: `[declaringClass, name]` for every property `ReflectionClass::getProperties`
+    /// lists, in Zend's order: the class's own declarations in source order (static ones where they were written),
+    /// then each ancestor's that the class does not redeclare. An ancestor's private property is not listed.
+    pub(super) fn ho_reflect_prop_list(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
+        let mut out = php_types::PhpArray::new();
+        let Some(first) = args.first() else { return Ok(Zval::Array(Rc::new(out))) };
+        let raw = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
+        let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
+        if php_types::is_opaque_handle_class(&key) {
+            return Ok(Zval::Array(Rc::new(out)));
+        }
+        let Some(&cid) = self.class_index.get(&key) else { return Ok(Zval::Array(Rc::new(out))) };
+        let mut seen: HashSet<Vec<u8>> = HashSet::default();
+        let mut next = Some(cid);
+        while let Some(ci) = next {
+            let cls = &self.classes[ci];
+            let own = &cls.own_prop_vis;
+            let mut listed: Vec<(&[u8], Visibility)> = Vec::with_capacity(own.len() + cls.static_props.len());
+            for i in 0..=own.len() {
+                for sp in cls.static_props.iter().filter(|sp| (sp.before as usize).min(own.len()) == i) {
+                    listed.push((&sp.name, sp.visibility));
+                }
+                if let Some((n, v)) = own.get(i) {
+                    listed.push((n, *v));
+                }
+            }
+            for (n, v) in listed {
+                if (ci != cid && v == Visibility::Private) || !seen.insert(n.to_vec()) {
+                    continue;
+                }
+                let mut pair = php_types::PhpArray::new();
+                let _ = pair.append(Zval::Str(PhpStr::new(cls.name.to_vec())));
+                let _ = pair.append(Zval::Str(PhpStr::new(n.to_vec())));
+                let _ = out.append(Zval::Array(Rc::new(pair)));
+            }
+            next = cls.parent;
+        }
+        Ok(Zval::Array(Rc::new(out)))
+    }
     /// `__reflect_method_names($class)`: every method name visible on `$class`
     /// regardless of visibility — declaration order, child-most override first,
     /// walking the parent chain (a parent's `private` methods excluded, like
@@ -774,45 +855,6 @@ impl<'m> super::Vm<'m> {
                 for n in out {
                     let _ = a.append(Zval::Str(PhpStr::new(n)));
                 }
-    /// `__reflect_prop_list($class)`: `[declaringClass, name]` for every property `ReflectionClass::getProperties`
-    /// lists, in Zend's order: the class's own declarations in source order (static ones where they were written),
-    /// then each ancestor's that the class does not redeclare. An ancestor's private property is not listed.
-    pub(super) fn ho_reflect_prop_list(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
-        let mut out = php_types::PhpArray::new();
-        let Some(first) = args.first() else { return Ok(Zval::Array(Rc::new(out))) };
-        let raw = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
-        let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
-        if php_types::is_opaque_handle_class(&key) {
-            return Ok(Zval::Array(Rc::new(out)));
-        }
-        let Some(&cid) = self.class_index.get(&key) else { return Ok(Zval::Array(Rc::new(out))) };
-        let mut seen: HashSet<Vec<u8>> = HashSet::default();
-        let mut next = Some(cid);
-        while let Some(ci) = next {
-            let cls = &self.classes[ci];
-            let own = &cls.own_prop_vis;
-            let mut listed: Vec<(&[u8], Visibility)> = Vec::with_capacity(own.len() + cls.static_props.len());
-            for i in 0..=own.len() {
-                for sp in cls.static_props.iter().filter(|sp| (sp.before as usize).min(own.len()) == i) {
-                    listed.push((&sp.name, sp.visibility));
-                }
-                if let Some((n, v)) = own.get(i) {
-                    listed.push((n, *v));
-                }
-            }
-            for (n, v) in listed {
-                if (ci != cid && v == Visibility::Private) || !seen.insert(n.to_vec()) {
-                    continue;
-                }
-                let mut pair = php_types::PhpArray::new();
-                let _ = pair.append(Zval::Str(PhpStr::new(cls.name.to_vec())));
-                let _ = pair.append(Zval::Str(PhpStr::new(n.to_vec())));
-                let _ = out.append(Zval::Array(Rc::new(pair)));
-            }
-            next = cls.parent;
-        }
-        Ok(Zval::Array(Rc::new(out)))
-    }
             }
         }
         Ok(Zval::Array(Rc::new(a)))
@@ -927,7 +969,7 @@ impl<'m> super::Vm<'m> {
                 put(&mut a, b"final", Zval::Bool(pi.is_final));
                 put(&mut a, b"static", Zval::Bool(false));
                 put(&mut a, b"declaringClass", Zval::Str(PhpStr::new(decl)));
-                put(&mut a, b"hasDefault", Zval::Bool(!uninit));
+                put(&mut a, b"hasDefault", Zval::Bool(!uninit && pi.hooks.as_ref().is_none_or(|h| h.backed))); // (a virtual property has none)
                 put(&mut a, b"default", default.unwrap_or(Zval::Null));
                 let doc = pi.doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec())));
                 put(&mut a, b"doc", doc);
@@ -958,8 +1000,8 @@ impl<'m> super::Vm<'m> {
                 put(&mut a, b"readonly", Zval::Bool(false));
                 put(&mut a, b"static", Zval::Bool(true));
                 put(&mut a, b"declaringClass", Zval::Str(PhpStr::new(decl)));
-                put(&mut a, b"hasDefault", Zval::Bool(true));
-                put(&mut a, b"default", Zval::Null);
+                put(&mut a, b"hasDefault", Zval::Bool(!sp.uninit));
+                put(&mut a, b"default", match &sp.init { StaticInit::Const(k) => k.to_zval(), StaticInit::Thunk(_) => Zval::Null });
                 return Ok(Zval::Array(Rc::new(a)));
             }
         }

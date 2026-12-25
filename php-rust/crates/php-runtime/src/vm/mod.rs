@@ -8982,9 +8982,13 @@ impl<'m> Vm<'m> {
         let idx = match args.get(2) { Some(Zval::Long(i)) => *i as usize, _ => return None };
         let key = cname.strip_prefix(b"\\").unwrap_or(&cname).to_ascii_lowercase();
         let &cid = self.class_index.get(&key)?;
-        let ci = self.classes[cid].consts.iter().position(|k| k.name.as_ref() == name.as_slice())?;
-        let attr = self.classes[cid].consts[ci].attributes.get(idx)?;
+        let attr = self.classconst_attr_list(cid, &name)?.get(idx)?;
         Some(if get_args { &attr.args_thunk } else { &attr.new_thunk })
+    }
+    /// The attributes of class constant `name` declared on `cid`; an enum case answers as the constant it is.
+    pub(in crate::vm) fn classconst_attr_list(&self, cid: ClassId, name: &[u8]) -> Option<&'m [crate::bytecode::CompiledAttribute]> {
+        let c: &'m crate::bytecode::CompiledClass = self.classes[cid];
+        c.consts.iter().find(|k| k.name.as_ref() == name).map(|k| &k.attributes[..]).or_else(|| c.enum_cases.iter().find(|k| k.name.as_ref() == name).map(|k| &k.attributes[..]))
     }
 
 
@@ -9240,7 +9244,9 @@ impl<'m> Vm<'m> {
             self.validate_attr(&attr_name, &siblings, 2, "function")?;
         }
         let baseline = self.frames.len();
-        self.frames.push(Frame::new(thunk, fmod));
+        let mut frame = Frame::new(thunk, fmod);
+        (frame.class, frame.static_class) = (cl.scope, cl.scope); // the scope the closure is bound to NOW
+        self.frames.push(frame);
         self.drive_to_return(baseline)
     }
 
@@ -14943,13 +14949,13 @@ host_builtins! {
     b"debug_backtrace" => vm.ho_debug_backtrace(args),
     // L-RF2 (S-158) — tranche-2: famiglia __reflect_* (corpi SOLO-LETTURA, un chiamante, arita' <=3).
     b"__reflect_method_names" => vm.ho_reflect_method_names(args),
+    b"__reflect_prop_list" => vm.ho_reflect_prop_list(args),
     b"__reflect_method_info" => vm.ho_reflect_method_info(args),
     b"__reflect_prop_details" => vm.ho_reflect_prop_details(args),
     b"__reflect_prop_attr_new" => vm.ho_reflect_prop_attr_new(args),
     b"__reflect_class_loc" => vm.ho_reflect_class_loc(args),
     b"__reflect_class_real_name" => vm.ho_reflect_class_real_name(args),
     vec:
-    b"__reflect_prop_list" => vm.ho_reflect_prop_list(args),
     b"gc_collect_cycles" => vm.ho_gc_collect_cycles(args),
     b"gc_enable" => vm.ho_gc_enable(true),
     b"gc_disable" => vm.ho_gc_enable(false),

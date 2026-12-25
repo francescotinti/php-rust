@@ -52,6 +52,11 @@ class ReflectionAttribute {
         if ($flags !== 0 && $flags !== self::IS_INSTANCEOF) {
             throw new Error($label . '::getAttributes(): Argument #2 ($flags) must be a valid attribute filter flag');
         }
+        // isRepeated(): the same attribute class written more than once on the target (a list the host
+        // filtered by exact name holds every repetition of that name).
+        $seen = [];
+        foreach ($all as $a) { $k = strtolower($a->name); $seen[$k] = ($seen[$k] ?? 0) + 1; }
+        foreach ($all as $a) { $a->__repeated = $seen[strtolower($a->name)] > 1; }
         if (($flags & self::IS_INSTANCEOF) === 0 || $name === null) { return $all; }
         if (!class_exists($name) && !interface_exists($name)) {
             throw new Error('Class "' . $name . '" not found');
@@ -89,7 +94,19 @@ class ReflectionAttribute {
     public $__paramclass;
     public $__parampos;
     public $__closure_val;
+    public $__repeated = false;
     public function getName() { return $this->name; }
+    public function isRepeated() { return $this->__repeated; }
+    // Attribute::TARGET_* of what the attribute decorates, from the handle the host filled.
+    public function getTarget() {
+        if (isset($this->__paramfunc)) { return 32; }
+        if (isset($this->__classconst)) { return 16; }
+        if (isset($this->__prop)) { return 8; }
+        if (isset($this->__method)) { return 4; }
+        if (isset($this->__func) || $this->__closure_val !== null) { return 2; }
+        if (isset($this->__const)) { return 64; }
+        return 1;
+    }
     public function getArguments() {
         if (isset($this->__paramfunc)) {
             return __reflect_param_attr_args($this->__paramclass, $this->__paramfunc, $this->__parampos, $this->__index);
@@ -350,8 +367,8 @@ class ReflectionClass implements Reflector {
             throw new ReflectionException(sprintf('Class %s does not have a property named %s', $this->name, $name));
         }
     }
-    public function hasMethod($name) { return method_exists($this->name, $name); }
     public function hasProperty($name) {
+        if (ReflectionProperty::__enumInfo($this->name, $name) !== false) { return true; }
         if (!property_exists($this->name, $name)) { return false; }
         // An ancestor's PRIVATE property is invisible to a subclass' reflection
         // surface: hasProperty() must agree with getProperty()/new
@@ -376,6 +393,12 @@ class ReflectionClass implements Reflector {
             $rp = new ReflectionProperty($pair[0], $pair[1]);
             if ($filter !== null && ($rp->getModifiers() & $filter) === 0) { continue; }
             $out[] = $rp;
+        }
+        if (enum_exists($this->name, false)) {
+            foreach (is_subclass_of($this->name, 'BackedEnum') ? ['name', 'value'] : ['name'] as $n) {
+                $rp = new ReflectionProperty($this->name, $n);
+                if ($filter === null || ($rp->getModifiers() & $filter) !== 0) { $out[] = $rp; }
+            }
         }
         return $out;
     }
@@ -442,9 +465,15 @@ class ReflectionClass implements Reflector {
             if ($filter !== null && ($rm->getModifiers() & $filter) === 0) { continue; }
             $out[] = $rm;
         }
+        // The engine's own methods of an enum come after the declared ones.
+        foreach (['cases', 'from', 'tryFrom'] as $m) {
+            if (ReflectionMethod::__engineInfo(null, $this->name, $m) === false || method_exists($this->name, $m) && __reflect_method_info($this->name, $m) !== false) { continue; }
+            $rm = new ReflectionMethod($this->name, $m);
+            if ($filter === null || ($rm->getModifiers() & $filter) !== 0) { $out[] = $rm; }
+        }
         return $out;
     }
-    public function hasMethod($name) { return method_exists($this->name, $name); }
+    public function hasMethod($name) { return method_exists($this->name, $name) || ReflectionMethod::__engineInfo(null, $this->name, $name) !== false || (strcasecmp($this->name, 'Closure') === 0 && strcasecmp($name, '__invoke') === 0); }
 }
 abstract class ReflectionType {
     abstract public function allowsNull(): bool;
@@ -664,6 +693,10 @@ class ReflectionObject extends ReflectionClass {
     public function hasProperty($name) {
         return parent::hasProperty($name)
             || in_array($name, __reflect_object_dynprops($this), true);
+    }
+    public function getMethod($name) {
+        $o = __reflect_object_instance($this);
+        return new ReflectionMethod($o instanceof Closure ? $o : $this->name, $name);
     }
     public function getProperty($name) {
         if (!parent::hasProperty($name)
@@ -889,7 +922,12 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public function getName() { return $this->name; }
     public function getParameters() {
         $out = [];
-        foreach ($this->__info['params'] as $p) { $out[] = ReflectionParameter::__fromInfo($p); }
+        foreach ($this->__info['params'] as $p) {
+            $rp = ReflectionParameter::__fromInfo($p);
+            // A closure has no name to find its parameters' attributes by: the host takes the value.
+            if ($this->__closure !== null) { $rp->__declFunc = $this->__closure; }
+            $out[] = $rp;
+        }
         return $out;
     }
     public function getNumberOfParameters() { return count($this->__info['params']); }
@@ -1115,8 +1153,43 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $this->name = $method;
         $this->__info = __reflect_method_info($this->class, $method);
         if ($this->__info === false) {
-            throw new ReflectionException(sprintf('Method %s::%s() does not exist', $this->class, $method));
+            $this->__info = self::__engineInfo($objectOrClass, $this->class, $method);
+            if ($this->__info === false) {
+                throw new ReflectionException(sprintf('Method %s::%s() does not exist', $this->class, $method));
+            }
+            $this->name = $this->__info['name'];
+            $this->class = $this->__info['declaringClass'];
         }
+    }
+    // Methods the engine supplies and no class body declares: `cases`/`from`/`tryFrom` of an enum, and
+    // the `__invoke` of a closure OBJECT (the class name alone has none). A descriptor shaped like the
+    // host's, or false.
+    public static function __engineInfo($target, $class, $method) {
+        if (!is_string($method) || !is_string($class)) { return false; }
+        $lc = strtolower($method);
+        if ($lc === '__invoke' && $target instanceof Closure) {
+            $i = __reflect_closure_info($target);
+            if ($i === false) { return false; }
+            return ['name' => '__invoke', 'static' => false, 'final' => false, 'visibility' => 'public', 'abstract' => false, 'declaringClass' => 'Closure'] + $i;
+        }
+        if (!enum_exists($class, false)) { return false; }
+        $names = ['cases' => 'cases', 'from' => 'from', 'tryfrom' => 'tryFrom'];
+        if (!isset($names[$lc]) || ($lc !== 'cases' && !is_subclass_of($class, 'BackedEnum'))) { return false; }
+        $real = __reflect_class_real_name($class);
+        $params = [];
+        if ($lc !== 'cases') {
+            $params[] = ['name' => 'value', 'position' => 0, 'optional' => false, 'variadic' => false, 'byref' => false,
+                'type' => ['kind' => 'union', 'nullable' => false, 'types' => [
+                    ['name' => 'string', 'builtin' => true, 'nullable' => false], ['name' => 'int', 'builtin' => true, 'nullable' => false]]],
+                'hasDefault' => false, 'default' => null, 'defaultError' => false, 'defaultConstant' => false, 'promoted' => false,
+                'declClass' => $real, 'declFunc' => $names[$lc]];
+        }
+        $ret = $lc === 'cases'
+            ? ['name' => 'array', 'builtin' => true, 'nullable' => false]
+            : ['name' => 'static', 'builtin' => false, 'nullable' => $lc === 'tryfrom'];
+        return ['name' => $names[$lc], 'returnType' => $ret, 'params' => $params, 'doc' => false, 'isGenerator' => false,
+            'byRef' => false, 'file' => false, 'startLine' => false, 'endLine' => false, 'static' => true, 'final' => false,
+            'visibility' => 'public', 'abstract' => false, 'declaringClass' => $real];
     }
     public function isConstructor() { return strcasecmp($this->name, '__construct') === 0; }
     // Named constructor (8.3): build from a "Class::method" string.
@@ -1230,8 +1303,23 @@ class ReflectionProperty implements Reflector {
     public $name;
     public $class;
     public $__info;
+    // The `name` of every enum case and the `value` of a backed one: readonly properties the engine
+    // declares on the enum itself. A descriptor shaped like the host's, or false.
+    public static function __enumInfo($cls, $property) {
+        if (!is_string($cls) || !is_string($property) || !enum_exists($cls, false)) { return false; }
+        if ($property !== 'name' && !($property === 'value' && is_subclass_of($cls, 'BackedEnum'))) { return false; }
+        $t = $property === 'name' ? 'string' : __reflect_enum_backing($cls)['name'];
+        return ['visibility' => 'public', 'static' => false, 'readonly' => true, 'final' => false, 'hasDefault' => false,
+            'default' => null, 'declaringClass' => __reflect_class_real_name($cls), 'setVis' => 'protected',
+            'enumType' => ['name' => $t, 'builtin' => true, 'nullable' => false]];
+    }
     public function __construct($class, $property) {
         $cls = is_object($class) ? get_class($class) : $class;
+        $enum = self::__enumInfo($cls, $property);
+        if ($enum !== false) {
+            $this->name = $property; $this->class = $enum['declaringClass']; $this->__info = $enum;
+            return;
+        }
         // A dynamic property is reflectable when the INSTANCE is given.
         if (!property_exists($cls, $property)
             && !(is_object($class) && property_exists($class, $property))) {
@@ -1261,6 +1349,7 @@ class ReflectionProperty implements Reflector {
     }
     public function getName() { return $this->name; }
     public function getValue($object = null) {
+        if (isset($this->__info['enumType'])) { return $object->{$this->name}; }
         if (__reflect_prop_is_static($this->class, $this->name)) {
             return __reflect_static_prop_get($this->class, $this->name);
         }
@@ -1270,9 +1359,15 @@ class ReflectionProperty implements Reflector {
         if (__reflect_prop_is_static($this->class, $this->name)) {
             // Static form: setValue($value) and setValue(null, $value) both write
             // the class-level slot (Composer pokes InstalledVersions::$selfDir).
-            if (func_num_args() === 1) { $value = $object; }
+            if (func_num_args() === 1) {
+                __deprecated_from_caller('Calling ReflectionProperty::setValue() with a single argument is deprecated');
+                $value = $object;
+            }
             __reflect_static_prop_set($this->class, $this->name, $value);
             return;
+        }
+        if (func_num_args() < 2) {
+            throw new ArgumentCountError('ReflectionProperty::setValue() expects exactly 2 arguments, 1 given');
         }
         __reflect_prop_set($this->class, $this->name, $object, $value);
     }
@@ -1285,8 +1380,8 @@ class ReflectionProperty implements Reflector {
         return ReflectionAttribute::__filter(__reflect_prop_attributes($this->class, $this->name, $hostName), $name, $flags, 'ReflectionProperty');
     }
     public function isStatic() { return __reflect_prop_is_static($this->class, $this->name); }
-    public function hasType() { return __reflect_prop_type($this->class, $this->name) !== false; }
-    public function getType() { return ReflectionNamedType::__fromInfo(__reflect_prop_type($this->class, $this->name)); }
+    public function hasType() { return isset($this->__info['enumType']) || __reflect_prop_type($this->class, $this->name) !== false; }
+    public function getType() { return ReflectionNamedType::__fromInfo($this->__info['enumType'] ?? __reflect_prop_type($this->class, $this->name)); }
     public function isPublic() { return $this->__info['visibility'] === 'public'; }
     public function isProtected() { return $this->__info['visibility'] === 'protected'; }
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
@@ -1303,11 +1398,18 @@ class ReflectionProperty implements Reflector {
         if ($sv === 'protected') { $m |= self::IS_PROTECTED_SET; } elseif ($sv === 'private') { $m |= self::IS_PRIVATE_SET; }
         if ($this->__info['virtual'] ?? false) { $m |= 512; }
         if ($this->isFinal()) { $m |= 32; }
+        if ($this->__info['abstract'] ?? false) { $m |= 64; }
         return $m;
     }
     public function getDeclaringClass() { return new ReflectionClass($this->__info['declaringClass']); }
     public function hasDefaultValue() { return $this->__info['hasDefault']; }
-    public function getDefaultValue() { return $this->__info['default']; }
+    public function getDefaultValue() {
+        if (!$this->__info['hasDefault'] && !($this->__info['dynamic'] ?? false)) {
+            __deprecated_from_caller('ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists');
+            return null;
+        }
+        return $this->__info['default'];
+    }
     // `Property [ VIS [static ][readonly ]TYPE $name[ = DEFAULT] ]` (export format).
     // Asymmetric set-visibility (`protected(set)`) is not modelled, so a readonly
     // property renders without it.
@@ -1398,7 +1500,6 @@ class ReflectionExtension implements Reflector {
                 'PCNTL_EIO' => 5, 'PCNTL_EISDIR' => 21, 'PCNTL_ELOOP' => 62,
                 'PCNTL_EMFILE' => 24, 'PCNTL_ENAMETOOLONG' => 63, 'PCNTL_ENFILE' => 23,
                 'PCNTL_ENOENT' => 2, 'PCNTL_ENOEXEC' => 8, 'PCNTL_ENOTDIR' => 20,
-        if ($this->__info['abstract'] ?? false) { $m |= 64; }
                 'PCNTL_ETXTBSY' => 26, 'PCNTL_ENOSPC' => 28, 'PCNTL_EUSERS' => 68,
             ];
         }
