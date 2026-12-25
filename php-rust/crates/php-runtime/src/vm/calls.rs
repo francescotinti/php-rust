@@ -713,7 +713,7 @@ impl<'m> Vm<'m> {
                     self.settle_instance_places(top, &callee, b"__invoke", &mut args)?; // S-194 C4
                     // `deref: false` preserves the pre-WP-53 behaviour: no
                     // `DerefTop` ever followed the CallValue family.
-                    self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false)
+                    if resolve_method_runtime(&self.classes, cid, b"__invoke").is_some_and(|(d, i)| self.classes[d].methods[i].visibility != Visibility::Public) { return self.enter_authorized_method(cid, Some(callee.clone()), b"__invoke", args); } self.dispatch_instance_call(top, cid, callee.clone(), b"__invoke", args, None, false)
                 } else {
                     Err(PhpError::Error(format!(
                         "Object of type {} is not callable",
@@ -845,14 +845,14 @@ impl<'m> Vm<'m> {
     }
     /// [`Self::call_callable`] for `call_user_func[_array]`: Zend compiles those into a direct call, so the calling unit's `strict_types` applies.
     pub(super) fn call_callable_site(&mut self, callee: Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let baseline = self.frames.len();
+        let baseline = self.frames.len(); let names = Self::cb_names_class(&callee);
         // S-195 cure 74: `self::m`, `[parent, m]`… given as a callable are a forwarding call (a direct `$f()` is not).
         let entered = match self.scope_word_callee(&callee).or_else(|| self.forwarded_callee(&callee)) {
             Some((cid, m)) => self.dispatch_static_call(baseline - 1, cid, &m, true, args, Vec::new(), None),
             None => match self.rel_callee(&callee) { Some((first, t, m)) => self.rel_call(&first, t, &m, args), None => self.invoke_value(callee, args) }, // S-195 lot 32
         };
         self.host_weak = false; self.cb_refs = false;
-        entered?;
+        entered?; if names && self.frames.len() == baseline + 1 { self.cb_called_class(baseline); }
         if self.frames.len() == baseline {
             // No frame pushed: a value builtin (or a generator-function callable,
             // whose `Generator` handle is the call's value) left its result on the
@@ -1341,7 +1341,7 @@ impl<'m> Vm<'m> {
                 // (ControllerEvent's `$controller(...)` on an invokable
                 // controller lowers to `fromCallable($controller)`).
                 Some(v @ Zval::Object(_)) => {
-                    self.make_method_closure(&v, b"__invoke", caller_class, (explicit, 0, None)).map_err(|e| e.unwrap_or_else(nc))
+                    self.make_method_closure(&v, b"__invoke", object_class_id(&v).and_then(|c| resolve_method_runtime(&self.classes, c, b"__invoke")).map(|(d, _)| d).or(caller_class), (explicit, 0, None)).map_err(|e| e.unwrap_or_else(nc))
                 }
                 // `[$object, 'method']` (instance) or `['Class', 'method']` (static).
                 Some(Zval::Array(a)) => {

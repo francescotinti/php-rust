@@ -1,0 +1,2 @@
+<?php
+class P { private function __invoke($x = 1) { echo "inv $x\n"; } } class Q { protected function __invoke() { echo "prot\n"; } } class R extends P {} $p = @new P; $p(5); $q = new Q; $q(); var_dump(is_callable($p)); call_user_func($p, 7); array_map($p, [1]); $f = $p(...); $f(9); $g = Closure::fromCallable($p); $g(3); $r = new R; $r(4); try { $p->__invoke(2); } catch (Error $e) { echo $e->getMessage(), "\n"; }

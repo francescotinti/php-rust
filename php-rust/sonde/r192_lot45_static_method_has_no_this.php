@@ -1,0 +1,2 @@
+<?php
+class A { public $v = 1; static function s() { var_dump(isset($this), static::class, get_called_class()); } static function u() { try { return $this->v; } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } } function i() { self::s(); static::s(); $this->s(); $this::s(); self::u(); } } class B extends A { function j() { parent::s(); parent::i(); } } $a = new A; $a->s(); $a->u(); $a->i(); (new B)->j(); $m = 's'; $a->$m(); call_user_func([new B, 's']); $c = (new B)->s(...); $c();

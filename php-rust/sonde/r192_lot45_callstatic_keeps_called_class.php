@@ -1,0 +1,2 @@
+<?php
+class P { static function __callStatic($n, $a) { return "cs:$n:" . static::class; } static function s5() { return (fn() => self::zz())(); } static function s6() { return (function() { return static::zz(); })(); } static function s7() { return self::zz() . '|' . static::zz() . '|' . P::zz(); } function v() { return self::s5() . '|' . static::s6() . '|' . $this->s7(); } } class K extends P {} echo K::s5(), "\n", K::s6(), "\n", K::s7(), "\n", (new K)->v(), "\n", P::s5(), "\n";

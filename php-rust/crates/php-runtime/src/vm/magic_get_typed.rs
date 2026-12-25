@@ -44,6 +44,28 @@ impl<'m> Vm<'m> {
         Ok(convert::is_true_silent(&v))
     }
 
+
+    /// Whether a callable value names its class (`'C::m'`, `['C', 'm']`) instead of carrying an object.
+    pub(in crate::vm) fn cb_names_class(callee: &Zval) -> bool {
+        match callee {
+            Zval::Str(s) => s.as_bytes().windows(2).any(|w| w == b"::"),
+            Zval::Array(a) => matches!(a.iter().next(), Some((_, Zval::Str(_)))),
+            Zval::Ref(r) => Self::cb_names_class(&r.borrow()),
+            _ => false,
+        }
+    }
+
+    /// (S-195 lot 45) A callable naming a class, given to a builtin from a method of an object of that class or of
+    /// a child: the called class is the object's (zend_is_callable adopts `$this`), unlike a direct `C::m()`.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn cb_called_class(&mut self, baseline: usize) {
+        let Some(oc) = self.frames[baseline - 1].this.as_ref().and_then(object_class_id) else { return };
+        if let Some(sc) = self.frames[baseline].static_class {
+            if sc != oc && super::oop::class_is_a(&self.classes, oc, sc) { self.frames[baseline].static_class = Some(oc); }
+        }
+    }
+
     /// S-195 lot 42: a callback entered by a builtin (`array_map`, `usort`…) receives values — each by-reference
     /// parameter that got one warns, as zend_call_function does, and the call goes on over the copy.
     #[cold]
