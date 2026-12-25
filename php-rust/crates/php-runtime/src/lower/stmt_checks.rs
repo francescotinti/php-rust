@@ -135,6 +135,28 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
         let off = d.declare.span.start.offset;
         for item in d.items.iter() {
             let name = item.name.value;
+            // (S-195 lot 47) zend_handle_encoding_declaration judges the value while parsing, zend_compile_declare the place.
+            if name.eq_ignore_ascii_case(b"encoding") {
+                let line = 1 + self.src[..(off as usize).min(self.src.len())].iter().filter(|b| **b == b'\n').count() as u32;
+                let number = match item.value {
+                    Expression::Literal(Literal::Integer(i)) => Some(match i.value.and_then(|v| i64::try_from(v).ok()) { Some(v) => php_types::Zval::Long(v), None => self.src.get(i.span.start.offset as usize..i.span.end.offset as usize).and_then(|t| std::str::from_utf8(t).ok()).and_then(|t| t.parse::<f64>().ok()).map_or(php_types::Zval::Null, php_types::Zval::Double) }),
+                    Expression::Literal(Literal::Float(f)) => Some(php_types::Zval::Double(f.value.0)),
+                    Expression::Literal(Literal::String(_)) => None,
+                    // (What the parser folds — a concatenation of literals — is a literal too: nothing is said of it.)
+                    Expression::Binary(_) | Expression::Parenthesized(_) => continue,
+                    _ => return self.fail_parse("Encoding must be a literal".into(), off),
+                };
+                if !crate::ZEND_MULTIBYTE.load(std::sync::atomic::Ordering::Relaxed) {
+                    crate::lower::dollar_brace::note_compile(0, line, true, "declare(encoding=...) ignored because Zend multibyte feature is turned off by settings".into());
+                } else if let Some(n) = number.filter(|n| !matches!(n, php_types::Zval::Null)) {
+                    // (A name is judged by the encodings of the build: left unsaid here.)
+                    crate::lower::dollar_brace::note_compile(0, line, true, format!("Unsupported encoding [{}]", lossy(php_types::convert::to_zstr(&n, &mut Default::default()).as_bytes())));
+                }
+                if !self.lead.contains(&off) {
+                    return self.fail("Encoding declaration pragma must be the very first statement in the script".into(), off);
+                }
+                continue;
+            }
             if matches!(item.value, Expression::ConstantAccess(_) | Expression::Identifier(_)) {
                 return self.fail(format!("declare({}) value must be a literal", lossy(name)), off);
             }

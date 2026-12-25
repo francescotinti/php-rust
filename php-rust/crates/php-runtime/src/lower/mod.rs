@@ -338,7 +338,8 @@ fn lower_source_impl(
             // each unit renumbers globals from 0 and cross-unit access aliases the
             // wrong cell or overflows `main`'s frame.
             for g in sglobals {
-                low.globals.slot_for(g);
+                // (S-195 lot 47) The positions reserved for main's temporaries share one empty name: each keeps its slot.
+                if g.is_empty() { low.globals.slots.push(Box::default()); } else { low.globals.slot_for(g); }
             }
             low.classes = sclasses.to_vec();
             low.seed_class_len = sclasses.len();

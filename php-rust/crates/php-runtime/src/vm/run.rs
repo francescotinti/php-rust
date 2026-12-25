@@ -116,7 +116,7 @@ pub(super) fn user_wrapper_url(
         Zval::Str(s) => s.as_bytes().to_vec(),
         _ => return None,
     };
-    let pos = s.windows(3).position(|w| w == b"://")?;
+    let pos = s.windows(3).position(|w| w == b"://").filter(|n| *n > 1)?; // (a one-letter scheme is a drive letter for PHP)
     if wrappers.contains_key(&s[..pos].to_ascii_lowercase()) {
         Some(s)
     } else {

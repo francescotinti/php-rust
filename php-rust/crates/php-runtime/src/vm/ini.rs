@@ -116,6 +116,8 @@ impl IniTable {
         add("allow_url_fopen", "1", INI_SYSTEM, false, false);
         add("allow_url_include", "", INI_SYSTEM, false, false);
         add("disable_functions", "", INI_SYSTEM, false, false);
+        add("auto_prepend_file", "", INI_SYSTEM | INI_PERDIR, false, false);
+        add("zend.multibyte", "0", INI_PERDIR, false, false);
         add("enable_dl", "", INI_SYSTEM, false, false);
         // The brew oracle's php.ini pins memory_limit=128M under every SAPI;
         // WP site-health's debug tab reports it verbatim (WP-11). Settable:
@@ -740,6 +742,21 @@ impl<'m> Vm<'m> {
         let block = format!("\n{severity}: {msg} in Unknown on line 0\n");
         self.rendered.extend_from_slice(block.as_bytes());
         self.stdout.extend_from_slice(block.as_bytes());
+    }
+
+    /// `auto_prepend_file`: required before the main script, as `php_execute_script` does (S-195 lot 47).
+    pub(super) fn auto_prepend(&mut self) -> Result<(), PhpError> {
+        let Some(p) = self.ini.get(b"auto_prepend_file").filter(|p| !p.is_empty()).map(<[u8]>::to_vec) else { return Ok(()) };
+        // (`php -r` runs no script: nothing is prepended to its code.)
+        if self.frames[0].module.file.as_ref() == b"Command line code" {
+            return Ok(());
+        }
+        if self.resolve_include_path(&p).is_none() {
+            self.render_startup_diag("Warning", "Unknown: Failed to open stream: No such file or directory");
+            let ipath = String::from_utf8_lossy(self.ini.get(b"include_path").unwrap_or(b".:")).into_owned();
+            return Err(PhpError::FatalAt { msg: format!("Failed opening required '{}' (include_path='{ipath}')", String::from_utf8_lossy(&p)), file: Box::from(&b"Unknown"[..]), line: 0, trace: "#0 {main}".into() });
+        }
+        self.run_include(Zval::Str(PhpStr::new(p)), crate::hir::IncludeMode::Require).map(|_| ())
     }
 
     /// Apply `php -d`-style startup overrides (phpt `--INI--`): validated

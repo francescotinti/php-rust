@@ -329,6 +329,7 @@ pub fn run_source_probed(
              the cached-main key does not carry ini state; refuse loudly"
         );
     }
+    crate::ZEND_MULTIBYTE.store(ini_overrides.iter().any(|(k, v)| k == b"zend.multibyte" && !matches!(v.to_ascii_lowercase().as_slice(), b"" | b"0" | b"off" | b"false" | b"no")), std::sync::atomic::Ordering::Relaxed);
     let mut unit = match main_unit_acquire(name, source, registry, probe) {
         Ok(u) => u,
         Err(MainAcquireError::Lower(crate::LowerError::Fatal { message, line })) => {
@@ -1045,7 +1046,7 @@ pub fn run_module_with_hir<'m>(
     let is_link_fatal = link_fatal.is_some();
     let run_result = match link_fatal {
         Some(e) => Err(e),
-        None => vm.run(),
+        None => vm.auto_prepend().and_then(|()| vm.run()),
     };
     vm.final_flush = true;
     let (fatal, return_value) = match run_result {
@@ -7191,7 +7192,9 @@ impl<'m> Vm<'m> {
         use std::os::unix::ffi::OsStrExt;
         let pstr = match path_val.deref_clone() { o @ Zval::Object(_) => self.vm_stringify(&o)?, _ => convert::to_zstr(&path_val, &mut self.diags) };
         let path = pstr.as_bytes().to_vec();
-        let Some(real) = self.resolve_include_path(&path) else {
+        // (S-195 lot 47) A registered userland wrapper serves the unit: its bytes come through `stream_open`/`stream_read`.
+        let mut served = match run::user_wrapper_url(&Zval::Str(pstr.clone()), &self.stream_wrappers) { Some(url) => match self.user_wrapper_get_contents(&url)? { Zval::Str(s) => Some(s.as_bytes().to_vec()), _ => { let kw = mode.keyword(); let said = match self.diags.last_mut() { Some(Diag::Warning(m)) if m.starts_with("fopen(") => { *m = format!("{kw}({}", &m[6..]); true } _ => false }; return self.include_open_failed_said(&path, mode, said) } }, None => None };
+        let Some(real) = (if served.is_some() { Some(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(&path))) } else { self.resolve_include_path(&path) }) else {
             return self.include_open_failed(&path, mode);
         };
         let key = real.as_os_str().as_bytes().to_vec();
@@ -7350,7 +7353,7 @@ impl<'m> Vm<'m> {
         let a3w = crate::alloc_census::A3Window::open();
         #[cfg(feature = "mem-census")]
         let lower_t0 = std::time::Instant::now();
-        let mut content = match std::fs::read(&real) {
+        let mut content = match served.take().map_or_else(|| std::fs::read(&real), Ok) {
             Ok(c) => c,
             Err(_) => return self.include_open_failed(&path, mode),
         };
@@ -7551,6 +7554,11 @@ impl<'m> Vm<'m> {
     /// (step 57, Phase 2), mirroring PHP's diagnostics. Warnings go through the
     /// deferred `diags` buffer so `@` suppression (and the stamped line) apply.
     fn include_open_failed(&mut self, path: &[u8], mode: IncludeMode) -> Result<Zval, PhpError> {
+        self.include_open_failed_said(path, mode, false)
+    }
+
+    /// `said`: the stream itself already told why it did not open (a userland wrapper).
+    fn include_open_failed_said(&mut self, path: &[u8], mode: IncludeMode, said: bool) -> Result<Zval, PhpError> {
         // B-65.2: the include aborted — flush its buffered probe events.
         uc_log_flush();
         let line = self.cur_line(self.frames.len() - 1);
@@ -7561,9 +7569,9 @@ impl<'m> Vm<'m> {
         // cwd-based — see the ini table note).
         let ipath = String::from_utf8_lossy(self.ini.get(b"include_path").unwrap_or(b".:"))
             .into_owned();
-        self.diags.push(Diag::Warning(format!(
+        if !said { self.diags.push(Diag::Warning(format!(
             "{kw}({pstr}): Failed to open stream: No such file or directory"
-        )));
+        ))); }
         if !mode.is_require() {
             self.diags.push(Diag::Warning(format!(
                 "{kw}(): Failed opening '{pstr}' for inclusion (include_path='{ipath}')"
