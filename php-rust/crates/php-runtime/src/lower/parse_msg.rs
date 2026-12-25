@@ -192,12 +192,148 @@ fn scanner(file: &File, src: &[u8], limit: u32) -> Option<(String, u32)> {
     }
 }
 
+/// S-195 lot 47 — `(...)` where Zend's grammar reads an argument list and its compiler refuses the closure: after
+/// `new`, as the arguments of an attribute, on a method call of a nullsafe chain. The parser here stops at the `)`.
+/// Gives the message and the offset whose line Zend reports (the declaration under the attribute, else what is called).
+fn closure_refusal(file: &File, off: u32) -> Option<(&'static str, u32)> {
+    use TokenKind as K;
+    let mut lexer = Lexer::new(Input::from_file(file), LexerSettings::default());
+    let mut toks: Vec<(K, u32)> = Vec::new();
+    while let Some(Ok(t)) = lexer.advance() {
+        if !t.kind.is_trivia() {
+            toks.push((t.kind, t.start.offset));
+        }
+    }
+    let at = toks.iter().position(|t| t.1 == off)?;
+    if at < 3 || [toks[at].0, toks[at - 1].0, toks[at - 2].0] != [K::RightParenthesis, K::DotDotDot, K::LeftParenthesis] {
+        return None;
+    }
+    let open = at - 2;
+    let opens = |k: K| matches!(k, K::LeftParenthesis | K::LeftBracket | K::LeftBrace | K::HashLeftBracket);
+    let closes = |k: K| matches!(k, K::RightParenthesis | K::RightBracket | K::RightBrace);
+    // The bracket the closer at `i` answers.
+    let opener = |mut i: usize| -> Option<usize> {
+        let mut depth = 0usize;
+        loop {
+            if closes(toks[i].0) {
+                depth += 1;
+            } else if opens(toks[i].0) {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            i = i.checked_sub(1)?;
+        }
+    };
+    // What is called, read backwards: names, arrows, and the bracketed groups between them.
+    let (mut i, mut nullsafe) = (open, false);
+    while let Some(p) = i.checked_sub(1) {
+        match toks[p].0 {
+            K::RightParenthesis | K::RightBracket => i = opener(p)?,
+            K::QuestionMinusGreaterThan => (i, nullsafe) = (p, true),
+            K::MinusGreaterThan | K::Identifier | K::QualifiedIdentifier | K::FullyQualifiedIdentifier | K::Variable | K::Static | K::Self_ | K::Parent | K::Class => i = p,
+            _ => break,
+        }
+    }
+    let method = matches!(toks[open - 1].0, K::Identifier | K::Variable) && matches!(toks[open - 2].0, K::MinusGreaterThan | K::QuestionMinusGreaterThan);
+    // The brackets open around the argument list: an attribute group among them, and whether it is the nearest.
+    let mut stack: Vec<usize> = Vec::new();
+    for (j, (k, _)) in toks[..open].iter().enumerate() {
+        if opens(*k) {
+            stack.push(j);
+        } else if closes(*k) {
+            stack.pop();
+        }
+    }
+    let attr = stack.iter().rposition(|&j| toks[j].0 == K::HashLeftBracket);
+    let message = if i > 0 && toks[i - 1].0 == K::New {
+        "Cannot create Closure for new expression"
+    } else if attr.is_some_and(|a| a + 1 == stack.len()) {
+        "Cannot create Closure as attribute argument"
+    } else if method && nullsafe {
+        "Cannot combine nullsafe operator with Closure creation"
+    } else {
+        return None;
+    };
+    let Some(a) = attr else { return Some((message, toks[open - 1].1)) };
+    // Under an attribute the line is the one of what the attribute decorates: past the group, the groups after it
+    // and the modifiers.
+    let (mut depth, mut j) = (stack.len() - a, open);
+    while depth > 0 && j < toks.len() {
+        depth = if opens(toks[j].0) { depth + 1 } else if closes(toks[j].0) { depth - 1 } else { depth };
+        j += 1;
+    }
+    while let Some(&(k, _)) = toks.get(j) {
+        if k == K::HashLeftBracket {
+            depth = 1;
+            j += 1;
+            while depth > 0 && j < toks.len() {
+                depth = if opens(toks[j].0) { depth + 1 } else if closes(toks[j].0) { depth - 1 } else { depth };
+                j += 1;
+            }
+        } else if matches!(k, K::Final | K::Abstract | K::Readonly | K::Public | K::Protected | K::Private | K::Static | K::Var | K::Const | K::Case) {
+            j += 1;
+        } else {
+            break;
+        }
+    }
+    Some((message, toks.get(j).map_or(off, |t| t.1)))
+}
+
+/// S-195 lot 47 — two statements Zend's grammar reads and its compiler refuses, where the parser here gives up:
+/// `__halt_compiler();` inside a block, and `namespace name;` inside the braces of a bracketed namespace. Only when
+/// nothing went wrong before them. Gives the message and the offset of the statement.
+fn scope_refusal(file: &File, src: &[u8], first: u32) -> Option<(String, u32)> {
+    use TokenKind as K;
+    let mut lexer = Lexer::new(Input::from_file(file), LexerSettings::default());
+    let mut toks: Vec<(K, u32, u32)> = Vec::new();
+    while let Some(Ok(t)) = lexer.advance() {
+        if !t.kind.is_trivia() {
+            toks.push((t.kind, t.start.offset, t.start.offset + t.value.len() as u32));
+        }
+    }
+    let name = |k: K| matches!(k, K::Identifier | K::QualifiedIdentifier);
+    // The braces open so far; true for the one of a bracketed namespace.
+    let mut open: Vec<bool> = Vec::new();
+    for (j, &(k, at, end)) in toks.iter().enumerate() {
+        if at > first {
+            return None;
+        }
+        match k {
+            K::LeftBrace => open.push(j >= 1 && (toks[j - 1].0 == K::Namespace || (j >= 2 && name(toks[j - 1].0) && toks[j - 2].0 == K::Namespace))),
+            K::DollarLeftBrace => open.push(false),
+            K::RightBrace => {
+                open.pop();
+            }
+            K::HaltCompiler if !open.is_empty() && open != [true] => {
+                let mut rest = src.get(end as usize..).unwrap_or(&[]).iter().filter(|b| !b.is_ascii_whitespace());
+                if [rest.next(), rest.next(), rest.next()] == [Some(&b'('), Some(&b')'), Some(&b';')] {
+                    return Some(("\u{1}__HALT_COMPILER() can only be used from the outermost scope".to_string(), at));
+                }
+                return None;
+            }
+            K::Namespace if open == [true] && toks.get(j + 1).is_some_and(|t| name(t.0)) && toks.get(j + 2).is_some_and(|t| t.0 == K::Semicolon) => {
+                return Some(("Cannot mix bracketed namespace declarations with unbracketed namespace declarations".to_string(), at));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The first error of the parser as the Fatal the unit ends with.
 pub(in crate::lower) fn zend<'e>(errors: impl Iterator<Item = &'e ParseError>, file: &File, src: &[u8]) -> LowerError {
     let Some(first) = errors.min_by_key(|e| e.span().start.offset) else {
         return LowerError::Parse("parser failed".to_string());
     };
     let eof = src.len() as u32;
+    if let Some((message, at)) = closure_refusal(file, first.span().start.offset) {
+        return LowerError::Fatal { message: message.to_string(), line: line_at(src, at) };
+    }
+    if let Some((message, at)) = scope_refusal(file, src, first.span().start.offset) {
+        return LowerError::Fatal { message, line: line_at(src, at) };
+    }
     let (message, off) = match first {
         ParseError::UnexpectedToken(exp, kind, span) => {
             let text = src.get(span.start.offset as usize..span.end.offset as usize).unwrap_or(&[]);

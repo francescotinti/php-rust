@@ -873,6 +873,8 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Node::Expression(Expression::Self_(_)) | Node::Hint(Hint::Self_(_)) if !self.s.constexpr => self.class_ref("self", off),
             Node::Expression(Expression::Static(_)) | Node::Hint(Hint::Static(_)) if !self.s.constexpr => self.class_ref("static", off),
             Node::Expression(Expression::Parent(_)) | Node::Hint(Hint::Parent(_)) if !self.s.constexpr && !self.lists.contains(&off) => self.class_ref("parent", off),
+            // (S-195 lot 47) The closure of a method reached through a nullsafe step.
+            Node::Expression(Expression::PartialApplication(PartialApplication::Method(m))) if nullsafe_chain(m.object) => self.fail("Cannot combine nullsafe operator with Closure creation".into(), m.method.span().start.offset),
             // parent::$prop::get() is a parent hook call: its own errors come first (lowering).
             Node::Expression(Expression::Call(Call::Method(MethodCall { method, .. }) | Call::NullSafeMethod(NullSafeMethodCall { method, .. }))) if nonstring_name(method) => self.fail("Method name must be a string".into(), off),
             Node::Expression(Expression::Call(Call::StaticMethod(c))) => {
@@ -962,4 +964,18 @@ pub(super) fn check<'ast, 'arena>(program: &'ast Program<'arena>, src: &'ast [u8
     c.walk(Node::Program(program));
     c.due(u32::MAX);
     c.parse.or(c.compile)
+}
+
+/// A chain of properties, dimensions and method calls that holds a nullsafe step (a static step ends the chain).
+fn nullsafe_chain(e: &Expression<'_>) -> bool {
+    let mut cur = e;
+    loop {
+        cur = match cur {
+            Expression::ArrayAccess(a) => a.array,
+            Expression::Access(Access::Property(p)) => p.object,
+            Expression::Call(Call::Method(m)) => m.object,
+            Expression::Access(Access::NullSafeProperty(_)) | Expression::Call(Call::NullSafeMethod(_)) => return true,
+            _ => return false,
+        };
+    }
 }
