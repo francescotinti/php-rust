@@ -1,11 +1,14 @@
 //! S-195 p.85 — the statements of `zend_ast_export` (Zend/zend_ast.c): what an `assert()` message shows of a
 //! closure body. Statement lists are flattened (a nested block has no braces of its own), every body is braced,
 //! `global` / `static` / `unset` / `echo` lists become one statement per element, members get their implicit
-//! `public`. A node not covered (hooked property, interface, trait, enum, inline HTML) makes the export `None`.
+//! `public`. A node not covered (inline HTML) makes the export `None`. Lot 49: anonymous classes, interfaces, traits,
+//! enums and property hooks, with Zend's own quirks (`interface I implements J`, a by-reference hook shown as
+//! `private(set) get`: the two flags share a bit).
 
 use mago_syntax::ast::{
-    AttributeList, Class, ClassLikeMember, Closure, DeclareBody, ForBody, ForeachBody, ForeachTarget, Function, Hint,
-    If, IfBody, Method, MethodBody, Modifier, Property, PropertyItem, Statement, StaticItem, Switch, SwitchBody,
+    AnonymousClass, AttributeList, Class, ClassLikeMember, Closure, DeclareBody, EnumCaseItem, ForBody, ForeachBody,
+    ForeachTarget, Function, Hint, If, IfBody, Method, MethodBody, Modifier, Property, PropertyHookBody,
+    PropertyHookConcreteBody, PropertyHookList, PropertyItem, Statement, StaticItem, Switch, SwitchBody,
     SwitchCase, TraitUse, TraitUseAdaptation, TraitUseMethodReference, TraitUseSpecification, Try, WhileBody,
 };
 
@@ -231,6 +234,41 @@ impl Exporter<'_> {
             }
             Statement::Class(c) => {
                 self.class(c, indent)?;
+                false
+            }
+            Statement::Interface(i) => {
+                self.attribute_lines(i.attribute_lists.iter(), indent)?;
+                self.s("interface ");
+                self.b(i.name.value);
+                if let Some(e) = &i.extends {
+                    // (Zend prints the parents of an interface with the class keyword)
+                    self.name_list(" implements ", e.types.iter().map(|t| t.value()));
+                }
+                self.body(i.members.iter(), indent)?;
+                self.s("\n");
+                false
+            }
+            Statement::Trait(t) => {
+                self.attribute_lines(t.attribute_lists.iter(), indent)?;
+                self.s("trait ");
+                self.b(t.name.value);
+                self.body(t.members.iter(), indent)?;
+                self.s("\n");
+                false
+            }
+            Statement::Enum(en) => {
+                self.attribute_lines(en.attribute_lists.iter(), indent)?;
+                self.s("enum ");
+                self.b(en.name.value);
+                if let Some(bt) = &en.backing_type_hint {
+                    self.s(": ");
+                    self.hint(&bt.hint)?;
+                }
+                if let Some(im) = &en.implements {
+                    self.name_list(" implements ", im.types.iter().map(|t| t.value()));
+                }
+                self.body(en.members.iter(), indent)?;
+                self.s("\n");
                 false
             }
             _ => return None,
@@ -494,8 +532,114 @@ impl Exporter<'_> {
         Some(())
     }
 
+    fn name_list<'a>(&mut self, word: &str, it: impl Iterator<Item = &'a [u8]>) {
+        self.s(word);
+        for (i, t) in it.enumerate() {
+            if i != 0 {
+                self.s(", ");
+            }
+            self.b(plain(t));
+        }
+    }
+
+    /// The braces of a class-like declaration and its members, one per line.
+    fn body<'a>(&mut self, members: impl Iterator<Item = &'a ClassLikeMember<'a>>, indent: usize) -> R {
+        self.s(" {\n");
+        for m in members {
+            self.indent(indent + 1);
+            self.member_decl(m, indent + 1)?;
+            self.s("\n");
+        }
+        self.close(indent);
+        Some(())
+    }
+
+    /// `new class(args) extends P implements I { … }`: the modifiers of an anonymous class are not printed.
+    pub(super) fn anon_class(&mut self, a: &AnonymousClass, indent: usize) -> R {
+        self.s("new ");
+        self.attributes(a.attribute_lists.iter(), indent)?;
+        self.s("class");
+        if let Some(args) = a.argument_list.as_ref().filter(|l| l.arguments.iter().next().is_some()) {
+            self.args(args, indent)?;
+        }
+        if let Some(e) = &a.extends {
+            self.s(" extends ");
+            self.b(e.types.iter().next()?.value());
+        }
+        if let Some(im) = &a.implements {
+            self.name_list(" implements ", im.types.iter().map(|t| t.value()));
+        }
+        self.body(a.members.iter(), indent)
+    }
+
+    /// `{ get; final set { … } get => e; }` after a property or a promoted parameter. Parameters and attributes of
+    /// a hook are not printed; `&get` shows as `private(set) get` (Zend's two flags share a bit).
+    pub(super) fn hooks(&mut self, list: &PropertyHookList, indent: usize) -> R {
+        self.s(" {\n");
+        for hk in list.hooks.iter() {
+            self.indent(indent + 1);
+            if hk.ampersand.is_some() {
+                self.s("private(set) ");
+            }
+            if hk.modifiers.iter().any(|m| matches!(m, Modifier::Final(_))) {
+                self.s("final ");
+            }
+            self.b(hk.name.value);
+            match &hk.body {
+                PropertyHookBody::Abstract(_) => self.s(";\n"),
+                PropertyHookBody::Concrete(PropertyHookConcreteBody::Block(b)) => {
+                    self.s(" {\n");
+                    self.stmts(b.statements.iter(), indent + 2)?;
+                    self.indent(indent + 1);
+                    self.s("}\n");
+                }
+                PropertyHookBody::Concrete(PropertyHookConcreteBody::Expression(e)) => {
+                    self.s(" => ");
+                    self.expr(e.expression, 0, indent + 1)?;
+                    self.s(";\n");
+                }
+            }
+        }
+        self.indent(indent);
+        self.s("}");
+        Some(())
+    }
+
     fn member_decl(&mut self, m: &ClassLikeMember, indent: usize) -> R {
         match m {
+            ClassLikeMember::EnumCase(c) => {
+                self.attribute_lines(c.attribute_lists.iter(), indent)?;
+                self.s("case ");
+                match &c.item {
+                    EnumCaseItem::Unit(u) => self.b(u.name.value),
+                    EnumCaseItem::Backed(b) => {
+                        self.b(b.name.value);
+                        self.s(" = ");
+                        self.expr(b.value, 0, indent)?;
+                    }
+                }
+                self.s(";");
+            }
+            ClassLikeMember::Property(Property::Hooked(h)) => {
+                self.attribute_lines(h.attribute_lists.iter(), indent)?;
+                self.visibility(h.modifiers.iter(), h.var.is_some(), true);
+                if h.modifiers.iter().any(|m| matches!(m, Modifier::Readonly(_))) {
+                    self.s("readonly ");
+                }
+                if let Some(t) = &h.hint {
+                    self.hint(t)?;
+                    self.s(" ");
+                }
+                match &h.item {
+                    PropertyItem::Abstract(a) => self.b(a.variable.name),
+                    PropertyItem::Concrete(c) => {
+                        self.b(c.variable.name);
+                        self.s(" = ");
+                        self.expr(c.value, 0, indent + 1)?;
+                    }
+                }
+                self.hooks(&h.hook_list, indent)?;
+            }
             ClassLikeMember::TraitUse(u) => self.trait_use(u, indent)?,
             ClassLikeMember::Constant(k) => {
                 self.attribute_lines(k.attribute_lists.iter(), indent)?;
@@ -544,7 +688,6 @@ impl Exporter<'_> {
                 self.s(";");
             }
             ClassLikeMember::Method(f) => self.method(f, indent)?,
-            _ => return None,
         }
         Some(())
     }

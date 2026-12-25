@@ -333,9 +333,6 @@ impl<'s> Exporter<'s> {
             if i != 0 {
                 self.s(", ");
             }
-            if p.hooks.is_some() {
-                return None;
-            }
             self.attributes(p.attribute_lists.iter(), indent)?;
             let has = |f: fn(&Modifier) -> bool| p.modifiers.iter().any(f);
             if has(|m| matches!(m, Modifier::Public(_))) {
@@ -369,6 +366,9 @@ impl<'s> Exporter<'s> {
             if let Some(d) = &p.default_value {
                 self.s(" = ");
                 self.expr(d.value, 0, indent)?;
+            }
+            if let Some(h) = &p.hooks {
+                self.hooks(h, indent)?;
             }
         }
         self.s(")");
@@ -921,6 +921,7 @@ impl<'s> Exporter<'s> {
                     }
                 }
             },
+            Expression::AnonymousClass(a) => self.anon_class(a, indent)?,
             Expression::Instantiation(n) => {
                 self.s("new ");
                 self.ns_name(n.class, indent)?;
