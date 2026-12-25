@@ -4645,3 +4645,50 @@ vita degli oggetti»): è la tappa 1 di tre. Le quattro categorie valevano 34 sa
   ordine inverso è «Class "B" not found»). Cura candidata: non issare la classe il cui supertipo è ancora da
   abbassare e dichiararla a run-time col rinvio esistente. Cambia un comportamento visibile (ordine delle
   dichiarazioni): vuole un piano suo e la gamba WordPress.
+
+## Lotto 48 — Reflection I: proprietà, attributi, membri del motore (pin G172 `c26245c985ea84ee`)
+
+Tappa 2 della scaletta dell'utente («attributi e Reflection»), primo lotto. Via dell'utente il 25/12: «d'accordo valuta
+sempre cause e conseguenze e impatti».
+
+- **Cause e impatto, prima degli edit**: i falliti che toccano Reflection/attributi/assert sono circa 76; per i 28
+  candidati del lotto, `diff` dell'uscita intera oracle↔G171 e una matrice per radice contro l'oracle
+  (`s195-attrezzi/scratch/p48/`: `props_matrix`, `attr_target`, `enum_case_attr`, `enum_members`, `cpp_default`,
+  `static_set`, `closure_invoke`, `ca1`/`ca2`/`cpa`, `virtual2`/`virtual3`, `startline`). Dodici radici censite
+  (R1–R12); il lotto ne cura sei più due difetti di comportamento, il resto è in coda (sotto).
+- **Che cosa entra** (tre commit: `29a42a23`, `b364a10a`, `b6660135`):
+  1. **`ReflectionClass::getProperties()`** (commit a sé, ritirabile da solo; nota del side-agent): ignorava il filtro,
+     non elencava mai le statiche e metteva prima le proprietà degli antenati. Ora: host `__reflect_prop_list`,
+     ordine di Zend (dichiarazioni proprie in ordine di sorgente, statiche dove sono scritte, poi quelle degli antenati
+     non ridichiarate, private degli antenati escluse), filtro «almeno un bit».
+  2. **Proprietà virtuali e astratte** (due difetti vecchi di comportamento, su ogni pin): `$this->prop` dentro una
+     closure, una arrow function o una classe anonima annidata in un hook rendeva la proprietà «backed» (Zend guarda
+     il solo corpo dell'hook); `abstract public $x { get; }` era compilata come proprietà semplice, e la proprietà
+     virtuale che la implementa nel figlio ereditava lo slot: una scrittura riusciva dove Zend lancia «Property C::$x
+     is read-only». Ora il contratto non ha slot; `isVirtual`/`isAbstract`/`hasHooks`/modificatori (577) come
+     l'oracle. Residuo dichiarato: `$this?->prop` conta per Zend e non ancora per phpr.
+  3. **Lacune di Reflection** (raggruppate: condividono prelude e host): `ReflectionAttribute::getTarget()` e
+     `isRepeated()`; attributi dei casi di enum; membri del motore degli enum (`cases`/`from`/`tryFrom`, `name`/
+     `value`); `Closure::__invoke` di una closure utente; attributi dei PARAMETRI di una closure, con le costanti
+     valutate nello scope a cui la closure è legata ora (anche dopo `bindTo`); `setValue()` a un argomento
+     (deprecazione per le statiche, `ArgumentCountError` altrimenti); `hasDefaultValue()`/`getDefaultValue()` di
+     virtuali, statiche tipizzate e promosse, con la deprecazione di Zend.
+- **Cancelli sul pin G172**: batteria rc 0; cancello di prova G171 → dev **0 morsi**; sonde G171 → G172 **0 morsi**
+  (212.596 → 212.758 su 6.698 sonde); `fin85` contro s192 rc 0 (0 morsi). Denti: `lot48_roots.rs` (11) + dente LOC
+  (al primo giro rosso: `bytecode.rs` 2 righe oltre il tetto, dichiarazione compattata a pari codice, tetto intatto);
+  sonde `r192_lot48_*` (11). `TREE-EQUALS-PIN` (`efb3c6ca8062c87420a26fc788e1e701d54626d4`).
+- **Gambe guardate nome per nome** (chiesto dal side-agent per la cura di `getProperties`): **ORM** «Tests: 3484,
+  Assertions: 11992, Errors: 3, Failures: 9» su dev e pin — nessun nome nuovo contro s192 né contro il lotto 47, e un
+  fallito IN MENO: `PropertyHooksTest::testMappingVirtualPropertyIsNotSupported` (guarito dalla cura 2).
+  **WordPress intero** su dev e pin: «Tests: 30472, Assertions: 4558029, Failures: 2, Warnings: 86, Skipped: 73», elenco
+  dei nomi identico a G171, 3.877,8 G di istruzioni (G171 3.877: nessun costo).
+- **Corpus Zend** (`total: 5305`, runner di sviluppo sull'albero del pin): **4.581 pass** (+9), 494 fail, 230 skip.
+  Zero pass→fail, zero skip→fail. Fail→pass (9): `attributes/020_userland_attribute_validation`, `autoload/bug78868`,
+  `enum/backed-tryFrom-casing`, `enum/case-attributes`, `enum/name-property`, `enum/value-property-type`,
+  `property_hooks/bug001`, `property_hooks/cpp`, `property_hooks/find_property_usage`.
+- **In coda per la tappa 2** (radici censite e non curate): R1 trait non riflettibili (i trait non sono classi a
+  run-time: lotto a sé); R2b `ReflectionAttribute::__toString` e R-AST (stampante dell'AST, `zend_test_compile_to_ast`);
+  R7 `getHook`/`getHooks`; R9 `Stringable` su interfacce e classi astratte con `__toString`; R11 riga d'inizio di
+  classi/funzioni/metodi senza le righe degli attributi (oracle `4-11`, phpr `2-11`); R12 dettagli dell'export
+  (`<iterateable>`, `{ get; set; }`, prototipo); `Closure::__invoke` della closure di una funzione INTERNA
+  (`closures/bug69802_2`); `get_class_vars` su un enum (phpr lancia «Cannot instantiate enum», difetto vecchio).
