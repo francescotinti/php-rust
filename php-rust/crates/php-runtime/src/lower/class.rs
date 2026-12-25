@@ -774,6 +774,7 @@ impl<'f> Lowerer<'f> {
         // is registered but its `ClassDecl` not built); `.get` skips it (the rarer
         // forward-final-parent case is left to runtime, as before).
         if let Some(p) = parent.and_then(|pid| self.classes.get(pid)) {
+            if !self.hoisting && self.deferrable(&name) && (p.is_enum || p.is_final) { return Err(LowerError::UndefinedClass { name: (&name[..]).into(), kind: MissingSym::Class, line }); }
             if p.is_enum {
                 return Err(LowerError::Fatal {
                     message: format!(

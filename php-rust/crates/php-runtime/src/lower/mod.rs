@@ -37,7 +37,7 @@ mod stmt;
 mod class;
 mod curl_consts; mod std_consts;
 mod ret_self; mod dollar_brace; mod named_spread; pub(crate) use dollar_brace::take_before as compile_notes_before;
-mod anon_name; mod php85; mod override_attr; mod ast_export; mod list_ref; mod low_prec; mod compile_checks; mod compile_warns;
+mod anon_name; pub(crate) mod php85; mod override_attr; mod ast_export; mod list_ref; mod low_prec; mod compile_checks; mod compile_warns;
 mod expr;
 
 /// Why a script could not be lowered to HIR.
@@ -1091,7 +1091,7 @@ struct Lowerer<'f> {
     /// `Lowerer` is constructed per `lower_source_impl` call and never reused
     /// across sources (eval/deferred snippets each get a fresh one), so
     /// same-offset spans from different sources cannot collide here.
-    hoisted_class_spans: HashSet<u32>,
+    hoisted_class_spans: HashSet<u32>, hoisting: bool, late_decls: Vec<(u32, usize)>, // (lot 51) see `late_bound`
     /// Anonymous/arrow function bodies, in one flat table (step 18, D-18.2). An
     /// [`ExprKind::Closure`] indexes into this by position.
     closures: Vec<FnDecl>,
@@ -1259,7 +1259,7 @@ impl<'f> Lowerer<'f> {
             fn_index: HashMap::default(),
             conditional_fns: Default::default(),
             conditional_classes: Default::default(),
-            hoisted_class_spans: HashSet::default(),
+            hoisted_class_spans: HashSet::default(), hoisting: false, late_decls: Vec::new(),
             conditional_traits: Vec::new(),
             closures: Vec::new(),
             prog_name: prog_name.into(),

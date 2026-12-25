@@ -338,6 +338,7 @@ impl<'f> Lowerer<'f> {
                     // raises Zend's redeclaration fatal when reached.
                     return Ok(None);
                 }
+                if let Some(&(_, idx)) = self.late_decls.iter().find(|l| l.0 == class.span().start.offset) { return Ok(Some(Stmt { line, kind: StmtKind::DeclareClass(idx) })); }
                 let ctx = self.save_body_ctx();
                 match self.lower_class(class) {
                     Ok(decl) => StmtKind::DeclareClass(self.push_conditional_class(decl)),
@@ -368,6 +369,7 @@ impl<'f> Lowerer<'f> {
                     // the Class arm above.
                     return Ok(None);
                 }
+                if let Some(&(_, idx)) = self.late_decls.iter().find(|l| l.0 == iface.span().start.offset) { return Ok(Some(Stmt { line, kind: StmtKind::DeclareClass(idx) })); }
                 let ctx = self.save_body_ctx();
                 match self.lower_interface(iface) {
                     Ok(decl) => StmtKind::DeclareClass(self.push_conditional_class(decl)),
@@ -394,6 +396,7 @@ impl<'f> Lowerer<'f> {
                     // the Class arm above.
                     return Ok(None);
                 }
+                if let Some(&(_, idx)) = self.late_decls.iter().find(|l| l.0 == en.span().start.offset) { return Ok(Some(Stmt { line, kind: StmtKind::DeclareClass(idx) })); }
                 let ctx = self.save_body_ctx();
                 match self.lower_enum(en) {
                     Ok(decl) => StmtKind::DeclareClass(self.push_conditional_class(decl)),
@@ -723,14 +726,36 @@ impl<'f> Lowerer<'f> {
                 continue;
             }
             let ctx = self.save_body_ctx();
+            self.hoisting = true;
             let lowered = match s {
                 Statement::Class(c) => self.lower_class(c),
                 Statement::Interface(i) => self.lower_interface(i),
                 Statement::Enum(e) => self.lower_enum(e),
                 _ => unreachable!(),
             };
+            self.hoisting = false;
             let decl = match lowered {
-                Ok(d) => d,
+                Ok(d) if !self.late_bound(&d) => d,
+                // (lot 51) Zend binds this one when its declaration executes. Lowered against supertypes that are all
+                // there, it keeps its slot and only its NAME waits for the statement; with a supertype declared
+                // further down it was lowered blind, and the statement lowers it again.
+                Ok(d) => {
+                    let idx = self.classes.len();
+                    self.conditional_classes.insert(idx);
+                    if d.parent.iter().chain(&d.interfaces).all(|&p| p < idx) {
+                        // (the name stays known to this lowering, so that a class declared further down lowers
+                        // against it; whether it is DECLARED when that one executes is the VM's check)
+                        self.hoisted_class_spans.remove(&span.start.offset);
+                        self.late_decls.push((span.start.offset, idx));
+                        self.classes.push(std::rc::Rc::new(d));
+                    } else {
+                        self.restore_body_ctx(ctx);
+                        let key = join_ns(&self.cur_namespace, name).to_ascii_lowercase();
+                        self.class_index.remove(&key);
+                        self.classes.push(std::rc::Rc::new(self.placeholder_class(idx, self.line_of(span))));
+                    }
+                    continue;
+                }
                 Err(LowerError::UndefinedClass { name: missing, .. })
                     if self.deferrable(&missing) =>
                 {

@@ -258,7 +258,7 @@ impl<'f> Lowerer<'f> {
         // Zend links at compile time only a class with no interface and no trait whose parent is already linked;
         // any other is linked when its declaration executes, and that is where the error belongs: the first
         // lowering defers the declaration, the re-lowering at that point raises.
-        if !(interfaces.is_empty() && uses.is_empty() && parent.is_some_and(|p| self.sig_early(p))) && self.deferrable(name) {
+        if !(self.hoisting && interfaces.is_empty() && uses.is_empty() && parent.is_some_and(|p| self.sig_early(p))) && self.deferrable(name) {
             return Err(LowerError::UndefinedClass { name: name.into(), kind: MissingSym::Class, line });
         }
         // Linked when the class is compiled: what compiling its body deprecated is already out.

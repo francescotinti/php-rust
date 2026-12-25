@@ -3688,8 +3688,8 @@ impl<'m> super::Vm<'m> {
                         let line = self.cur_line(top);
                         return Err(self.class_redeclaration_fatal(old, file, line));
                     }
-                    self.class_index_put(key, *cid);
-                    self.serializable_link_check(*cid)?;
+                    self.declare_supers(*cid)?; self.class_index_put(key, *cid);
+                    self.declare_link(*cid)?;
                 }
                 Op::DeclareDeferred { idx } => {
                     // A late-bound declaration statement was reached (its

@@ -28,7 +28,23 @@ mod const_ty;
 #[path = "ce_prop.rs"]
 pub(in crate::lower) mod ce_prop;
 
+/// (S-195 lot 51) `opcache.enable` and `opcache.enable_cli` both on (set by the VM when the INI is applied).
+pub(crate) fn opcache_cli(set: Option<bool>) -> bool {
+    thread_local! { static ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    if let Some(v) = set { ON.with(|c| c.set(v)); }
+    ON.with(|c| c.get())
+}
+
 impl<'f> Lowerer<'f> {
+    /// (S-195 lot 51) A class whose supertype is declared further down in the file is lowered blind: Zend binds it when
+    /// its declaration executes, and judges it against the supertype there. The classes the engine declares are exempt.
+    pub(super) fn late_bound(&self, d: &ClassDecl) -> bool {
+        &*self.unit_file() != b"prelude"
+            && matches!(self.defer, DeferConf::All)
+            // (with OPcache on, a parent declared further down still binds the class when the file is loaded)
+            && (d.interfaces.iter().any(|&p| p >= self.classes.len()) || d.parent.is_some_and(|p| self.conditional_classes.contains(&p) || (p >= self.classes.len() && !opcache_cli(None))))
+    }
+
     /// (S-195 lot 50) A trait method copied into a class-like (or aliased): the copy takes `static` variables of its
     /// own — fresh ids for the range its body was lowered with, applied when the body is compiled.
     pub(super) fn own_statics(&mut self, d: &mut crate::hir::FnDecl) {

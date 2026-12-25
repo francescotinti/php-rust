@@ -6961,6 +6961,7 @@ impl<'m> Vm<'m> {
         let out = self.drive_unit(module, None, if expr { Some(caller) } else { None }, elide.map(|l| (&program, l)))?;
         if let Some(open) = pending {
             self.variance_settle(&unit.deferred[idx].name, &file, &snippet, line, &open)?;
+        if let Some(&cid) = self.class_index.get(&unit.deferred[idx].name.to_ascii_lowercase()).filter(|_| !expr) { self.declare_link(cid)?; } // (lot 51)
         }
         Ok(out)
     }
