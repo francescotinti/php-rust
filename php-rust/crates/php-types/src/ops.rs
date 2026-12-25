@@ -605,6 +605,8 @@ fn compare_r(a: &Zval, b: &Zval) -> Result<i32, NestingTooDeep> {
             (Zval::Long(l), Zval::Double(r)) => return Ok(threeway(*l as f64, *r)),
             (Zval::Double(l), Zval::Double(r)) => return Ok(threeway(*l, *r)),
             (Zval::Array(l), Zval::Array(r)) => return Ok(compare_arrays(l, r)),
+            // (`zend_closure_compare`: equal as `==` says, uncomparable otherwise)
+            (Zval::Closure(_), Zval::Closure(_)) => return Ok(if loose_eq_r(a, b)? { 0 } else { 1 }),
             // Zend's date_object_compare: DateTime / DateTimeImmutable compare
             // by absolute instant, cross-class and cross-timezone. The same
             // instance orders equal (zend_compare's identity fast path).
@@ -1055,6 +1057,19 @@ fn loose_eq_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
         (Zval::Long(l), Zval::Double(r)) => *l as f64 == *r,
         (Zval::Double(l), Zval::Long(r)) => *l == *r as f64,
         (Zval::Str(l), Zval::Str(r)) => smart_streq(l, r),
+        // `zend_closure_compare`: the same object, or two closures made from the same callable (same function, same
+        // `$this`, same scope and called class). Two closures written in the source are equal only to themselves.
+        (Zval::Closure(l), Zval::Closure(r)) => {
+            Rc::ptr_eq(l, r)
+                || (l.scope == r.scope
+                    && l.lsb == r.lsb
+                    && matches!((&l.named, &r.named), (Some(a), Some(b)) if a.as_bytes().eq_ignore_ascii_case(b.as_bytes()))
+                    && match (&l.bound_this, &r.bound_this) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => identical(a, b),
+                        _ => false,
+                    })
+        }
         // Two arrays are loosely equal iff same size and every key of the left
         // exists on the right with `==` values (zend_hash_compare, unordered,
         // with is_equal): value equality must be LOOSE equality — an identical
