@@ -330,6 +330,8 @@ pub fn run_source_probed(
         );
     }
     crate::ZEND_MULTIBYTE.store(ini_overrides.iter().any(|(k, v)| k == b"zend.multibyte" && !matches!(v.to_ascii_lowercase().as_slice(), b"" | b"0" | b"off" | b"false" | b"no")), std::sync::atomic::Ordering::Relaxed);
+    let ini_on = |key: &[u8], default: bool| ini_overrides.iter().rev().find(|(k, _)| k == key).map_or(default, |(_, v)| !matches!(v.to_ascii_lowercase().as_slice(), b"" | b"0" | b"off" | b"false" | b"no"));
+    crate::lower::php85::opcache_cli(Some(ini_on(b"opcache.enable", true) && ini_on(b"opcache.enable_cli", false))); // (lot 51) the main unit is lowered before the VM reads the INI
     let mut unit = match main_unit_acquire(name, source, registry, probe) {
         Ok(u) => u,
         Err(MainAcquireError::Lower(crate::LowerError::Fatal { message, line })) => {
@@ -15156,7 +15158,7 @@ host_builtins! {
     b"func_get_args" => vm.ho_func_get_args(),
     b"func_get_arg" => vm.ho_func_get_arg(args),
     b"sprintf" | b"printf" | b"vsprintf" | b"vprintf" | b"fprintf" | b"vfprintf" => vm.ho_format(name, args),
-    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(), b"get_resources" => vm.ho_get_resources(args), b"get_extension_funcs" => vm.ho_get_extension_funcs(args), b"get_defined_constants" => vm.ho_get_defined_constants(args), b"forward_static_call" => vm.ho_forward_static_call(false, args), b"forward_static_call_array" => vm.ho_forward_static_call(true, args), b"register_tick_function" => vm.ho_tick_function(true, args), b"parse_ini_string" => vm.ho_parse_ini(false, args), b"parse_ini_file" => vm.ho_parse_ini(true, args), b"unregister_tick_function" => vm.ho_tick_function(false, args),
+    b"get_defined_functions" => vm.ho_get_defined_functions(), b"get_included_files" | b"get_required_files" => vm.ho_get_included_files(), b"get_resources" => vm.ho_get_resources(args), b"get_extension_funcs" => vm.ho_get_extension_funcs(args), b"opcache_get_status" | b"opcache_reset" | b"opcache_invalidate" | b"opcache_is_script_cached" | b"opcache_is_script_cached_in_file_cache" => Ok(Zval::Bool(false)), b"opcache_jit_blacklist" => Ok(Zval::Null), b"opcache_compile_file" => vm.ho_opcache_compile_file(), b"opcache_get_configuration" => vm.ho_opcache_get_configuration(), b"get_defined_constants" => vm.ho_get_defined_constants(args), b"forward_static_call" => vm.ho_forward_static_call(false, args), b"forward_static_call_array" => vm.ho_forward_static_call(true, args), b"register_tick_function" => vm.ho_tick_function(true, args), b"parse_ini_string" => vm.ho_parse_ini(false, args), b"parse_ini_file" => vm.ho_parse_ini(true, args), b"unregister_tick_function" => vm.ho_tick_function(false, args),
     b"class_alias" => vm.ho_class_alias(args),
     b"property_exists" => vm.ho_property_exists(args),
     b"get_called_class" => vm.ho_get_called_class(),

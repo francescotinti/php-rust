@@ -825,6 +825,8 @@ const LOADED_EXTENSIONS: &[&[u8]] = &[
     // patto della riga sopra — un uso anticipato è un onesto "undefined
     // function". symfony/polyfill-mbstring esige ext-iconv nei METADATI.
     b"iconv",
+    // (S-195 lot 51) loaded and switched off, as in the CLI of the oracle: vm/opcache.rs.
+    b"zend opcache",
 ];
 
 /// The same list with PHP's canonical casing, as `get_loaded_extensions()`
@@ -846,6 +848,7 @@ const LOADED_EXTENSIONS_CASED: &[&[u8]] = &[
     b"filter",
     b"xml", b"xmlwriter", b"tokenizer", b"Phar",
     b"iconv",
+    b"Zend OPcache",
 ];
 
 

@@ -181,6 +181,8 @@ add("fiber.stack_size", "", INI_ALL, true, false); FIBER_STACK_SET.with(|c| c.se
         add("zend.exception_string_param_max_len", "15", INI_ALL, true, false); BT_STR_MAX.with(|c| c.set(15)); // S-195 lot 38
         add("zend.exception_ignore_args", "0", INI_ALL, true, false); BT_NO_ARGS.with(|c| c.set(false)); // S-195 lot 40
         add("zend.assertions", "1", INI_ALL, true, false); // S-195 lot 31: the gate of assert() (compile/assert_gate)
+        crate::lower::php85::opcache_cli(Some(false));
+        for (n, d, all, _) in super::php85::opcache::DIRECTIVES { add(&format!("opcache.{n}"), d, if *all { INI_ALL } else { INI_SYSTEM }, *all, false); } // S-195 lot 51
         // Diagnostics-display directives (CLI defaults; the web SAPI swaps in
         // its own at request init — html_errors=1, output_buffering=4096).
         // html_errors/display_errors/log_errors are honoured by the render
@@ -830,6 +832,9 @@ impl<'m> Vm<'m> {
         for msg in dep {
             self.render_startup_diag("Deprecated", msg);
         }
+        // (lot 51) the one thing OPcache changes that a script can see: with the cache on, Zend binds early a class
+        // whose parent is declared further down in the same file.
+        crate::lower::php85::opcache_cli(Some(self.ini.get_bool(b"opcache.enable") && self.ini.get_bool(b"opcache.enable_cli")));
     }
 
     /// Set a directive's local value directly — the session module's setters
