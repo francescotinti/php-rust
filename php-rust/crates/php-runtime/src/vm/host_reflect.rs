@@ -629,6 +629,25 @@ impl<'m> super::Vm<'m> {
         a.insert(Key::Str(PhpStr::new(b"readonly".to_vec())), Zval::Bool(is_readonly));
         Ok(Zval::Array(Rc::new(a)))
     }
+    /// `__reflect_receiver($object, $class, $method)` (S-195 lot 50): whether `ReflectionMethod::invoke()` may run the
+    /// method on `$object` — `true`, or the message of Zend's ReflectionException. The object of an instance method
+    /// must be one of the class that DECLARES it (never so for a method read from a trait's own entry).
+    pub(super) fn ho_reflect_receiver(&mut self, args: &[Zval]) -> Zval {
+        let (Some(Zval::Str(c)), Some(Zval::Str(m))) = (args.get(1).map(|v| v.deref_clone()), args.get(2).map(|v| v.deref_clone())) else { return Zval::Bool(true) };
+        let cb = c.as_bytes();
+        let Some(&cid) = self.class_index.get(&cb.strip_prefix(b"\\").unwrap_or(cb).to_ascii_lowercase()[..]) else { return Zval::Bool(true) };
+        let Some((d, i)) = resolve_method_runtime(&self.classes, cid, m.as_bytes()) else { return Zval::Bool(true) };
+        let mm = &self.classes[d].methods[i];
+        if mm.is_static {
+            return Zval::Bool(true);
+        }
+        let refusal = match args.first().and_then(|o| object_class_id(&o.deref_clone())) {
+            None => format!("Trying to invoke non static method {}::{}() without an object", String::from_utf8_lossy(&self.classes[d].name), String::from_utf8_lossy(&mm.name)),
+            Some(oc) if !super::oop::class_is_a(&self.classes, oc, d) => "Given object is not an instance of the class this method was declared in".to_string(),
+            Some(_) => return Zval::Bool(true),
+        };
+        Zval::Str(PhpStr::new(refusal.into_bytes()))
+    }
     /// `__reflect_new_no_ctor($class)`: allocate an instance of `$class` with its
     /// declared property defaults (typed properties left uninitialized) but
     /// *without* invoking the constructor — `ReflectionClass::newInstanceWithoutConstructor`.
@@ -641,7 +660,7 @@ impl<'m> super::Vm<'m> {
         };
         let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
         let cid = *self.class_index.get(&key).ok_or_else(|| {
-            PhpError::Error(format!("Class \"{}\" does not exist", String::from_utf8_lossy(&raw)))
+            PhpError::Error(match self.trait_named(&raw) { Some(t) => format!("Cannot instantiate trait {t}"), None => format!("Class \"{}\" does not exist", String::from_utf8_lossy(&raw)) })
         })?;
         let v = self.alloc_object(cid)?;
         // Non-constant declared defaults (`= []`, …) live in the `prop_init`
@@ -661,7 +680,7 @@ impl<'m> super::Vm<'m> {
         };
         let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
         let cid = *self.class_index.get(&key).ok_or_else(|| {
-            PhpError::Error(match self.trait_named(&raw) { Some(t) => format!("Cannot instantiate trait {t}"), None => format!("Class \"{}\" does not exist", String::from_utf8_lossy(&raw)) })
+            PhpError::Error(format!("Class \"{}\" does not exist", String::from_utf8_lossy(&raw)))
         })?;
         let init = args.get(1).cloned().unwrap_or(Zval::Null);
         let options = match args.get(2).map(|v| v.deref_clone()) {
@@ -1735,6 +1754,7 @@ impl<'m> super::Vm<'m> {
             .iter()
             .map(|(_, t)| t)
             .find(|t| t.name.eq_ignore_ascii_case(&want))?;
+        if !t.at.0.is_empty() && &t.at.0[..] != b"prelude" { return Some((t.at.0.to_vec(), t.at.1, t.at.2)); } // (lot 50) the declaration itself
         let file = t.methods.first().map(|m| m.decl.file.to_vec())?;
         if file == b"prelude" {
             return None;
@@ -1754,7 +1774,6 @@ impl<'m> super::Vm<'m> {
     /// reference (or the key/argument is invalid). Two elements that alias the same
     /// reference report the same id — the contract `ReflectionReference::getId()`
     /// relies on (Symfony var-exporter / deepclone reference tracking). The id is
-        if !t.at.0.is_empty() && &t.at.0[..] != b"prelude" { return Some((t.at.0.to_vec(), t.at.1, t.at.2)); } // (lot 50) the declaration itself
     /// the reference cell's address rendered as text; only equality is meaningful.
     pub(super) fn ho_reflect_ref_id(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(Zval::Array(a)) = args.first() else {

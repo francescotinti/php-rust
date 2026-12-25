@@ -1233,10 +1233,17 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
     public function setAccessible($accessible) {}
     public function invoke($object, ...$args) {
+        $this->__receiver($object);
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
     public function invokeArgs($object, $args) {
+        $this->__receiver($object);
         return __reflect_invoke($object, $this->class, $this->name, $args);
+    }
+    // The object an instance method is invoked on must be one of the declaring class (never so for a trait's).
+    private function __receiver($object) {
+        $refusal = __reflect_receiver($object, $this->class, $this->name);
+        if ($refusal !== true) { throw new ReflectionException($refusal); }
     }
     // A Closure bound to the method: a static method ignores $object, an instance
     // method binds it (8.0+ allows null for a static method).

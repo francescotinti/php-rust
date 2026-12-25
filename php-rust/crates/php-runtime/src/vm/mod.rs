@@ -15118,7 +15118,7 @@ host_builtins! {
     b"__reflect_object_bind" => vm.ho_reflect_object_bind(args),
     b"__reflect_object_dynprops" => vm.ho_reflect_object_dynprops(args),
     b"__reflect_object_instance" => vm.ho_reflect_object_instance(args),
-    b"__reflect_invoke" => vm.ho_reflect_invoke(args),
+    b"__reflect_invoke" => vm.ho_reflect_invoke(args), b"__reflect_receiver" => Ok(vm.ho_reflect_receiver(&args)),
     b"__reflect_class_modifiers" => vm.ho_reflect_class_modifiers(args),
     b"__reflect_new_no_ctor" => vm.ho_reflect_new_no_ctor(args),
     b"__reflect_new_lazy_ghost" => vm.ho_reflect_new_lazy_ghost(args),
