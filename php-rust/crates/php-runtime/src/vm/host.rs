@@ -3180,6 +3180,7 @@ impl<'m> super::Vm<'m> {
             self.class_index.get(&orig.to_ascii_lowercase()).copied()
         };
         let Some(cid) = cid else {
+            if let Some(done) = self.trait_alias(&orig, &alias) { return Ok(Zval::Bool(done)); }
             self.diags.push(Diag::Warning(format!(
                 "Class \"{}\" not found",
                 String::from_utf8_lossy(&orig)
