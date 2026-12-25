@@ -1,0 +1,2 @@
+<?php
+var_dump(extension_loaded('Zend OPcache'), opcache_get_status(), opcache_reset(), opcache_invalidate('x'), opcache_is_script_cached('x'), ini_get('opcache.enable'), ini_get('opcache.enable_cli'), ini_get('opcache.jit'), opcache_get_configuration()['directives']['opcache.memory_consumption'], opcache_get_configuration()['version']['opcache_product_name'], in_array('Zend OPcache', get_loaded_extensions()));

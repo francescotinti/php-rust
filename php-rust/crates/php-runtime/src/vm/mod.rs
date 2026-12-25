@@ -6961,9 +6961,9 @@ impl<'m> Vm<'m> {
         // constructor arguments are re-evaluated inside the snippet and must
         // see the caller's variables live.
         let out = self.drive_unit(module, None, if expr { Some(caller) } else { None }, elide.map(|l| (&program, l)))?;
+        if let Some(&cid) = self.class_index.get(&unit.deferred[idx].name.to_ascii_lowercase()).filter(|_| !expr) { self.declare_link(cid)?; } // (lot 51)
         if let Some(open) = pending {
             self.variance_settle(&unit.deferred[idx].name, &file, &snippet, line, &open)?;
-        if let Some(&cid) = self.class_index.get(&unit.deferred[idx].name.to_ascii_lowercase()).filter(|_| !expr) { self.declare_link(cid)?; } // (lot 51)
         }
         Ok(out)
     }
@@ -13404,10 +13404,10 @@ impl<'m> Vm<'m> {
         };
         let rc = Rc::new(RefCell::new(obj));
         self.enum_cache.insert((class, case), Rc::clone(&rc));
+        self.enum_case_computed(class, case, &rc); // (lot 51) vm/declare_link
         rc
     }
 
-        self.enum_case_computed(class, case, &rc); // (lot 51) vm/declare_link
     /// `E::cases()` (step 23): a sequential array of every case singleton in
     /// declaration order. Works on pure and backed enums alike. Mirrors
     /// `eval::enum_cases`.
