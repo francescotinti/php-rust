@@ -4738,3 +4738,54 @@ stampante dell'AST + radici minute + first-class callable.
   come callback; ordine dei nomi di interfaccia di una classe figlia e di un enum; `final &get` (errore di sintassi
   di mago); riga d'inizio senza attributi e dettagli dell'export (`<iterateable>`, `{ get; set; }`); `getHook(s)`;
   nome di funzione in namespace risolto a ogni chiamata (`namespace_004`).
+
+## Lotto 50 — i trait come entità a run-time (pin G174 `e6c7df9c3170e4ef`)
+
+Tappa 2, terzo lotto, approvato dall'utente il 25/12 («procedi come proposto per i lotti 49 e 50»). Giudice: WordPress intero.
+
+- **Cause e impatto, prima degli edit**: phpr appiattisce i trait nelle classi che li usano e non ne tiene una voce nella
+  tabella delle classi; Zend sì. Due strade: (a) registrare ogni trait come classe con un flag — tocca `class_exists`,
+  `new`, `instanceof`, i tipi, l'autoload, gli elenchi dichiarati e costa a ogni trait di WordPress e ORM; (b) costruire
+  la voce **a richiesta**, solo quando il trait è nominato direttamente, e tenerla fuori dall'indice dei nomi. Scelta la
+  (b): nessun percorso sano cambia. Matrici contro l'oracle in `s195-attrezzi/scratch/p50/` (chiamate, proprietà,
+  costanti, callable, 47 domande di Reflection, forme negative, variabili `static`).
+- **Che cosa entra** (quattro commit: `7f826893`, `c506a655`, `7ecc0af1`, `f9a8def4`):
+  1. **Variabili `static` di un metodo di trait, una copia per classe utilizzatrice** (difetto VECCHIO di comportamento:
+     `C1::counter()` e `C2::counter()` contavano sulla stessa cella; una cache o un singleton tenuto in una `static` di
+     un metodo di trait era condiviso fra tutte le classi). Ogni classe e ogni alias `as` ha i suoi id; la classe figlia
+     continua a condividere quelli del genitore, come Zend da 8.1.
+  2. **Voce di classe del trait a richiesta** (`vm/trait_shadow.rs`): `T::sm()`, `T::$sp`, `call_user_func('T::sm')`,
+     `T::sm(...)`, `method_exists`/`get_class_methods`/`property_exists` e Reflection sui membri di un trait rispondevano
+     «Class "T" not found» o liste vuote. Ora la voce è una classe astratta omonima che usa il trait, collegata come
+     un'unità di `eval` e registrata sotto una chiave che nessun sorgente può scrivere: non diventa mai una classe.
+     Con i due avvisi E_DEPRECATED di Zend, solo dove Zend li dà. `Trait [ <user> trait T ]` nell'export, file e righe
+     del trait, `isAbstract`, «Cannot instantiate trait T».
+  3. **`class_alias()` di un trait** (era «Class "T" not found» + false): l'alias è un altro nome del trait.
+  4. **`ReflectionMethod::invoke()` controlla l'oggetto** (difetto VECCHIO, scoperto dal cancello sonde di prova: 6 morsi
+     «lost error» appena Reflection ha potuto leggere i metodi di un trait; curato nello stesso pin come da regola).
+     Il primo tentativo, fatto nel prelude su `$this->class`, ha dato 15 morsi: `ReflectionMethod::$class` non è la classe
+     dichiarante per un metodo di trait ereditato. Il verdetto è ora una host nascosta sulla classe che la tabella risolve.
+- **Un dente esistente è diventato rosso e NON è stato emendato**: `class_index_dente` («un solo scrittore di
+  `class_index`») ha fermato la batteria al primo giro pesante, perché la cura toglieva il nome dall'indice dopo averlo
+  registrato. La cura è stata cambiata: il nome dell'ombra non entra mai nell'indice (la registrazione chiede la chiave a
+  `class_key`), nessuna rimozione, `vm/class_fp.rs` identico a prima. Cancelli veloci e gambe rifatti per intero.
+- **Cancelli sul pin G174**: batteria rc 0; cancello di prova G173 → dev **0 morsi**; sonde G173 → G174 **0 morsi**
+  (213.308 → 213.572 su 6.719 sonde); `fin85` contro s192 rc 0 (0 morsi). Denti: `lot50_roots.rs` (11) + dente LOC;
+  sonde `r192_lot50_*` (11). `TREE-EQUALS-PIN` (`c60b11416fbea69bbf26118f9946b5f1f5fb3ead`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico al lotto 49. **WordPress intero** su dev e pin: riga sana, elenco identico, 3.864,2 G di istruzioni
+  (G173 3.878,6: −0,37 %, dentro la deriva fra corse).
+- **Corpus Zend** (`total: 5305`, runner di sviluppo sull'albero del pin): **4.610 pass** (+11), 465 fail, 230 skip.
+  Zero pass→fail, zero skip→fail. Fail→pass (11): `attributes/011_inheritance`,
+  `first_class_callable/constexpr/error_static_call_trait_method_001` e `_002`,
+  `static_variables/static_variable_in_private_trait_method`, `static_variables_traits`, `traits/constant_019`,
+  `constant_020`, `direct_static_member_access`, `get_declared_traits_004`, `gh_17728`, `language013`.
+- **Residui dichiarati**: `self::`/`static::` dentro un metodo raggiunto dal nome del trait non ripetono l'avviso; i
+  metodi ASTRATTI di un trait non stanno nella sua voce (`hasMethod`, `getMethods`, `get_class_methods`); attributi di
+  un trait e riga d'inizio senza attributi (`validator_AllowDynamicProperties`, `validator_Attribute`); proprietà
+  statica di trait tipizzata `self`/`parent` (`typed_properties_043`); `self::FOO` negli argomenti di un attributo letto
+  dal trait (`013_class_scope`); doc-comment delle costanti (`constant_021`); `get_class_vars('T')`, `is_a('T','T',true)`,
+  `&T::$p`; i membri visti da un alias mostrano l'alias; `ReflectionMethod::$class` di un metodo di trait ereditato;
+  avviso di `getStaticPropertyValue` su un trait. Composizione: `bug63911` (stesso metodo da due trait che usano lo
+  stesso trait), `error_010` (testo). Dal lotto 49: il rinvio del Fatal «abstract methods» della classe anonima
+  riconosce l'errore dal TESTO del messaggio (nota del side-agent): da irrobustire con una variante dedicata.
