@@ -856,7 +856,7 @@ fn field_unset_prop_step(
                 String::from_utf8_lossy(name)
             )));
         }
-        check_prop_access(fs.classes, fs.scope, cid, name)?;
+        if name.first() == Some(&0) { return Err(PhpError::Error("Cannot access property starting with \"\\0\"".to_string())); } check_prop_access(fs.classes, fs.scope, cid, name)?;
         if let Some(err) = asym_write_error(fs.classes, fs.scope, cid, name, "unset") {
             return Err(err);
         }
