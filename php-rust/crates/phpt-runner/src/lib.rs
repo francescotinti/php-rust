@@ -109,12 +109,15 @@ const UNSUPPORTED_SECTIONS: &[&str] = &[
 /// corresponding steps (pcre: 31/36/37, json: 26, date: 34/35, mbstring: 41–43).
 /// A test requiring anything else still skips. Names are compared lowercase.
 const SUPPORTED_EXTENSIONS: &[&str] =
-    &["core", "standard", "mbstring", "pcre", "json", "date", "ctype", "hash", "zip", "pdo", "pdo_sqlite", "sqlite3", "bcmath", "gmp", "tokenizer", "zlib", "session", "gd", "exif", "fileinfo", "xsl", "tidy", "reflection", "simplexml", "xml", "curl", "pcntl", "posix", "spl", "zend_test"];
+    &["core", "standard", "mbstring", "pcre", "json", "date", "ctype", "hash", "zip", "pdo", "pdo_sqlite", "sqlite3", "bcmath", "gmp", "tokenizer", "zlib", "session", "gd", "exif", "fileinfo", "xsl", "tidy", "reflection", "simplexml", "xml", "curl", "pcntl", "posix", "spl", "zend_test", "opcache"]; // opcache: no cache to model, a test asking for it checks the language result only (S-195 lot 47)
 
 /// Parse a `--INI--` section into `php -d`-style overrides: one `key=value`
 /// per line, surrounding quotes stripped. run-tests.php's `{PWD}`/`{TMP}`/
-/// `{ENV:...}` substitutions are not modelled — a test using them skips.
-fn parse_ini_section(body: &str) -> Result<Vec<(Vec<u8>, Vec<u8>)>, String> {
+/// are substituted as run-tests.php does (the test's directory, the system temp directory); `{ENV:...}` is not
+/// modelled — a test using it skips.
+fn parse_ini_section(body: &str, name: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>, String> {
+    let pwd = Path::new(OsStr::from_bytes(name)).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    let body = body.replace("{PWD}", &pwd).replace("{TMP}", std::env::temp_dir().to_string_lossy().trim_end_matches('/'));
     let mut out = Vec::new();
     for line in body.lines() {
         let line = line.trim();
@@ -253,7 +256,7 @@ pub fn run_phpt_opts(src: &[u8], name: &[u8], reg: &Registry, opts: RunOpts) -> 
     let mut ini: Vec<(Vec<u8>, Vec<u8>)> =
         vec![(b"fatal_error_backtraces".to_vec(), b"0".to_vec())];
     if let Some(body) = find(&sections, "INI") {
-        match parse_ini_section(body) {
+        match parse_ini_section(body, name) {
             Ok(v) => ini.extend(v),
             Err(why) => return TestResult::skip("ini", why),
         }
