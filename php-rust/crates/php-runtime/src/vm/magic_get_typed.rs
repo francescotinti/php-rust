@@ -43,4 +43,24 @@ impl<'m> Vm<'m> {
         let v = self.drive_to_return(base)?;
         Ok(convert::is_true_silent(&v))
     }
+
+    /// S-195 lot 42: a callback entered by a builtin (`array_map`, `usort`…) receives values — each by-reference
+    /// parameter that got one warns, as zend_call_function does, and the call goes on over the copy.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn cb_ref_warn(&mut self, frame: &Frame<'m>, line: Line) -> Result<(), PhpError> {
+        let f = frame.func;
+        let shown = match (frame.class, f.name.starts_with(b"{closure")) {
+            (Some(c), false) => format!("{}::{}", String::from_utf8_lossy(&self.classes[c].name), String::from_utf8_lossy(&f.name)),
+            _ => String::from_utf8_lossy(&f.name).into_owned(),
+        };
+        for i in 0..(f.n_params as usize).min(f.param_by_ref.len()) {
+            if !f.param_by_ref[i] || f.variadic_slot == Some(i as u32) || matches!(frame.slots[i], Zval::Ref(_) | Zval::Undef) {
+                continue;
+            }
+            let msg = format!("{shown}(): Argument #{} (${}) must be passed by reference, value given", i + 1, String::from_utf8_lossy(&f.param_names[i]));
+            self.raise_diagnostic(2, &msg, line)?;
+        }
+        Ok(())
+    }
 }

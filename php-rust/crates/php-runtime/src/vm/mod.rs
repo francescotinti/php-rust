@@ -795,7 +795,7 @@ pub fn vm_new<'m>(
         gc_buf_head: 0, cb_log: (0, Vec::new()),
         gc_probe_mark: 0,
         gc_flight: (0, 0),
-        host_weak: false, ce_name: None, zpp_off: false,
+        host_weak: false, cb_refs: false, ce_name: None, zpp_off: false,
         magic_memo: Default::default(),
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
@@ -3345,7 +3345,7 @@ pub struct Vm<'m> {
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
     gc_flight: (usize, usize), // buffer length and frame index at the last destructor launch (`gc_flight_holds`)
-    zpp_off: bool, host_weak: bool, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
+    zpp_off: bool, host_weak: bool, cb_refs: bool, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
     /// `gc_collect_cycles`): a candidate the sweep popped that was not
@@ -11001,7 +11001,7 @@ impl<'m> Vm<'m> {
     /// Used by `array_walk` to decide if element mutations propagate. Only user
     /// closures and named user functions are inspected; anything else is false.
     fn callable_first_by_ref(&self, callee: &Zval) -> bool {
-        match callee {
+        (match callee {
             // Resolve against the closure's OWN module (`closure_func_mod`):
             // reading `self.module.closures[fn_idx]` looked the flag up in the
             // *current* unit, so a `&$item` walk callback defined in an included file lost its by-ref binding (symfony's
@@ -11011,9 +11011,22 @@ impl<'m> Vm<'m> {
                 .and_then(|(f, _)| f.param_by_ref.first().copied())
                 .unwrap_or(false),
             Zval::Str(s) => self.named_first_by_ref(s.as_bytes()),
-            Zval::Ref(c) => self.callable_first_by_ref(&c.borrow()),
+            Zval::Ref(c) => return self.callable_first_by_ref(&c.borrow()),
             _ => false,
-        }
+        // (lot 42) methods — `[$o, 'm']`, `'C::m'`, `$o->m(...)`, `__invoke` — were never inspected: the walk wrote nothing back.
+        }) || self.callee_func(callee).or_else(|| self.scope_word_method(callee)).is_some_and(|f| f.param_by_ref.first().copied().unwrap_or(false))
+    }
+
+    /// `'self::m'` / `['static', 'm']` / `['parent', 'm']`: the method a scope-word callable names, read against the frame.
+    fn scope_word_method(&self, callee: &Zval) -> Option<&Func> {
+        let (c, m): (Vec<u8>, Vec<u8>) = match callee {
+            Zval::Str(s) => { let b = s.as_bytes(); let p = b.windows(2).position(|w| w == b"::")?; (b[..p].to_vec(), b[p + 2..].to_vec()) }
+            Zval::Array(a) if a.len() == 2 => { let mut it = a.iter().map(|(_, v)| v.deref_clone()); match (it.next(), it.next()) { (Some(Zval::Str(c)), Some(Zval::Str(m))) => (c.as_bytes().to_vec(), m.as_bytes().to_vec()), _ => return None } }
+            _ => return None,
+        };
+        let m = match m.windows(2).position(|w| w == b"::") { Some(p) => m[p + 2..].to_vec(), None => m }; // (`[$o, 'parent::m']` is not modelled apart)
+        let cid = self.callable_class_id(&Zval::Str(PhpStr::new(c)))?;
+        resolve_method_runtime(&self.classes, cid, &m).map(|(d, i)| &self.classes[d].methods[i].func)
     }
 
     /// First-parameter by-reference flag of a named user function
@@ -14960,7 +14973,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args), b"__trait_dep" => vm.ho_trait_dep(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => Ok(vm.ce_name.take().unwrap_or(Zval::Null)),
+    b"__e_strict" => vm.ho_e_strict(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => vm.ho_ce_name(args), b"__ce_hold" => Ok(vm.ho_ce_hold(args)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args), b"__fiber_cb" => vm.ho_fiber_cb(args),

@@ -1,0 +1,2 @@
+<?php
+function d($v){return gettype($v).":".json_encode($v);} function rfs(float|string &$a){return d($a);} function byv(int $a){ $a++; return $a; } $x=5;$a=[&$x];$r=array_map('rfs',$a); echo d($r), d($x), "\n"; $y=5;$b=[&$y, 7]; $r=array_map('byv',$b); echo d($r), d($y), d($b), "\n"; $w=1;$e=[&$w]; $r=array_map(function(&$q){ $q=9; return 1; }, $e); echo d($w), "\n"; $u=1;$f=[&$u]; $r=array_map(null,$f); $r[0]=5; echo d($u);

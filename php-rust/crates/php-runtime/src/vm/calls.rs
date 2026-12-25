@@ -840,7 +840,7 @@ impl<'m> Vm<'m> {
         self.frames[top].stack.push(Zval::ArgPlace(Rc::new(place)));
     }
     pub(super) fn call_callable(&mut self, callee: Zval, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        self.host_weak = true; // S-194: the callee's declared parameter types are weak whatever the caller's unit
+        self.host_weak = true; self.cb_refs = true; // S-194: the callee's declared parameter types are weak whatever the caller's unit
         self.call_callable_site(callee, args)
     }
     /// [`Self::call_callable`] for `call_user_func[_array]`: Zend compiles those into a direct call, so the calling unit's `strict_types` applies.
@@ -851,7 +851,7 @@ impl<'m> Vm<'m> {
             Some((cid, m)) => self.dispatch_static_call(baseline - 1, cid, &m, true, args, Vec::new(), None),
             None => match self.rel_callee(&callee) { Some((first, t, m)) => self.rel_call(&first, t, &m, args), None => self.invoke_value(callee, args) }, // S-195 lot 32
         };
-        self.host_weak = false;
+        self.host_weak = false; self.cb_refs = false;
         entered?;
         if self.frames.len() == baseline {
             // No frame pushed: a value builtin (or a generator-function callable,
@@ -1673,7 +1673,7 @@ impl<'m> Vm<'m> {
         // strict main script must not leak strictness into weak vendor units.
         // S-194: a callee entered by a host builtin (`array_map`, `usort`…) is always weak, like a call from a Zend internal function.
         let caller_strict =
-            !self.host_weak && self.frames.last().map(|f| f.module.strict && f.func.file.as_ref() != b"prelude").unwrap_or(self.module.strict);
+            !self.host_weak && self.frames.last().map(|f| f.module.strict && f.func.file.as_ref() != b"prelude").unwrap_or(self.module.strict); if self.cb_refs { self.cb_ref_warn(&frame, call_line)?; }
         // Push the callee frame, then coerce/check each by-value argument against
         // its declared hint *within* that frame (step 14 / 16): PHP throws an
         // argument TypeError inside the function, so its stack trace shows this call

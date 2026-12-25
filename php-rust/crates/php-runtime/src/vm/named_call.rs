@@ -193,7 +193,7 @@ impl<'m> Vm<'m> {
     }
 
     /// The function behind a callable value, for the shapes [`Self::invoke_value`] resolves to PHP code.
-    fn callee_func(&self, callee: &Zval) -> Option<&Func> {
+    pub(super) fn callee_func(&self, callee: &Zval) -> Option<&Func> {
         let method = |cid: usize, m: &[u8]| resolve_method_runtime(&self.classes, cid, m).map(|(d, i)| &self.classes[d].methods[i].func);
         let class = |n: &[u8]| self.class_index.get(LcKey::new(n.strip_prefix(b"\\").unwrap_or(n)).as_slice()).copied();
         let function = |n: &[u8]| -> Option<&Func> {

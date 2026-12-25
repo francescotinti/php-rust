@@ -1,0 +1,2 @@
+<?php
+enum En { case C; } class Sx { function __toString(){ echo "ts\n"; return "name"; } } class Ax {} class Bx {} const NUL = null; function g1($p = En::C?->{new Sx}) { return $p; } var_dump(g1()); function g2($p = NUL?->{new Sx}) { return $p; } var_dump(g2()); function g3($p = (new Ax)?->{new Sx}) { return $p; } try { g3(); } catch (Error $e) { echo $e->getMessage(), "\n"; } const F = (new Ax)?->{new Bx};
