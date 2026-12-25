@@ -402,6 +402,23 @@ impl<'m> Vm<'m> {
     /// carries `Class::method` in `named` — its `::` marks a method callable for
     /// [`Self::invoke_value`], since a function name never contains `::` — and, for
     /// an instance callable, the bound object in `bound_this`.
+    /// The class a callable value names (`"C::m"`, `['C', 'm']`) goes to the autoloaders when it is not loaded yet:
+    /// a written-out `Closure::fromCallable` judges the callable only after that (S-195 lot 49).
+    pub(super) fn callable_class_autoload(&mut self, v: &Zval) -> Result<(), PhpError> {
+        let class: Option<Vec<u8>> = match v {
+            Zval::Str(s) => s.as_bytes().windows(2).position(|w| w == b"::").filter(|&p| p > 0).map(|p| s.as_bytes()[..p].to_vec()),
+            Zval::Array(a) if a.len() == 2 => match a.get(&Key::Int(0)).map(|z| z.deref_clone()) { Some(Zval::Str(c)) => Some(c.as_bytes().to_vec()), _ => None },
+            _ => None,
+        };
+        if let Some(c) = class {
+            let lc = c.strip_prefix(b"\\").unwrap_or(&c).to_ascii_lowercase();
+            if !self.class_index.contains_key(&lc[..]) && !["self", "parent", "static"].iter().any(|w| lc == w.as_bytes()) {
+                self.resolve_class_autoload(&c)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn make_method_closure(
         &mut self,
         target: &Zval,
@@ -414,7 +431,17 @@ impl<'m> Vm<'m> {
                 let b = s.as_bytes();
                 let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
                 if explicit { self.scope_word_note(b); } // (the `'self::m'(...)` syntax reads no scope word, as a direct call)
-                (self.scope_word_class(b).filter(|_| explicit).or_else(|| self.class_index.get(&lc[..]).copied()).ok_or(None)?, None)
+                // S-195 lot 49: a class not loaded yet goes to the autoloaders first; still unknown, the `f(...)` syntax says so.
+                if !self.class_index.contains_key(&lc[..]) && !["self", "parent", "static"].iter().any(|w| lc == w.as_bytes()) {
+                    self.resolve_class_autoload(b).map_err(Some)?;
+                }
+                let missing = || (!explicit).then(|| PhpError::Error(format!("Class \"{}\" not found", String::from_utf8_lossy(b.strip_prefix(b"\\").unwrap_or(b)))));
+                (self.scope_word_class(b).filter(|_| explicit).or_else(|| self.class_index.get(&lc[..]).copied()).ok_or_else(missing)?, None)
+            }
+            // S-195 lot 49: `$closure->__invoke(...)` is the closure itself; any other name is not a method of Closure.
+            Zval::Closure(_) if method.eq_ignore_ascii_case(b"__invoke") => return Ok(target.clone()),
+            Zval::Closure(_) if !["bind", "bindto", "call", "fromcallable"].iter().any(|k| method.eq_ignore_ascii_case(k.as_bytes())) => {
+                return Err(Some(PhpError::Error(format!("Call to undefined method Closure::{}()", String::from_utf8_lossy(method)))));
             }
             _ => return Err(None),
         };
