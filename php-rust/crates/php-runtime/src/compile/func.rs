@@ -408,9 +408,10 @@ pub(super) fn compile_hook(fd: &crate::hir::FnDecl, ctx: &ProgramCtx, cid: Class
 /// <expr>; PropSet{name}; Pop`, ending `PushConst(null); Ret`. Run with `$this` =
 /// the new object (see [`Op::InitProps`]); compiled in the class's own context so
 /// a `self::CONST` default resolves.
-pub(super) fn compile_prop_init(items: &[(Box<[u8]>, &Expr)], ctx: &ProgramCtx, cid: ClassId) -> R<Func> {
+pub(super) fn compile_prop_init(items: &[(Box<[u8]>, &Expr, ClassId)], ctx: &ProgramCtx, cid: ClassId) -> R<Func> {
     let mut c = FnCompiler::new(ctx, 0, Some(cid), false, &[]);
-    for (name, expr) in items {
+    for (name, expr, decl) in items {
+        c.cur_class = Some(*decl); // (lot 44: an inherited default keeps the `self` of the class that wrote it)
         c.emit(Op::This);
         c.expr(expr)?;
         c.emit(Op::PropSet { name: name.clone().into(), ic: PropIc::default() });

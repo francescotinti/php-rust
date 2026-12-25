@@ -35,6 +35,8 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
     // for the prop-init thunk (whose `PropSet` ops carry names, not keys).
     let mut flat_defaults: Vec<(Box<[u8]>, Box<[u8]>, Option<&Expr>, Option<&crate::hir::TypeHint>, Option<&crate::hir::ReflectType>)> = Vec::new();
     let mut vis_entries: Vec<(Box<[u8]>, PropVis)> = Vec::new();
+    // (lot 44) The class that DECLARED the default in force for each slot: its `self::` is read there, not in the leaf.
+    let mut decl_of: HashMap<Box<[u8]>, ClassId> = HashMap::default();
     // Property hooks (step 50), flattened parent-first like the layout: a
     // most-derived `get`/`set` overrides the inherited one. A *virtual* hooked
     // property (no backing) is excluded from the object layout below.
@@ -88,6 +90,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             // instance layout (not allocated, not dumped). Backed ones stay.
             let virtual_prop = (p.get_hook.is_some() || p.set_hook.is_some()) && !p.backed && !was_backed;
             if !virtual_prop {
+                decl_of.insert(skey.clone(), x);
                 match flat_defaults.iter_mut().find(|(k, _, _, _, _)| k.as_ref() == skey.as_ref()) {
                     Some(e) => {
                         e.2 = p.default.as_ref();
@@ -119,7 +122,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
     // placeholder (so the property exists, in order) and is set at `new` time by
     // the prop-init thunk.
     let mut prop_defaults: Vec<(Box<[u8]>, Const)> = Vec::new();
-    let mut init_items: Vec<(Box<[u8]>, &Expr)> = Vec::new();
+    let mut init_items: Vec<(Box<[u8]>, &Expr, ClassId)> = Vec::new();
     // A typed property with no default starts *uninitialized* (PHP 8.0): stored as
     // `Zval::Undef` at `new` time, reads error, `var_dump` shows `uninitialized(T)`.
     let mut uninit_props: Vec<Box<[u8]>> = Vec::new();
@@ -160,7 +163,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                     // fallback writes the exact declaring slot; hooks/type
                     // checks are keyed by plain name and correctly stay out of
                     // a default's materialisation.
-                    init_items.push((skey.clone(), e));
+                    init_items.push((skey.clone(), e, decl_of.get(skey).copied().unwrap_or(cid)));
                 }
             },
         }
