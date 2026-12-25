@@ -34,3 +34,21 @@ impl<'a> super::super::FnCompiler<'a> {
         Ok(true)
     }
 }
+
+/// (lot 43) An offset or a property read whose root is a literal or a constant (`C[0]`, `[1, 2][0]`, `K::C[0]->p`),
+/// or `func_get_args()[0]`: sent to a by-reference parameter, Zend refuses the fetch itself ("Cannot use temporary
+/// expression in write context"). Roots that are calls or `new` are not judged here.
+pub(in crate::compile) fn temp_root(e: &Expr) -> bool {
+    let mut cur = e;
+    let mut steps = 0;
+    loop {
+        cur = match &cur.kind {
+            ExprKind::Index { base, .. } => base,
+            ExprKind::PropGet { object, .. } | ExprKind::PropGetDyn { object, .. } => object,
+            ExprKind::Null | ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str(_) | ExprKind::Const { .. } | ExprKind::ClassConst { .. } | ExprKind::Array(_) | ExprKind::Binary(..) => return steps > 0,
+            ExprKind::Call { name, .. } => return steps > 0 && name.eq_ignore_ascii_case(b"func_get_args"),
+            _ => return false,
+        };
+        steps += 1;
+    }
+}

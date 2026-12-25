@@ -1644,7 +1644,7 @@ impl<'a> super::FnCompiler<'a> {
                             continue;
                         }
                         if self.call_ref_arg(a)? { continue; } if !matches!(a.kind, ExprKind::AppendArg(_) | ExprKind::Index { .. } | ExprKind::PropGet { .. } | ExprKind::PropGetDyn { .. }) { self.expr(a)?; self.emit(Op::Pop); } // S-195 lot 36: evaluated, then refused
-                        let msg = if in_pack {
+                        let msg = if super::assign::temp_root(a) { "Cannot use temporary expression in write context".to_string() } else if in_pack {
                             format!(
                                 "{}(): Argument #{} could not be passed by reference",
                                 String::from_utf8_lossy(fname),
