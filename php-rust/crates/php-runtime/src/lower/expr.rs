@@ -1081,11 +1081,11 @@ impl<'f> Lowerer<'f> {
                 let object = Box::new(php85::ce_prop::guard(self.lower_expr(p.object)?, p.property.span().start.offset));
                 match self.member_sel(&p.property, line)? {
                     MemberSel::Static(name) => Ok(ExprKind::PropGet { object, name, nullsafe: true }),
-                    MemberSel::Dynamic(name) => Ok(ExprKind::PropGetDyn {
-                        object,
+                    MemberSel::Dynamic(name) => { let (o, name) = php85::ce_prop::guard_dyn_nullsafe(*object, name); Ok(ExprKind::PropGetDyn {
+                        object: Box::new(o),
                         name: Box::new(name),
                         nullsafe: true,
-                    }),
+                    }) }
                 }
             }
             // `Class::CONST` / `self::CONST` / `Class::class` (step 19-4);

@@ -127,7 +127,9 @@ impl<'m> Vm<'m> {
     /// an enum case is refused; a computed name (second argument) is kept for `__ce_name`.
     pub(in crate::vm) fn ho_ce_obj(&mut self, mut args: Vec<Zval>) -> Result<Zval, PhpError> {
         if args.len() > 1 {
-            self.ce_name = args.pop();
+            // (the name is converted first: an object without __toString speaks before the judgement)
+            let name = args.pop().expect("the computed name");
+            self.ce_name = Some(Zval::Str(self.vm_stringify(&name.deref_clone())?));
         }
         let obj = args.pop().unwrap_or(Zval::Null);
         if let Zval::Object(o) = &obj.deref_clone() {
@@ -136,5 +138,25 @@ impl<'m> Vm<'m> {
             }
         }
         Ok(obj)
+    }
+
+    /// The hidden `__ce_hold` (lot 42): the object of a `?->{…}` in a constant expression. The judgement waits for
+    /// the name (`__ce_name` with an argument), which a null object never evaluates.
+    pub(in crate::vm) fn ho_ce_hold(&mut self, mut args: Vec<Zval>) -> Zval {
+        let obj = args.pop().unwrap_or(Zval::Null);
+        if let Zval::Object(o) = &obj.deref_clone() {
+            self.ce_name = Some(Zval::Bool(self.classes[o.borrow().class_id as usize].enum_cases.is_empty()));
+        }
+        obj
+    }
+
+    /// The hidden `__ce_name`: the name kept by `__ce_obj`, or (one argument) the name of a held `?->{…}`.
+    pub(in crate::vm) fn ho_ce_name(&mut self, mut args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let Some(name) = args.pop() else { return Ok(self.ce_name.take().unwrap_or(Zval::Null)) };
+        let name = Zval::Str(self.vm_stringify(&name.deref_clone())?);
+        if matches!(self.ce_name.take(), Some(Zval::Bool(true))) {
+            return Err(PhpError::Error("Fetching properties on non-enums in constant expressions is not allowed".to_string()));
+        }
+        Ok(name)
     }
 }

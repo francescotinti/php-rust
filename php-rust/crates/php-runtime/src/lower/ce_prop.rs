@@ -40,3 +40,14 @@ pub(in crate::lower) fn guard_dyn(mut object: Expr, name: Expr) -> (Expr, Expr) 
     }
     (object, Expr { line, kind: ExprKind::Call { name: b"__ce_name"[..].into(), fallback: None, args: Vec::new(), named: Vec::new() } })
 }
+
+/// (lot 42) The same for `?->{…}`: a null object must not evaluate the name, so the guard only holds its judgement
+/// (`__ce_hold`) and the name pronounces it once computed.
+pub(in crate::lower) fn guard_dyn_nullsafe(mut object: Expr, name: Expr) -> (Expr, Expr) {
+    let line = object.line;
+    match &mut object.kind {
+        ExprKind::Call { name: f, args, .. } if &f[..] == b"__ce_obj" && args.len() == 1 => *f = b"__ce_hold"[..].into(),
+        _ => return (object, name),
+    }
+    (object, Expr { line, kind: ExprKind::Call { name: b"__ce_name"[..].into(), fallback: None, args: vec![name], named: Vec::new() } })
+}
