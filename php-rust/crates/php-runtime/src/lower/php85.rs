@@ -36,13 +36,18 @@ pub(crate) fn opcache_cli(set: Option<bool>) -> bool {
 }
 
 impl<'f> Lowerer<'f> {
-    /// (S-195 lot 51) A class whose supertype is declared further down in the file is lowered blind: Zend binds it when
-    /// its declaration executes, and judges it against the supertype there. The classes the engine declares are exempt.
+    /// (S-195 lot 51) Zend binds a top-level class when it is compiled only if it has no interface (`Stringable` by
+    /// contract and the enum interfaces included), uses no trait, and its parent — when it has one — is already bound.
+    /// Any other class exists from the point its declaration executes. The classes the engine declares are exempt.
     pub(super) fn late_bound(&self, d: &ClassDecl) -> bool {
         &*self.unit_file() != b"prelude"
             && matches!(self.defer, DeferConf::All)
-            // (with OPcache on, a parent declared further down still binds the class when the file is loaded)
-            && (d.interfaces.iter().any(|&p| p >= self.classes.len()) || d.parent.is_some_and(|p| self.conditional_classes.contains(&p) || (p >= self.classes.len() && !opcache_cli(None))))
+            && (d.is_enum
+                || !d.interfaces.is_empty()
+                || !d.uses_traits.is_empty()
+                || d.methods.iter().chain(&d.abstract_sigs).any(|m| m.decl.name.eq_ignore_ascii_case(b"__tostring"))
+                // (with OPcache on, a parent declared further down still binds the class when the file is loaded)
+                || d.parent.is_some_and(|p| self.conditional_classes.contains(&p) || (p >= self.classes.len() && !opcache_cli(None))))
     }
 
     /// (S-195 lot 50) A trait method copied into a class-like (or aliased): the copy takes `static` variables of its
