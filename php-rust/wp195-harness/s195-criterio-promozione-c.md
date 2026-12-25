@@ -4692,3 +4692,49 @@ sempre cause e conseguenze e impatti».
   classi/funzioni/metodi senza le righe degli attributi (oracle `4-11`, phpr `2-11`); R12 dettagli dell'export
   (`<iterateable>`, `{ get; set; }`, prototipo); `Closure::__invoke` della closure di una funzione INTERNA
   (`closures/bug69802_2`); `get_class_vars` su un enum (phpr lancia «Cannot instantiate enum», difetto vecchio).
+
+## Lotto 49 — stampante dell'AST, closure e callable, Stringable (pin G173 `1c473a111101d078`)
+
+Tappa 2, secondo lotto. Composizione approvata dall'utente il 25/12 («procedi come proposto per i lotti 49 e 50»):
+stampante dell'AST + radici minute + first-class callable.
+
+- **Cause e impatto, prima degli edit**: `diff` intero oracle↔G172 dei candidati; matrici contro l'oracle in
+  `s195-attrezzi/scratch/p49/` (stampante: 18 forme; `Stringable`: 11 classi per 6 domande; closure: `fp_a…f`, `cmp1`;
+  callable e autoload: `ce_*`, 13 forme; introspezione: `clm`, `clm2`, `synt`). Le matrici hanno scoperto tre difetti
+  vecchi di comportamento che non erano nel piano (punti 2, 4, 6).
+- **Che cosa entra** (sei commit: `3fd5accb`, `a97b8cc9`, `2eac3060`, `4e68722d`, `5466774a`, `6600c653`):
+  1. **Stampante dell'AST di `assert()`**: classi anonime, interfacce, trait, enum, proprietà con hook e parametri
+     promossi con hook, con le stranezze di Zend (`interface I implements J`; modificatori della classe anonima,
+     parametri e attributi degli hook non stampati; `&get` stampato `private(set) get`).
+  2. **Fatal «contains N abstract methods» di una classe anonima**: phpr lo dava alla compilazione, Zend al `new`
+     (uno script che non arrivava al `new` moriva). Ora prende la via rinviata già usata per il supertipo non caricato.
+  3. **`Stringable` per contratto**: interfaccia o classe astratta che dichiara soltanto `__toString`;
+     `implementsInterface()` di un'interfaccia su sé stessa.
+  4. **Confronto largo fra closure** (`zend_closure_compare`): `$f == $f` era **falso** su ogni pin. Ora: stesso
+     oggetto, o due closure fatte dallo stesso callable (funzione, `$this`, scope e classe chiamata uguali); `<=>` 0.
+  5. **`$closure->__invoke(...)`** restituisce la closure stessa (era «is not callable»); **autoload** della classe
+     nominata da `X::m(...)`, da un'espressione costante e da `Closure::fromCallable('X::m')`; `Class "X" not found`.
+  6. **`Closure` e `Generator` per l'introspezione**: `is_a($f, 'Closure')` era **falso**, `method_exists('Closure',
+     '__invoke')` pure, `get_class_methods('Closure')` lanciava TypeError. File nuovo `vm/engine_classes.rs`;
+     `is_callable()` in modo «solo sintassi» giudica un oggetto dal suo `__invoke`.
+- **Cancelli sul pin G173**: batteria rc 0 (compreso il differenziale di php-types: nessun test fissava il vecchio
+  `==` fra closure); cancello di prova G172 → dev **0 morsi**; sonde G172 → G173 **0 morsi** (212.866 → 213.230 su
+  6.708 sonde); `fin85` contro s192 rc 0 (0 morsi). Denti: `lot49_roots.rs` (10) + dente LOC; sonde `r192_lot49_*` (10).
+  `TREE-EQUALS-PIN` (`3ab980ec06f8fb742255b79923bf3de71f37ae74`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico al lotto 48. **WordPress intero** su dev e pin: riga sana, elenco identico a G171/G172, 3.878,6 G di
+  istruzioni (G172 3.877,8: +0,02 %).
+- **Corpus Zend** (`total: 5305`, runner di sviluppo sull'albero del pin): **4.599 pass** (+18), 476 fail, 230 skip.
+  Zero pass→fail, zero skip→fail. Fail→pass (18): `assert/bug71922`, `attributes/012_ast_export`,
+  `closures/bug77627`, `bug78689`, `closure_016`, `closure_020`, `closure_compare`,
+  `closures/closure_const_expr/attributes_ast_printing`, `enum/ast-dumper`,
+  `first_class_callable/constexpr/attributes_ast_printing`, `…/autoload`, `…/error_unknown_class`,
+  `first_class_callable_009`, `magic_methods/interface_with_tostring`, `property_hooks/ast_printing`,
+  `final_prop_promoted_ast`, `gh17101`, `type_declarations/typed_class_constants_ast_print`.
+- **Residui dichiarati**: `ReflectionAttribute::__toString` (stampa l'AST degli ARGOMENTI con i nomi risolti: 2 test);
+  «Creating a callable for the magic __callStatic() method is not supported in constant expressions» (serve sapere
+  al lowering che si è in un'espressione costante: 1 test); attributi di una closure dopo `bindTo` su un altro scope
+  (`self::` è piegato alla compilazione: `attributes/017_closure_scope`); `[$closure, 'bindTo']` e `'Closure::bind'`
+  come callback; ordine dei nomi di interfaccia di una classe figlia e di un enum; `final &get` (errore di sintassi
+  di mago); riga d'inizio senza attributi e dettagli dell'export (`<iterateable>`, `{ get; set; }`); `getHook(s)`;
+  nome di funzione in namespace risolto a ogni chiamata (`namespace_004`).
