@@ -17,6 +17,27 @@ pub fn double_to_precision(value: f64, ndigit: u32) -> Vec<u8> {
     }
 }
 
+thread_local! {
+    /// The `precision` directive of the running script (S-195 lot 55): 14 unless `-d` / `ini_set()` say otherwise.
+    static PRECISION: std::cell::Cell<i32> = const { std::cell::Cell::new(14) };
+}
+
+/// Record the `precision` directive (the INI layer calls this at startup and on every accepted write).
+pub fn set_precision(n: i32) {
+    PRECISION.with(|c| c.set(n));
+}
+
+/// float -> string as `echo`, concatenation and the string cast do it: `precision` significant digits; -1 asks
+/// for the shortest form that reads back identical, 0 counts as one digit (zend_gcvt's floor).
+#[inline]
+pub fn double_to_echo(value: f64) -> Vec<u8> {
+    match PRECISION.with(|c| c.get()) {
+        14 => double_to_precision(value, 14),
+        -1 => double_to_shortest(value),
+        n => double_to_precision(value, n.clamp(1, 1000) as u32),
+    }
+}
+
 /// gcvt mode 0: shortest roundtrip digits, threshold as ndigit=17.
 pub fn double_to_shortest(value: f64) -> Vec<u8> {
     match special(value) {

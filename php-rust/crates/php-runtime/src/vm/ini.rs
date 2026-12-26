@@ -135,7 +135,7 @@ impl IniTable {
         // Superglobal-parsing cap, same value under every SAPI (site-health).
         add("max_input_vars", "1000", INI_PERDIR | INI_SYSTEM, false, false);
         add("default_socket_timeout", "60", INI_ALL, false, false);
-        add("precision", "14", INI_ALL, false, false);
+        add("precision", "14", INI_ALL, true, false); php_types::dtoa::set_precision(14); // S-195 lot 55: settable, and followed
         add("arg_separator.output", "&", INI_ALL, true, false);
         add("arg_separator.input", "&", INI_PERDIR | INI_SYSTEM, false, false);
         add("serialize_precision", "-1", INI_ALL, false, false);
@@ -521,6 +521,14 @@ impl<'m> Vm<'m> {
         if name == b"zend.exception_ignore_args" {
             BT_NO_ARGS.with(|c| c.set(ini_bool(&value)));
         }
+        // (S-195 lot 55) OnSetPrecision: below -1 is refused; the accepted value is what float -> string follows.
+        if name == b"precision" {
+            let n = leading_long(&value);
+            if n < -1 {
+                return Ok(Zval::Bool(false));
+            }
+            php_types::dtoa::set_precision(n.min(1000) as i32);
+        }
         // (S-195 lot 35) OnUpdateFiberStackSize: a negative size is refused; any accepted write makes the size explicit.
         if name == b"fiber.stack_size" {
             if leading_long(&value) < 0 {
@@ -624,6 +632,9 @@ impl<'m> Vm<'m> {
                 }
                 if name == b"zend.exception_ignore_args" {
                     BT_NO_ARGS.with(|c| c.set(ini_bool(&entry.local)));
+                }
+                if name == b"precision" {
+                    php_types::dtoa::set_precision(leading_long(&entry.local).clamp(-1, 1000) as i32);
                 }
             }
         }
@@ -806,6 +817,9 @@ impl<'m> Vm<'m> {
                 }
                 if k == b"zend.exception_ignore_args" {
                     BT_NO_ARGS.with(|c| c.set(ini_bool(&e.local)));
+                }
+                if k == b"precision" && leading_long(&e.local) >= -1 {
+                    php_types::dtoa::set_precision(leading_long(&e.local).min(1000) as i32);
                 }
                 if k == b"date.timezone" {
                     // Invalid zones stay in the table but leave the engine

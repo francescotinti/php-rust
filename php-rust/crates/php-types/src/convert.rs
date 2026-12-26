@@ -244,7 +244,7 @@ pub fn to_zstr(v: &Zval, diags: &mut Diags) -> ZStr {
         // NAN warns on every conversion to string (zval_get_string: concatenation, echo, interpolation, the cast).
         Zval::Double(d) => {
             if d.is_nan() { diags.push(Diag::Warning("unexpected NAN value was coerced to string".to_string())); }
-            PhpStr::new(double_to_precision(*d, 14))
+            PhpStr::new(double_to_echo(*d))
         }
         Zval::Str(s) => s.clone(),
         Zval::Array(_) => {
