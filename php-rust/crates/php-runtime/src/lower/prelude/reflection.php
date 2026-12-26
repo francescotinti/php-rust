@@ -196,6 +196,13 @@ class ReflectionClass implements Reflector {
         }
         return $out;
     }
+    // A method inside the class export: its docblock on a line of its own at the section's indent, its later lines
+    // as written (Zend does not re-indent them), then the method block indented.
+    private function __methodBlock($m) {
+        $doc = $m->getDocComment(); $str = (string) $m;
+        if ($doc === false || !str_starts_with($str, $doc . "\n")) { return $this->__indent($str, 4); }
+        return '    ' . $doc . "\n" . $this->__indent(substr($str, strlen($doc) + 1), 4);
+    }
     // The PHP `Reflection::export` string for a class (ext/reflection golden output).
     public function __toString() {
         return $this->__exportString(false, []);
@@ -254,7 +261,7 @@ class ReflectionClass implements Reflector {
         foreach ($sprops as $p) { $s .= "    " . rtrim((string) $p, "\n") . "\n"; }
         $s .= "  }\n";
         $s .= "\n  - Static methods [" . count($smeth) . "] {\n";
-        foreach ($smeth as $i => $m) { $s .= ($i > 0 ? "\n" : '') . $this->__indent($m, 4); }
+        foreach ($smeth as $i => $m) { $s .= ($i > 0 ? "\n" : '') . $this->__methodBlock($m); }
         $s .= "  }\n";
         $s .= "\n  - Properties [" . count($iprops) . "] {\n";
         foreach ($iprops as $p) {
@@ -269,7 +276,7 @@ class ReflectionClass implements Reflector {
             $s .= "  }\n";
         }
         $s .= "\n  - Methods [" . count($imeth) . "] {\n";
-        foreach ($imeth as $i => $m) { $s .= ($i > 0 ? "\n" : '') . $this->__indent($m, 4); }
+        foreach ($imeth as $i => $m) { $s .= ($i > 0 ? "\n" : '') . $this->__methodBlock($m); }
         $s .= "  }\n";
         return $s . "}\n";
     }
@@ -1028,7 +1035,8 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public function __toString() {
         $src = ($this->__info['file'] ?? false) !== false ? '<user>' : '<internal>';
         $kind = $this->__closure !== null ? 'Closure' : 'Function';
-        $s = "$kind [ $src function {$this->name} ] {\n";
+        $doc = $this->getDocComment();
+        $s = ($doc === false ? '' : $doc . "\n") . "$kind [ $src function {$this->name} ] {\n";
         if (($this->__info['file'] ?? false) !== false) {
             $s .= "  @@ " . $this->__info['file'] . " " . ($this->__info['startLine'] ?? 0) . " - " . ($this->__info['endLine'] ?? 0) . "\n";
         }
@@ -1152,7 +1160,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->isFinal()) { $mods .= 'final '; }
         if ($this->isStatic()) { $mods .= 'static '; }
         $vis = $this->isPublic() ? 'public' : ($this->isProtected() ? 'protected' : 'private');
-        $s = "Method [ $src {$mods}{$vis} method {$this->name} ] {\n";
+        $doc = $this->__hook === null ? $this->getDocComment() : false; // (lot 54) the docblock opens the export, as written
+        $s = ($doc === false ? '' : $doc . "\n") . "Method [ $src {$mods}{$vis} method {$this->name} ] {\n";
         // An internal (prelude) method has no source location, so PHP omits the `@@`.
         if ($this->isUserDefined()) {
             $s .= "  @@ " . $this->getFileName() . " " . $this->getStartLine() . " - " . $this->getEndLine() . "\n";
