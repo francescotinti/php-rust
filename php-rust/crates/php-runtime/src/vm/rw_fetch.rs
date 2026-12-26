@@ -71,7 +71,7 @@ impl<'m> Vm<'m> {
     fn rw_index(&mut self, cur: &Zval, k: &mut Zval) -> Result<Option<Zval>, PhpError> {
         match cur {
             Zval::Array(_) | Zval::Null | Zval::Undef => {}
-            Zval::Bool(false) => self.diags.push(Diag::Deprecated("Automatic conversion of false to array is deprecated".to_string())),
+            Zval::Bool(false) => { self.diags.push(Diag::Deprecated("Automatic conversion of false to array is deprecated".to_string())); super::scalar_ref::f2a_said(1); }
             Zval::Str(_) if matches!(k, Zval::Str(s) if matches!(Key::from_zstr(s), Key::Str(_))) => {
                 return Err(PhpError::TypeError("Cannot access offset of type string on string".to_string()));
             }
@@ -119,7 +119,7 @@ impl<'m> Vm<'m> {
     /// `$a[k1]…[kn] OP`: the base variable, then on the way down every key that is missing (a container that is
     /// `null` or `false` is about to become an array, so its key is missing too).
     pub(super) fn rw_path(&mut self, base: DimBase, top: usize, keys: &mut [Zval], key: &mut Zval) -> Result<(), PhpError> {
-        let before = self.diags.len();
+        let before = self.diags.len(); super::scalar_ref::f2a_said(0);
         match base {
             DimBase::Local(s) => self.rw_base_local(top, s as usize),
             DimBase::Global(s) => self.rw_base_global(s as usize),
@@ -148,7 +148,7 @@ impl<'m> Vm<'m> {
     /// the Error — `leaf` is the verb of the op on a last property step. A property the class may serve by magic,
     /// a hook or a visibility rule ends the walk: the funnel owns it.
     pub(super) fn rw_field(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &mut [Zval], leaf: &str) -> Result<(), PhpError> {
-        let before = self.diags.len();
+        let before = self.diags.len(); super::scalar_ref::f2a_said(0);
         let mut cur = match base {
             FieldBase::Local(s) => {
                 self.rw_base_local(top, s as usize);

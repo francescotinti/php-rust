@@ -2759,14 +2759,14 @@ impl<'m> super::Vm<'m> {
                     self.rw_path(*base, top, &mut keys, &mut key)?;
                     let last = self.concat_last(*base, top, &keys, key, *op, rhs)?;
                     let result = self.path_op(*base, top, keys, last)?;
-                    self.frames[top].stack.push(result);
+                    self.frames[top].stack.push(result); super::scalar_ref::f2a_said(0);
                 }
                 Op::IncDecPath { base, nkeys, inc, pre } => {
                     let mut keys = self.pop_keys(top, *nkeys);
                     let mut key = keys.pop().expect("IncDecPath key");
                     self.rw_path(*base, top, &mut keys, &mut key)?;
                     let result = self.path_op(*base, top, keys, Last::IncDec { key, inc: *inc, pre: *pre })?;
-                    self.frames[top].stack.push(result);
+                    self.frames[top].stack.push(result); super::scalar_ref::f2a_said(0);
                 }
                 Op::IssetPath { base, nkeys } => {
                     if *nkeys == 1 && self.dim1_is_fast(*base, top, false) { continue; } // S-194 P2
@@ -2862,8 +2862,8 @@ impl<'m> super::Vm<'m> {
                             DimBase::Global(s) => &mut self.frames[0].slots[*s as usize],
                             DimBase::Superglobal(i) => &mut self.superglobals[*i as usize],
                         };
-                        let mut aa = None;
-                        unset_into(cell, &keys, &mut aa); if super::null_offset::has_null(&keys) { self.unset_keys_noted(&keys); }
+                        let mut aa = None; super::scalar_ref::f2a_clear();
+                        unset_into(cell, &keys, &mut aa); self.f2a_drain(); if super::null_offset::has_null(&keys) { self.unset_keys_noted(&keys); }
                         self.drain_unset_aa(aa, top)?;
                         None
                     };
@@ -6575,7 +6575,7 @@ impl<'m> super::Vm<'m> {
                         crate::vm::census::ic_stats::FILL_ASSIGNOP
                             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
-                    self.frames[top].stack.push(result);
+                    self.frames[top].stack.push(result); super::scalar_ref::f2a_said(0);
                 }
                 Op::FieldIncDec { base, steps, inc, pre, ic } => {
                     let keys = self.pop_field_keys(top, &steps);
@@ -6641,7 +6641,7 @@ impl<'m> super::Vm<'m> {
                         crate::vm::census::ic_stats::FILL_INCDEC
                             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
-                    self.frames[top].stack.push(if *pre { newv } else { old });
+                    self.frames[top].stack.push(if *pre { newv } else { old }); super::scalar_ref::f2a_said(0);
                 }
                 Op::FieldIsset { base, steps } => {
                     let keys = self.pop_field_keys(top, &steps);
@@ -7549,7 +7549,7 @@ impl<'m> super::Vm<'m> {
                     }
                 }
             }
-            let nn = super::null_offset::has_null(&keys); super::obj_dim::clear(); let mut kit = keys.into_iter(); let cell = {
+            let nn = super::null_offset::has_null(&keys); super::obj_dim::clear(); super::scalar_ref::f2a_clear(); let mut kit = keys.into_iter(); let cell = {
                 let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                 if let Some(mut root) = lazy_root {
                     field_cell(&mut root, &steps, &mut kit, fs)?
@@ -7561,7 +7561,7 @@ impl<'m> super::Vm<'m> {
                         field_cell(base_cell, &steps, &mut kit, fs)?
                     }
                 }
-            }; if nn { self.null_offsets(); } let cell = self.aa_ref_resume(top, &steps, kit, cell)?;
+            }; self.f2a_drain(); if nn { self.null_offsets(); } let cell = self.aa_ref_resume(top, &steps, kit, cell)?;
             // A reference to a *typed* property keeps enforcing its type
             // on writes through the alias (PHP's typed references).
             match &steps[..] {

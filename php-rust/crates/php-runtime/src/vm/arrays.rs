@@ -195,7 +195,7 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
         *aa = Some(UnsetAa::Refused(unset_str_msg(k, (i + 1 < keys.len()).then_some(&FieldStep::Index))));
     } else if matches!(cell, Zval::Long(_) | Zval::Double(_) | Zval::Bool(true) | Zval::Resource(_)) {
         *aa = Some(UnsetAa::Refused("Cannot unset offset in a non-array variable"));
-    }
+    } else { super::scalar_ref::f2a_note(cell); } // (lot 59) `unset($false[k])` says the conversion it does not make
     UnsetIntoWalk::Done
 }
 
@@ -408,7 +408,7 @@ fn field_write_walk(
                 }
                 return Ok(WriteWalk::Done);
             }
-            ensure_array(target)?;
+            super::scalar_ref::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let k = coerce_key_diag(&key, diags)
@@ -459,7 +459,7 @@ fn field_write_walk(
                     "Cannot use object of type {cname} as array"
                 )));
             }
-            ensure_array(target)?;
+            super::scalar_ref::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let occupied =

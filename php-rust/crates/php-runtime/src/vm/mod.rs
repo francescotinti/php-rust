@@ -17500,7 +17500,7 @@ fn path_walk(cell: &mut Zval, keys: &[Zval], i: usize, last: Last, diags: &mut D
                 });
                 return Ok(PathWalk::Done(provisional));
             }
-            ensure_array(cell)?;
+            scalar_ref::ensure_array_d(cell, diags)?;
             let Zval::Array(rc) = cell else { unreachable!("ensured array") };
             let arr = Rc::make_mut(rc);
             let key = coerce_key_diag(k, diags)
@@ -17559,7 +17559,7 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             }
         }
     }
-    ensure_array(parent)?;
+    scalar_ref::ensure_array_d(parent, diags)?;
     let Zval::Array(rc) = parent else { unreachable!("ensured array") };
     let arr = Rc::make_mut(rc);
     match last {
@@ -17983,7 +17983,7 @@ fn field_walk(
         FieldStep::Append => {
             // `&$a[]` (Session A): append a fresh element and reference it. Append
             // is always the final step (the compiler enforces it).
-            if ensure_array(target).is_err() {
+            scalar_ref::f2a_note(target); if ensure_array(target).is_err() {
                 return scalar_ref::refuse(target, true);
             }
             let Zval::Array(rc) = target else {
@@ -18003,7 +18003,7 @@ fn field_walk(
             let Some(k) = null_offset::key_is(&key) else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
             };
-            if ensure_array(target).is_err() {
+            scalar_ref::f2a_note(target); if ensure_array(target).is_err() {
                 return scalar_ref::refuse(target, false);
             }
             let Zval::Array(rc) = target else {
