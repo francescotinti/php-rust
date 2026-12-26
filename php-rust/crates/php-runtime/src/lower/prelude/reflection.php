@@ -245,9 +245,10 @@ class ReflectionClass implements Reflector {
             $cases = []; $plain = [];
             foreach ($consts as $c) { if ($c->isEnumCase()) { $cases[] = $c; } else { $plain[] = $c; } }
             $consts = $plain;
-            $s .= "\n  - Enum cases [" . count($cases) . "] {\n";
+            // (Zend prints the section only when there is a case.)
+            if ($cases) { $s .= "\n  - Enum cases [" . count($cases) . "] {\n"; }
             foreach ($cases as $c) { $s .= "    Case " . $c->getName() . ($backing !== false ? ' = ' . $c->getValue()->value : '') . "\n"; }
-            $s .= "  }\n";
+            if ($cases) { $s .= "  }\n"; }
         }
         $s .= "\n  - Constants [" . count($consts) . "] {\n";
         foreach ($consts as $c) {
