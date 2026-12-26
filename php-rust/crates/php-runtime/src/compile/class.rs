@@ -244,7 +244,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                 func,
                 visibility: k.visibility,
                 is_final: k.is_final,
-                attributes: compile_attrs(&k.attributes, ctx, Some(cid)),
+                attributes: compile_attrs(&k.attributes, ctx, Some(cid)), doc: k.doc.clone(),
             }
         })
         .collect();
@@ -335,7 +335,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             let value = c.value.as_ref().and_then(|e| const_eval_in_class(e, cid, ctx, 0));
             // (lot 51) a backing value that is a constant expression but not a literal: evaluated when the case is first read
             let thunk = c.value.as_ref().filter(|_| value.is_none()).map(|e| compile_const_thunk(&c.name, e, ctx, cid).unwrap_or_else(|err| const_stub(&c.name, &err)));
-            CompiledEnumCase { name: c.name.clone(), value, thunk, attributes: compile_attrs(&c.attributes, ctx, Some(cid)) }
+            CompiledEnumCase { name: c.name.clone(), value, thunk, attributes: compile_attrs(&c.attributes, ctx, Some(cid)), doc: c.doc.clone() }
         })
         .collect();
 

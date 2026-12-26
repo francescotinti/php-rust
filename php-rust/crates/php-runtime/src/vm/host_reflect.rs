@@ -86,6 +86,7 @@ impl<'m> super::Vm<'m> {
                 a.insert(Key::Str(PhpStr::new(b"visibility".to_vec())), Zval::Str(PhpStr::new(b"public".to_vec())));
                 a.insert(Key::Str(PhpStr::new(b"final".to_vec())), Zval::Bool(false));
                 a.insert(Key::Str(PhpStr::new(b"enumCase".to_vec())), Zval::Bool(true));
+                a.insert(Key::Str(PhpStr::new(b"doc".to_vec())), self.classes[cid].enum_cases[ci].doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec()))));
                 return Ok(Zval::Array(Rc::new(a)));
             }
             return Ok(Zval::Bool(false));
@@ -105,6 +106,7 @@ impl<'m> super::Vm<'m> {
         a.insert(Key::Str(PhpStr::new(b"visibility".to_vec())), Zval::Str(PhpStr::new(vis.to_vec())));
         a.insert(Key::Str(PhpStr::new(b"final".to_vec())), Zval::Bool(is_final));
         a.insert(Key::Str(PhpStr::new(b"enumCase".to_vec())), Zval::Bool(false));
+        a.insert(Key::Str(PhpStr::new(b"doc".to_vec())), self.classes[decl].consts[idx].doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec()))));
         Ok(Zval::Array(Rc::new(a)))
     }
     /// `__reflect_enum_backing($class)`: the backing scalar type of a backed enum

@@ -1143,7 +1143,7 @@ impl<'f> Lowerer<'f> {
                         }
                     };
                     let attributes = self.lower_attributes(&c.attribute_lists, line)?; self.enum_case_rule(&name, case_name, value.is_some(), enum_backing.is_some(), self.line_of(c.span()))?;
-                    enum_cases.push(crate::hir::EnumCaseDecl { name: case_name.into(), value, attributes });
+                    enum_cases.push(crate::hir::EnumCaseDecl { name: case_name.into(), value, attributes, doc: self.doc_for(c.span().start.offset) });
                 }
                 ClassLikeMember::Method(m) if matches!(m.body, MethodBody::Abstract(_)) => {
                     abstract_req.push(m.name.value.into())
@@ -1236,13 +1236,13 @@ impl<'f> Lowerer<'f> {
         // The `#[Attr]` list precedes the whole `const A = 1, B = 2;`, so every
         // item shares it (mirrors `lower_property`).
         let attributes = self.lower_attributes(&konst.attribute_lists, line)?;
-        for item in konst.items.iter() {
+        for (i, item) in konst.items.iter().enumerate() {
             out.push(crate::hir::ClassConstDecl {
                 name: item.name.value.into(),
                 value: { let v = self.lower_expr(item.value)?; self.const_typed(konst.hint.as_ref(), item.name.value, Self::float_default(konst.hint.as_ref(), v)) },
                 visibility,
                 is_final,
-                attributes: attributes.clone(), typed: konst.hint.is_some(), ty: self.prop_ty(konst.hint.as_ref()),
+                attributes: attributes.clone(), typed: konst.hint.is_some(), ty: self.prop_ty(konst.hint.as_ref()), doc: self.doc_for(konst.span().start.offset).filter(|_| i == 0),
             });
         }
         Ok(())

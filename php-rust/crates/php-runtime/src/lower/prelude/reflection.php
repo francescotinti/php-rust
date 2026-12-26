@@ -243,7 +243,12 @@ class ReflectionClass implements Reflector {
             $s .= "  }\n";
         }
         $s .= "\n  - Constants [" . count($consts) . "] {\n";
-        foreach ($consts as $c) { $s .= "    " . rtrim((string) $c, "\n") . "\n"; }
+        foreach ($consts as $c) {
+            // (the docblock goes on its own line, as written; the constant after it at the section's indent)
+            $doc = $c->getDocComment(); $str = (string) $c;
+            if ($doc !== false) { $s .= "    " . $doc . "\n"; $str = substr($str, strlen($doc) + 1); }
+            $s .= "    " . rtrim($str, "\n") . "\n";
+        }
         $s .= "  }\n";
         $s .= "\n  - Static properties [" . count($sprops) . "] {\n";
         foreach ($sprops as $p) { $s .= "    " . rtrim((string) $p, "\n") . "\n"; }
@@ -823,9 +828,7 @@ class ReflectionClassConstant implements Reflector {
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
     public function isFinal() { return $this->__info['final']; }
     public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
-    // phpr does not retain a class-constant's doc comment; false (as PHP for one
-    // without a `/** */` block).
-    public function getDocComment() { return false; }
+    public function getDocComment() { return $this->__info['doc'] ?? false; }
     public function isEnumCase() { return $this->__info['enumCase']; }
     // PHP 8.3 typed class constants: phpr's HIR parses the hint but does
     // not retain it (ClassConstDecl has no type field) — every constant
@@ -858,15 +861,17 @@ class ReflectionClassConstant implements Reflector {
         if (is_bool($v)) { $val = $v ? 'true' : 'false'; }
         elseif ($v === null) { $val = ''; }
         elseif (is_string($v)) { $val = $v; }
+        elseif (is_object($v)) { $type = get_class($v); $val = 'Object'; } // (an enum case, or an object constant)
+        elseif (is_array($v)) { $val = 'Array'; }
         else { $val = (string) $v; }
-        return "Constant [ $vis $type {$this->name} ] { $val }\n";
+        $doc = $this->getDocComment();
+        return ($doc === false ? '' : $doc . "\n") . 'Constant [ ' . ($this->__info['final'] ? 'final ' : '') . "$vis $type {$this->name} ] { $val }\n";
     }
 }
 class ReflectionEnumUnitCase extends ReflectionClassConstant {
     // getValue() is inherited: __reflect_class_const_info returns the case
     // singleton as the constant's value.
     public function getEnum() { return new ReflectionEnum($this->class); }
-    public function getDocComment() { return false; }
 }
 class ReflectionEnumBackedCase extends ReflectionEnumUnitCase {
     public function getBackingValue() { return $this->getValue()->value; }

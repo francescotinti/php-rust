@@ -1945,7 +1945,7 @@ pub struct CompiledConst {
     pub is_final: bool,
     /// Attributes declared on the constant (`#[Foo] const X = …`) —
     /// `ReflectionClassConstant::getAttributes`. Empty for the common case.
-    pub attributes: Vec<CompiledAttribute>,
+    pub attributes: Vec<CompiledAttribute>, pub doc: Option<Box<[u8]>>, // (lot 53) `getDocComment()`
 }
 
 /// One class attribute retained for reflection (mirrors one
@@ -1967,7 +1967,7 @@ pub struct CompiledAttribute {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledEnumCase {
     pub name: Box<[u8]>,
-    pub value: Option<Const>, pub thunk: Option<Func>, pub attributes: Vec<CompiledAttribute>, // (thunk: a value that does not fold, lot 51)
+    pub value: Option<Const>, pub thunk: Option<Func>, pub attributes: Vec<CompiledAttribute>, pub doc: Option<Box<[u8]>>, // (thunk: a value that does not fold, lot 51)
 }
 
 /// Compile-time class metadata, in the same index space as

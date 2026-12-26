@@ -318,7 +318,7 @@ pub struct EnumCaseDecl {
     /// Evaluated once when the case singleton is first materialised.
     pub value: Option<Expr>,
     /// `#[\Deprecated] case X;` (8.3): read where the case is fetched.
-    pub attributes: Vec<HirAttribute>,
+    pub attributes: Vec<HirAttribute>, pub doc: Option<Box<[u8]>>,
 }
 
 /// One `static $p = default;` declaration (step 19-4, D-19.14).
@@ -360,7 +360,7 @@ pub struct ClassConstDecl {
     pub ty: Option<crate::lsp_check::Ty>,
     /// Attributes declared on the constant (`#[Foo] const X = …`, PHP 8.3) —
     /// `ReflectionClassConstant::getAttributes`. Empty for the common case.
-    pub attributes: Vec<HirAttribute>,
+    pub attributes: Vec<HirAttribute>, pub doc: Option<Box<[u8]>>, // (lot 53) its docblock, on the first item only
 }
 
 /// How a `::`-qualified reference (call, constant, static property, `new`) names
