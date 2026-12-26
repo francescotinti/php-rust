@@ -4982,3 +4982,43 @@ i difetti vecchi scoperti dalle matrici del lotto 53. Matrici in `s195-attrezzi/
   ancora l'appoggio prima del `set`; il TypeError di un `set` tipizzato porta il testo della proprietà e non
   dell'hook; `empty`/`isset` con indice o nome dinamico su proprietà con hook; `(array)$obj` elenca le virtuali;
   i residui dei lotti 52–53. I commit intermedi non sono stati compilati.
+
+## Lotto 55 — tre radici dai «quasi passati» (pin G179 `8ea73dd7c2820dd9`)
+
+Piano con cause, effetti e impatti scritto all'utente **prima** del primo edit (26/12, notte in autonomia), dalla mappa
+rifatta dei «quasi passati» sul pin G178 (184 falliti a ≤3 righe dall'oracle, `s195-attrezzi/scratch/near178.json`).
+
+- **Che cosa entra** (quattro commit, `c67a9557` … `f61be22f`):
+  1. **Float nei diagnostici di conversione** (`c67a9557`): «Implicit conversion from float … loses precision» e
+     «The float … is not representable as an int» stampavano 14 cifre (`2` per 2.000000000000001); ora la forma più
+     corta che torna identica, come Zend. Solo testo.
+  2. ⚠ **La direttiva `precision` è seguita** (`bcd36778`, commit a sé, **valore**): float→stringa usava 14 cifre
+     fisse; `ini_set('precision', …)` era rifiutata (rispondeva `false`) e `-d precision=17` cambiava solo
+     `ini_get()`. Ora `echo`, concatenazione, interpolazione e cast la seguono (−1 = forma corta, 0 = una cifra,
+     sotto −1 rifiutata); `var_dump`/`var_export`/`json_encode`/`serialize` restano su `serialize_precision`.
+  3. ⚠ **`unserialize()` coi byte in coda** (`????????`, commit a sé, **valore**): qualunque byte dopo il valore dava
+     `false`; Zend (8.3+) restituisce il valore e avvisa «Extra data starting at offset N of M bytes»; la stringa
+     vuota è `false` in silenzio.
+  4. Denti `lot55_roots.rs` (3) e sonde `r192_lot55_*` (3).
+- ⚠ **Un test esistente emendato, dichiarato**: `php-builtins/tests/builtins.rs`, `unserialize_malformed_is_false`,
+  terza asserzione — fissava la risposta vecchia di phpr (`@unserialize('i:1;XX') === false`); l'oracle risponde
+  `int(1)`. Emendata all'uscita dell'oracle sotto la delibera del 25/12 («replica l'oracle»), nello stesso commit
+  della cura 3 (ritirabile insieme). La batteria si era fermata rossa su quella riga; nient'altro è stato toccato.
+  Il dente LOC ha poi morso (+1 riga in un file al cap): pareggiato accorciando il commento, cap invariato.
+- **Cancelli sul pin G179**: cancello di prova G178 → dev **0 morsi**; sonde G178 → G179 **0 morsi** (214.676 →
+  214.760 su 6.768 sonde); `fin85` contro s192 rc 0; dente LOC verde. `TREE-EQUALS-PIN`
+  (`514694190a457c12cebc0e00fec3f5667ee56cbd`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico a s192 e a G178. **WordPress intero** su dev e pin: «Tests: 30472 … Failures: 2», elenco identico.
+- **Costo**: WordPress 3.870,5 G di istruzioni contro 3.866,8 G del G178 (**+0,09 %**, annotato: una lettura di
+  thread-local in più a ogni float→stringa).
+- **Corpus Zend** (`total: 5305`): **4.631 pass** (+1), 447 fail, 227 skip. Zero pass→fail, zero skip→fail.
+  Fail→pass: `bug68797`. CI di `b44ca79d`: `corpus-FAIL` atteso (extra 35, mancanti 964).
+- **Residui dichiarati**: l'offset di un errore VERO di `unserialize` resta 0 (in Zend dipende dal token: scalari =
+  inizio del valore, stringhe = cursore dopo il corpo, array = elemento che fallisce; tabella da portare in un lotto
+  a sé, `bug70253`); `__wakeup`/`__unserialize` girano prima dell'avviso «Extra data» invece che dopo; una
+  concatenazione LETTERALE che Zend piega alla compilazione (`1.5 . ''`) lì tiene la precisione d'avvio; la forma
+  corta di un float a pari distanza fra due decimali (`1e15 + 0.3`: Zend `…0.2`, noi `…0.3`, difetto vecchio
+  anche di `var_dump`). Scartate dal lotto in analisi: «called in» di troppo via `->__invoke()`, `Closure::$x`,
+  `Closure->` nelle tracce dei closure legati senza scope, testo di `self` nelle costanti globali, `#[Deprecated]`
+  su gestori chiamati dal motore («in Unknown on line 0»). I commit intermedi non sono stati compilati.
