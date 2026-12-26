@@ -5081,3 +5081,44 @@ emergevano; sul primo il side-agent ha chiesto un commit a sé e ORM/WordPress c
   del Fiber (`isFinal`, metodi) e «cannot extend final class Fiber»; `$gen->next(...)` come callable
   (`gh15330-005`); ordine dei distruttori dopo `[$a, $b] = […]`. Fuori lotto come da piano: H (conti di
   `gc_collect_cycles`), L (`gc_destructor_fiber`), I (WeakMap).
+
+## Lotto 57 — vita degli oggetti, secondo lotto: i distruttori sul percorso d'errore (pin G181 `946aecf649cec259`)
+
+Piano con cause, effetti e impatti scritto all'utente **prima** del primo edit (26/12). L'analisi sul pin G180 ha
+**corretto il piano approvato** (D → F → E): la matrice d1–d17 mostra che la riga del distruttore nelle tracce era già
+giusta nei casi normali; «`[internal function]`» usciva perché il distruttore girava allo spegnimento invece che durante
+l'errore. Radici vere: E, M (nuova, dichiarata nel piano), F. La radice K (variabile del `catch`, `bug53511`) è uscita
+dal lotto: serve la riga della clausola `catch`, che l'HIR non porta.
+
+- **Che cosa entra** (quattro commit, `????????` … `fb5eeb3b`; solo la punta è compilata e provata):
+  1. ⚠ **Un distruttore che lancia non ferma gli altri** (`????????`, commit a sé, **comportamento**, radice E): la passata
+     interrotta finisce subito in sincrono; ogni eccezione prende quella in volo come `previous` — un solo Fatal con i
+     blocchi «Next», l'istruzione come chiamante. Un errore del motore nato in quel distruttore tiene il Throwable fatto
+     dove è nato (riga e traccia).
+  2. ⚠ **Errore non catturato: i temporanei muoiono prima del Fatal** (`????????`, commit a sé, **comportamento**, radice M):
+     operandi e cicli aperti dell'istruzione in errore sono rilasciati prima di stampare il Fatal; le variabili restano
+     allo spegnimento.
+  3. ⚠ **`return` libera i `foreach` che lascia** (`c651fc9f`, commit a sé e ritirabile, **comportamento**, radice F):
+     prima di uscire, dal più interno, ciascuno distrutto prima del successivo (`IterPop` + `__sweep_now`), col frame
+     ancora in pila. Un distruttore che lancia lì lancia, come in Zend, alla FINE del suo ciclo: lo cattura il `try` che
+     racchiude tutto il ciclo, non quello aperto dentro il ciclo attorno al `return` (`region_ret_free`). Un
+     `return $v` semplice libera i cicli prima di leggere la variabile (morso del cancello di prova su
+     `r41_ret_throw_w10` e `r44_p10_yield_diag`, curato alla radice: l'avviso «Undefined variable» resta del chiamante).
+  4. Denti `lot57_roots.rs` (25) e sonde `r192_lot57_*` (25).
+- **Nessun test esistente emendato**; nessun cancello toccato. Dente LOC verde (`compile/mod.rs` 1995/2000).
+- **Cancelli sul pin G181**: cancello di prova G180 → dev **0 morsi** (dopo 7 → 0); sonde G180 → G181 **0 morsi**
+  (214.900 → 214.914 su 6.819 sonde); `fin85` contro s192 rc 0; batteria verde. `TREE-EQUALS-PIN`
+  (`c65c784735a7afd83c6e60679c7950572c2761ba`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico a s192. **WordPress intero** su dev e pin: «Tests: 30472 … Failures: 2», stessa riga.
+- **Costo**: WordPress 3.901,0 G di istruzioni contro 3.896,3 G del G180 (**+0,12 %**, annotato: due o tre op in più a
+  ogni `return` dentro un `foreach`).
+- **Corpus Zend** (`total: 5305`): **4.669 pass** (+8), 409 fail, 227 skip. Zero pass→fail, zero skip→fail.
+  Fail→pass: `ex_func_null_during_property_write`, `exceptions/exception_008`, `exception_026`, `gh20183_001`,
+  `gh20183_002`, `temporary_cleaning/temporary_cleaning_017`, `try/try_finally_022`, `try_finally_023`.
+- **Residui dichiarati**: `exceptions/bug53511` (riga del `catch`: radice K); `generators/gh14387`,
+  `yield_from_throw_with_throwing_exception`, `gh15275-006` (il distruttore deve girare col frame del generatore ancora
+  in pila); `weakrefs/gh17442_1/2` (distruttore dentro un builtin: manca il frame del builtin nella traccia);
+  `magic_methods/bug29368_3` (operando temporaneo distrutto dopo il `catch` dello stesso frame); ultimo elemento di un
+  `foreach` distrutto alla riga dopo il ciclo invece che alla riga del ciclo; `return $v` semplice dentro un
+  `try`-`finally` dentro un ciclo libera i cicli dopo la lettura (percorso vecchio di `ret_through_finally`).
