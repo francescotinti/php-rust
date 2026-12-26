@@ -59,6 +59,8 @@ mod enum_serial;
 mod declare_link;
 #[path = "hook_reflect.rs"]
 pub(in crate::vm) mod hook_reflect;
+#[path = "dtor_nest.rs"]
+mod dtor_nest;
 #[path = "opcache.rs"]
 pub(in crate::vm) mod opcache;
 #[path = "closure_statics.rs"]

@@ -54,6 +54,8 @@ impl<'m> Vm<'m> {
                 if p >= self.gc_buf_head && self.gc_probe_mark > p {
                     self.gc_probe_mark = p;
                 }
+                // (lot 56) …and so does the window of a running destructor: this release happened inside it.
+                if let Some(f) = self.dtor_floors.last_mut() { if p >= self.gc_buf_head && f.1 > p { f.1 = p; } }
                 return;
             }
             let pos = b.gc.pos();

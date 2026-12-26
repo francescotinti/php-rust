@@ -7012,7 +7012,7 @@ impl<'m> super::Vm<'m> {
                         if !noop {
                             self.gc_sweep(top, ip, *main)?;
                         }
-                    }
+                    } else { self.dtor_sweep(top, ip)?; } // (lot 56) what died inside the destructor
                 }
                 Op::Nop => if self.diags_pending() { self.diag_point(top)?; }, // S-195: a delivery point
             }

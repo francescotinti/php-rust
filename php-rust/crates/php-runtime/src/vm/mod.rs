@@ -797,7 +797,7 @@ pub fn vm_new<'m>(
         gc_buf: Vec::new(),
         gc_buf_head: 0, cb_log: (0, Vec::new()),
         gc_probe_mark: 0,
-        gc_flight: (0, 0),
+        dtor_floors: Vec::new(),
         host_weak: false, cb_refs: false, ce_name: None, zpp_off: false,
         magic_memo: Default::default(),
         gc_cycle_roots: HashSet::default(),
@@ -3347,7 +3347,7 @@ pub struct Vm<'m> {
     cb_log: (u32, Vec<u32>), // depth of host-driven runs and what their light sweeps demoted (`gc_reseed_cb`)
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
-    gc_flight: (usize, usize), // buffer length and frame index at the last destructor launch (`gc_flight_holds`)
+    dtor_floors: Vec<(usize, usize)>, // (lot 56) live destructor frames: frame index, first buffer slot noted since the launch (`vm/dtor_nest`)
     zpp_off: bool, host_weak: bool, cb_refs: bool, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
@@ -4176,6 +4176,7 @@ impl<'m> Vm<'m> {
         let _ct = census_time::scope(census_time::Class::Sweep);
         let mut r = self.gc_sweep_body(resume, main);
         while r.is_ok() && !self.gen_dying.is_empty() { r = self.gen_reap().and_then(|()| self.gc_sweep_body(resume, main)); } // a generator the sweep itself released
+        if resume.is_none() && r.is_err() { self.gc_buf_rewind(); } // (lot 56) a destructor threw: the cursor does not stay mid-buffer
         self.gc_refresh_idle();
         r
     }
@@ -4183,7 +4184,7 @@ impl<'m> Vm<'m> {
     /// Body of [`Self::gc_sweep_impl`] — never call directly: the wrapper owns
     /// the `gc_idle` refresh.
     fn gc_sweep_body(&mut self, resume: Option<(usize, usize)>, main: bool) -> Result<(), PhpError> {
-        if resume.is_some_and(|(top, _)| self.gc_flight_holds(top)) { return Ok(()); }
+        if let Some((top, ip)) = resume { if self.dtor_below(top) { return self.dtor_sweep(top, ip); } } // (lot 56) inside a destructor: only what died there
         if !self.gen_dying.is_empty() { self.gen_reap()?; }
         #[cfg(feature = "gc-census")]
         gc_census::sweep(main);
@@ -4473,7 +4474,7 @@ impl<'m> Vm<'m> {
                 match resume {
                     Some((top, ip)) => {
                         self.frames[top].ip = ip; // re-run Sweep after it returns
-                        self.gc_flight = (self.gc_buf.len(), self.frames.len());
+                        self.dtor_enter(self.frames.len());
                         self.frames.push(frame);
                         // `o` stays alive via `frame.this`; it is freed (and its
                         // contents cascaded by the `Ret` hook) when that frame
@@ -4485,7 +4486,7 @@ impl<'m> Vm<'m> {
                         // to the bounded drive — a `ret_cell` would swallow the baseline return and the drive would run the caller's ops (the drive_to_return lesson).
                         frame.ret_cell = None;
                         let baseline = self.frames.len();
-                        self.gc_flight = (self.gc_buf.len(), baseline);
+                        self.dtor_enter(baseline);
                         self.frames.push(frame);
                         // The frame's `this` must be the LAST holder when the
                         // destructor returns: `gc_note_receiver` cascades the

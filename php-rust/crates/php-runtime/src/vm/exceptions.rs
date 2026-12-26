@@ -199,6 +199,8 @@ impl<'m> Vm<'m> {
     pub(super) fn sweep_at_landing(&mut self, partial: Vec<Zval>, from: usize) {
         drop(partial);
         if self.gc_buf_head != 0 || self.gc_collecting {
+            // (lot 56) inside a destructor the launching sweep owns the buffer: only what died there is destroyed.
+            if !self.gc_collecting { let r = self.dtor_sweep_landing(); self.landing_threw(r); }
             return;
         }
         // Collectable NOW: only `created` and the buffer hold it. Nothing such among what the landing noted: nothing to do.
@@ -597,7 +599,7 @@ impl<'m> Vm<'m> {
     /// (a later one carries the earlier as `previous`); anywhere else it is dropped, as before.
     #[cold]
     #[inline(never)]
-    fn landing_threw(&mut self, r: Result<(), PhpError>) {
+    pub(super) fn landing_threw(&mut self, r: Result<(), PhpError>) {
         let Err(e) = r else { return };
         if self.landing_carry.is_none() {
             return;
@@ -625,7 +627,7 @@ impl<'m> Vm<'m> {
         if let Some(p) = dead.ext_opt_mut().and_then(|e| e.parked.take()) {
             self.gc_note_parked(&p);
             drop(p);
-            self.sweep_at_landing(Vec::new(), from);
+            self.sweep_at_kill(from);
         }
         let vs = dead.func.variadic_slot.map_or(usize::MAX, |s| s as usize);
         for i in (0..dead.slots.len()).filter(|&i| i != vs).chain((vs < dead.slots.len()).then_some(vs)) {
@@ -634,7 +636,7 @@ impl<'m> Vm<'m> {
             self.gc_note_dying(&v);
             drop(v);
             if !self.gen_dying.is_empty() { let _ = self.gen_reap(); }
-            self.sweep_at_landing(Vec::new(), from);
+            self.sweep_at_kill(from);
         }
         // The frame of an eval/include BORROWS the `$this` of the frame that runs it, which stands below and notes it at its
         // own death: noted here, it was a candidate of an earlier landing and that one's sweep passed it by (S-195 p.96).
@@ -643,7 +645,7 @@ impl<'m> Vm<'m> {
         self.recycle_frame(dead);
         // What only the dead frame held is destroyed NOW, frame by frame, as Zend does while it unwinds — before the
         // handler runs, and while a builtin up the Rust stack still holds its own arguments (PHP's trace would keep those).
-        self.sweep_at_landing(Vec::new(), from);
+        self.sweep_at_kill(from);
     }
 
     /// Convert an uncaught [`PhpError`] to the Throwable object a

@@ -395,16 +395,6 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// S-195 p.65: a statement `Sweep` in a function that a DESTRUCTOR called, while the sweep that launched that destructor
-    /// still owns the buffer — no drain since (a drain rewinds the cursor to 0) and nothing buffered since the launch: inert.
-    /// Run, it would go on draining that sweep's candidates from inside the destructor — the next object's destructor
-    /// nested in this one's callee, their effects in reverse order (every pin up to s192).
-    #[inline]
-    pub(super) fn gc_flight_holds(&self, top: usize) -> bool {
-        let (floor, d) = self.gc_flight;
-        self.gc_buf_head != 0 && top > d && self.gc_buf.len() == floor && self.frames[d].flags.get(FrameFlags::IN_DESTRUCTOR)
-    }
-
     /// S-195 p.65: the note of an array that is dying (its last handle is being released). The objects only it held go
     /// depth first, like Zend's cascade — a destructor-less one is walked in place, so what IT held is noted before the
     /// array's next element (`[new C(new G(1)), new G(2)]`: 1 then 2). Everything else is noted as it always was.
