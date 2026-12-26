@@ -1,0 +1,2 @@
+<?php
+class C { public int $i = PHP_INT_MAX; public int|float $u = PHP_INT_MAX; public int $m = PHP_INT_MIN; } $c = new C; $r = &$c->i; try { $r++; } catch (TypeError $e) { echo $e->getMessage(), "\n"; } try { ++$r; } catch (TypeError $e) { echo $e->getMessage(), "\n"; } $m = &$c->m; try { $m--; } catch (TypeError $e) { echo $e->getMessage(), "\n"; } $u = &$c->u; $u++; var_dump($c->i === PHP_INT_MAX, $c->m === PHP_INT_MIN, $u);

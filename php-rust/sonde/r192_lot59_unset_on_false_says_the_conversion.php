@@ -1,0 +1,2 @@
+<?php
+set_error_handler(function ($n, $s, $f, $l) { echo "[$s]"; return true; }); function t($f) { try { echo json_encode($f()); } catch (Throwable $e) { echo get_class($e), ":", $e->getMessage(); } echo "\n"; } t(function () { $a = false; unset($a["k"]); return $a; }); t(function () { $a = ["f" => false]; unset($a["f"]["k"]); return $a; }); t(function () { $a = false; $r = &$a; unset($a[0]); return $a; }); t(function () { $a = null; unset($a["k"]); return $a; });

@@ -17665,11 +17665,11 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
             if matches!(&*inner, Zval::Long(l) if l.checked_add(if inc { 1 } else { -1 }).is_none()) {
                 drop(inner); *refw = Some(RefLeaf::IncDec { cell, inc, pre }); return Ok(Zval::Null); // the range edge is judged with the VM (typed reference, lot 59)
             }
-            } else {
-                ops::decrement(&mut inner, diags)?;
             let old = inner.clone();
             if inc {
                 ops::increment(&mut inner, diags)?;
+            } else {
+                ops::decrement(&mut inner, diags)?;
             }
             Ok(if pre { inner.clone() } else { old })
         }
