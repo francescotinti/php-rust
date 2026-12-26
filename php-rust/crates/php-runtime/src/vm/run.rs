@@ -5506,6 +5506,7 @@ impl<'m> super::Vm<'m> {
                         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
                         if !self.hook_guarded(oid, &name) {
                             if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
+                                if self.hook_empty(top, func, &target, oid, &name)? { continue; } // (lot 54) `empty()`: one call decides
                                 self.push_hook(func, target.clone(), oid, &name, None);
                                 self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
                                 continue;
