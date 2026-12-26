@@ -15477,7 +15477,7 @@ fn format_bt_arg(v: &Zval) -> String {
         Zval::Bool(true) => "true".to_string(),
         Zval::Bool(false) => "false".to_string(),
         Zval::Long(n) => n.to_string(),
-        Zval::Double(d) => String::from_utf8_lossy(&php_types::dtoa::double_to_precision(*d, 14)).into_owned(),
+        Zval::Double(d) => { let s = String::from_utf8_lossy(&php_types::dtoa::double_to_precision(*d, 14)).into_owned(); if s.bytes().all(|b| b.is_ascii_digit() || b == b'-') { s + ".0" } else { s } } // an integral float keeps its ".0" (lot 59)
         Zval::Str(s) => bt_quoted(s.as_bytes()),
         Zval::Array(_) => "Array".to_string(),
         Zval::Object(_) if enum_case_text(v).is_some() => enum_case_text(v).unwrap_or_default(),
@@ -17660,14 +17660,14 @@ fn apply_last(parent: &mut Zval, last: Last, diags: &mut Diags, dropped: &mut Op
                 *refw = Some(RefLeaf::IncDec { cell, inc, pre });
                 return Ok(Zval::Null);
             };
-            let old = inner.clone();
-            if inc {
-                ops::increment(&mut inner, diags)?;
             if matches!(&*inner, Zval::Long(l) if l.checked_add(if inc { 1 } else { -1 }).is_none()) {
                 drop(inner); *refw = Some(RefLeaf::IncDec { cell, inc, pre }); return Ok(Zval::Null); // the range edge is judged with the VM (typed reference, lot 59)
             }
             } else {
                 ops::decrement(&mut inner, diags)?;
+            let old = inner.clone();
+            if inc {
+                ops::increment(&mut inner, diags)?;
             }
             Ok(if pre { inner.clone() } else { old })
         }
