@@ -1294,7 +1294,7 @@ impl<'f> Lowerer<'f> {
                 if (prop_final || hook_final) && is_private {
                     return Err(fatal("Property hook cannot be both final and private"));
                 }
-                let (var, default) = match &h.item {
+                let saved_mp = self.hook_prop.replace(strip_dollar(match &h.item { PropertyItem::Abstract(a) => a.variable.name, PropertyItem::Concrete(c) => c.variable.name }).into()); let (var, default) = match &h.item {
                     PropertyItem::Abstract(a) => (&a.variable, None),
                     PropertyItem::Concrete(c) => (&c.variable, Some(Self::float_default(h.hint.as_ref(), self.lower_expr(c.value)?))),
                 };
@@ -1306,7 +1306,7 @@ impl<'f> Lowerer<'f> {
                 let backed = default.is_some() || hooks_backing;
                 let hint = self.lower_prop_hint(h.hint.as_ref(), &default);
                 let reflect_type = h.hint.as_ref().and_then(|hh| lower_reflect_type(self, hh));
-                let attributes = self.lower_attributes(&h.attribute_lists, line)?;
+                let attributes = self.lower_attributes(&h.attribute_lists, line)?; self.hook_prop = saved_mp;
                 out.push(PropDecl {
                     doc,
                     name, visibility, set_visibility: set_visibility_of(h.modifiers.iter()),
@@ -1319,11 +1319,11 @@ impl<'f> Lowerer<'f> {
         let visibility = visibility_of(plain.modifiers.iter());
         let readonly = plain.modifiers.iter().any(|m| m.is_readonly());
         for item in plain.items.iter() {
-            let (var, default) = match item {
+            let saved_mp = self.hook_prop.replace(strip_dollar(match item { PropertyItem::Abstract(a) => a.variable.name, PropertyItem::Concrete(c) => c.variable.name }).into()); let (var, default) = match item {
                 PropertyItem::Abstract(a) => (&a.variable, None),
                 PropertyItem::Concrete(c) => (&c.variable, Some(Self::float_default(plain.hint.as_ref(), self.lower_expr(c.value)?))),
             };
-            let name: Box<[u8]> = strip_dollar(var.name).into();
+            let name: Box<[u8]> = strip_dollar(var.name).into(); self.hook_prop = saved_mp;
             if is_static {
                 static_out.push(crate::hir::StaticPropDecl {
                     name, before: out.len() as u32,
@@ -1335,7 +1335,7 @@ impl<'f> Lowerer<'f> {
                 let reflect_type = plain.hint.as_ref().and_then(|hh| lower_reflect_type(self, hh));
                 // The `#[Attr]` list precedes the whole declaration, so every item
                 // of a grouped `public $a, $b;` shares it.
-                let attributes = self.lower_attributes(&plain.attribute_lists, line)?;
+                let attributes = { let s = self.hook_prop.replace(strip_dollar(match plain.items.iter().next() { Some(PropertyItem::Concrete(c)) => c.variable.name, Some(PropertyItem::Abstract(a)) => a.variable.name, None => b"" }).into()); let a = self.lower_attributes(&plain.attribute_lists, line)?; self.hook_prop = s; a }; // (lot 52) `__PROPERTY__` in the list is the first item
                 out.push(PropDecl {
                     doc: doc.clone(),
                     name,
@@ -1797,7 +1797,7 @@ impl<'f> Lowerer<'f> {
     /// Substitute a magic constant to a literal from the current lexical scope
     /// (step 49). PHP resolves these at compile time, so no runtime support is
     /// needed. `__NAMESPACE__` is always `""` (Tier 1 has no namespaces) and
-    /// `__PROPERTY__` (property hooks, unsupported) is also `""`.
+    /// `__PROPERTY__` is the property being declared (default, attributes, hook bodies — not their closures).
     pub(super) fn lower_magic_constant(&self, m: &MagicConstant, line: Line) -> ExprKind {
         let s = |b: &[u8]| ExprKind::Str(b.to_vec().into_boxed_slice());
         let cls = self.cur_class.as_deref().unwrap_or(b"");
@@ -1827,7 +1827,7 @@ impl<'f> Lowerer<'f> {
             // `__NAMESPACE__` is the current namespace name without separators
             // (`""` in the global namespace), resolved at compile time (step 50).
             MagicConstant::Namespace(_) => s(&self.cur_namespace),
-            MagicConstant::Property(_) => s(b""),
+            MagicConstant::Property(_) => s(self.hook_prop.as_deref().filter(|_| self.cur_function.as_deref().is_none_or(|f| f.starts_with(b"$"))).unwrap_or(b"")),
         }
     }
 
