@@ -567,8 +567,6 @@ impl<'m> Vm<'m> {
                 if self.uncaught_throwable.is_none() {
                     self.uncaught_throwable = Some(obj);
                 }
-                let last = self.frames[top].stack.last().cloned();
-                self.ctor_failed(&self.frames[top].func.ops, faulting, last.as_ref());
                 return Some(e);
             }
             // An unwound frame drops its locals/stack/iterators without running
@@ -581,6 +579,23 @@ impl<'m> Vm<'m> {
             self.kill_unwound(dead);
             // (S-195 cure 93) A destructor of what the frame held threw: its exception takes the one in flight as
             // `previous` and goes on unwinding in its place (Zend: zend_exception_set_previous in the frame cleanup).
+                let last = self.frames[top].stack.last().cloned();
+                self.ctor_failed(&self.frames[top].func.ops, faulting, last.as_ref());
+                drop(last);
+                // (lot 57) Out of the script: the temporaries of the statement at fault die before the Fatal is shown.
+                if top == 0 {
+                    if let Some(n) = self.main_temps_die(faulting) {
+                        if let Zval::Object(o) = &obj {
+                            let o = Rc::clone(o);
+                            self.set_previous(&n, &o, obj);
+                        }
+                        if let PhpError::Thrown(v) = &e {
+                            self.gc_note(v);
+                        }
+                        self.uncaught_throwable = None;
+                        return self.unwind(PhpError::Thrown(Zval::Object(n)), floor);
+                    }
+                }
             if let Some(n) = std::mem::replace(&mut self.landing_carry, saved).flatten() {
                 if let Zval::Object(o) = &obj {
                     let o = Rc::clone(o);
@@ -614,6 +629,25 @@ impl<'m> Vm<'m> {
 
             let dtor = dead.flags.get(super::FrameFlags::IN_DESTRUCTOR);
     /// The death of a frame an exception leaves — in `unwind`'s loop, or the floor frame of a nested run that its driver
+    /// (S-195 lot 57) An exception leaves the script uncaught. Zend frees the live temporaries of the statement at
+    /// fault (operands, open loops) before it reports the error — their destructors run with that statement as the
+    /// caller, and what one throws takes the uncaught exception as `previous`. The variables wait for shutdown.
+    /// Returns the Throwable a destructor threw, if any.
+    #[cold]
+    #[inline(never)]
+    fn main_temps_die(&mut self, faulting: usize) -> Option<Rc<RefCell<php_types::Object>>> {
+        if self.final_flush || (self.frames[0].stack.is_empty() && self.frames[0].iters.is_empty()) {
+            return None;
+        }
+        let (stack, iters) = (std::mem::take(&mut self.frames[0].stack), std::mem::take(&mut self.frames[0].iters));
+        let from = self.gc_buf.len();
+        let saved = self.landing_carry.replace(None);
+        let func = self.frames[0].func;
+        self.gc_note_unwound(stack, iters, &func.ops, faulting, Some(from));
+        self.sweep_at_landing(Vec::new(), from);
+        std::mem::replace(&mut self.landing_carry, saved).flatten()
+    }
+
             if dtor { self.dtor_thrown_out(); } // (lot 57) the sweep its launch interrupted ends here
     /// drops: its guards are released and what it held is noted in the order of Zend's cleanup (`gc_note_unwound`).
     pub(super) fn kill_unwound(&mut self, mut dead: super::Frame<'m>) {
