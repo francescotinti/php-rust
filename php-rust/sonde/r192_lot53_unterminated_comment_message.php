@@ -1,0 +1,2 @@
+<?php
+foreach (["y&/*", "y&/**", "y&#", "y&//", "/* x", "\n\n1; /* open", "echo 1; /** doc", "\$a = 1 +\n\n /* x", "f(/* a */ 1, /* b", "\$a = '/*';", "\$a = 1 /* ok */ + 2;", "\$a = [1, /* open", "if (1) { /* open", "class A { /** open", "\$x = \"a/*\";", "1 /", "1 / *", "echo 1 /* fine */;", "y&\n/*\n"] as $src) { try { eval($src); echo "ok\n"; } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), ' @', $e->getLine(), "\n"; } }
