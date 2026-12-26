@@ -4847,3 +4847,55 @@ dichiarato più in basso = A e B insieme**, A prima e B ritirabile da sola. Giud
   `get_loaded_extensions(true)` e `ini_get_all('Zend OPcache')`; valori calcolati degli enum: Fatal di tipo sbagliato e
   di valore duplicato non modellati, un valore che lancia lascia il `case` senza valore; argomenti delle `opcache_*`
   non validati. Resta dal lotto 49: rinvio «abstract methods» della classe anonima riconosciuto dal testo.
+
+## Lotto 52 — residui di attributi e Reflection (pin G176 `a8f18199daec389b`)
+
+Tappa 2 della scaletta dell'utente. **Il lotto è partito senza il piano abituale** (segnalato dal side-agent): il piano
+con cause e impatti è stato presentato a lavoro iniziato e approvato il 26/12 («procedi con le 4 proposte»). Due cure
+sono poi risultate **più larghe del «solo testo» approvato** (seconda nota del side-agent): stanno in commit a sé,
+ritirabili da sole, e sono segnate qui sotto con ⚠.
+
+- **Che cosa entra** (otto commit, `62d89cf6` … `baaa496e`):
+  1. **Riga d'inizio di una dichiarazione** (`62d89cf6`, commit a sé): era la riga del primo `#[...]` (o del primo
+     modificatore), in Zend è quella di `class` / `function`. Vale per classi, interfacce, trait, enum, metodi,
+     funzioni, closure, classi anonime. **Quel numero non è solo `getStartLine()`**: finisce in «previously declared in
+     f:N», nei Fatal di collegamento, in «defined in» di ArgumentCountError, nel nome `{closure:f:N}`. Provato su 30
+     forme (oracle, pin G175, albero nuovo; `s195-attrezzi/scratch/p50/h52L_*`): 26 uguali all'oracle, di cui 14
+     sbagliate sul pin; le 4 ancora diverse sono identiche sul pin (radici vecchie: riga di «Cannot redeclare class» e
+     di «Cannot override final method», Fatal di ridichiarazione di funzione dentro `if`, radice H). Nessuna peggiorata.
+  2. **`__PROPERTY__`** (`5650a709`): valeva sempre `""`. Ora è il nome della proprietà in default, attributi (il primo
+     nome di una dichiarazione raggruppata), corpo e attributi dei parametri degli hook; resta vuoto nelle closure di
+     un hook, nei metodi, nelle costanti, nei parametri promossi — come risponde l'oracle.
+  3. **Attributi dei trait** (`f6f8ceec`): `ReflectionClass(T)->getAttributes()` era sempre vuoto (residuo del lotto 50).
+  4. ⚠ **Ordine delle interfacce degli enum** (`18051ff1`, commit a sé): `class_implements()` e `getInterfaceNames()`
+     davano `UnitEnum`/`BackedEnum` per primi, Zend le dichiarate per prime. È un VALORE, non un messaggio.
+  5. **Hook come metodi + validatori rinviati** (`c033afdb`, raggruppati: stanno nello stesso file nuovo
+     `vm/hook_reflect.rs`): `getHook()` rispondeva `null` e `getHooks()` `[]` per ogni proprietà; ora danno il
+     `ReflectionMethod` `$prop::get` / `$prop::set` (classe dichiarante, visibilità, `final` dell'hook, righe,
+     parametri, tipo di ritorno, attributi, `invoke`). Gli attributi di un hook non venivano compilati affatto. Con
+     `#[DelayedTargetValidation]`, `newInstance()` solleva i rifiuti propri degli attributi interni («Cannot apply
+     #[\Attribute] to trait T», `#[\AllowDynamicProperties]`, `#[\Deprecated]`, `#[\NoDiscard]` sugli hook).
+  6. **Export di Reflection** (`1c2e1b06`): proprietà con hook (`abstract`, `virtual`, `{ get; set; }`), nessun default
+     per la proprietà astratta (`hasDefaultValue()` rispondeva true), `<iterateable>`, `Enum [ … ]` con la sezione
+     «Enum cases» (esportare un enum era un errore fatale di conversione), `readonly class`, `extends` per le
+     interfacce, `prototype UnitEnum`/`BackedEnum`.
+  7. ⚠ **Riga vuota fra i metodi nell'export di ogni classe** (`d08cd145`, commit a sé): difetto vecchio di ogni
+     `echo new ReflectionClass(...)`. Nessun test esistente fissava il testo di prima (batteria verde senza emende).
+  8. Denti `lot52_roots.rs` (11) e sonde `r192_lot52_*` (11).
+- **Nessun test o cancello esistente è stato emendato**: batteria rc 0 al primo giro.
+- **Cancelli sul pin G176**: cancello di prova G175 → dev **0 morsi**; sonde G175 → G176 **0 morsi** (213.812 →
+  214.093 su 6.751 sonde); `fin85` contro s192 rc 0 (0 morsi); dente LOC verde. `TREE-EQUALS-PIN`
+  (`582f63fe9af4f834298e68035c315a210e18eac4`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico a s192 e a G175. **WordPress intero** su dev e pin: «Tests: 30472 … Failures: 2», elenco identico.
+- **Costo**: WordPress 3.867,5 G di istruzioni contro 3.862,1 G del G175 (**+0,14 %**), annotato («prima corretto»).
+  Non scomposto fra le cure; i sospetti sono il lavoro in più alla compilazione (attributi dei trait e degli hook).
+- **Corpus Zend** (`total: 5305`): **4.619 pass** (+5), 459 fail, 227 skip. Zero pass→fail, zero skip→fail.
+  Fail→pass: `attributes/delayed_target_validation/validator_NoDiscard`, `constants/gh17222`,
+  `property_hooks/attributes`, `property_hooks/oss_fuzz_403308724`, `property_hooks/property_const`.
+- **Residui dichiarati**: `ReflectionAttribute::__toString` (richiede la piegatura delle costanti di Zend); doc comment
+  delle costanti di classe (`getDocComment()` risponde sempre false); `#[\Deprecated]` su un hook non avvisa quando
+  l'hook gira; attributi di una costante globale ridichiarata; scope degli attributi di una closure ri-legata; ordine
+  delle interfacce EREDITATE (in profondità invece che dopo le due del motore, anche fuori dagli enum); i metodi
+  di `Closure` in `getMethods()`; i tre validatori `validator_*` restano falliti per l'id degli oggetti; la radice H.
+  I commit intermedi non sono stati compilati (solo la punta è pin).
