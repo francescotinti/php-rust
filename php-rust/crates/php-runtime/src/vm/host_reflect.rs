@@ -784,7 +784,7 @@ impl<'m> super::Vm<'m> {
             let raw = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
             let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
             // An opaque handle class (GdImage) reflects with no properties.
-            if php_types::is_opaque_handle_class(&key) {
+            if php_types::hides_props(&key) {
                 return Ok(Zval::Array(std::rc::Rc::new(a)));
             }
             if let Some(&cid) = self.class_index.get(&key) {
@@ -805,7 +805,7 @@ impl<'m> super::Vm<'m> {
         let Some(first) = args.first() else { return Ok(Zval::Array(Rc::new(out))) };
         let raw = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
         let key = raw.strip_prefix(b"\\").unwrap_or(&raw).to_ascii_lowercase();
-        if php_types::is_opaque_handle_class(&key) {
+        if php_types::hides_props(&key) {
             return Ok(Zval::Array(Rc::new(out)));
         }
         let Some(&cid) = self.class_index.get(&key) else { return Ok(Zval::Array(Rc::new(out))) };

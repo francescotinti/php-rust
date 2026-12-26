@@ -4339,7 +4339,7 @@ impl<'m> super::Vm<'m> {
                     }
                     seen.push(addr);
                     let b = orc.borrow();
-                    if crate::vm::is_opaque_handle_class(b.class_name.as_bytes()) || b.class_name.as_bytes().contains(&0) || b.class_name.as_bytes() == b"SensitiveParameterValue" {
+                    if php_types::hides_props(b.class_name.as_bytes()) || b.class_name.as_bytes().contains(&0) || b.class_name.as_bytes() == b"SensitiveParameterValue" {
                         return Some(String::from_utf8_lossy(b.class_name.as_bytes().split(|c| *c == 0).next().unwrap_or_default()).into_owned());
                     }
                     let vals: Vec<Zval> = b.props.iter().map(|(_, val)| val.clone()).collect();

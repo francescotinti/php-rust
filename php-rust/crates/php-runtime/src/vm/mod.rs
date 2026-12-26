@@ -7773,7 +7773,7 @@ impl<'m> Vm<'m> {
                     // Opaque handle classes (GdImage) dump with no properties,
                     // like their internal counterparts: a synthetic empty
                     // debug-info entry hides the prelude's `$__h`.
-                    if is_opaque_handle_class(o.borrow().class_name.as_bytes()) {
+                    if php_types::hides_props(o.borrow().class_name.as_bytes()) {
                         map.insert(id, Zval::Array(Rc::new(PhpArray::new())));
                         continue;
                     }
@@ -8075,7 +8075,7 @@ impl<'m> Vm<'m> {
                 // An opaque handle class (GdImage) encodes as `{}` — its hidden
                 // handle prop stays invisible.
                 if deref_object(&v)
-                    .is_some_and(|o| is_opaque_handle_class(o.borrow().class_name.as_bytes()))
+                    .is_some_and(|o| php_types::hides_props(o.borrow().class_name.as_bytes()))
                 {
                     if let Some(&std_cid) = self.class_index.get(&b"stdclass"[..]) {
                         return self.alloc_object(std_cid);
@@ -15575,9 +15575,6 @@ enum IsMode {
     Truthy,
 }
 
-/// Opaque internal handle classes (PHP 8 resource-object wrappers): the
-/// canonical predicate lives in php-types (shared with the pure builtins).
-pub(crate) use php_types::is_opaque_handle_class;
 
 /// The cli-server SAPI write-buffer size: sink output beyond this many bytes
 /// has hit the socket, so headers count as "sent" under the web SAPI
@@ -18743,7 +18740,7 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
                     return Zval::Array(s);
                 }
                 let mut arr = PhpArray::new();
-                for (key, val) in ob.props.iter() {
+                for (key, val) in ob.props.iter().filter(|_| !php_types::hides_props(ob.class_name.as_bytes())) {
                     // An uninitialized typed property is absent from the cast.
                     if matches!(val, Zval::Undef) {
                         continue;

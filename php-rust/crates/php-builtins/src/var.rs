@@ -566,7 +566,7 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
             // All properties are exported by value, with no visibility markers
             // (a private property is exported under its plain, unmangled name).
             // An opaque handle class (GdImage) exports none at all.
-            if !php_types::is_opaque_handle_class(obj.class_name.as_bytes()) {
+            if !php_types::hides_props(obj.class_name.as_bytes()) {
                 for (k, val) in obj.props.iter() {
                     if reflection_hidden(obj.class_name.as_bytes(), k) {
                         continue;
@@ -745,7 +745,7 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
                 return;
             }
             seen.push(ptr);
-            let opaque = php_types::is_opaque_handle_class(obj.class_name.as_bytes());
+            let opaque = php_types::hides_props(obj.class_name.as_bytes());
             // `__debugInfo()` (precomputed by the VM, as for var_dump) replaces the property table.
             let dbg = match ctx.debug_info.get(&obj.id) {
                 Some(Zval::Array(d)) => Some(Rc::clone(d)),

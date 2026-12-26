@@ -9,7 +9,7 @@ use super::*;
 impl<'m> Vm<'m> {
     pub(super) fn unser_refused(&mut self, class: &[u8]) -> Result<(), PhpError> {
         let lower = class.to_ascii_lowercase();
-        if !matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow" | b"weakmap" | b"weakreference" | b"sensitiveparametervalue" | b"generator" | b"closure") {
+        if !matches!(lower.as_slice(), b"pdo" | b"pdostatement" | b"pdorow" | b"weakmap" | b"weakreference" | b"fiber" | b"sensitiveparametervalue" | b"generator" | b"closure") {
             return Ok(());
         }
         // (the class's own spelling, as Zend prints `ce->name`)

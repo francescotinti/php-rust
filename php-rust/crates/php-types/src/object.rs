@@ -586,6 +586,13 @@ impl Object {
 pub fn is_opaque_handle_class(name: &[u8]) -> bool {
     name.eq_ignore_ascii_case(b"gdimage") || name.eq_ignore_ascii_case(b"finfo")}
 
+/// (S-195 lot 56) A class whose stored slots are the engine's own and show nowhere: the opaque handles, and `Fiber`
+/// (the prelude keeps its callable in a property; Zend's fiber has none, cannot be cloned nor serialized). Unlike an
+/// opaque handle it keeps its methods and can be instantiated.
+pub fn hides_props(name: &[u8]) -> bool {
+    is_opaque_handle_class(name) || name.eq_ignore_ascii_case(b"fiber")
+}
+
 pub fn unmangle_prop_key<'a>(key: &'a [u8], info: &ObjectInfo) -> (&'a [u8], PropVis) {
     if let Some(rest) = key.strip_prefix(b"\0") {
         if let Some(sep) = rest.iter().position(|&b| b == 0) {
