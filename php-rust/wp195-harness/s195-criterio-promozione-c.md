@@ -5122,3 +5122,52 @@ dal lotto: serve la riga della clausola `catch`, che l'HIR non porta.
   `magic_methods/bug29368_3` (operando temporaneo distrutto dopo il `catch` dello stesso frame); ultimo elemento di un
   `foreach` distrutto alla riga dopo il ciclo invece che alla riga del ciclo; `return $v` semplice dentro un
   `try`-`finally` dentro un ciclo libera i cicli dopo la lettura (percorso vecchio di `ret_through_finally`).
+
+## Lotto 58 — il runner valuta `--SKIPIF--` (26/12, solo runner: il pin resta G181 `946aecf649cec259`)
+
+Piano con cause, effetti e impatti scritto all'utente **prima** dell'edit. Approvato il 26/12 («procedi in autonomia per
+i lotti 56, 57, 58»): supera il mandato del 19/12 («`--run-skipif` resta spento», lotto 18).
+
+- **Causa**: il runner saltava alla cieca i 116 test di `Zend/tests` con `--SKIPIF--`; la valutazione esisteva
+  (`--run-skipif`) ma nessun cancello l'accendeva.
+- **Cura** (`a4aa1fff`, un file: `phpt-runner/src/main.rs`): accesa di default come fa `run-tests.php`;
+  `--no-run-skipif` ripristina il salto cieco, `--run-skipif` resta accettata. **Nessun file di phpr toccato**: niente
+  pin nuovo, gambe ORM e WordPress non rilanciate (stesso binario G181).
+- **Decisione di salto contro l'oracle** sui 116: uguale su 112. Le 4 diverse dipendono dall'ambiente: `bug40236`
+  (l'oracle ha `readline` e salta, noi no e gira), `bug66218` (`dl`), `stack_limit/gh16041_001/002` (limite di pila).
+- **Corpus Zend** (`total: 5305`): **4.704 pass** (+35), 438 fail (+29), **163 skip** (−64). Zero pass→fail. Batteria verde
+  (325 gruppi, rc 0).
+- **Skip→fail dichiarati (29)**, tutti test che prima non giravano; la CI li conterà fra gli «extra» della lista congelata
+  (31 → 60 attesi):
+  `GHSA-wm6j-2649-pv75`,
+  `arginfo_zpp_mismatch`,
+  `attributes/delayed_target_validation/opcache_validator_errors`,
+  `binary`,
+  `bug40236`,
+  `bug70258`,
+  `bug76846`,
+  `bug81070`,
+  `class_alias/bug54268`,
+  `constants/class_constant_inheritance_mutable_data`,
+  `fibers/get-return-after-bailout`,
+  `fibers/gh19983`,
+  `fibers/out-of-memory-in-fiber`,
+  `fibers/out-of-memory-in-nested-fiber`,
+  `fibers/out-of-memory-in-recursive-fiber`,
+  `generators/gh9750-008`,
+  `generators/gh9801`,
+  `gh11189`,
+  `gh11189_1`,
+  `gh19844`,
+  `inheritance/deprecation_to_exception_during_inheritance`,
+  `inheritance/deprecation_to_exception_during_inheritance_can_be_caught`,
+  `memory_get_peak_usage`,
+  `memory_reset_peak_usage`,
+  `new_oom`,
+  `record_errors_001`,
+  `traits/bugs/gh13177`,
+  `type_declarations/typed_properties_044`,
+  `type_declarations/typed_properties_097`.
+- **Restano saltati dal loro SKIPIF (52)**: 21 «32 bit», 17 «`zend_test_zend_call_stack_get()` is not available» (anche
+  l'oracle di Homebrew li salta), 3 «resource-heavy», il resto uno per motivo (debug build, Zend MM, mbstring assente…).
+- **CI del lotto 57** (`0de26dff4188`): `corpus-FAIL` atteso, extra 31 (invariati), mancanti 991 → 999.
