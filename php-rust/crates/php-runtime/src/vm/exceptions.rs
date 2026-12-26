@@ -303,6 +303,22 @@ impl<'m> Vm<'m> {
         func.exc_table.iter().find(|r| at >= r.start as usize && at < r.end as usize && !left.is_some_and(|(s, e)| r.start >= s && r.end <= e)).copied()
     }
 
+    /// (S-195 lot 57) A destructor that throws while a `return` frees a `foreach` it leaves (`IterPop; __sweep_now`,
+    /// compile/assign `ret_frees_loops`) throws, for Zend, at the END of that loop: only a `try` that encloses the whole
+    /// loop catches it — one opened inside the loop, around the `return`, does not (try_finally_022 against _023).
+    /// A region encloses the loop when no more iterators were open at its `try` than are left now.
+    #[cold]
+    #[inline(never)]
+    fn region_ret_free(&self, top: usize, at: usize, found: Option<crate::bytecode::ExcRegion>) -> Option<crate::bytecode::ExcRegion> {
+        let func = self.frames[top].func;
+        let freeing = at >= 1 && matches!(&func.ops[at - 1], Op::IterPop) && matches!(&func.ops[at], Op::CallHostBuiltin { name, .. } if &name[..] == b"__sweep_now");
+        if !freeing {
+            return found;
+        }
+        let open = self.frames[top].iters.len();
+        func.exc_table.iter().find(|r| at >= r.start as usize && at < r.end as usize && r.iters as usize <= open).copied()
+    }
+
     /// `Op::EndFinally` (EXC-2/2b) takes only what was parked FOR THIS finally — tagged at or after its `try`'s start;
     /// what an enclosing finally parked is older and stays for its own `EndFinally`. The exception first.
     #[inline(never)]
@@ -469,6 +485,7 @@ impl<'m> Vm<'m> {
             let top = self.frames.len() - 1;
             let faulting = self.frames[top].ip.saturating_sub(1);
             let region = Self::region_at(self.frames[top].func, faulting);
+            let region = if region.is_some() { self.region_ret_free(top, faulting, region) } else { region };
             if let Some(r) = region {
                 // Caught: any earlier "uncaught" trace stashed by a deeper unwind is
                 // void (the exception is handled after all).

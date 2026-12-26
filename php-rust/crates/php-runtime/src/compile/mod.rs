@@ -1296,7 +1296,8 @@ impl<'a> FnCompiler<'a> {
                 // S-195: in a function with delivery points (`Vm::diag_point`), what the body raised goes before it leaves —
                 // but PHP's RETURN reads a plain variable itself, on the way out: its "Undefined variable" is the caller's.
                 let plain = matches!(opt, Some(Expr { kind: ExprKind::Var(_), .. }));
-                if plain { self.diag_point(); }
+                let early = plain && self.finally_scopes.is_empty(); // (lot 57) RETURN reads a plain variable after the loops are freed
+                if plain { self.diag_point(); } if early { self.ret_frees_loops(); }
                 match opt {
                     Some(e) => self.ret_operand(e)?,
                     None => {
@@ -1308,7 +1309,7 @@ impl<'a> FnCompiler<'a> {
                 // A `return` inside a try-with-finally runs the (innermost) finally
                 // first: park the value, jump to the finally entry; `EndFinally`
                 // then performs the return (EXC-2b).
-                self.ret_through_finally();
+                if early { self.emit(Op::Ret); } else { self.ret_through_finally(); }
             }
             StmtKind::ReturnRef(place) => {
                 // `function &f()` returning an lvalue (REF-4b): push a reference
@@ -1506,7 +1507,7 @@ impl<'a> FnCompiler<'a> {
     /// The tail of a `return` (value on the stack): inside a try-with-finally, park it and run the innermost finally
     /// — after freeing the loops left INSIDE that try (Zend's order); the finally's own tail carries it further out.
     pub(super) fn ret_through_finally(&mut self) {
-        let Some(d) = self.finally_scopes.last().map(|s| s.loop_depth) else { self.emit(Op::Ret); return };
+        let Some(d) = self.finally_scopes.last().map(|s| s.loop_depth) else { self.ret_frees_loops(); self.emit(Op::Ret); return };
         let mut again = false;
         for _ in 0..self.loops[d.min(self.loops.len())..].iter().filter(|l| l.has_iter).count() { self.iter_pop(&mut again); }
         if again { self.emit(Op::Sweep { main: self.is_main }); } // what the loops held is destroyed before the finally runs

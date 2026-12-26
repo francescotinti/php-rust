@@ -501,6 +501,16 @@ impl<'a> super::FnCompiler<'a> {
         self.emit(Op::Pop);
     }
 
+    /// (S-195 lot 57) A `return` out of `foreach` loops frees their iterators BEFORE it leaves, innermost first, each
+    /// destroyed before the next is released (Zend emits FE_FREE ahead of RETURN): a destructor of a loop's subject
+    /// runs with this frame still on the stack, and what it throws is caught by a `try` around the `return`.
+    pub(super) fn ret_frees_loops(&mut self) {
+        for _ in 0..self.loops.iter().filter(|l| l.has_iter).count() {
+            self.emit(Op::IterPop);
+            self.sweep_now();
+        }
+    }
+
     /// The statement form needs none: its own `Sweep` follows. Takes back what [`Self::sweep_now`] just emitted.
     pub(super) fn unsweep_now(&mut self) {
         let n = self.ops.len();
