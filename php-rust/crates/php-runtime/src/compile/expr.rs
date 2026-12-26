@@ -311,7 +311,11 @@ impl<'a> super::FnCompiler<'a> {
             }
             ExprKind::AssignPlace(place, rhs) => self.assign_place(place, rhs)?,
             ExprKind::AssignCoalescePlace(place, rhs) => self.assign_coalesce_place(place, rhs)?,
-            ExprKind::AssignRef { target, source } => self.assign_ref(target, source)?,
+            ExprKind::AssignRef { target, source, read } => {
+                self.assign_ref(target, source)?;
+                // (lot 56, gh10168) the displaced value dies inside the assignment; its destructor may write through the reference.
+                if let Some(r) = read { self.emit(Op::Pop); self.sweep_now(); self.expr(r)?; }
+            }
             ExprKind::AssignRefCall { target, call } => self.assign_ref_call(target, call)?,
             ExprKind::Closure { fn_idx, captures, bind_this } => {
                 // `closure_shift` is non-zero only for a trait body flattened from

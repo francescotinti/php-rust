@@ -141,10 +141,8 @@ impl<'f> Lowerer<'f> {
                             } else {
                                 self.lower_place(u.operand, line)?
                             };
-                            return Ok(Expr {
-                                line,
-                                kind: ExprKind::AssignRef { target, source },
-                            });
+                            let read = self.ref_bind_read(u.operand, &source); // (lot 56) the value is read after the bind
+                            return Ok(Expr { line, kind: ExprKind::AssignRef { target, source, read } });
                         }
                     }
                 }
@@ -1884,7 +1882,7 @@ impl<'f> Lowerer<'f> {
                 });
                 return Ok(Expr {
                     line,
-                    kind: ExprKind::AssignRef { target: tgt_place, source },
+                    kind: ExprKind::AssignRef { target: tgt_place, source, read: None },
                 });
             }
         }
@@ -1948,6 +1946,7 @@ impl<'f> Lowerer<'f> {
                                     base: PlaceBase::Local(temp),
                                     steps: Vec::new(),
                                 },
+                                read: None,
                             },
                         }),
                     };

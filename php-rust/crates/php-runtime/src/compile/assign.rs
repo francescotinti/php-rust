@@ -493,6 +493,23 @@ impl<'a> super::FnCompiler<'a> {
     /// at a local (or `$GLOBALS`) slot, at any nesting depth — or a single-step
     /// object-property write `$o->p = rhs` / `$this->p = rhs` (OOP-1). Mixed
     /// property+index chains (`$o->a[$k] = …`) remain out of slice.
+    /// (S-195 lot 56) What an assignment displaced is destroyed NOW, before its value is read on: the hidden
+    /// `__sweep_now` takes only what is already dead and leaves every other candidate where it is (a statement
+    /// `Sweep` here would demote the temporaries still on the operand stack). Stack-neutral.
+    pub(super) fn sweep_now(&mut self) {
+        self.emit(Op::CallHostBuiltin { name: b"__sweep_now"[..].into(), argc: 0 });
+        self.emit(Op::Pop);
+    }
+
+    /// The statement form needs none: its own `Sweep` follows. Takes back what [`Self::sweep_now`] just emitted.
+    pub(super) fn unsweep_now(&mut self) {
+        let n = self.ops.len();
+        if n >= 2 && matches!(&self.ops[n - 2], Op::CallHostBuiltin { name, .. } if &name[..] == b"__sweep_now") && matches!(self.ops[n - 1], Op::Pop) {
+            self.ops.truncate(n - 2);
+            self.lines.truncate(n - 2);
+        }
+    }
+
     pub(super) fn assign_place(&mut self, place: &Place, rhs: &Expr) -> R<()> {
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();

@@ -27,6 +27,8 @@ pub(in crate::lower) mod halt;
 mod const_ty;
 #[path = "ce_prop.rs"]
 pub(in crate::lower) mod ce_prop;
+#[path = "ref_read.rs"]
+mod ref_read;
 
 /// (S-195 lot 51) `opcache.enable` and `opcache.enable_cli` both on (set by the VM when the INI is applied).
 pub(crate) fn opcache_cli(set: Option<bool>) -> bool {
@@ -132,7 +134,12 @@ impl<'f> Lowerer<'f> {
         if let Expression::Variable(Variable::Direct(_)) = e {
             return Ok(Expr { line: self.line_of(e.span()), kind: ExprKind::Null });
         }
-        self.lower_expr(e)
+        let mut x = self.lower_expr(e)?;
+        // (lot 56) `$a = &$b;` as a statement: nobody reads the value, so nothing is read back.
+        if let ExprKind::AssignRef { read, .. } = &mut x.kind {
+            *read = None;
+        }
+        Ok(x)
     }
 }
 
