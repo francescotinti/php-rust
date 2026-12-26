@@ -238,6 +238,11 @@ fn run_one_isolated(
     if !opts.run_skipif {
         cmd.arg("--no-run-skipif");
     }
+    // Tests that start another PHP (`getenv('TEST_PHP_EXECUTABLE')`) get the `phpr` built next to this runner.
+    if let Some(php) = exe.parent().map(|d| d.join("phpr")).filter(|p| p.is_file() && std::env::var_os("TEST_PHP_EXECUTABLE").is_none()) {
+        let escaped = format!("'{}'", php.to_string_lossy().replace('\'', "'\\''"));
+        cmd.env("TEST_PHP_EXECUTABLE", &php).env("TEST_PHP_EXECUTABLE_ESCAPED", escaped);
+    }
     let mut child = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
