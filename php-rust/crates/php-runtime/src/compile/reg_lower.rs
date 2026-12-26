@@ -895,7 +895,7 @@ mod tests {
         for c in classes {
             all.extend(c.methods.iter().map(|meth| &meth.func));
             for info in c.prop_info.values() {
-                if let Some(crate::bytecode::PropHooks { get, set, backed: _ }) = &info.hooks {
+                if let Some(crate::bytecode::PropHooks { get, set, .. }) = &info.hooks {
                     all.extend(get.iter());
                     all.extend(set.iter());
                 }

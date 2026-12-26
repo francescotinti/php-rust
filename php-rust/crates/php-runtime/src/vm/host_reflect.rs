@@ -1417,12 +1417,12 @@ impl<'m> super::Vm<'m> {
         // `find_method_reflect` also searches abstract signatures and the interface
         // graph, so an interface/abstract method's `#[…]` attributes are visible
         // (resolve_method_runtime only sees concrete `.methods`).
-        let Some((m, _defc, _)) = self.find_method_reflect(cid, &method) else { return empty() };
+        let Some((mf, _)) = self.reflect_method_func(cid, &method) else { return empty() };
         let filter: Option<Vec<u8>> = match args.get(2).map(|v| v.deref_clone()) {
             Some(Zval::Str(s)) => { let raw = s.as_bytes(); Some(raw.strip_prefix(b"\\").unwrap_or(raw).to_vec()) }
             _ => None,
         };
-        let matches: Vec<(usize, Vec<u8>)> = m.func.attributes.iter().enumerate()
+        let matches: Vec<(usize, Vec<u8>)> = mf.attributes.iter().enumerate()
             .filter(|(_, a)| match &filter { None => true, Some(f) => a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(f) })
             .map(|(i, a)| (i, a.name.to_vec())).collect();
         let target = self.classes[cid].name.to_vec();
@@ -1545,6 +1545,7 @@ impl<'m> super::Vm<'m> {
         let thunk = &cc.attributes[idx].new_thunk;
         let baseline = self.frames.len();
         let mut frame = Frame::new(thunk, self.class_mod(cid));
+        self.attr_class_validator(&attr_name, cid)?;
         frame.class = Some(cid);
         frame.static_class = Some(cid);
         self.frames.push(frame);

@@ -385,6 +385,11 @@ pub(super) fn reflect_type_display(rt: &crate::hir::ReflectType) -> Vec<u8> {
 /// (so `self::`/`$this` resolve). Mirrors the method-body path; a hook that does
 /// not compile becomes a fatal stub, like a method.
 pub(super) fn compile_hook(fd: &crate::hir::FnDecl, ctx: &ProgramCtx, cid: ClassId) -> Func {
+    let mut f = compile_hook_body(fd, ctx, cid);
+    (f.attributes, f.end_line) = (compile_attrs(&fd.attributes, ctx, Some(cid)), fd.end_line); // (lot 52) Reflection reads them
+    f
+}
+fn compile_hook_body(fd: &crate::hir::FnDecl, ctx: &ProgramCtx, cid: ClassId) -> Func {
     compile_body(
         &fd.name,
         &fd.file,

@@ -64,8 +64,11 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                 let entry = prop_hooks.entry(p.name.clone()).or_insert(PropHooks {
                     get: None,
                     set: None,
-                    backed: p.backed,
+                    backed: p.backed, finals: [false; 2],
                 });
+                for (i, on) in [p.get_hook.is_some(), p.set_hook.is_some()].into_iter().enumerate() {
+                    if on { entry.finals[i] = p.hook_meta.as_ref().is_some_and(|m| m.finals[i]); }
+                }
                 entry.backed = p.backed || inherited_backed;
                 if entry.backed {
                     backed_seen.insert(p.name.clone());

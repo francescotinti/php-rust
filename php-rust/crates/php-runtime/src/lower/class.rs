@@ -1593,7 +1593,7 @@ impl<'f> Lowerer<'f> {
                 closure_shift: 0, statics: (0, 0, 0),
                 attributes: self.lower_attributes(&hook.attribute_lists, line)?,
                 line: self.line_of(hook.name.span),
-                end_line: 0,
+                end_line: self.line_of_end(hook.span()),
             },
             hook_backed,
         ))

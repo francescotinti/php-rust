@@ -57,6 +57,8 @@ pub(in crate::vm) mod zend_test;
 mod enum_serial;
 #[path = "declare_link.rs"]
 mod declare_link;
+#[path = "hook_reflect.rs"]
+mod hook_reflect;
 #[path = "opcache.rs"]
 pub(in crate::vm) mod opcache;
 #[path = "closure_statics.rs"]

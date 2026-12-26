@@ -2139,7 +2139,7 @@ pub struct PropHooks {
     pub set: Option<Func>,
     /// Whether the property has backing storage (false = virtual: no slot, omitted
     /// from `var_dump`; a `$this->name` inside its own hook reaches the backing).
-    pub backed: bool,
+    pub backed: bool, pub finals: [bool; 2], // (lot 52) `final` on the get / set hook, for Reflection
 }
 
 /// Unified, compile-time-resolved metadata for one declared instance property

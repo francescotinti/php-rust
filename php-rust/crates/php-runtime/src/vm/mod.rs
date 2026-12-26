@@ -9010,8 +9010,8 @@ impl<'m> Vm<'m> {
         } else {
             let key = class.strip_prefix(b"\\").unwrap_or(class).to_ascii_lowercase();
             let &cid = self.class_index.get(&key)?;
-            let (m, decl, _) = self.find_method_reflect(cid, func)?;
-            Some((&m.func, Some(decl)))
+            let (f, decl) = self.reflect_method_func(cid, func)?;
+            Some((f, Some(decl)))
         }
     }
 
@@ -9371,8 +9371,8 @@ impl<'m> Vm<'m> {
         let Some(&cid) = self.class_index.get(&key) else { return Ok(Zval::Null) };
         // `find_method_reflect` also resolves interface/abstract signatures, so a
         // `#[…]` on a bodyless method instantiates like any other.
-        let Some((m, defc, _)) = self.find_method_reflect(cid, &method) else { return Ok(Zval::Null) };
-        let Some(attr) = m.func.attributes.get(idx) else { return Ok(Zval::Null) };
+        let Some((mf, defc)) = self.reflect_method_func(cid, &method) else { return Ok(Zval::Null) };
+        let Some(attr) = mf.attributes.get(idx) else { return Ok(Zval::Null) };
         let thunk = if get_args { &attr.args_thunk } else { &attr.new_thunk };
         log::debug!(
             target: "phpr::attr",
@@ -9382,14 +9382,14 @@ impl<'m> Vm<'m> {
             idx,
             defc,
             String::from_utf8_lossy(&attr.name),
-            m.func.attributes.len(),
+            mf.attributes.len(),
             thunk.ops,
             thunk.consts
         );
         if !get_args {
             let attr_name = attr.name.to_vec();
-            let siblings: Vec<Vec<u8>> = m.func.attributes.iter().map(|a| a.name.to_vec()).collect();
-            self.validate_attr(&attr_name, &siblings, 4, "method")?;
+            let siblings: Vec<Vec<u8>> = mf.attributes.iter().map(|a| a.name.to_vec()).collect();
+            self.validate_attr(&attr_name, &siblings, 4, "method")?; self.attr_hook_validator(&attr_name, &method)?;
         }
         let baseline = self.frames.len();
         let mut frame = Frame::new(thunk, self.class_mod(defc));
@@ -14954,7 +14954,7 @@ host_builtins! {
     // L-RF2 (S-158) — tranche-2: famiglia __reflect_* (corpi SOLO-LETTURA, un chiamante, arita' <=3).
     b"__reflect_method_names" => vm.ho_reflect_method_names(args),
     b"__reflect_prop_list" => vm.ho_reflect_prop_list(args),
-    b"__reflect_method_info" => vm.ho_reflect_method_info(args),
+    b"__reflect_method_info" => vm.ho_reflect_method_info(args), b"__reflect_hook_info" => vm.ho_reflect_hook_info(args), b"__reflect_hook_invoke" => vm.ho_reflect_hook_invoke(args),
     b"__reflect_prop_details" => vm.ho_reflect_prop_details(args),
     b"__reflect_prop_attr_new" => vm.ho_reflect_prop_attr_new(args),
     b"__reflect_class_loc" => vm.ho_reflect_class_loc(args),
