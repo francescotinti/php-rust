@@ -5022,3 +5022,62 @@ rifatta dei «quasi passati» sul pin G178 (184 falliti a ≤3 righe dall'oracle
   anche di `var_dump`). Scartate dal lotto in analisi: «called in» di troppo via `->__invoke()`, `Closure::$x`,
   `Closure->` nelle tracce dei closure legati senza scope, testo di `self` nelle costanti globali, `#[Deprecated]`
   su gestori chiamati dal motore («in Unknown on line 0»). I commit intermedi non sono stati compilati.
+
+## Lotto 56 — vita degli oggetti, primo lotto (pin G180 `23d09d78ecc4283d`)
+
+Tappa 3 della scaletta dell'utente («vita degli oggetti»). Piano con cause, effetti e impatti scritto all'utente **prima**
+del primo edit (26/12): G (valore di `$a = &$tmp`), B (dump del Fiber), A (fiber sospeso nel raccoglitore di cicli), C
+(frame `Fiber->__destruct()` nelle tracce). **Quattro allargamenti oltre il piano**, dichiarati all'utente mentre
+emergevano; sul primo il side-agent ha chiesto un commit a sé e ORM/WordPress come giudici: fatto.
+
+- **Che cosa entra** (otto commit, `f7a82601` … `fc11b218`; solo la punta è compilata e provata):
+  1. ⚠ **Distruttori annidati** (`f7a82601`, commit a sé, **comportamento**, fuori piano): ciò che muore DENTRO un
+     distruttore (`$this->b = null;`) veniva distrutto solo al ritorno del distruttore esterno, e la sua maniglia tornava
+     libera dopo (numeri degli oggetti diversi nei dump). Difetto vecchio, presente anche su s192. Ora la passata di ogni
+     istruzione di un distruttore guarda i soli candidati entrati dal suo lancio (`vm/dtor_nest.rs`). Insieme: una
+     passata sincrona interrotta da un distruttore che lancia non lascia più il cursore a metà (`gc_buf_rewind`); un
+     atterraggio dentro un distruttore distrugge ciò che il frame morto teneva; un frame che il suo conduttore butta fuori
+     da `unwind` (il frame d'ingresso di un fiber che si chiude) lascia i locali alla passata successiva, dove ciò che
+     lanciano si propaga (prima andava perso).
+  2. ⚠ **Variabile di ciclo del `foreach`** (`57e6df19`, commit a sé, **comportamento**, fuori piano):
+     `$v = new D; foreach ([1, 2] as $v) {}` distruggeva il vecchio oggetto solo allo spegnimento — il valore spostato
+     dalla variabile di ciclo (o dalla variabile chiave) su array e oggetti semplici non era mai annotato. Difetto vecchio.
+  3. ⚠ **Valore di `$a = &$b`** (`3ec988f2`, **valore**, radice G): l'espressione rendeva il valore letto prima del
+     legame; Zend lega, distrugge ciò che il bersaglio teneva, poi legge la cella. Rilettura della SORGENTE, solo per
+     sorgenti rileggibili senza effetti; la forma a istruzione è invariata.
+  4. ⚠ **Ciò che un'assegnazione usata come valore sposta** (`d8e5b522`, commit a sé, **comportamento**, fuori piano,
+     nato da quattro pass→fail di `gh10168` causati dalla cura 1): `var_dump($box->value = new T)` distrugge il vecchio
+     valore all'assegnazione e non a fine istruzione. Aiutante nascosto `__sweep_now`: prende solo ciò che è già morto e
+     lascia i temporanei alla passata d'istruzione (una `Sweep` in mezzo all'espressione li degradava: provata e scartata).
+  5. **Fiber senza proprietà** (`0152880d`, radice B): `var_dump`, `print_r`, `var_export`, `(array)`,
+     `json_encode`, Reflection non mostrano più il `callable` del prelude; `serialize` nomina «Fiber», `unserialize`
+     di un record Fiber è rifiutato (errore nuovo al posto di un oggetto).
+  6. ⚠ **Fiber sospeso nel raccoglitore** (`d1aeae6c`, commit a sé, **comportamento**, radice A): i frame parcheggiati e
+     il valore di ritorno sono figli dell'oggetto Fiber; un ciclo che passa per un fiber si raccoglie. Matrice negativa
+     a1–a14 (fiber raggiungibile da globale, da altro fiber, da generatore, parcheggiato sotto un builtin, in corsa,
+     finito): i locali sopravvivono; differiscono solo i CONTI di `gc_collect_cycles()` (radice H, fuori lotto).
+  7. **`Fiber->__destruct()` fuori dalle tracce** (`1488a666`, radice C, solo testo).
+  8. Denti `lot56_roots.rs` (26) e sonde `r192_lot56_*` (26).
+- **Nessun test esistente emendato**; nessun cancello toccato. Dente LOC verde (`compile/mod.rs` 1994/2000).
+- **Cancelli sul pin G180**: cancello di prova G179 → dev **0 morsi** (dopo 16 → 7 → 2 → 1 → 0 durante la cura 1, ogni
+  morso curato alla radice); sonde G179 → G180 **0 morsi** (214.818 → 214.844 su 6.794 sonde); `fin85` contro s192 rc 0;
+  batteria verde. `TREE-EQUALS-PIN` (`a895de7921ae7d484528dec3ebb6aabf0064e456`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico a s192. **WordPress intero** su dev e pin: «Tests: 30472 … Failures: 2», stessa riga.
+- ⚠ **Costo**: WordPress 3.896,3 G di istruzioni contro 3.870,5 G del G179 (**+0,67 %**, il più alto della fase 1,
+  annotato secondo «prima corretto»: passata annidata nei distruttori, nota del valore spostato a ogni passo di
+  `foreach` su contenitori, `__sweep_now` dopo ogni assegnazione a posto usata come valore). Da scomporre per commit
+  in fase 2.
+- **Corpus Zend** (`total: 5305`): **4.661 pass** (+30), 417 fail, 227 skip. Zero pass→fail, zero skip→fail.
+  Fail→pass: `fibers/gh9735-001…009`, `gh10340-003`, `gh10496-001`, `gc-cycle-result`, `fiber-get-current`,
+  `suspend-in-force-close-fiber[-after-shutdown]`, `throw-during-fiber-destruct`,
+  `throw-in-multiple-destroyed-fibers-after-shutdown`, `generators/gh15330-003/004/006`, `gh15866`, otto
+  `gh10168/assign_*ref*`, `fe_fetch_dtor_exception`.
+- **Residui dichiarati**: `$m->p = &$v` su classe con `__get`/`__set` (Zend lancia «Cannot assign by reference to
+  overloaded object», noi chiamiamo `__set`: difetto vecchio); `foreach` per riferimento (valore spostato non
+  annotato); valore spostato da assegnazione a variabile locale o a proprietà statica usata come valore; ricevente
+  temporaneo di `(…)->prop` rilasciato a fine istruzione invece che dopo la lettura; valore di ritorno di un fiber
+  finito rilasciato solo al riuso della maniglia; `WeakReference` mostra `__h` in `print_r`/`(array)`; Reflection
+  del Fiber (`isFinal`, metodi) e «cannot extend final class Fiber»; `$gen->next(...)` come callable
+  (`gh15330-005`); ordine dei distruttori dopo `[$a, $b] = […]`. Fuori lotto come da piano: H (conti di
+  `gc_collect_cycles`), L (`gc_destructor_fiber`), I (WeakMap).
