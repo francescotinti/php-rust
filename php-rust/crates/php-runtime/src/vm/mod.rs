@@ -13648,7 +13648,8 @@ impl<'m> Vm<'m> {
             // file/line, exactly like a Zend internal caller.
             let callee_prelude = frame.func.file.as_ref() == b"prelude";
             let callsite_prelude = file == b"prelude";
-            if callee_prelude && callsite_prelude {
+            // (lot 56) A prelude class's `__destruct` stands for an internal class's free handler: Zend has no frame for it.
+            if callee_prelude && (callsite_prelude || frame.flags.get(FrameFlags::IN_DESTRUCTOR)) {
                 continue;
             }
             // The class shown is the late-static-binding (called) class, like the
