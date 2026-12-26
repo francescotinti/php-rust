@@ -604,13 +604,17 @@ impl<'m> Vm<'m> {
         if self.landing_carry.is_none() {
             return;
         }
-        let Some(Zval::Object(n)) = self.error_to_throwable(&e) else { return };
+        // (lot 57) An engine error keeps the Throwable made where it was raised (its line, its trace): the nested run stashed it.
+        let made = if matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) { None } else { self.premade(&e) };
+        let Some(Zval::Object(n)) = made.or_else(|| self.error_to_throwable(&e)) else { return };
         if let Some(old) = self.landing_carry.replace(Some(Rc::clone(&n))).flatten() {
             self.set_previous(&n, &old, Zval::Object(Rc::clone(&old)));
         }
     }
 
+            let dtor = dead.flags.get(super::FrameFlags::IN_DESTRUCTOR);
     /// The death of a frame an exception leaves — in `unwind`'s loop, or the floor frame of a nested run that its driver
+            if dtor { self.dtor_thrown_out(); } // (lot 57) the sweep its launch interrupted ends here
     /// drops: its guards are released and what it held is noted in the order of Zend's cleanup (`gc_note_unwound`).
     pub(super) fn kill_unwound(&mut self, mut dead: super::Frame<'m>) {
         if dead.bridge_caller().is_some() { self.frames.push(dead); self.unit_rebind(self.frames.len() - 1); dead = self.frames.pop().expect("the unit frame"); } // (cure 125)

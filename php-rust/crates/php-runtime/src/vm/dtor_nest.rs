@@ -129,6 +129,32 @@ impl<'m> Vm<'m> {
         Ok(Zval::Null)
     }
 
+    /// (S-195 lot 57) A destructor frame was left by an exception, inside `unwind`. Zend goes on freeing: what died in
+    /// the destructor, and the rest of what the interrupted sweep had to destroy (the other elements of the array being
+    /// released, the other operands of the statement), is destroyed NOW and not at shutdown; each exception thrown
+    /// meanwhile takes the one in flight as `previous` (`landing_threw`) — one "Fatal error" with "Next" blocks.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn dtor_thrown_out(&mut self) {
+        if self.gc_collecting {
+            return;
+        }
+        loop {
+            let top = self.frames.len() - 1;
+            let r = if self.dtor_below(top) {
+                self.dtor_sweep_in(None) // still inside an outer destructor: only what died there
+            } else {
+                self.gc_buf_rewind(); // the scheduled sweep will not re-run: its cursor goes back to the start
+                self.gc_sweep_impl(None, false)
+            };
+            let again = r.is_err();
+            self.landing_threw(r);
+            if !again {
+                return;
+            }
+        }
+    }
+
     /// The landing sweep of a frame being KILLED. Inside a destructor, a frame its driver drops outside `unwind` (the
     /// floor frame of a nested run, a closing fiber's entry) has nobody to carry what a destructor of its locals
     /// throws: those wait for the destructor's next statement sweep, where the exception propagates.
