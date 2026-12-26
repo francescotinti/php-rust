@@ -135,6 +135,8 @@ fn line_at(src: &[u8], off: u32) -> Line {
 /// What zend_language_scanner raises by itself before the parser sees the token at `limit`: its stack of open
 /// brackets (exit_nesting, check_nesting_at_end) and the comment nobody closes. The message and where.
 fn scanner(file: &File, src: &[u8], limit: u32) -> Option<(String, u32)> {
+    // (lot 53) a comment is never a token: the parser stopping on `/*` means nobody closed it (`y&/*`).
+    if src.get(limit as usize..).is_some_and(|r| r.starts_with(b"/*")) { return Some((format!("Unterminated comment starting line {}", line_at(src, limit)), limit)); }
     let mut lexer = Lexer::new(Input::from_file(file), LexerSettings::default());
     let mut open: Vec<(char, u32)> = Vec::new();
     let mut end = 0u32;
