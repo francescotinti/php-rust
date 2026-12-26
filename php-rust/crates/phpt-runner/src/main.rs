@@ -49,11 +49,11 @@ fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
 
     // Flags shared by the parent and the `--run-one` child, parsed up front.
-    let mut opts = RunOpts::default();
+    // (S-195 lot 58) `--SKIPIF--` sections are evaluated by default, as run-tests.php does; `--no-run-skipif` skips them unseen.
+    let opts = RunOpts { run_skipif: !args.iter().any(|a| a == "--no-run-skipif") };
     // Hidden child mode: run exactly one test and serialise its result, so the
     // parent (`--isolate`) can survive a crash here as a non-zero exit status.
     if let Some(pos) = args.iter().position(|a| a == "--run-one") {
-        opts.run_skipif = args.iter().any(|a| a == "--run-skipif");
         let path = args.get(pos + 1).cloned();
         return run_one_child(path, opts);
     }
@@ -74,15 +74,12 @@ fn main() -> ExitCode {
             isolate = true;
             false
         }
-        "--run-skipif" => {
-            opts.run_skipif = true;
-            false
-        }
+        "--run-skipif" | "--no-run-skipif" => false,
         _ => true,
     });
 
     if args.is_empty() {
-        eprintln!("usage: phpt-runner [--list-fails] [--list-skips] [--isolate] [--run-skipif] <path>...");
+        eprintln!("usage: phpt-runner [--list-fails] [--list-skips] [--isolate] [--no-run-skipif] <path>...");
         return ExitCode::from(2);
     }
 
@@ -238,8 +235,8 @@ fn run_one_isolated(
 ) -> std::io::Result<IsolatedRun> {
     let mut cmd = Command::new(exe);
     cmd.arg("--run-one").arg(path);
-    if opts.run_skipif {
-        cmd.arg("--run-skipif");
+    if !opts.run_skipif {
+        cmd.arg("--no-run-skipif");
     }
     let mut child = cmd
         .stdout(Stdio::piped())
