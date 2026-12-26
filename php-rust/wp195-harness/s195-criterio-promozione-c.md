@@ -5171,3 +5171,54 @@ i lotti 56, 57, 58»): supera il mandato del 19/12 («`--run-skipif` resta spent
 - **Restano saltati dal loro SKIPIF (52)**: 21 «32 bit», 17 «`zend_test_zend_call_stack_get()` is not available» (anche
   l'oracle di Homebrew li salta), 3 «resource-heavy», il resto uno per motivo (debug build, Zend MM, mbstring assente…).
 - **CI del lotto 57** (`0de26dff4188`): `corpus-FAIL` atteso, extra 31 (invariati), mancanti 991 → 999.
+
+## Lotto 59 — radici di classe A ad alta resa, il panic di `putenv`, runner (26/12, pin G182 `724aeb6c49402e9f`)
+
+Piano con cause, effetti e impatti scritto all'utente **prima** del primo edit e approvato («sono d'accordo con cosa
+proponi. Facciamo il piano e andiamo!»). Un commit per correzione, ritagliato a posteriori: solo la punta è compilata e
+provata (`TREE-EQUALS-PIN` su `bef79e75`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `7d362eac` | `putenv("")` / `putenv("=x")`: ValueError invece del panic del processo | crash |
+| `eb2a278d` | `++`/`--` oltre il campo degli interi attraverso un riferimento tipizzato: TypeError «Cannot increment a reference held by property … past its maximal value» | **errore nuovo**, commit a sé |
+| `da478b28` | dump di `ArrayObject`/`ArrayIterator`: proprietà proprie + `storage` privato, `var_export` degli elementi | testo |
+| `3a5a95e0` | Deprecated «Automatic conversion of false to array» (scritture, RW detto una volta sola, riferimenti, `unset`) | **diagnostica nuova**, commit a sé ritirabile |
+| `b7333114` | `f(1.0)` nelle tracce | testo |
+| `458a931c` | `require('/percorso...')` nella traccia dell'eccezione, percorso in `args` del frame | testo |
+| `36d6d1e6` | `debug_backtrace()`/`debug_print_backtrace()`: il frame di un file incluso si chiama `include`/`require` (era `{closure}`) con il percorso in `args[0]` | **valore**, commit a sé ritirabile |
+| `4bc9a4a3` | file del TypeError d'argomento = file che definisce la funzione | testo |
+| `26643ec7` | export di Reflection senza «Enum cases» per l'enum senza casi | testo |
+| `7ed9198b` | `exit(status: …)`, Deprecated su `exit(null)` e `exit(1.5)`, INF/NAN/fuori campo stampati come stringa; `phpr --no-php-ini` | **diagnostiche nuove**, commit a sé |
+| `f7409b19` | il runner esporta `TEST_PHP_EXECUTABLE[_ESCAPED]` (il `phpr` accanto al runner) | solo runner |
+| `bef79e75` | 25 denti `php-cli/tests/lot59_roots.rs` + 25 sonde `r192_lot59_*` | test |
+
+- **Allargamenti oltre il piano, dichiarati**: (1) `debug_backtrace()` sugli include (difetto vecchio di VALORE scoperto
+  curando il testo della traccia; nota del side-agent: WordPress legge quei nomi in `wp_debug_backtrace_summary()`);
+  (2) regole di `exit()` (i test `exit/*` accesi dal runner le hanno scoperte); (3) `--no-php-ini` nel CLI;
+  (4) `unset($a[k])` su `false`; (5) `$r++` su riferimento tipizzato non era rifiutato affatto (errore mancante, non
+  solo testo).
+- **Test esistente EMENDATO all'oracle e dichiarato** (delibera «replica l'oracle», da far confermare all'utente):
+  `php-builtins/tests/builtins.rs::exit_int_like_args_coerce_to_code` fissava `exit(1.9)` e `exit(null)` muti; PHP 8.5.7
+  stampa i due Deprecated. Sta nel commit di `exit()` (`7ed9198b`), ritirabile con la cura.
+- **Dente LOC rispettato**: `vm/arrays.rs` era salito a 2170 (tetto 2167); snellite le aggiunte, tetto intatto.
+- **Cancelli** (tutti sulla punta): sonde di prova G181→dev 0 morsi; corpus Zend `total: 5305`, **4.727 pass** (+23),
+  415 fail, 163 skip, **zero pass→fail**, nessuno skip→fail nuovo; denti 25/25; batteria rc 0; sonde G181→G182 0 morsi
+  (6.844 sonde); fin85 contro s192 rc 0 (32 blocchi a 0 morsi); ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3,
+  Failures: 9», nessun nome nuovo contro s192; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G182 3911,525 G contro G181 3901,019 G = **+0,27 %** (annotato, fase 2).
+- **Fail→pass (23)**: `arginfo_zpp_mismatch`, tre `attributes/delayed_target_validation/validator_*`, quattro `exit/*`,
+  `indexing_001`, `offsets/appending_containers`, `return_types/inheritance009`,
+  `throwing_overloaded_compound_assign_op`, `type_declarations/{explicit_weak_include_strict, weak_include_strict,
+  strict_call_weak, strict_call_weak_explicit, iterable/iterable_001, typed_properties_044/062/063/065/097,
+  union_types/incdec_prop}`. Attesi dalla CI: extra 60 → 57, mancanti 999 → 1019.
+- **Lasciati fuori e perché**: `lazy_objects/gh20873` (lo stack overflow NON è locale: su un proxy pigro inizializzato
+  phpr chiama `__get` anche per una proprietà dichiarata — lotto B); `bug79919` (il runner non cattura lo stderr di
+  `error_log`); `readonly_props/readonly_containing_object` (id dell'oggetto #7/#6, seconda radice);
+  `offsets/{appending_containers_in_fetch, false_container_offset_behaviour, reference_containers_appended}` (altre
+  radici degli offset); `inheritance/deprecation_to_exception_during_inheritance_can_be_caught`, `magic_methods/bug36214`
+  (seconda divergenza di altre radici).
+- **Residui**: enum con tipo e senza casi nell'export (tipo perso, due Warning); `ArrayObject` che avvolge un oggetto
+  nel dump; `unset($o->p[k])` su proprietà `false`; riga del Deprecated «false → array» quando l'offset poi lancia;
+  `array_push($false)` dice «bool given»; `exit(altro: …)` («Unknown named parameter») e `exit()` in `strict_types`;
+  `exit(1.5)` con gestore che lancia stampa «1.5» nell'oracle.
