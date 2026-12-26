@@ -18,7 +18,7 @@ pub(super) fn lower_ret_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
 
 fn names_self(hint: &Hint) -> bool {
     match hint {
-        Hint::Self_(_) => true,
+        Hint::Self_(_) | Hint::Parent(_) => true, // (`parent`, checked on parameters and properties since lot 53: same threshold)
         Hint::Nullable(n) => names_self(n.hint),
         Hint::Parenthesized(p) => names_self(p.hint),
         Hint::Union(u) => names_self(u.left) || names_self(u.right),

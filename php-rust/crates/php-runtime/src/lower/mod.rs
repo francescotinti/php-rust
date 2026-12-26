@@ -1140,7 +1140,7 @@ struct Lowerer<'f> {
     /// is saved/restored around nested bodies, exactly like `fn_by_ref`.
     cur_class: Option<Box<[u8]>>,
     cur_function: Option<Box<[u8]>>,
-    cur_trait: Option<Box<[u8]>>,
+    cur_trait: Option<Box<[u8]>>, cur_parent: Option<Box<[u8]>>, // (lot 53) what `cur_class` extends: a `parent` type is that class
     /// The namespace currently being lowered, e.g. `b"Foo\\Bar"` (empty = global),
     /// step 50. Names are resolved against this at compile time: PHP namespaces are
     /// a pure compile-time name-resolution feature, so once every declaration and
@@ -1275,7 +1275,7 @@ impl<'f> Lowerer<'f> {
             traits: HashMap::default(),
             cur_class: None,
             cur_function: None,
-            cur_trait: None,
+            cur_trait: None, cur_parent: None,
             cur_namespace: Vec::new(),
             use_classes: HashMap::default(),
             use_functions: HashMap::default(),
@@ -3560,6 +3560,10 @@ fn lower_hint(lo: &Lowerer, hint: &Hint) -> Option<TypeHint> {
             (Some(c), None, f) if !f.as_deref().is_some_and(|f| f.starts_with(b"{closure")) => HintKind::Class(c.clone()),
             _ => return None,
         },
+        Hint::Parent(_) => match (&lo.cur_parent, &lo.cur_trait, &lo.cur_function) { // (lot 53) as `self`; it used to be no type at all
+            (Some(p), None, f) if !f.as_deref().is_some_and(|f| f.starts_with(b"{closure")) && &lo.unit_file()[..] != b"prelude" => HintKind::Class(p.clone()),
+            _ => return None,
+        },
         // A class / interface name → an `instanceof` check at the binder. A reserved type keyword (a *qualified*
         // `\int`, `\bool`, …, which PHP rejects as "must be unqualified") is left unenforced, not mistaken for a class.
         Hint::Identifier(id) => {
@@ -3669,7 +3673,7 @@ fn single_special(lo: &Lowerer, hint: &Hint) -> Option<(crate::hir::ReflectNamed
         Hint::True(_) => mk(b"true", true, false),
         Hint::False(_) => mk(b"false", true, false),
         Hint::Static(_) => mk(b"static", false, false),
-        Hint::Parent(_) => mk(b"parent", false, false),
+        Hint::Parent(_) => match &lo.cur_parent { Some(p) if lo.cur_trait.is_none() => Some((ReflectNamed { name: p.clone(), builtin: false }, false)), _ => mk(b"parent", false, false) },
         // `self` reflects as the enclosing class name (PHP resolves it).
         Hint::Self_(_) => Some((
             ReflectNamed {
@@ -3738,7 +3742,7 @@ fn reflect_named(lo: &Lowerer, hint: &Hint) -> Option<crate::hir::ReflectNamed> 
                 builtin: false,
             })
         }
-        Hint::Parent(_) => (b"parent", false),
+        Hint::Parent(_) => match &lo.cur_parent { Some(p) if lo.cur_trait.is_none() => return Some(ReflectNamed { name: p.clone(), builtin: false }), _ => (b"parent", false) },
         Hint::Intersection(_) | Hint::Parenthesized(_) => return php85::dnf_member(lo, hint),
         Hint::Identifier(id) => return Some(ReflectNamed { name: lo.resolve_class(id), builtin: false }),
         _ => return None,
