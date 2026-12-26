@@ -13623,7 +13623,7 @@ impl<'m> Vm<'m> {
         let mut arr = PhpArray::new();
         let mut s: Vec<u8> = Vec::new();
         let n = self.frames.len();
-        let mut i = 0usize;
+        let (mut i, mut inner_file) = (0usize, None::<&[u8]>);
         for k in (0..n).rev() {
             self.native_trace(k, &mut i, &mut s, &mut arr); if k == 0 { break; } // S-195 p.96
             let Some(ck) = self.trace_caller(k) else { continue };
@@ -13686,7 +13686,9 @@ impl<'m> Vm<'m> {
             s.extend_from_slice(fname);
             s.push(b'(');
             let no_args = ini::BT_NO_ARGS.with(|c| c.get()); // zend.exception_ignore_args (lot 40)
-            if !no_args { s.extend_from_slice(frame_args.joined().as_bytes()); }
+            // (lot 59) An include frame shows the file its unit was running — the call site of the frame inside it; the innermost shows none.
+            let unit = frame.unit_call().is_some() && frame.func.name.is_empty();
+            if !no_args { match (unit, inner_file) { (true, Some(p)) => s.extend_from_slice(bt_quoted(p).as_bytes()), (true, None) => {} _ => s.extend_from_slice(frame_args.joined().as_bytes()) } }
             s.extend_from_slice(b")\n");
 
             let mut fr = PhpArray::new();
@@ -13694,18 +13696,16 @@ impl<'m> Vm<'m> {
                 fr.insert(Key::from_bytes(b"file"), Zval::Str(PhpStr::new(file.to_vec())));
                 fr.insert(Key::from_bytes(b"line"), Zval::Long(line));
             }
-            fr.insert(
-                Key::from_bytes(b"function"),
-                Zval::Str(PhpStr::new(fname.to_vec())),
-            );
+            if let (true, false, Some(p)) = (unit, no_args, inner_file) { let mut a = PhpArray::new(); let _ = a.append(Zval::Str(PhpStr::new(p.to_vec()))); fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(a))); }
+            fr.insert(Key::from_bytes(b"function"), Zval::Str(PhpStr::new(fname.to_vec())));
             if let Some(c) = class {
                 fr.insert(Key::from_bytes(b"class"), Zval::Str(PhpStr::new(c.to_vec())));
                 let ty: &[u8] = if is_static { b"::" } else { b"->" };
                 fr.insert(Key::from_bytes(b"type"), Zval::Str(PhpStr::new(ty.to_vec())));
             }
-            if !no_args { fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(frame_args.into_array()))); }
+            if !no_args && !unit { fr.insert(Key::from_bytes(b"args"), Zval::Array(Rc::new(frame_args.into_array()))); }
             let _ = arr.append(Zval::Array(Rc::new(fr)));
-            i += 1;
+            i += 1; inner_file = Some(file);
         }
         s.extend_from_slice(format!("#{i} {{main}}").as_bytes());
         (Zval::Array(Rc::new(arr)), s)
