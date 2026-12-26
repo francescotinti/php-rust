@@ -249,7 +249,7 @@ class ReflectionClass implements Reflector {
         foreach ($sprops as $p) { $s .= "    " . rtrim((string) $p, "\n") . "\n"; }
         $s .= "  }\n";
         $s .= "\n  - Static methods [" . count($smeth) . "] {\n";
-        foreach ($smeth as $m) { $s .= $this->__indent($m, 4); }
+        foreach ($smeth as $i => $m) { $s .= ($i > 0 ? "\n" : '') . $this->__indent($m, 4); }
         $s .= "  }\n";
         $s .= "\n  - Properties [" . count($iprops) . "] {\n";
         foreach ($iprops as $p) {
@@ -264,7 +264,7 @@ class ReflectionClass implements Reflector {
             $s .= "  }\n";
         }
         $s .= "\n  - Methods [" . count($imeth) . "] {\n";
-        foreach ($imeth as $m) { $s .= $this->__indent($m, 4); }
+        foreach ($imeth as $i => $m) { $s .= ($i > 0 ? "\n" : '') . $this->__indent($m, 4); }
         $s .= "  }\n";
         return $s . "}\n";
     }
