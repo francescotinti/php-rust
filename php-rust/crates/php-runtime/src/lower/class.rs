@@ -1040,8 +1040,7 @@ impl<'f> Lowerer<'f> {
         anon: &AnonymousClass,
         line: Line,
     ) -> Result<ExprKind, LowerError> {
-        let n = self.anon_count;
-        self.anon_count += 1;
+        let n = super::anon_name::serial(self);
         // Mirror PHP's mangled anonymous-class name `class@anonymous\0…`: the part
         // before the NUL is what `var_dump`/`print_r` show (`class@anonymous`),
         // while `get_class()`/`::class` return the whole string (EXPECTF `%s`
