@@ -990,7 +990,7 @@ impl<'m> super::Vm<'m> {
                 put(&mut a, b"final", Zval::Bool(pi.is_final));
                 put(&mut a, b"static", Zval::Bool(false));
                 put(&mut a, b"declaringClass", Zval::Str(PhpStr::new(decl)));
-                put(&mut a, b"hasDefault", Zval::Bool(!uninit && pi.hooks.as_ref().is_none_or(|h| h.backed))); // (a virtual property has none)
+                put(&mut a, b"hasDefault", Zval::Bool(!uninit && pi.hooks.as_ref().map_or(pi.contract == 0, |h| h.backed))); // (a virtual property has none)
                 put(&mut a, b"default", default.unwrap_or(Zval::Null));
                 let doc = pi.doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec())));
                 put(&mut a, b"doc", doc);
@@ -1012,6 +1012,9 @@ impl<'m> super::Vm<'m> {
                     }
                 }
                 put(&mut a, b"hooks", Zval::Array(Rc::new(hooks)));
+                let finals = pi.hooks.as_ref().map_or([false; 2], |h| h.finals);
+                put(&mut a, b"finalGet", Zval::Bool(finals[0]));
+                put(&mut a, b"finalSet", Zval::Bool(finals[1]));
                 return Ok(Zval::Array(Rc::new(a)));
             }
             if let Some(sp) = c.static_props.iter().find(|sp| sp.name.as_ref() == prop.as_slice()) {

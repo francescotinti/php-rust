@@ -205,21 +205,22 @@ class ReflectionClass implements Reflector {
     // is inserted between the declared Properties and the Methods.
     protected function __exportString($objectMode, $dynNames) {
         $src = $this->isUserDefined() ? '<user>' : '<internal>';
-        if ($objectMode) {
-            $head = 'Object of class';
-            $kind = ($this->isAbstract() ? 'abstract ' : '') . ($this->isFinal() ? 'final ' : '') . 'class';
-        }
+        $isEnum = !$this->isInterface() && !$this->isTrait() && $this->isEnum();
+        $backing = $isEnum ? __reflect_enum_backing($this->name) : false;
+        // An enum is shown as one (with its backing type), never as the final class it is inside.
+        $classKind = $isEnum ? 'enum' : (($this->isAbstract() ? 'abstract ' : '') . ($this->isFinal() ? 'final ' : '') . ($this->isReadOnly() ? 'readonly ' : '') . 'class');
+        if ($objectMode) { $head = 'Object of class'; $kind = $classKind; }
         elseif ($this->isInterface()) { $head = 'Interface'; $kind = 'interface'; }
         elseif ($this->isTrait()) { $head = 'Trait'; $kind = 'trait'; }
-        else {
-            $head = 'Class';
-            $kind = ($this->isAbstract() ? 'abstract ' : '') . ($this->isFinal() ? 'final ' : '') . 'class';
-        }
-        $hdr = "$head [ $src $kind {$this->name}";
+        else { $head = $isEnum ? 'Enum' : 'Class'; $kind = $classKind; }
+        // Zend marks a class it can iterate with its own handler: a Traversable class, or any with a hooked property.
+        $it = $head !== 'Interface' && $head !== 'Trait' && is_subclass_of($this->name, 'Traversable');
+        if (!$it) { foreach ($this->getProperties() as $p) { if (!$p->isStatic() && $p->hasHooks()) { $it = true; break; } } }
+        $hdr = "$head [ $src " . ($it ? '<iterateable> ' : '') . "$kind {$this->name}" . ($backing !== false ? ': ' . $backing['name'] : '');
         $parent = $this->getParentClass();
         if ($parent !== false) { $hdr .= " extends " . $parent->getName(); }
         $ifaces = $this->getInterfaceNames();
-        if (!empty($ifaces)) { $hdr .= " implements " . implode(', ', $ifaces); }
+        if (!empty($ifaces)) { $hdr .= ($head === 'Interface' ? " extends " : " implements ") . implode(', ', $ifaces); }
         $s = $hdr . " ] {\n";
         $file = $this->getFileName();
         if ($file !== false) {
@@ -232,6 +233,15 @@ class ReflectionClass implements Reflector {
         $methods = $this->getMethods();
         $smeth = []; $imeth = [];
         foreach ($methods as $m) { if ($m->isStatic()) { $smeth[] = $m; } else { $imeth[] = $m; } }
+        if ($isEnum) {
+            // The cases have a section of their own, ahead of the constants proper.
+            $cases = []; $plain = [];
+            foreach ($consts as $c) { if ($c->isEnumCase()) { $cases[] = $c; } else { $plain[] = $c; } }
+            $consts = $plain;
+            $s .= "\n  - Enum cases [" . count($cases) . "] {\n";
+            foreach ($cases as $c) { $s .= "    Case " . $c->getName() . ($backing !== false ? ' = ' . $c->getValue()->value : '') . "\n"; }
+            $s .= "  }\n";
+        }
         $s .= "\n  - Constants [" . count($consts) . "] {\n";
         foreach ($consts as $c) { $s .= "    " . rtrim((string) $c, "\n") . "\n"; }
         $s .= "  }\n";
@@ -1082,6 +1092,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             }
         }
         $proto = $this->__protoScope();
+        // (the methods the engine gives an enum come from its two interfaces)
+        if ($proto === null && $this->__info['file'] === false && enum_exists($declaring, false)) { $proto = ['cases' => 'UnitEnum', 'from' => 'BackedEnum', 'tryfrom' => 'BackedEnum'][strtolower($this->name)] ?? null; }
         if ($proto !== null && strcasecmp($proto, $scope) !== 0) { $out .= ", prototype $proto"; }
         if ($this->isConstructor()) { $out .= ', ctor'; }
         return $out;
@@ -1439,10 +1451,11 @@ class ReflectionProperty implements Reflector {
     // Asymmetric set-visibility (`protected(set)`) is not modelled, so a readonly
     // property renders without it.
     public function __toString() {
-        $mods = ($this->isFinal() ? 'final ' : '') . ($this->isPublic() ? 'public' : ($this->isProtected() ? 'protected' : 'private'));
+        $mods = ($this->isAbstract() ? 'abstract ' : '') . ($this->isFinal() ? 'final ' : '') . ($this->isPublic() ? 'public' : ($this->isProtected() ? 'protected' : 'private'));
         if ($this->isProtectedSet()) { $mods .= ' protected(set)'; } elseif ($this->isPrivateSet()) { $mods .= ' private(set)'; }
         if ($this->isStatic()) { $mods .= ' static'; }
         if ($this->isReadOnly()) { $mods .= ' readonly'; }
+        if ($this->isVirtual()) { $mods .= ' virtual'; }
         $type = '';
         if ($this->hasType()) {
             $t = $this->getType();
@@ -1462,6 +1475,10 @@ class ReflectionProperty implements Reflector {
             else { $d = var_export($v, true); }
             $s .= ' = ' . $d;
         }
+        // The hooks, in Zend's order (get, set): `{ get; set; }`, each with its own `final`.
+        $hooks = '';
+        foreach ($this->__info['hooks'] ?? [] as $h) { $hooks .= (($this->__info[$h === 'get' ? 'finalGet' : 'finalSet'] ?? false) ? 'final ' : '') . $h . '; '; }
+        if ($hooks !== '') { $s .= ' { ' . $hooks . '}'; }
         return $s . " ]\n";
     }
     public function isInitialized($object = null) { return __reflect_prop_initialized($this->class, $this->name, $object); }
