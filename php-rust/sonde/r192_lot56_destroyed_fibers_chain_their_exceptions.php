@@ -1,0 +1,2 @@
+<?php
+$fiber = new Fiber(function () { $f1 = new Fiber(function () { try { Fiber::suspend(); } finally { throw new Exception("t1"); } }); $f1->start(); $f2 = new Fiber(function () { try { Fiber::suspend(); } finally { throw new Exception("t2"); } }); $f2->start(); Fiber::suspend(); }); $fiber->start(); try { $fiber = null; } catch (Exception $e) { echo $e->getMessage(), "<", $e->getPrevious()?->getMessage(); }

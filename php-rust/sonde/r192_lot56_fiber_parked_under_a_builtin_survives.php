@@ -1,0 +1,2 @@
+<?php
+class D { function __construct(public $n) {} function __destruct() { echo "~{$this->n} "; } } function mk() { $o = new stdClass; $o->f = new Fiber(function () use ($o) { array_map(function ($v) use ($o) { $x = new D($v); Fiber::suspend(); echo "cb "; }, [1]); }); $o->f->start(); return $o; } $k = mk(); gc_collect_cycles(); echo "mid "; $k->f->resume(); $k = null; gc_collect_cycles(); echo "end";
