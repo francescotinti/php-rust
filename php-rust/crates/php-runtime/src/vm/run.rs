@@ -3368,10 +3368,9 @@ impl<'m> super::Vm<'m> {
                         match pair {
                             None => self.frames[top].ip = *end as usize,
                             Some((k, v)) => {
-                                store_slot(&mut self.frames[top].slots[*value as usize], v);
-                                if let Some(ks) = key {
-                                    store_slot(&mut self.frames[top].slots[*ks as usize], k);
-                                }
+                                let old = store_slot(&mut self.frames[top].slots[*value as usize], v);
+                                let old_k = key.map(|ks| store_slot(&mut self.frames[top].slots[ks as usize], k));
+                                if old.is_gc_container() || old_k.as_ref().is_some_and(Zval::is_gc_container) { self.iter_step_release(top, old, old_k)?; } // (lot 56)
                             }
                         }
                         continue;
@@ -3493,10 +3492,10 @@ impl<'m> super::Vm<'m> {
                             // cell and is read live here. `store_slot` writes
                             // *through* a value slot that is itself a reference (the
                             // lingering-ref gotcha), matching the tree-walker.
-                            store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
-                            if let Some(ks) = key {
-                                store_slot(&mut self.frames[top].slots[*ks as usize], k);
-                            }
+                            let old = store_slot(&mut self.frames[top].slots[*value as usize], v.deref_clone());
+                            let old_k = key.map(|ks| store_slot(&mut self.frames[top].slots[ks as usize], k));
+                            // (lot 56) what the loop variable held dies here, before the body — as over a generator (cure 131).
+                            if old.is_gc_container() || old_k.as_ref().is_some_and(Zval::is_gc_container) { self.iter_step_release(top, old, old_k)?; }
                         }
                     }
                 }
