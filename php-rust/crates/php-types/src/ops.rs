@@ -578,6 +578,9 @@ fn object_scalar_pair(a: &mut Zval, b: &mut Zval) -> Option<i32> {
     }
     match v {
         Zval::Array(_) => Some(if lhs { 1 } else { -1 }),
+        // (S-195 lot 53) so it is against a string it cannot be cast to (the VM has already tried `__toString`): the
+        // object is the greater from either side — it used to answer 1 both ways, so `"" < $o` and `"" > $o` were both false.
+        Zval::Str(_) => Some(if lhs { 1 } else { -1 }),
         Zval::Long(_) | Zval::Double(_) if crate::convert::object_num_warn(o, "int", &mut Diags::new()) => {
             *o = if matches!(v, Zval::Long(_)) { Zval::Long(1) } else { Zval::Double(1.0) };
             None
