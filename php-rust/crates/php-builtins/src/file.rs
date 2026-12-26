@@ -1272,7 +1272,13 @@ pub fn putenv(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
         })?,
         ctx.diags,
     );
+    // (S-195 lot 59) Zend hands a C string to the environment: it ends at the first NUL; an empty name is refused
+    // (std::env panics on both).
     let bytes = setting.as_bytes();
+    let bytes = &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())];
+    if bytes.is_empty() || bytes[0] == b'=' {
+        return Err(PhpError::ValueError("putenv(): Argument #1 ($assignment) must have a valid syntax".to_string()));
+    }
     match bytes.iter().position(|&b| b == b'=') {
         Some(eq) => std::env::set_var(
             std::ffi::OsStr::from_bytes(&bytes[..eq]),
