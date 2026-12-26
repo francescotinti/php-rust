@@ -4942,3 +4942,43 @@ provate sull'oracle contro il pin G176; matrici con forme negative e su più rig
   classe anonima (Zend ne dichiara una nuova ogni volta); testo «of type self» / «?parent» delle sole classi
   anonime (`gh19304`); l'avviso dell'hook deprecato vede già il frame dell'hook nella traccia; «unexpected string
   content» per una stringa non chiusa; i residui del lotto 52. I commit intermedi non sono stati compilati.
+
+## Lotto 54 — hook, metodi magici e Reflection (pin G178 `fc0090e920bf8472`)
+
+Piano con cause, effetti e impatti scritto all'utente **prima** del primo edit (26/12, notte in autonomia): cinque radici,
+i difetti vecchi scoperti dalle matrici del lotto 53. Matrici in `s195-attrezzi/scratch/p50/h54*`.
+
+- **Che cosa entra** (sei commit, `5bd8f6de` … `3ad6a247`):
+  1. **Doc comment nell'export di metodi e funzioni** (`5bd8f6de`): `echo new ReflectionMethod(…)`, la sezione dei
+     metodi di `ReflectionClass` e `ReflectionFunction` lo lasciavano fuori. Solo testo dell'export.
+  2. ⚠ **`++`/`--` su proprietà attraverso hook e `__get`/`__set`** (`5fe33249`, commit a sé, **comportamento**):
+     - con hook `get`: si leggeva il valore di appoggio, il `get` non girava, il `set` veniva saltato se c'era un
+       `get`, e la virtuale tipizzata moriva «must not be accessed before initialization»;
+     - ⚠ **allargamento oltre il piano, trovato dalla matrice negativa**: `$o->x++` su una classe con `__get`/`__set`
+       **non chiamava mai i metodi magici** (avvisava «Undefined property» e creava una proprietà dinamica). Difetto
+       vecchio e MUTO, presente anche sul pin promosso s192 e su G113. Curato qui perché sta sulla stessa riga dell'op
+       (`rmw_served` in `vm/hook_reflect.rs`, freddo; `vm/run.rs` resta al cap, saldo 0 righe).
+  3. **`empty()` su proprietà con hook** (`879e4883`): la lettura muta prendeva il valore di appoggio (sulla virtuale
+     sempre «vuoto»). Ora l'hook `get` gira una volta sola, come in Zend.
+  4. **Proprietà statiche tipizzate in Reflection** (`c7c99408`): il tipo non arrivava a Reflection (`getType()` null);
+     la statica tipizzata senza default risultava inizializzata, elencata e leggibile; `getDefaultProperties()` dava il
+     valore CORRENTE invece del default e null per i default non letterali; `isInitialized()` di una virtuale.
+  5. ⚠ **`ReflectionProperty::getValue()`/`setValue()` passano dagli hook** (`1921603d`, commit a sé, **valore**):
+     leggevano e scrivevano l'appoggio come `getRawValue`/`setRawValue`. Cambia ciò che Reflection LEGGE sulle
+     proprietà con hook (gli ORM idratano così): ORM e WordPress invariati nome per nome. L'avviso di un hook deprecato
+     raggiunto da Reflection porta la riga del chiamante.
+  6. Denti `lot54_roots.rs` (7, uno tiene ferme le forme che NON devono cambiare) e sonde `r192_lot54_*` (7).
+- **Nessun test o cancello esistente è stato emendato**: batteria rc 0 al primo giro.
+- **Cancelli sul pin G178**: cancello di prova G177 → dev **0 morsi**; sonde G177 → G178 **0 morsi** (214.495 →
+  214.581 su 6.765 sonde); `fin85` contro s192 rc 0; dente LOC verde. `TREE-EQUALS-PIN`
+  (`2660594d5f972bd80eb17a9cc6e09f424f428e0f`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico a s192 e a G177. **WordPress intero** su dev e pin: «Tests: 30472 … Failures: 2», elenco identico.
+- **Costo**: WordPress 3.866,8 G di istruzioni contro 3.867,8 G del G177 (**−0,03 %**).
+- **Corpus Zend** (`total: 5305`): **4.630 pass** (+5), 448 fail, 227 skip. Zero pass→fail, zero skip→fail.
+  Fail→pass: `magic_methods/bug30889`, `…/bug38624`, `…/bug70223`, `…/overloaded_prop_assign_op_refs`,
+  `property_hooks/gh17376`. CI di `0a8a1bf9`: `corpus-FAIL` atteso (extra 35, mancanti 959).
+- **Residui dichiarati**: su una proprietà CON HOOK, `$o->$nome++` (nome dinamico) e `$a->o->p++` (percorso) leggono
+  ancora l'appoggio prima del `set`; il TypeError di un `set` tipizzato porta il testo della proprietà e non
+  dell'hook; `empty`/`isset` con indice o nome dinamico su proprietà con hook; `(array)$obj` elenca le virtuali;
+  i residui dei lotti 52–53. I commit intermedi non sono stati compilati.
