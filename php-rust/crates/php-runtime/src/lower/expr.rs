@@ -343,7 +343,7 @@ impl<'f> Lowerer<'f> {
             Expression::Instantiation(inst) => self.lower_instantiation(inst, line)?,
 
             // `new class(args) extends P implements I { … }` (step 51).
-            Expression::AnonymousClass(anon) => self.lower_anonymous_class(anon, line)?,
+            Expression::AnonymousClass(anon) => self.lower_anonymous_class(anon, self.line_of(anon.class.span))?,
 
             // `clone $obj` (step 51).
             Expression::Clone(c) => ExprKind::Clone(Box::new(self.lower_expr(c.object)?)),
@@ -380,7 +380,7 @@ impl<'f> Lowerer<'f> {
             // later sub-steps.
             Expression::Access(access) => self.lower_access(access, line)?,
 
-            Expression::Closure(closure) => self.lower_closure(closure, line)?,
+            Expression::Closure(closure) => self.lower_closure(closure, self.line_of(closure.function.span))?,
             Expression::ArrowFunction(af) => self.lower_arrow_function(af, line)?,
 
             // A first-class callable `name(...)` (step 18-6, D-18.10).

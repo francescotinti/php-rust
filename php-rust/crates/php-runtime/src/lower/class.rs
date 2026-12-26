@@ -97,7 +97,7 @@ impl<'f> Lowerer<'f> {
                 })
             }
         };
-        let line = self.line_of(t.span());
+        let line = self.line_of(t.r#trait.span);
         if !in_progress.insert(key.to_vec()) {
             return Err(LowerError::Unsupported {
                 what: "circular trait use",
@@ -517,7 +517,7 @@ impl<'f> Lowerer<'f> {
     /// 19-5). Interfaces carry constants and (abstract) method signatures; the
     /// method bodies are absent, so only constants are materialised.
     pub(super) fn lower_interface(&mut self, iface: &Interface) -> Result<ClassDecl, LowerError> {
-        let line = self.line_of(iface.span());
+        let line = self.line_of(iface.interface.span);
         let interfaces = match &iface.extends {
             Some(ext) => {
                 let names: Vec<Box<[u8]>> = ext.types.iter().map(|id| self.resolve_class(id)).collect();
@@ -654,7 +654,7 @@ impl<'f> Lowerer<'f> {
     }
 
     pub(super) fn lower_class(&mut self, class: &Class) -> Result<ClassDecl, LowerError> {
-        let line = self.line_of(class.span());
+        let line = self.line_of(class.class.span);
         let is_abstract = class.modifiers.iter().any(|m| m.is_abstract());
         let name: Box<[u8]> = join_ns(&self.cur_namespace, class.name.value);
         let mut decl = self.lower_class_body(
@@ -1102,7 +1102,7 @@ impl<'f> Lowerer<'f> {
     /// `enum_cases`; methods/constants/trait-uses reuse the class machinery.
     /// Every enum implements `UnitEnum` (backed ones also `BackedEnum`, D-23.7).
     pub(super) fn lower_enum(&mut self, en: &Enum) -> Result<ClassDecl, LowerError> {
-        let line = self.line_of(en.span());
+        let line = self.line_of(en.r#enum.span);
         let name: Box<[u8]> = join_ns(&self.cur_namespace, en.name.value);
         // Backing type (`: int` / `: string`), if any (D-23.10).
         let enum_backing = match &en.backing_type_hint {
@@ -1610,7 +1610,7 @@ impl<'f> Lowerer<'f> {
         class_line: Line,
         props: &mut Vec<PropDecl>,
     ) -> Result<MethodDecl, LowerError> {
-        let line = self.line_of(method.span());
+        let line = self.line_of(method.function.span);
         let is_static = method.modifiers.iter().any(|m| m.is_static());
         let is_final = method.modifiers.iter().any(|m| m.is_final());
         // An abstract/interface method is a signature with no body: lowered
@@ -1735,7 +1735,7 @@ impl<'f> Lowerer<'f> {
     /// capture the enclosing scope). The outer scope is saved and restored even
     /// on error so the caller's slot table is never corrupted.
     pub(super) fn lower_function(&mut self, func: &Function) -> Result<FnDecl, LowerError> {
-        let line = self.line_of(func.span());
+        let line = self.line_of(func.function.span);
         let name: Box<[u8]> = join_ns(&self.cur_namespace, func.name.value);
         let by_ref = func.ampersand.is_some();
 
