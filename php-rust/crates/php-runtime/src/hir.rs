@@ -151,6 +151,8 @@ pub struct LoweredTrait {
     pub at: (Box<[u8]>, Line, Line),
     /// The argument array of the trait's `#[\Deprecated]`, when it carries one (`lower/trait_dep.rs`).
     pub dep: Option<Expr>,
+    /// The trait's own attributes (S-195 lot 52): the class entry built for it carries them (`ReflectionClass::getAttributes`).
+    pub attributes: Vec<HirAttribute>,
 }
 
 /// Index into [`Program::classes`] (step 19, D-19.3).

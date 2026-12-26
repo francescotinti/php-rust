@@ -1495,7 +1495,7 @@ impl<'m> super::Vm<'m> {
         let Some(first) = args.first() else { return empty() };
         let cname = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
         let key = cname.strip_prefix(b"\\").unwrap_or(&cname).to_ascii_lowercase();
-        let Some(&cid) = self.class_index.get(&key) else { return empty() };
+        let Some(cid) = self.class_index.get(&key).copied().or_else(|| self.trait_shadow(&cname)) else { return empty() }; // (lot 52) a trait's entry
         let Some(&ra_cid) = self.class_index.get(&b"reflectionattribute"[..]) else {
             return empty();
         };

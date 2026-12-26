@@ -9538,7 +9538,7 @@ impl<'m> Vm<'m> {
         let cid = self
             .class_index
             .get(&key)
-            .copied()
+            .copied().or_else(|| self.trait_built_name(&cname))
             .ok_or_else(|| PhpError::Error("ReflectionAttribute: class missing".to_string()))?;
         if idx >= self.classes[cid].attributes.len() {
             return Err(PhpError::Error("ReflectionAttribute: index out of range".to_string()));

@@ -177,7 +177,7 @@ impl<'f> Lowerer<'f> {
         static_props.extend(t_static);
         consts.extend(t_consts);
         in_progress.remove(key);
-        self.defer = saved_defer; let dep = self.trait_dep_args(&t.attribute_lists, line)?;
+        self.defer = saved_defer; let dep = self.trait_dep_args(&t.attribute_lists, line)?; let attributes = self.lower_attributes(&t.attribute_lists, line)?;
         self.traits.insert(
             key.to_vec(),
             LoweredTrait {
@@ -186,7 +186,7 @@ impl<'f> Lowerer<'f> {
                 props,
                 static_props,
                 consts,
-                abstract_methods, abstract_lsp, dep,
+                abstract_methods, abstract_lsp, dep, attributes,
                 closures: trait_closures,
                 closure_base: clo_start as u32,
                 external: false, at: (self.unit_file().into(), line, self.line_of_end(t.span())),
@@ -680,7 +680,7 @@ impl<'f> Lowerer<'f> {
         // image carries `is_readonly`).
         self.check_readonly_extends(&decl, line)?;
         decl.is_final = class.modifiers.iter().any(|m| m.is_final());
-        decl.attributes = self.lower_attributes(&class.attribute_lists, line)?;
+        decl.attributes = self.lower_attributes(&class.attribute_lists, line)?; if let Some(t) = decl.uses_traits.iter().find(|u| u.eq_ignore_ascii_case(&decl.name)).and_then(|u| self.traits.get(&u.to_ascii_lowercase()[..])) { decl.attributes = t.attributes.clone(); } // (lot 52) the entry built for a trait carries the trait's attributes
         Ok(decl)
     }
 
