@@ -96,7 +96,9 @@ impl<'m> Vm<'m> {
     pub(super) fn ho_hook_dep(&mut self) -> Result<Zval, PhpError> {
         let top = self.frames.len() - 1;
         let (func, module, class) = (self.frames[top].func, self.frames[top].module, self.frames[top].class);
-        let line = if top > 0 { self.cur_line(top - 1) } else { func.line };
+        // (the reader is the first frame below that is not the prelude's: `ReflectionProperty::getValue()` is PHP there)
+        let reader = (0..top).rev().find(|&i| &self.frames[i].func.file[..] != b"prelude");
+        let line = reader.map_or(func.line, |i| self.cur_line(i));
         self.deprecated_notice_as(func, module, class, line, None)?;
         Ok(Zval::Null)
     }

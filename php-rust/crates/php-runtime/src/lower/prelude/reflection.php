@@ -1413,6 +1413,8 @@ class ReflectionProperty implements Reflector {
         if (__reflect_prop_is_static($this->class, $this->name)) {
             return __reflect_static_prop_get($this->class, $this->name);
         }
+        // (lot 54) a hooked property is read through its `get` hook; only getRawValue() reaches the backing value
+        if (is_object($object) && $this->hasHook('get')) { return __reflect_hook_invoke($object, get_class($object), $this->name, 'get'); }
         return __reflect_prop_get($this->class, $this->name, $object);
     }
     public function setValue($object, $value = null) {
@@ -1429,12 +1431,23 @@ class ReflectionProperty implements Reflector {
         if (func_num_args() < 2) {
             throw new ArgumentCountError('ReflectionProperty::setValue() expects exactly 2 arguments, 1 given');
         }
+        // (lot 54) written through the `set` hook; a virtual property that has none is read-only
+        if (is_object($object) && $this->hasHooks()) {
+            if ($this->hasHook('set')) { __reflect_hook_invoke($object, get_class($object), $this->name, 'set', $value); return; }
+            if ($this->isVirtual()) { throw new Error('Property ' . $this->class . '::$' . $this->name . ' is read-only'); }
+        }
         __reflect_prop_set($this->class, $this->name, $object, $value);
     }
-    // PHP 8.4 raw accessors bypass property hooks; phpr's reflection reads the
-    // backing slots directly already, so they alias get/setValue.
-    public function getRawValue($object) { return $this->getValue($object); }
-    public function setRawValue($object, $value) { $this->setValue($object, $value); }
+    // PHP 8.4 raw accessors: the backing value, past the hooks; a virtual property has none.
+    public function getRawValue($object) {
+        if ($this->isVirtual()) { throw new Error('Must not read from virtual property ' . $this->class . '::$' . $this->name); }
+        if (__reflect_prop_is_static($this->class, $this->name)) { return __reflect_static_prop_get($this->class, $this->name); }
+        return __reflect_prop_get($this->class, $this->name, $object);
+    }
+    public function setRawValue($object, $value) {
+        if ($this->isVirtual()) { throw new Error('Must not write to virtual property ' . $this->class . '::$' . $this->name); }
+        __reflect_prop_set($this->class, $this->name, $object, $value);
+    }
     public function getAttributes($name = null, $flags = 0) {
         $hostName = ($flags & ReflectionAttribute::IS_INSTANCEOF) ? null : $name;
         return ReflectionAttribute::__filter(__reflect_prop_attributes($this->class, $this->name, $hostName), $name, $flags, 'ReflectionProperty');
