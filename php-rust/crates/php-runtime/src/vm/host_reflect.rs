@@ -1545,10 +1545,10 @@ impl<'m> super::Vm<'m> {
         let attr_name = cc.attributes[idx].name.to_vec();
         let siblings: Vec<Vec<u8>> = cc.attributes.iter().map(|a| a.name.to_vec()).collect();
         self.validate_attr(&attr_name, &siblings, 1, "class")?;
+        self.attr_class_validator(&attr_name, cid)?;
         let thunk = &cc.attributes[idx].new_thunk;
         let baseline = self.frames.len();
         let mut frame = Frame::new(thunk, self.class_mod(cid));
-        self.attr_class_validator(&attr_name, cid)?;
         frame.class = Some(cid);
         frame.static_class = Some(cid);
         self.frames.push(frame);

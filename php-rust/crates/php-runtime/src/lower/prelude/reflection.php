@@ -1038,6 +1038,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public $name;
     public $class;
     public $__info;
+    public $__hook = null;
     public function getName() { return $this->name; }
     // A declared method is never a closure (ReflectionFunctionAbstract).
     public function isClosure() { return false; }
@@ -1048,7 +1049,6 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->isPrivate()) { $bits |= 4; }
         if ($this->isStatic()) { $bits |= 16; }
         if ($this->isFinal()) { $bits |= 32; }
-    public $__hook = null;
         if ($this->isAbstract()) { $bits |= 64; }
         return $bits;
     }
@@ -1165,6 +1165,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             $objectOrClass = $parts[0]; $method = $parts[1];
         }
         $this->class = is_object($objectOrClass) ? get_class($objectOrClass) : $objectOrClass;
+        if (is_array($method)) { [$this->name, $this->__info, $this->__hook] = $method; return; }
         $this->name = $method;
         $this->__info = is_string($method) && ($method[0] ?? '') === '$' ? false : __reflect_method_info($this->class, $method);
         if ($this->__info === false) {
@@ -1177,7 +1178,6 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         }
     }
     // Methods the engine supplies and no class body declares: `cases`/`from`/`tryFrom` of an enum, and
-        if (is_array($method)) { [$this->name, $this->__info, $this->__hook] = $method; return; }
     // the `__invoke` of a closure OBJECT (the class name alone has none). A descriptor shaped like the
     // host's, or false.
     public static function __engineInfo($target, $class, $method) {
@@ -1248,26 +1248,14 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function setAccessible($accessible) {}
     public function invoke($object, ...$args) {
         $this->__receiver($object);
+        if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
     public function invokeArgs($object, $args) {
         $this->__receiver($object);
+        if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
-    // The object an instance method is invoked on must be one of the declaring class (never so for a trait's).
-    private function __receiver($object) {
-        $refusal = __reflect_receiver($object, $this->class, $this->name);
-        if ($refusal !== true) { throw new ReflectionException($refusal); }
-    }
-    // A Closure bound to the method: a static method ignores $object, an instance
-        if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
-    // method binds it (8.0+ allows null for a static method).
-    public function getClosure($object = null) {
-        if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::getClosure(): Argument #1 ($object) must be of type ?object, ' . get_debug_type($object) . ' given'); }
-        // Made from the declaring class's scope, on its own method: reflection bypasses visibility and overrides.
-        if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
-        if ($object === null && !$this->isStatic()) { throw new ValueError('ReflectionMethod::getClosure(): Argument #1 ($object) cannot be null for non-static methods'); }
-        $c = __reflect_method_closure($object, $this->class, $this->name);
     // The method a property hook is (`ReflectionProperty::getHook()`), named `$prop::get` / `$prop::set`; null when
     // the property has no such hook. A get hook returns the property's type, a set hook void.
     public static function __fromHook($class, $prop, $kind) {
@@ -1280,6 +1268,18 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $r = new ReflectionMethod($info['declaringClass'], ['$' . $prop . '::' . $kind, $info, [$prop, $kind]]);
         return $r;
     }
+    // The object an instance method is invoked on must be one of the declaring class (never so for a trait's).
+    private function __receiver($object) {
+        $refusal = __reflect_receiver($object, $this->class, $this->name);
+        if ($refusal !== true) { throw new ReflectionException($refusal); }
+    }
+    // A Closure bound to the method: a static method ignores $object, an instance
+    // method binds it (8.0+ allows null for a static method).
+    public function getClosure($object = null) {
+        if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::getClosure(): Argument #1 ($object) must be of type ?object, ' . get_debug_type($object) . ' given'); }
+        // Made from the declaring class's scope, on its own method: reflection bypasses visibility and overrides.
+        if ($object === null && !$this->isStatic()) { throw new ValueError('ReflectionMethod::getClosure(): Argument #1 ($object) cannot be null for non-static methods'); }
+        $c = __reflect_method_closure($object, $this->class, $this->name);
         if ($c === false) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
         return $c;
     }
