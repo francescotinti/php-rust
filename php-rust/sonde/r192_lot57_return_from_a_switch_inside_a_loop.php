@@ -1,0 +1,2 @@
+<?php
+class D { function __construct(public $n) {} function __destruct() { echo "~{$this->n} "; } } class T { function __construct(public $n) {} function __destruct() { echo "~T{$this->n} "; throw new Exception("t{$this->n}"); } } class It implements IteratorAggregate { function __construct(public $n) {} function getIterator(): Iterator { return new ArrayIterator([1, 2]); } function __destruct() { echo "~It{$this->n} "; } } function f() { foreach ([new D(1)] as $v) { switch (1) { case 1: return 5; } } } echo f(), " end\n";

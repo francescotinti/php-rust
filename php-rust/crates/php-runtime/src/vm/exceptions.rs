@@ -581,21 +581,6 @@ impl<'m> Vm<'m> {
                 // live — so `render_fatal` can show the real stack even though the
                 // frames are gone by then. Keep the deepest capture (store once); a
                 // later catch clears it. The floor frame is left for the caller.
-                if self.uncaught_throwable.is_none() {
-                    self.uncaught_throwable = Some(obj);
-                }
-                return Some(e);
-            }
-            // An unwound frame drops its locals/stack/iterators without running
-            // `Ret` — note everything it held, exactly like the `Ret` hook does.
-            // Its magic/hook guards release too: a hook that THREW must not
-            // leave its property guarded (later writes would silently bypass
-            // the hook — XSLTProcessor::$maxTemplateDepth validation).
-            let dead = self.frames.pop().expect("unwound frame above floor");
-            let saved = self.landing_carry.replace(None);
-            self.kill_unwound(dead);
-            // (S-195 cure 93) A destructor of what the frame held threw: its exception takes the one in flight as
-            // `previous` and goes on unwinding in its place (Zend: zend_exception_set_previous in the frame cleanup).
                 let last = self.frames[top].stack.last().cloned();
                 self.ctor_failed(&self.frames[top].func.ops, faulting, last.as_ref());
                 drop(last);
@@ -613,6 +598,23 @@ impl<'m> Vm<'m> {
                         return self.unwind(PhpError::Thrown(Zval::Object(n)), floor);
                     }
                 }
+                if self.uncaught_throwable.is_none() {
+                    self.uncaught_throwable = Some(obj);
+                }
+                return Some(e);
+            }
+            // An unwound frame drops its locals/stack/iterators without running
+            // `Ret` — note everything it held, exactly like the `Ret` hook does.
+            // Its magic/hook guards release too: a hook that THREW must not
+            // leave its property guarded (later writes would silently bypass
+            // the hook — XSLTProcessor::$maxTemplateDepth validation).
+            let dead = self.frames.pop().expect("unwound frame above floor");
+            let saved = self.landing_carry.replace(None);
+            let dtor = dead.flags.get(super::FrameFlags::IN_DESTRUCTOR);
+            self.kill_unwound(dead);
+            if dtor { self.dtor_thrown_out(); } // (lot 57) the sweep its launch interrupted ends here
+            // (S-195 cure 93) A destructor of what the frame held threw: its exception takes the one in flight as
+            // `previous` and goes on unwinding in its place (Zend: zend_exception_set_previous in the frame cleanup).
             if let Some(n) = std::mem::replace(&mut self.landing_carry, saved).flatten() {
                 if let Zval::Object(o) = &obj {
                     let o = Rc::clone(o);
@@ -627,25 +629,6 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// The synchronous sweep of a landing ended with an error. While `unwind` kills a frame the Throwable is kept
-    /// (a later one carries the earlier as `previous`); anywhere else it is dropped, as before.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn landing_threw(&mut self, r: Result<(), PhpError>) {
-        let Err(e) = r else { return };
-        if self.landing_carry.is_none() {
-            return;
-        }
-        // (lot 57) An engine error keeps the Throwable made where it was raised (its line, its trace): the nested run stashed it.
-        let made = if matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) { None } else { self.premade(&e) };
-        let Some(Zval::Object(n)) = made.or_else(|| self.error_to_throwable(&e)) else { return };
-        if let Some(old) = self.landing_carry.replace(Some(Rc::clone(&n))).flatten() {
-            self.set_previous(&n, &old, Zval::Object(Rc::clone(&old)));
-        }
-    }
-
-            let dtor = dead.flags.get(super::FrameFlags::IN_DESTRUCTOR);
-    /// The death of a frame an exception leaves — in `unwind`'s loop, or the floor frame of a nested run that its driver
     /// (S-195 lot 57) An exception leaves the script uncaught. Zend frees the live temporaries of the statement at
     /// fault (operands, open loops) before it reports the error — their destructors run with that statement as the
     /// caller, and what one throws takes the uncaught exception as `previous`. The variables wait for shutdown.
@@ -665,7 +648,24 @@ impl<'m> Vm<'m> {
         std::mem::replace(&mut self.landing_carry, saved).flatten()
     }
 
-            if dtor { self.dtor_thrown_out(); } // (lot 57) the sweep its launch interrupted ends here
+    /// The synchronous sweep of a landing ended with an error. While `unwind` kills a frame the Throwable is kept
+    /// (a later one carries the earlier as `previous`); anywhere else it is dropped, as before.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn landing_threw(&mut self, r: Result<(), PhpError>) {
+        let Err(e) = r else { return };
+        if self.landing_carry.is_none() {
+            return;
+        }
+        // (lot 57) An engine error keeps the Throwable made where it was raised (its line, its trace): the nested run stashed it.
+        let made = if matches!(e, PhpError::Thrown(_) | PhpError::Exit(_) | PhpError::FatalAt { .. }) { None } else { self.premade(&e) };
+        let Some(Zval::Object(n)) = made.or_else(|| self.error_to_throwable(&e)) else { return };
+        if let Some(old) = self.landing_carry.replace(Some(Rc::clone(&n))).flatten() {
+            self.set_previous(&n, &old, Zval::Object(Rc::clone(&old)));
+        }
+    }
+
+    /// The death of a frame an exception leaves — in `unwind`'s loop, or the floor frame of a nested run that its driver
     /// drops: its guards are released and what it held is noted in the order of Zend's cleanup (`gc_note_unwound`).
     pub(super) fn kill_unwound(&mut self, mut dead: super::Frame<'m>) {
         if dead.bridge_caller().is_some() { self.frames.push(dead); self.unit_rebind(self.frames.len() - 1); dead = self.frames.pop().expect("the unit frame"); } // (cure 125)
