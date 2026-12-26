@@ -4996,7 +4996,7 @@ rifatta dei «quasi passati» sul pin G178 (184 falliti a ≤3 righe dall'oracle
      fisse; `ini_set('precision', …)` era rifiutata (rispondeva `false`) e `-d precision=17` cambiava solo
      `ini_get()`. Ora `echo`, concatenazione, interpolazione e cast la seguono (−1 = forma corta, 0 = una cifra,
      sotto −1 rifiutata); `var_dump`/`var_export`/`json_encode`/`serialize` restano su `serialize_precision`.
-  3. ⚠ **`unserialize()` coi byte in coda** (`????????`, commit a sé, **valore**): qualunque byte dopo il valore dava
+  3. ⚠ **`unserialize()` coi byte in coda** (`93d91d0a`, commit a sé, **valore**): qualunque byte dopo il valore dava
      `false`; Zend (8.3+) restituisce il valore e avvisa «Extra data starting at offset N of M bytes»; la stringa
      vuota è `false` in silenzio.
   4. Denti `lot55_roots.rs` (3) e sonde `r192_lot55_*` (3).
