@@ -33,9 +33,32 @@ impl<'m> Vm<'m> {
         ))
     }
 
+    /// (lot 59) `++`/`--` through a REFERENCE took an int out of its range: when the cell is held by a typed property
+    /// that has no float, Zend refuses ("Cannot increment a reference held by property C::$p of type int past its
+    /// maximal value") and the value stays. `slot` is the variable as stored (the reference, if it is one).
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn incdec_ref_range(&mut self, slot: Zval, inc: bool) -> Result<(), PhpError> {
+        let Zval::Ref(cell) = slot else { return Ok(()) };
+        if self.typed_refs.is_empty() {
+            return Ok(());
+        }
+        // The judge names the first source that refuses a float: "Cannot assign float to reference held by <source>".
+        let Err(PhpError::TypeError(m)) = self.typed_ref_assign(&cell, Zval::Double(0.5), true) else { return Ok(()) };
+        let Some((_, at)) = m.split_once("reference held by ") else { return Ok(()) };
+        Err(PhpError::TypeError(format!(
+            "Cannot {} a reference held by {at} past its {} value",
+            if inc { "increment" } else { "decrement" },
+            if inc { "maximal" } else { "minimal" },
+        )))
+    }
+
     /// The write half of `++$o->p` / `$o->p--` on a declared property.
-    pub(in crate::vm) fn incdec_prop_typed(&mut self, ocid: ClassId, name: &[u8], old: &Zval, inc: bool, new: Zval) -> Result<Zval, PhpError> {
+    pub(in crate::vm) fn incdec_prop_typed(&mut self, ocid: ClassId, name: &[u8], old: &Zval, inc: bool, new: Zval, obj: &Zval) -> Result<Zval, PhpError> {
         if matches!(new, Zval::Double(_)) {
+            // A slot that is a reference answers for the typed properties holding it — this one or another (lot 59).
+            let slot = if matches!(old, Zval::Long(_)) { deref_object(obj).and_then(|o| o.borrow().props.get(name).cloned()) } else { None };
+            if let Some(s @ Zval::Ref(_)) = slot { self.incdec_ref_range(s, inc)?; }
             if let Some((decl, hint)) = prop_type_decl(&self.classes, ocid, name) {
                 if self.incdec_left_range(old, &new, &hint) {
                     return Err(self.incdec_range_error(decl, name, &hint, inc));

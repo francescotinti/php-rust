@@ -31,10 +31,12 @@ impl<'m> Vm<'m> {
         let step = |v: &mut Zval, d: &mut Diags| if inc { ops::increment(v, d) } else { ops::decrement(v, d) };
         match self.aa_fetch_w(obj, key)? {
             Zval::Ref(cell) => {
-                let mut g = cell.borrow_mut();
-                let old = g.clone();
-                step(&mut g, &mut self.diags)?;
-                Ok((old, g.clone()))
+                let old = cell.borrow().clone();
+                let mut new = old.clone();
+                step(&mut new, &mut self.diags)?;
+                if matches!((&old, &new), (Zval::Long(_), Zval::Double(_))) { self.incdec_ref_range(Zval::Ref(Rc::clone(&cell)), inc)?; } // (lot 59)
+                *cell.borrow_mut() = new.clone();
+                Ok((old, new))
             }
             old => {
                 if !matches!(old, Zval::Object(_)) {

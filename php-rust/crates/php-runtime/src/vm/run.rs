@@ -663,7 +663,7 @@ impl<'m> super::Vm<'m> {
             let _ = store_slot(&mut self.frames[top].slots[i], Zval::Null); // through a shared cell (cure 119)
         }
         let old = self.frames[top].slots[i].deref_clone();
-        let (newv, diags) = self.compute_incdec(old, inc)?;
+        let (newv, diags) = self.compute_incdec(old.clone(), inc)?; if matches!((&old, &newv), (Zval::Long(_), Zval::Double(_))) { self.incdec_ref_range(self.frames[top].slots[i].clone(), inc)?; }
         // Raise before write-back (see IncDecGlobal).
         self.raise_diags(diags, self.cur_line(top))?;
         let _ = store_slot(&mut self.frames[top].slots[i], newv);
@@ -1798,7 +1798,7 @@ impl<'m> super::Vm<'m> {
                     // Value snapshot + write-through (see IncDecSlot: a reference
                     // slot must yield the pre-increment VALUE and keep aliases).
                     let old = self.frames[0].slots[i].deref_clone();
-                    let (newv, diags) = self.compute_incdec(old.clone(), *inc)?;
+                    let (newv, diags) = self.compute_incdec(old.clone(), *inc)?; if matches!((&old, &newv), (Zval::Long(_), Zval::Double(_))) { self.incdec_ref_range(self.frames[0].slots[i].clone(), *inc)?; }
                     // PHP raises the diagnostic *before* writing the result back, so a
                     // `set_error_handler` runs here (it may throw, unwinding this op, or
                     // mutate the variable — which the write-back below then overwrites).
@@ -1960,7 +1960,7 @@ impl<'m> super::Vm<'m> {
                     // already-incremented cell. The write-back goes *through*
                     // the reference so aliases keep seeing the update.
                     let old = self.frames[top].slots[i].deref_clone();
-                    let (newv, diags) = self.compute_incdec(old.clone(), *inc)?;
+                    let (newv, diags) = self.compute_incdec(old.clone(), *inc)?; if matches!((&old, &newv), (Zval::Long(_), Zval::Double(_))) { self.incdec_ref_range(self.frames[top].slots[i].clone(), *inc)?; }
                     // Raise before write-back (see IncDecGlobal).
                     self.raise_diags(diags, self.cur_line(top))?;
                     let _ = store_slot(&mut self.frames[top].slots[i], newv.clone());
@@ -5356,7 +5356,7 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     if let Some(ocid) = object_class_id(&obj) {
-                        newv = self.incdec_prop_typed(ocid, &name, &old, *inc, newv)?;
+                        newv = self.incdec_prop_typed(ocid, &name, &old, *inc, newv, &obj)?;
                     }
                     if let Some(dropped) = write_property_at(&obj, &key, slot_idx, newv.clone())? {
                         self.gc_note(&dropped);

@@ -1300,7 +1300,7 @@ impl<'m> Vm<'m> {
                         result = new;
                     }
                 }
-                super::RefLeaf::IncDec { cell, inc, pre } => {
+                super::RefLeaf::IncDec { cell, inc, pre } => { if matches!(cell.try_borrow().as_deref(), Ok(Zval::Long(l)) if l.checked_add(if inc { 1 } else { -1 }).is_none()) { self.incdec_ref_range(Zval::Ref(Rc::clone(&cell)), inc)?; }
                     let vals = match cell.try_borrow_mut() {
                         Ok(mut g) => {
                             let old = g.clone();
