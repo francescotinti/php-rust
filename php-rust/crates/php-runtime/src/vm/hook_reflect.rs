@@ -3,6 +3,16 @@
 
 use super::*;
 
+/// How the read half of a property `++` / `--` was served ([`Vm::rmw_served`]).
+pub(in crate::vm) enum Rmw {
+    /// `__get` / `__set` did the whole operation; the value is on the stack.
+    Done,
+    /// A `get` hook returned the old value.
+    Old(Zval),
+    /// Nothing special: the property itself.
+    Plain,
+}
+
 impl<'m> Vm<'m> {
     /// The function a reflected method name designates on `cid`, with the class that declares it: a declared method,
     /// or the hook `$prop::get` / `$prop::set`.
@@ -67,6 +77,105 @@ impl<'m> Vm<'m> {
         self.frames.last_mut().expect("hook frame just pushed").ret_cell = None;
         let r = self.drive_to_return(baseline)?;
         Ok(if set { Zval::Null } else { r })
+    }
+
+    /// `$o->p++` / `--$o->p` on a property with a `get` hook (S-195 lot 54): the old value is what the hook returns,
+    /// run here to completion — the op used to read the backing value, so the hook never ran (and a virtual typed
+    /// property died "before initialization"). `None`: no hook serves the read. A virtual property with no `set`
+    /// hook cannot be written at all.
+    pub(in crate::vm) fn hook_old(&mut self, obj: &Zval, name: &[u8]) -> Result<Option<Zval>, PhpError> {
+        let Some(o) = deref_object(obj) else { return Ok(None) };
+        let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
+        if self.classes[cid].prop_info.get(name).is_none_or(|pi| pi.hooks.is_none()) || self.hook_guarded(oid, name) {
+            return Ok(None);
+        }
+        let Some(get) = self.prop_hook(cid, name, false) else { return Ok(None) };
+        let backed = self.classes[cid].prop_info.get(name).and_then(|pi| pi.hooks.as_ref()).is_none_or(|h| h.backed);
+        if !backed && self.prop_hook(cid, name, true).is_none() {
+            return Err(PhpError::Error(format!("Property {}::${} is read-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(name))));
+        }
+        let baseline = self.frames.len();
+        self.push_hook(get, Zval::Object(o.clone()), oid, name, None);
+        Ok(Some(self.drive_to_return(baseline)?.deref_clone()))
+    }
+
+    /// What serves the read of `$o->p++` / `--$o->p` before the property itself is looked at (S-195 lot 54): a `get`
+    /// hook gives the old value ([`Self::hook_old`]); a `__get` that applies makes the whole thing magic, done here.
+    pub(in crate::vm) fn rmw_served(&mut self, top: usize, obj: &Zval, name: &[u8], cur: Option<ClassId>, inc: bool, pre: bool) -> Result<Rmw, PhpError> {
+        let Some(o) = deref_object(obj) else { return Ok(Rmw::Plain) };
+        let cid = o.borrow().class_id as usize;
+        if self.classes[cid].has_prop_hooks {
+            if let Some(v) = self.hook_old(obj, name)? {
+                return Ok(Rmw::Old(v));
+            }
+        }
+        match self.magic_applies(&o, name, cur, MagicKind::Get, b"__get") {
+            Some(at) => self.magic_incdec(at, top, obj, &o, name, cur, inc, pre).map(|()| Rmw::Done),
+            None => Ok(Rmw::Plain),
+        }
+    }
+
+    /// `$o->p++` on a property that `__get` serves: read through `__get` (to completion), written through `__set`
+    /// when it applies, else into the property. The op used to skip both — it warned "Undefined property" and
+    /// created a dynamic property, so the magic methods never ran. The expression's value is pushed here.
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn magic_incdec(&mut self, (defc, midx, oid): (ClassId, usize, u32), top: usize, obj: &Zval, o: &Rc<RefCell<Object>>, name: &[u8], cur: Option<ClassId>, inc: bool, pre: bool) -> Result<(), PhpError> {
+        let baseline = self.frames.len();
+        self.push_magic_prop(defc, midx, oid, MagicKind::Get, obj.clone(), name, None, None, false)?;
+        let old = self.drive_to_return(baseline)?.deref_clone();
+        let mut newv = old.clone();
+        if inc {
+            ops::increment(&mut newv, &mut self.diags)?;
+        } else {
+            ops::decrement(&mut newv, &mut self.diags)?;
+        }
+        self.flush_diags(self.cur_line(top))?;
+        self.frames[top].stack.push(if pre { newv.clone() } else { old });
+        if let Some((defc, midx, oid)) = self.magic_applies(o, name, cur, MagicKind::Set, b"__set") {
+            // (its frame runs next; what `__set` returns is discarded)
+            return self.push_magic_prop(defc, midx, oid, MagicKind::Set, obj.clone(), name, Some(newv), Some(php_types::zcell(Zval::Null)), false);
+        }
+        let key = self.prop_storage_key(o.borrow().class_id as usize, name, cur);
+        if let Some(dropped) = write_property(obj, &key, newv)? {
+            self.gc_note(&dropped);
+        }
+        Ok(())
+    }
+
+    /// `empty($o->p)` on a property with a `get` hook (S-195 lot 54). It compiles to "isset, then a silent read,
+    /// then not": the silent read took the backing value, so the answer was always true — and Zend calls the hook
+    /// once, not twice. When the ops after this `PropIsset` are that shape, the hook runs here to completion and
+    /// its result decides; the frame resumes past the silent read. `false`: a plain `isset`.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn hook_empty(&mut self, top: usize, func: &'m Func, target: &Zval, oid: u32, name: &[u8]) -> Result<bool, PhpError> {
+        let ip = self.frames[top].ip;
+        let ops = &self.frames[top].func.ops;
+        let shape = matches!(ops.get(ip), Some(Op::JumpIfFalse(_)))
+            && matches!(ops.get(ip + 1), Some(Op::PropGetSilent { name: n }) if &n[..] == name)
+            && matches!(ops.get(ip + 2), Some(Op::Unary(crate::hir::UnOp::Not)));
+        if !shape {
+            return Ok(false);
+        }
+        let baseline = self.frames.len();
+        self.push_hook(func, target.clone(), oid, name, None);
+        let v = self.drive_to_return(baseline)?.deref_clone();
+        let truthy = convert::to_bool(&v, &mut self.diags);
+        let f = &mut self.frames[top];
+        f.stack.pop(); // the object kept for the silent read
+        f.stack.push(Zval::Bool(!truthy));
+        f.ip = ip + 3; // past the read and the `not`: the jump over the "not set" arm
+        Ok(true)
+    }
+
+    /// A typed static property declared without a default that nothing has written yet (S-195 lot 54): Reflection
+    /// reports it uninitialized, leaves it out of `getStaticProperties()` and refuses to read it.
+    pub(in crate::vm) fn static_born_uninit(&self, cid: ClassId, name: &[u8]) -> bool {
+        let Some((decl, idx)) = find_static_prop(&self.classes, cid, name) else { return false };
+        let key = (decl, name.to_vec());
+        self.classes[decl].static_props[idx].uninit && (self.static_uninit.contains(&key) || !self.static_props.contains_key(&key))
     }
 
     /// What an internal attribute's own validator says of the class-like `cid` it sits on — raised by

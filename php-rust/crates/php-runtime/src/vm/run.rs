@@ -5295,6 +5295,7 @@ impl<'m> super::Vm<'m> {
                     }
                     // `++`/`--` initializes a lazy object like a compound assign.
                     let obj = self.lazy_prop_access(obj_d, &name, cur, None, (MagicKind::Get, b"__get"))?;
+                    let hooked = match self.rmw_served(top, &obj, &name, cur, *inc, *pre)? { php85::hook_reflect::Rmw::Done => continue, php85::hook_reflect::Rmw::Old(v) => Some(v), php85::hook_reflect::Rmw::Plain => None }; // (lot 54) a `get` hook, or `__get`
                     // ONE resolution (see PropOpSet above).
                     let mut slot_idx: Option<u32> = None;
                     let key: Cow<[u8]> = match object_class_id(&obj) {
@@ -5333,12 +5334,10 @@ impl<'m> super::Vm<'m> {
                             return Err(err);
                         }
                     }
-                    if let Zval::Object(o) = &obj.deref_clone() {
-                        if let Some(err) = self.uninit_typed_read_at(o, &key, slot_idx, &name) {
-                            return Err(err);
-                        }
+                    if let (None, Zval::Object(o)) = (&hooked, &obj.deref_clone()) {
+                        if let Some(err) = self.uninit_typed_read_at(o, &key, slot_idx, &name) { return Err(err); }
                     }
-                    let old = self.rmw_old(top, &obj, &key, slot_idx, &name)?;
+                    let old = match hooked { Some(v) => v, None => self.rmw_old(top, &obj, &key, slot_idx, &name)? };
                     let mut newv = old.clone();
                     if *inc {
                         ops::increment(&mut newv, &mut self.diags)?;
@@ -5349,10 +5348,10 @@ impl<'m> super::Vm<'m> {
                     // expression still yields the pre/post value.
                     if let Zval::Object(o) = &obj.deref_clone() {
                         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
-                        if !self.hook_guarded(oid, &name) && self.prop_hook(cid, &name, false).is_none() {
+                        if !self.hook_guarded(oid, &name) {
                             if let Some(func) = self.prop_hook(cid, &name, true) {
                                 self.frames[top].stack.push(if *pre { newv.clone() } else { old });
-                                self.push_hook(func, obj.deref_clone(), oid, &name, Some(newv));
+                                self.flush_diags(self.cur_line(top))?; self.push_hook(func, obj.deref_clone(), oid, &name, Some(newv));
                                 continue;
                             }
                         }
