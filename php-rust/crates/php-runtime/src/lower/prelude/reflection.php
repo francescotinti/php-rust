@@ -786,7 +786,16 @@ class ReflectionConstant {
         $hostName = ($flags & ReflectionAttribute::IS_INSTANCEOF) ? null : $name;
         return ReflectionAttribute::__filter(__reflect_const_attributes($this->name, $hostName), $name, $flags, 'ReflectionConstant');
     }
-    public function __toString() { return sprintf("Constant [ %s ]\n", $this->name); }
+    // `Constant [ <persistent> int NAME ] { VALUE }`: an engine or extension constant is persistent, one the script
+    // declared is not; the value is printed as a string cast gives it (`Array` for an array).
+    public function __toString() {
+        $v = constant($this->name);
+        $tmap = ['integer' => 'int', 'double' => 'float', 'boolean' => 'bool', 'NULL' => 'null'];
+        $t = gettype($v);
+        $val = is_array($v) ? 'Array' : (string) $v; // (an object constant refuses the cast, as in Zend)
+        $user = get_defined_constants(true)['user'] ?? [];
+        return sprintf("Constant [ %s%s %s ] { %s }\n", array_key_exists($this->name, $user) ? '' : '<persistent> ', $tmap[$t] ?? $t, $this->name, $val);
+    }
 }
 class ReflectionClassConstant implements Reflector {
     const IS_PUBLIC = 1;
