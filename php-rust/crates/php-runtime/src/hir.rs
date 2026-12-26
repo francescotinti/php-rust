@@ -341,7 +341,7 @@ pub struct StaticPropDecl {
     /// The declared type as the inheritance judge reads it (`lower/inherit_checks.rs`).
     pub ty: Option<crate::lsp_check::Ty>,
     /// `#[Attr]` attributes of the declaration (`#[\Override]` is judged on them).
-    pub attributes: Vec<HirAttribute>,
+    pub attributes: Vec<HirAttribute>, pub reflect_type: Option<ReflectType>, // (lot 54) the declared type as Reflection names it
 }
 
 /// One `const NAME = expr;` declaration (step 19-4, D-19.15).

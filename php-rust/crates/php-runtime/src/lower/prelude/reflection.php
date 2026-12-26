@@ -1504,7 +1504,7 @@ class ReflectionProperty implements Reflector {
         if ($hooks !== '') { $s .= ' { ' . $hooks . '}'; }
         return $s . " ]\n";
     }
-    public function isInitialized($object = null) { return __reflect_prop_initialized($this->class, $this->name, $object); }
+    public function isInitialized($object = null) { return $this->isVirtual() || __reflect_prop_initialized($this->class, $this->name, $object); } // (a static: `$object` is null)
     public function skipLazyInitialization($object) {
         $msg = __lazy_skip_init($object, $this->class, $this->name);
         if ($msg !== null) { throw new ReflectionException($msg); }

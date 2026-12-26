@@ -896,19 +896,17 @@ impl<'m> super::Vm<'m> {
         // table walks elsewhere).
         let mut cur = Some(cid);
         while let Some(c) = cur {
-            for (i, sp) in self.classes[c].static_props.iter().enumerate() {
+            // (S-195 lot 54) the DEFAULT of each static, as declared — not what the script has written since; a typed
+            // static without a default has none; a default that is not a literal is computed.
+            let ccs = self.classes[c];
+            for sp in ccs.static_props.iter() {
                 let name = sp.name.to_vec();
-                if out.get(&Key::from_bytes(&name)).is_some() {
+                if sp.uninit || out.get(&Key::from_bytes(&name)).is_some() {
                     continue;
                 }
-                let cell_key = (c, name.clone());
-                let v = if let Some(cell) = self.static_props.get(&cell_key) {
-                    cell.borrow().deref_clone()
-                } else {
-                    match &self.classes[c].static_props[i].init {
-                        StaticInit::Const(k) => k.to_zval(),
-                        StaticInit::Thunk(_) => Zval::Null,
-                    }
+                let v = match &sp.init {
+                    StaticInit::Const(k) => k.to_zval(),
+                    StaticInit::Thunk(f) => self.run_value_thunk(f, Some(c))?,
                 };
                 out.insert(Key::from_bytes(&name), v);
             }
@@ -955,6 +953,10 @@ impl<'m> super::Vm<'m> {
         // descriptor; a single type falls back to the enforced `type_hint`.
         if let Some(z) = pi.and_then(|pi| reflect_type_descriptor(&pi.reflect_type)) {
             return Ok(z);
+        }
+        // (S-195 lot 54) a static property: its declared type never reached Reflection (`getType()` was null).
+        if let (None, Some(sp)) = (pi, self.class_index.get(&key).and_then(|&cid| find_static_prop(&self.classes, cid, &prop)).map(|(decl, idx)| &self.classes[decl].static_props[idx])) {
+            return Ok(reflect_type_descriptor(&sp.reflect_type).unwrap_or_else(|| typehint_descriptor(&sp.hint)));
         }
         Ok(typehint_descriptor(&pi.and_then(|pi| pi.type_hint.clone())))
     }
@@ -1047,10 +1049,11 @@ impl<'m> super::Vm<'m> {
         let class = convert::to_zstr_cast(args.first().unwrap_or(&Zval::Null), &mut self.diags).as_bytes().to_vec();
         let prop = convert::to_zstr_cast(args.get(1).unwrap_or(&Zval::Null), &mut self.diags).as_bytes().to_vec();
         let obj = args.get(2).cloned().unwrap_or(Zval::Null);
-        if !matches!(obj, Zval::Object(_)) {
-            return Ok(Zval::Bool(true));
-        }
         let lc = class.strip_prefix(b"\\").unwrap_or(&class).to_ascii_lowercase();
+        if !matches!(obj, Zval::Object(_)) {
+            // (lot 54) a typed static without a default is uninitialized until its first write
+            return Ok(Zval::Bool(!self.class_index.get(&lc).is_some_and(|&cid| self.static_born_uninit(cid, &prop))));
+        }
         let key = match self.class_index.get(&lc).copied() {
             Some(c) => self.prop_decl_storage_key(c, &prop),
             None => prop.clone().into(),
@@ -1146,6 +1149,9 @@ impl<'m> super::Vm<'m> {
         let Some((decl, idx)) = find_static_prop(&self.classes, cid, &prop) else {
             return Ok(Zval::Null);
         };
+        if self.static_born_uninit(cid, &prop) {
+            return Err(PhpError::Error(format!("Typed static property {}::${} must not be accessed before initialization", String::from_utf8_lossy(&self.classes[decl].name), String::from_utf8_lossy(&prop))));
+        }
         let key = (decl, prop);
         if let Some(cell) = self.static_props.get(&key) {
             return Ok(cell.borrow().deref_clone());
@@ -1156,7 +1162,8 @@ impl<'m> super::Vm<'m> {
                 self.static_props.insert(key, php_types::zcell(v.clone()));
                 Ok(v)
             }
-            StaticInit::Thunk(_) => Ok(Zval::Null),
+            // (lot 54) a default that is a constant expression but not a literal (`[]`, `self::X`): computed, not null
+            StaticInit::Thunk(f) => self.run_value_thunk(f, Some(decl)),
         }
     }
     /// `__reflect_static_prop_set($class, $prop, $value)`: write a static
@@ -1272,7 +1279,7 @@ impl<'m> super::Vm<'m> {
                 .map(|(idx, sp)| (idx, sp.name.as_ref().to_vec()))
                 .collect();
             for (idx, name) in props {
-                if !seen.insert(name.clone()) {
+                if !seen.insert(name.clone()) || self.static_born_uninit(ci, &name) {
                     continue;
                 }
                 let key = (ci, name.clone());
@@ -1281,7 +1288,7 @@ impl<'m> super::Vm<'m> {
                 } else {
                     match &self.classes[ci].static_props[idx].init {
                         StaticInit::Const(cst) => cst.to_zval(),
-                        StaticInit::Thunk(_) => Zval::Null,
+                        StaticInit::Thunk(f) => self.run_value_thunk(f, Some(ci))?,
                     }
                 };
                 out.insert(Key::from_bytes(&name), val);
