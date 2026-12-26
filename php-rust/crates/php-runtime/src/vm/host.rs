@@ -4388,12 +4388,21 @@ impl<'m> super::Vm<'m> {
         let bytes = convert::to_zstr_cast(&arg0, &mut self.diags);
         let nbytes = bytes.as_bytes().len();
         self.unser_fail = None;
-        match crate::unserialize::parse(bytes.as_bytes()) {
-            Some(s) => {
+        if nbytes == 0 {
+            return Ok(Zval::Bool(false)); // (an empty string is false, and says nothing)
+        }
+        match crate::unserialize::parse_prefix(bytes.as_bytes()) {
+            Some((s, used)) => {
                 let v = self.vm_ser_to_zval(s)?;
-                let Some(at) = self.unser_fail.take() else { return Ok(v) };
-                self.diags.push(Diag::Warning(format!("unserialize(): Error at offset {at} of {nbytes} bytes")));
-                Ok(Zval::Bool(false))
+                if let Some(at) = self.unser_fail.take() {
+                    self.diags.push(Diag::Warning(format!("unserialize(): Error at offset {at} of {nbytes} bytes")));
+                    return Ok(Zval::Bool(false));
+                }
+                // (S-195 lot 55) bytes after the value do not void it: Zend hands the value back and says where they start.
+                if used < nbytes {
+                    self.diags.push(Diag::Warning(format!("unserialize(): Extra data starting at offset {used} of {nbytes} bytes")));
+                }
+                Ok(v)
             }
             None => {
                 // PHP reports the failing offset; we do not track it, so report 0

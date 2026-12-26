@@ -3844,8 +3844,8 @@ fn unserialize_values_observable() {
 fn unserialize_malformed_is_false() {
     assert_eq!(out("<?php echo @unserialize('z') === false ? 'F' : 'T';"), "F");
     assert_eq!(out("<?php echo @unserialize('') === false ? 'F' : 'T';"), "F");
-    // Trailing garbage after a valid value is rejected too.
-    assert_eq!(out("<?php echo @unserialize('i:1;XX') === false ? 'F' : 'T';"), "F");
+    // Bytes after a valid value do not void it (PHP 8.3+, "Extra data starting at offset"); S-195 lot 55: amended to the oracle (it pinned false).
+    assert_eq!(out("<?php echo @unserialize('i:1;XX') === 1 ? 'V' : '?';"), "V");
 }
 
 /// Round-trip a freshly serialized value through unserialize and back.
