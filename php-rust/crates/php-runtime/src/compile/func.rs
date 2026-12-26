@@ -385,7 +385,15 @@ pub(super) fn reflect_type_display(rt: &crate::hir::ReflectType) -> Vec<u8> {
 /// (so `self::`/`$this` resolve). Mirrors the method-body path; a hook that does
 /// not compile becomes a fatal stub, like a method.
 pub(super) fn compile_hook(fd: &crate::hir::FnDecl, ctx: &ProgramCtx, cid: ClassId) -> Func {
-    let mut f = compile_hook_body(fd, ctx, cid);
+    // (lot 53) a hook carrying `#[\Deprecated]` says so itself: the hidden `__hook_dep()` opens its body.
+    let dep = fd.attributes.iter().any(|a| a.name.strip_prefix(b"\\").unwrap_or(&a.name).eq_ignore_ascii_case(b"Deprecated"));
+    let announced = dep.then(|| {
+        let call = crate::hir::ExprKind::Call { name: b"__hook_dep"[..].into(), fallback: None, args: Vec::new(), named: Vec::new() };
+        let mut d = fd.clone();
+        d.body.insert(0, crate::hir::Stmt { line: fd.line, kind: crate::hir::StmtKind::Expr(crate::hir::Expr { line: fd.line, kind: call }) });
+        d
+    });
+    let mut f = compile_hook_body(announced.as_ref().unwrap_or(fd), ctx, cid);
     (f.attributes, f.end_line) = (compile_attrs(&fd.attributes, ctx, Some(cid)), fd.end_line); // (lot 52) Reflection reads them
     f
 }

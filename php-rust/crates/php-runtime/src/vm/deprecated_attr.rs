@@ -90,6 +90,17 @@ impl<'m> Vm<'m> {
         self.raise_diagnostic(16384, &msg, line)
     }
 
+    /// The hidden `__hook_dep()`, first thing in the body of a property hook that carries `#[\Deprecated]` (S-195
+    /// lot 53, emitted by `compile::func::compile_hook`): hooks are entered by a dozen funnels that build the frame
+    /// themselves, so the hook announces itself — "Method C::$p::get() is deprecated", at the line that read the property.
+    pub(super) fn ho_hook_dep(&mut self) -> Result<Zval, PhpError> {
+        let top = self.frames.len() - 1;
+        let (func, module, class) = (self.frames[top].func, self.frames[top].module, self.frames[top].class);
+        let line = if top > 0 { self.cur_line(top - 1) } else { func.line };
+        self.deprecated_notice_as(func, module, class, line, None)?;
+        Ok(Zval::Null)
+    }
+
     /// `__trait_dep(trait, user, args)` (S-195 lot 37): the class-like `user` being declared uses a trait that carries
     /// `#[\Deprecated(args)]`; emitted by the lowering at the statement of the declaration (`lower/trait_dep.rs`).
     pub(super) fn ho_trait_dep(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
