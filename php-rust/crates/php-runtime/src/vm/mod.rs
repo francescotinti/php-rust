@@ -4848,11 +4848,11 @@ impl<'m> Vm<'m> {
         /// Walk the child values of one node by borrow, in the same order the
         /// old collected-Vec walk produced them (props, then proxy_instance;
         /// array entries; ref inner; captures, then bound_this).
-        fn each_child<F: FnMut(&Zval)>(h: &Handle, (gens, weak): (&HashMap<u32, Frame<'_>>, &gc_weak::WeakKeys), mut f: F) {
+        fn each_child<F: FnMut(&Zval)>(h: &Handle, (gens, weak, fibs): (&HashMap<u32, Frame<'_>>, &gc_weak::WeakKeys, &HashMap<u32, FiberState<'_>>), mut f: F) {
             match h {
                 Handle::Gen(g) => gc_gen::children(g, gens, &mut f),
                 Handle::Obj(o) => {
-                    gc_weak::children(o, weak, &mut f); let b = o.borrow(); // (S-195 cure 85: the entries it is the key of)
+                    gc_weak::children(o, weak, &mut f); if !fibs.is_empty() { gc_gen::fiber_children(o, fibs, &mut f); } let b = o.borrow(); // (S-195 cure 85: the entries it is the key of; lot 56: what a suspended fiber holds)
                     for (_, v) in b.props.iter() {
                         f(v);
                     }
@@ -4958,7 +4958,7 @@ impl<'m> Vm<'m> {
             {
                 let mut slots = 0u64;
                 let mut containers = 0u64;
-                each_child(&h, (&self.generators, &self.weak_keys), |v| {
+                each_child(&h, (&self.generators, &self.weak_keys, &self.fibers), |v| {
                     slots += 1;
                     if matches!(
                         v,
@@ -4969,7 +4969,7 @@ impl<'m> Vm<'m> {
                 });
                 gc_census::walk_node(matches!(h, Handle::Obj(_)), slots, containers);
             }
-            each_child(&h, (&self.generators, &self.weak_keys), |v| match v {
+            each_child(&h, (&self.generators, &self.weak_keys, &self.fibers), |v| match v {
                 Zval::Generator(g) => { let p = Rc::as_ptr(g) as usize; match ref_slots.get(&p) {
                     Some(&s) => recs[s as usize].in_edges += 1,
                     None => { ref_slots.insert(p, recs.len() as u32); recs.push(NodeRec { node: GcNode::Gen(p), handle: Handle::Gen(Rc::clone(g)), in_edges: 1, live: false }); }
@@ -5067,7 +5067,7 @@ impl<'m> Vm<'m> {
         // Pass 2 — live propagation, re-reading edges by borrow.
         while let Some(i) = live.pop_front() {
             let h = recs[i as usize].handle.dup();
-            each_child(&h, (&self.generators, &self.weak_keys), |v| {
+            each_child(&h, (&self.generators, &self.weak_keys, &self.fibers), |v| {
                 let s = match v {
                     Zval::Object(o) => o.borrow().gc.walk.get(epoch),
                     Zval::Array(a) => a.walk_mark().get(epoch).filter(|&s| !self.weak_keys.waits(a, &mut recs[s as usize].in_edges)),
@@ -5123,7 +5123,7 @@ impl<'m> Vm<'m> {
                 (rec.handle.dup(), rec.node)
             };
             let mut wk: Vec<GcNode> = Vec::new();
-            each_child(&h, (&self.generators, &self.weak_keys), |v| {
+            each_child(&h, (&self.generators, &self.weak_keys, &self.fibers), |v| {
                 let (key, live_now) = match v {
                     Zval::Generator(g) => { let p = Rc::as_ptr(g) as usize; (GcNode::Gen(p), ref_slots.get(&p).is_some_and(|&s| recs[s as usize].live)) }
                     Zval::Object(o) => {

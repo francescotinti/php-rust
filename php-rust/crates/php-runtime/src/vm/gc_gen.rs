@@ -20,6 +20,23 @@ pub(super) fn children(g: &Rc<RefCell<GenState>>, gens: &HashMap<u32, Frame<'_>>
     f(&b.ret);
     f(&b.held);
     let Some(fr) = gens.get(&b.id) else { return };
+    frame_children(fr, f);
+}
+
+/// (S-195 lot 56) The values a SUSPENDED fiber holds, as children of its `Fiber` object: what it returned and what
+/// every frame of its parked segment keeps (Zend: zend_fiber_object_gc). A cycle that passes through a fiber — the
+/// fiber in one of its own locals, captured by a closure it is running, held by a generator it drives — is then
+/// collected, and closing the fiber releases what its frames held (gh9735). What the fiber's NATIVE stack holds (a
+/// builtin in the middle of a callback) is not listed: an unexplained count keeps its referent alive, the safe side.
+/// A running fiber has its frames on the VM's stack and is held by its context: always alive.
+pub(super) fn fiber_children(o: &Rc<RefCell<Object>>, fibers: &HashMap<u32, FiberState<'_>>, f: &mut dyn FnMut(&Zval)) {
+    let Some(st) = fibers.get(&o.borrow().id) else { return };
+    f(&st.ret);
+    st.parked.iter().for_each(|fr| frame_children(fr, f));
+}
+
+/// Everything one parked frame keeps.
+pub(super) fn frame_children(fr: &Frame<'_>, f: &mut dyn FnMut(&Zval)) {
     fr.slots.iter().chain(&fr.stack).for_each(&mut *f);
     if let Some(t) = &fr.this {
         f(t);
