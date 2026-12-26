@@ -59,7 +59,7 @@ impl<'m> Vm<'m> {
                     convert::dval_to_lval_safe(d, &mut self.diags);
                     // (a string offset out of the int range is, besides the Warning, also the lossy conversion)
                     if on_str && !d.is_nan() && !(d >= i64::MIN as f64 && d < -(i64::MIN as f64)) {
-                        self.diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", String::from_utf8_lossy(&php_types::dtoa::double_to_precision(d, 14)))));
+                        self.diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(d)))));
                     }
                 }
             }
