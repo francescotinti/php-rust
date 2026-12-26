@@ -4899,3 +4899,46 @@ ritirabili da sole, e sono segnate qui sotto con ⚠.
   delle interfacce EREDITATE (in profondità invece che dopo le due del motore, anche fuori dagli enum); i metodi
   di `Closure` in `getMethods()`; i tre validatori `validator_*` restano falliti per l'id degli oggetti; la radice H.
   I commit intermedi non sono stati compilati (solo la punta è pin).
+
+## Lotto 53 — sette radici scollegate (pin G177 `16d1dd3cd0f4b982`)
+
+Piano con cause, effetti e impatti scritto all'utente **prima** del primo edit (26/12, notte in autonomia). Sette radici
+provate sull'oracle contro il pin G176; matrici con forme negative e su più righe in `s195-attrezzi/scratch/p50/h53m_*`.
+
+- **Che cosa entra** (otto commit, `ffa2a941` … `6b8d9d44`):
+  1. **`ReflectionConstant::__toString`** (`ffa2a941`): stampava `Constant [ A ]`; ora tipo, valore e `<persistent>`.
+  2. **«Unterminated comment starting line N»** (`75817783`): la regola scattava solo se il commento era il primo
+     token dell'errore (`y&/*` dava «unexpected token "/"»). Solo testo del ParseError.
+  3. **Doc comment di costanti di classe e `case`** (`e27e2601`): `getDocComment()` rispondeva `false` fisso; ora il
+     docblock è tenuto (sul primo nome di `const A = 1, B = 2;`, come Zend). Nello stesso file, raggruppati e
+     dichiarati: `final` mancante nell'export della costante, e l'export di un `case` che era un errore fatale.
+  4. **`#[Deprecated]` su un hook** (`fb5fbaed`): l'avviso non usciva mai. L'hook che porta l'attributo si annuncia da
+     sé (una host nascosta `__hook_dep()` in testa al SUO corpo: agli altri hook non si aggiunge nulla).
+  5. ⚠ **Oggetto senza forma stringa contro stringa** (`d4954f9a`, commit a sé): rispondeva 1 in entrambi i versi
+     (`"" < $o` e `"" > $o` entrambi falsi); Zend risponde 1 e −1. **È un VALORE** (`<`, `>`, `<=>`, `sort`, `max`/`min`).
+  6. **Classi anonime in `eval` ripetuto** (`87b4ec65`): **difetto di comportamento** — due `eval` dalla stessa riga
+     davano alla classe lo stesso nome e il secondo eseguiva la classe del PRIMO (altri metodi, altre costanti, in
+     silenzio). Ora un'unità `eval` numera le sue classi anonime da un contatore di processo. `__FILE__` invariato.
+  7. ⚠ **Tipo `parent` su parametri e proprietà** (`13f6ff0d`, commit a sé): si abbassava a «nessun tipo». **Errore
+     nuovo** dove prima non c'era: ORM e WordPress non ne hanno risentito (nomi identici). Restano non controllati,
+     come per `self`: i ritorni (soglia di costo del criterio-self), le closure (scope ri-legabile), i metodi di trait.
+  8. Denti `lot53_roots.rs` (7) e sonde `r192_lot53_*` (7).
+- **Nessun test o cancello esistente è stato emendato**: batteria rc 0 al primo giro, differenziale di `php-types` compreso.
+- **Cancelli sul pin G177**: cancello di prova G176 → dev **0 morsi**; sonde G176 → G177 **0 morsi** (214.182 →
+  214.293 su 6.758 sonde); `fin85` contro s192 rc 0; dente LOC verde. `TREE-EQUALS-PIN`
+  (`21466745d508ae3a4971776e6a2bf11d63e6c2f9`).
+- **Gambe, nome per nome**: **ORM** «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9» su dev e pin, elenco
+  identico a s192 e a G176. **WordPress intero** su dev e pin: «Tests: 30472 … Failures: 2», elenco identico.
+- **Costo**: WordPress 3.867,8 G di istruzioni contro 3.867,5 G del G176 (**+0,01 %**).
+- **Corpus Zend** (`total: 5305`): **4.625 pass** (+6), 453 fail, 227 skip. Zero pass→fail, zero skip→fail.
+  Fail→pass: `attributes/delayed_target_validation/has_runtime_errors`, `…/with_Deprecated`, `bug73816`, `gh10634`,
+  `objects/objects_015`, `traits/constant_021`. CI di `d270788c`: `corpus-FAIL` atteso (extra 35, mancanti 953).
+- **Difetti vecchi scoperti dalle matrici, NON curati qui** (candidati del lotto 54, tutti presenti sul pin G176):
+  `++`/`--` su una proprietà con hook `get` non chiama gli hook (e dà Fatal sulla tipizzata virtuale); `empty()` su una
+  proprietà con hook risponde sempre vero; `ReflectionProperty::getValue/setValue` scavalcano gli hook;
+  `getType()`/`hasType()`/`isInitialized()` sbagliati sulle proprietà STATICHE tipizzate; l'export di un metodo non
+  stampa il suo doc comment.
+- **Residui dichiarati**: stesso sorgente valutato due volte e stesso file incluso due volte condividono ancora la
+  classe anonima (Zend ne dichiara una nuova ogni volta); testo «of type self» / «?parent» delle sole classi
+  anonime (`gh19304`); l'avviso dell'hook deprecato vede già il frame dell'hook nella traccia; «unexpected string
+  content» per una stringa non chiusa; i residui del lotto 52. I commit intermedi non sono stati compilati.
