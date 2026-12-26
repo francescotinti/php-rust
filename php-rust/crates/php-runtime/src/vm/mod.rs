@@ -7790,6 +7790,7 @@ impl<'m> Vm<'m> {
                         }
                         map.insert(id, res);
                     } else {
+                        if let Some(view) = Self::spl_storage_view(&o.borrow()) { map.insert(id, view); }
                         for (_, val) in o.borrow().props.iter() {
                             stack.push(val.clone());
                         }

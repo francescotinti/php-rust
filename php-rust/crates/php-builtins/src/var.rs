@@ -566,7 +566,20 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
             // All properties are exported by value, with no visibility markers
             // (a private property is exported under its plain, unmangled name).
             // An opaque handle class (GdImage) exports none at all.
-            if !php_types::hides_props(obj.class_name.as_bytes()) {
+            // (lot 59) An ArrayObject / ArrayIterator exports its ELEMENTS (Zend's get_properties is the storage).
+            let spl = obj.props.get(b"\0ArrayObject\0__storage").or_else(|| obj.props.get(b"\0ArrayIterator\0__storage")).map(|v| v.deref_clone());
+            if let Some(Zval::Array(a)) = &spl {
+                for (key, val) in a.iter() {
+                    spaces(out, level + 2);
+                    match key {
+                        Key::Int(i) => out.extend_from_slice(i.to_string().as_bytes()),
+                        Key::Str(s) => export_str(out, s.as_bytes()),
+                    }
+                    out.extend_from_slice(b" => ");
+                    export_into(out, val, level + 2, seen, diags);
+                    out.extend_from_slice(b",\n");
+                }
+            } else if !php_types::hides_props(obj.class_name.as_bytes()) {
                 for (k, val) in obj.props.iter() {
                     if reflection_hidden(obj.class_name.as_bytes(), k) {
                         continue;

@@ -16,6 +16,31 @@ impl<'m> Vm<'m> {
         found
     }
 
+    /// (S-195 lot 59) What a dump shows of an `ArrayObject` / `ArrayIterator`: its own properties, then the one
+    /// private `storage` Zend's get_debug_info adds — never the prelude's private fields (`__storage`, `__keys`…).
+    pub(in crate::vm) fn spl_storage_view(o: &php_types::Object) -> Option<Zval> {
+        const TAGS: [(&[u8], &[u8]); 2] = [(b"\0ArrayObject\0__", b"\0ArrayObject\0storage"), (b"\0ArrayIterator\0__", b"\0ArrayIterator\0storage")];
+        let mut view = PhpArray::new();
+        let mut storage = None;
+        for (k, v) in o.props.iter() {
+            let kb: &[u8] = &k[..];
+            match TAGS.iter().find(|(p, _)| kb.starts_with(p)) {
+                Some((p, shown)) if &kb[p.len()..] == b"storage" => storage = Some((*shown, v.clone())),
+                Some(_) => {}
+                None if matches!(v, Zval::Undef) => {}
+                None => {
+                    // (protected props are stored unmangled: the marker is added here, as in the array cast)
+                    let (disp, vis) = php_types::unmangle_prop_key(kb, &o.info);
+                    let key = if matches!(vis, php_types::PropVis::Protected) { [b"\0*\0", disp].concat() } else { kb.to_vec() };
+                    view.insert(php_types::Key::Str(php_types::PhpStr::new(key)), v.clone());
+                }
+            }
+        }
+        let (shown, v) = storage?;
+        view.insert(php_types::Key::Str(php_types::PhpStr::new(shown.to_vec())), v);
+        Some(Zval::Array(Rc::new(view)))
+    }
+
     /// Judge what the `__debugInfo()` of `receiver` returned.
     pub(in crate::vm) fn debug_info_result(&mut self, receiver: &Zval, res: Zval) -> Result<Zval, PhpError> {
         match res {
