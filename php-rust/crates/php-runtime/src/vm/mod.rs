@@ -10498,7 +10498,7 @@ impl<'m> Vm<'m> {
             let function = if f.eval_origin().is_some() {
                 PhpStr::new(&b"eval"[..])
             } else if f.func.name.is_empty() {
-                PhpStr::new(&b"{closure}"[..])
+                PhpStr::new(f.unit_call().map_or(&b"{closure}"[..], str::as_bytes)) // (lot 59) an include unit is `include`/`require`
             } else {
                 PhpStr::new(&f.func.name[..])
             };
@@ -10528,8 +10528,8 @@ impl<'m> Vm<'m> {
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
                 is_static: f.class.is_some() && f.this.is_none(), internal: self.native_site(i),
                 object,
-                args: if ignore_args { Default::default() } else { self.frame_args_named(i) },
-                is_eval: f.eval_origin().is_some(),
+                args: if ignore_args { Default::default() } else if f.unit_call().is_some() && f.func.name.is_empty() { trace_names::BtArgs::plain(out.last().map(|p| Zval::Str(p.file.clone())).into_iter().collect()) } else { self.frame_args_named(i) },
+                is_eval: f.eval_origin().is_some() || (f.unit_call().is_some() && f.func.name.is_empty() && out.is_empty()), // (no `args` entry: an eval, the innermost include)
             });
         }
         out
