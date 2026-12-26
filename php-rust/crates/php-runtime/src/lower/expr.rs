@@ -1290,10 +1290,8 @@ impl<'f> Lowerer<'f> {
             Some(Argument::Positional(p)) => {
                 Ok(Some(Box::new(self.lower_expr(p.value)?)))
             }
-            Some(Argument::Named(_)) => Err(LowerError::Unsupported {
-                what: "named argument to exit/die",
-                line,
-            }),
+            Some(Argument::Named(n)) if n.name.value == &b"status"[..] => Ok(Some(Box::new(self.lower_expr(n.value)?))), // (lot 59) `exit(status: 1)`
+            Some(Argument::Named(_)) => Err(LowerError::Unsupported { what: "named argument to exit/die", line }),
             None => Ok(None),
         }
     }

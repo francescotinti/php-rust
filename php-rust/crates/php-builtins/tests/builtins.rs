@@ -3501,12 +3501,12 @@ fn no_exit_leaves_code_none() {
 
 #[test]
 fn exit_int_like_args_coerce_to_code() {
-    // `string|int`: bool/float/null take the int branch (exit code), not the
-    // string branch — nothing is printed.
+    // `string|int`: bool/float/null take the int branch (exit code), not the string branch. (S-195 lot 59, amended to
+    // PHP 8.5.7: a fractional float and null are Deprecated first — the old assertions pinned them silent.)
     assert_eq!(out_exit("<?php exit(true);"), (String::new(), Some(1)));
     assert_eq!(out_exit("<?php exit(false);"), (String::new(), Some(0)));
-    assert_eq!(out_exit("<?php exit(1.9);"), (String::new(), Some(1)));
-    assert_eq!(out_exit("<?php exit(null);"), (String::new(), Some(0)));
+    assert_eq!(out_exit("<?php exit(1.9);"), ("\nDeprecated: Implicit conversion from float 1.9 to int loses precision in t.php on line 1\n".into(), Some(1)));
+    assert_eq!(out_exit("<?php exit(null);"), ("\nDeprecated: exit(): Passing null to parameter #1 ($status) of type string|int is deprecated in t.php on line 1\n".into(), Some(0)));
 }
 
 #[test]

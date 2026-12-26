@@ -10786,7 +10786,9 @@ impl<'m> Vm<'m> {
                 self.emit_str(top, &bytes)?;
                 Ok(0)
             }
+            Zval::Double(d) if !d.is_finite() || d.abs() >= 9.2233720368547758e18 => { let s = convert::to_zstr(&v, &mut self.diags); self.flush_now(top)?; self.emit_str(top, &s.as_bytes().to_vec())?; Ok(0) } // (INF and NAN have no int: the string)
             Zval::Long(_) | Zval::Double(_) | Zval::Bool(_) | Zval::Null | Zval::Undef => {
+                self.exit_arg_said(&v, top)?; // (lot 59) null and a fractional float are deprecated
                 Ok(convert::to_long_cast(&v, &mut self.diags).rem_euclid(256) as u8)
             }
             Zval::Object(o) => {

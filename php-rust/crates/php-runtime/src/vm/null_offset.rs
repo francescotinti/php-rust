@@ -96,4 +96,15 @@ impl<'m> Vm<'m> {
             _ => Ok(()),
         }
     }
+
+    /// (lot 59) `exit(null)` and `exit(1.5)`: the Deprecated a `string|int` parameter gives in weak mode, delivered before the exit.
+    #[cold]
+    pub(in crate::vm) fn exit_arg_said(&mut self, v: &Zval, top: usize) -> Result<(), PhpError> {
+        match v {
+            Zval::Null | Zval::Undef => self.diags.push(Diag::Deprecated("exit(): Passing null to parameter #1 ($status) of type string|int is deprecated".to_string())),
+            Zval::Double(d) if d.is_finite() && d.fract() != 0.0 => self.diags.push(Diag::Deprecated(format!("Implicit conversion from float {} to int loses precision", String::from_utf8_lossy(&php_types::dtoa::double_to_shortest(*d))))),
+            _ => return Ok(()),
+        }
+        self.flush_now(top)
+    }
 }

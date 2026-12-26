@@ -116,7 +116,7 @@ fn main() -> ExitCode {
             continue;
         }
         // `-n` (skip php.ini): phpr never loads one — accepted and ignored.
-        if bytes == b"-n" {
+        if bytes == b"-n" || bytes == b"--no-php-ini" {
             continue;
         }
         // `-S host:port [-t docroot] [router.php]`: the built-in web server.
