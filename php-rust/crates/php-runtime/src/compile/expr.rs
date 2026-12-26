@@ -309,7 +309,7 @@ impl<'a> super::FnCompiler<'a> {
                 self.emit(if self.in_list_assign { Op::FetchDimList } else { Op::FetchDim });
                 self.chain_exit(root);
             }
-            ExprKind::AssignPlace(place, rhs) => self.assign_place(place, rhs)?,
+            ExprKind::AssignPlace(place, rhs) => { self.assign_place(place, rhs)?; self.sweep_now(); } // (lot 56) used as a value: what it displaced dies before the value is read (gh10168); the statement form drops this
             ExprKind::AssignCoalescePlace(place, rhs) => self.assign_coalesce_place(place, rhs)?,
             ExprKind::AssignRef { target, source, read } => {
                 self.assign_ref(target, source)?;

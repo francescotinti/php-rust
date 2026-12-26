@@ -1112,6 +1112,7 @@ impl<'a> FnCompiler<'a> {
                 // Every expression leaves exactly one value; a statement must
                 // restore the stack depth, so discard it.
                 self.expr(e)?;
+                if matches!(e.kind, ExprKind::AssignPlace(..)) { self.unsweep_now(); }
                 self.emit(Op::Pop);
             }
             StmtKind::Block(body) => self.block(body)?,
