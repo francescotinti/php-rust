@@ -85,13 +85,22 @@ impl<'m> Vm<'m> {
             Some(Zval::Object(o)) => self.uncaught_chain(&Rc::clone(o)),
             _ => (String::new(), None),
         };
+        // (lot 60) A `message` that is not a string is converted as `Exception::__toString()` does: an object by its `__toString`.
+        let shown = match &throwable {
+            Some(Zval::Object(o)) => match o.borrow().props.get(b"message").map(Zval::deref_clone) {
+                Some(v @ Zval::Object(_)) => Some(self.vm_stringify(&v).map(|s| String::from_utf8_lossy(s.as_bytes()).into_owned()).map_err(|e| e.message().to_string())),
+                Some(v @ (Zval::Long(_) | Zval::Double(_) | Zval::Bool(_))) => Some(Ok(String::from_utf8_lossy(php_types::convert::to_zstr(&v, &mut Default::default()).as_bytes()).into_owned())),
+                _ => None,
+            },
+            _ => None,
+        };
         let (class, message, line, trace, file) = match throwable {
             Some(Zval::Object(o)) => {
                 let b = o.borrow();
                 let class = String::from_utf8_lossy(b.class_name.as_bytes()).into_owned();
                 let message = match b.props.get(b"message").map(Zval::deref_clone) {
                     Some(Zval::Str(s)) => String::from_utf8_lossy(s.as_bytes()).into_owned(),
-                    _ => String::new(),
+                    _ => shown.clone().and_then(Result::ok).unwrap_or_default(),
                 };
                 let line = match b.props.get(b"line") {
                     Some(Zval::Long(n)) => *n,
@@ -118,6 +127,11 @@ impl<'m> Vm<'m> {
                     .map(|_| String::from_utf8_lossy(self.frame_file(self.frames.len() - 1)).into_owned())
                     .unwrap_or_else(|| module_file.clone()),
             ),
+        };
+        // (an object that has no string form: the Error of the conversion replaces the exception, thrown by the engine)
+        let (class, message, line, trace, file) = match shown {
+            Some(Err(m)) => { let is_error = matches!((self.class_index.get(class.to_ascii_lowercase().as_bytes()), self.class_index.get(&b"error"[..])), (Some(&c), Some(&e)) if self.instance_of(c, e)); let base = if is_error { "Error" } else { "Exception" }; ("Error".to_string(), m, 0, format!("#0 [internal function]: {base}->__toString()\n#1 {{main}}"), "[no active file]".to_string()) }
+            _ => (class, message, line, trace, file),
         };
         // PHP omits the ": <message>" segment entirely when the throwable carries an
         // empty message, rendering "Uncaught Exception in F:L" rather than
