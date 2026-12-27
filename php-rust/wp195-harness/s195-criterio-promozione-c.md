@@ -5339,3 +5339,42 @@ correzione, ritagliato a posteriori: solo la punta è compilata e provata (`TREE
   giudicare la classe; `$x =& val()` non distrugge l'oggetto spostato (vecchio); `$f("a","b","c",5)` dinamica tace dove
   Zend lancia; `preg_replace` via `call_user_func_array` con `$count` per valore senza avviso (vecchio); un nullsafe
   di METODO è quieto solo su ricevitore variabile semplice (come Zend nelle forme provate).
+
+## Lotto 62 — scritture attraverso un ritorno per riferimento, `isset($GLOBALS)`, `unserialize` in classe readonly (27/12 mattina presto, pin G185 `290be1a58b0c97f5`)
+
+Secondo lotto della notte in autonomia. Piano con cause, effetti e impatti (7 radici) scritto nel turno **prima** del primo
+edit; due radici lasciate fuori dopo la lettura (sotto). Un commit per correzione, ritagliato a posteriori: solo la punta è
+compilata e provata (`TREE-EQUALS-PIN` su `823480f3`, albero del pin `6dab6c77`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `cb22bbbd` | `array_merge_recursive`: l'append annidato oltre `PHP_INT_MAX` è l'Error di Zend (prima era scartato in silenzio) | errore nuovo |
+| `adb7fe56` | un `?->` dentro `Class::${…}` / `Class::{…}()` finisce lì (prima saltava tutta la catena esterna) | comportamento (piccolo) |
+| `3871fef9` | `isset($GLOBALS)` vero, `empty($GLOBALS)` falso, `->$GLOBALS` | **valore**, commit a sé ritirabile |
+| `a042992b` | `unserialize` in una classe `readonly` con un campo non dichiarato: «Cannot create dynamic property» | **errore nuovo**, commit a sé ritirabile |
+| `f3a143ac` | `f()[k] = v`, `f()[] = v`, `f()[k]++`, `??=`, `unset` su una chiamata che torna per riferimento scrivono nell'originale | **valore** (difetto vecchio), commit a sé ritirabile |
+| `823480f3` | 6 denti `php-cli/tests/lot62_roots.rs` + 6 sonde `r192_lot62_*` | test |
+
+- **La cura più larga è `f3a143ac`**: tocca ogni scrittura con indice sul risultato di una chiamata (funzione, metodo,
+  closure, chiamata dinamica; le statiche restano in copia). Il temporaneo viene LEGATO al risultato e slegato dopo
+  l'uso (un riferimento rimasto in un temporaneo riusato corromperebbe un posto estraneo: dente
+  `temporaries_after_a_write_through_a_reference`). ORM e WordPress guardati per nome e per conto.
+- **Allargamento dichiarato**: `->$GLOBALS` come nome di proprietà (serviva a `isset/isset_003`).
+- **Nessun test esistente emendato, nessuna cura uscita dal lotto**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G184→dev 0 morsi; corpus Zend `total: 5305`, **4.781 pass** (+7),
+  367 fail, 157 skip, **zero pass→fail**; denti 6/6; dente LOC verde; batteria rc 0; sonde G184→G185 0 morsi (6.887
+  sonde); fin85 contro s192 rc 0 (conti di file non nulli); ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3,
+  Failures: 9», nessun nome nuovo contro s192 né contro G184; WordPress dev e pin «Tests: 30472, Assertions: 4558029,
+  Failures: 2».
+- **Costo WordPress**: G185 3929,326 G contro G184 3926,705 G = **+0,07 %** (annotato, fase 2).
+- **CI del lotto 61** (`916d7dca`): `corpus-FAIL` atteso della lista congelata, extra 54→52, mancanti 1042→1055.
+- **Fail→pass (7)**: `array_merge_recursive_next_key_overflow`, `coalesce/assign_coalesce_008`,
+  `dereference/dereference_006`, `dereference/dereference_012`, `isset/isset_003`, `nullsafe_operator/026`,
+  `readonly_classes/readonly_class_unserialize_error`.
+- **Radici del piano lasciate fuori**: ordine dei due avvisi «Undefined variable» in `$a[$b] += 1`
+  (`assign_dim_op_undef`, `gh10251`: sta nei gestori caldi, serve una sonda di costo); eccezione lanciata dal gestore
+  d'errore dentro una shutdown function (`exceptions/gh10695_7`: dentro le shutdown function il gestore d'errore
+  dell'utente non viene chiamato — radice a sé).
+- **Residui**: `unserialize` non emette la Deprecated «Creation of dynamic property» per le classi ordinarie (toccherebbe
+  WordPress: **da decidere con l'utente**); `$null?->x::${'s'}` lancia invece di dare null (vecchio, uguale su G184);
+  le chiamate statiche `A::m()[k] = v` restano in copia; numeri d'oggetto dopo un `unserialize` rifiutato.
