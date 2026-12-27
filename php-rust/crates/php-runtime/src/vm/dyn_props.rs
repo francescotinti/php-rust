@@ -38,6 +38,23 @@ impl<'m> Vm<'m> {
         )))
     }
 
+    /// (lot 62) `unserialize` into a `readonly` class: a field the class does not declare would be a dynamic property,
+    /// and the class refuses it before anything is written.
+    pub(super) fn unser_dyn_ok(&self, obj: &Zval, fields: &[(Vec<u8>, Zval)]) -> Result<(), PhpError> {
+        let Zval::Object(rc) = obj else { return Ok(()) };
+        let cid = rc.borrow().class_id as usize;
+        if !self.classes[cid].is_readonly {
+            return Ok(());
+        }
+        for (k, _) in fields {
+            let k = k.strip_prefix(b"\0*\0").unwrap_or(k);
+            if rc.borrow().props.get(k).is_none() {
+                self.dyn_prop_ok(cid, k.rsplit(|b| *b == 0).next().unwrap_or(k))?;
+            }
+        }
+        Ok(())
+    }
+
     /// `$o->name` resolved as undeclared on class `cid`: when the class has a STATIC `name` that `scope` may see, Zend's
     /// Notice comes first and the access goes on as a dynamic one (S-195 lot 37).
     #[inline]

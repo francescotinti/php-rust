@@ -10333,7 +10333,7 @@ impl<'m> Vm<'m> {
                     .into_iter()
                     .map(|(name, v)| Ok((name, self.vm_ser_to_zval_slot(v, ctx)?)))
                     .collect::<Result<_, PhpError>>()?;
-                self.vm_apply_unserialized_fields(&obj, fields);
+                self.unser_dyn_ok(&obj, &fields)?; self.vm_apply_unserialized_fields(&obj, fields);
                 // The legacy `__wakeup` runs after the props are materialised.
                 if let Some(cid) = cid {
                     if resolve_method_runtime(&self.classes, cid, b"__wakeup").is_some() {
