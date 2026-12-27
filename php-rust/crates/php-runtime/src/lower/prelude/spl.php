@@ -624,6 +624,7 @@ function __spl_array_backing($o, $class) {
     if ($o instanceof UnitEnum) { throw new InvalidArgumentException('Enums are not compatible with ' . $class); }
 }
 class ArrayIterator implements Iterator, ArrayAccess, Countable {
+    const STD_PROP_LIST = 1; const ARRAY_AS_PROPS = 2;
     private $__storage = [];
     private $__keys = [];
     private $__pos = 0;
@@ -674,6 +675,7 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
     }
 }
 class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
+    const STD_PROP_LIST = 1; const ARRAY_AS_PROPS = 2;
     private $__storage = [];
     public function __construct($array = [], $flags = 0, $iteratorClass = 'ArrayIterator') { if (!is_array($array) && !is_object($array)) { throw new TypeError('ArrayObject::__construct(): Argument #1 ($array) must be of type array, ' . (is_bool($array) ? ($array ? 'true' : 'false') : get_debug_type($array)) . ' given'); } if (is_array($flags) || is_object($flags) || (is_string($flags) && !is_numeric($flags))) { throw new TypeError('ArrayObject::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($flags) . ' given'); } $__ic = (is_scalar($iteratorClass) || $iteratorClass instanceof Stringable) ? (string)$iteratorClass : null; if ($__ic === null || !is_a($__ic, 'ArrayIterator', true)) { throw new TypeError('ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, ' . ($__ic ?? get_debug_type($iteratorClass)) . ' given'); } if (is_object($array)) { __deprecated_from_caller('ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($array, get_class($this)); } $this->__storage = (array)$array; }
     public function getIterator() { return new ArrayIterator($this->__storage); }
