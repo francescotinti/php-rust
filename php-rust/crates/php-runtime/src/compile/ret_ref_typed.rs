@@ -11,6 +11,14 @@ impl super::FnCompiler<'_> {
         }
     }
 
+    /// (lot 67) `return $v` inside a `try` with a `finally`: the declared type judges and converts the value BEFORE
+    /// the finally runs (ZEND_VERIFY_RETURN_TYPE precedes the jump to it); the `Ret` after it then finds it converted.
+    pub(in crate::compile) fn ret_val_typed(&mut self, has_value: bool) {
+        if self.val_typed && has_value && !self.finally_scopes.is_empty() {
+            self.emit(Op::CallHostBuiltin { name: b"__ret_typed"[..].into(), argc: 1 });
+        }
+    }
+
     /// `$f([0, 1][0])`: an offset or a property of a temporary sent where the callee, known when the call runs, takes a
     /// reference — Zend refuses the fetch. The hidden `__tmp_args` looks at the callee under the positions given.
     pub(in crate::compile) fn tmp_args(&mut self, args: &[Expr]) {

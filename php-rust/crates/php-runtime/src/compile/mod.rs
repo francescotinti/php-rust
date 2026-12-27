@@ -632,7 +632,7 @@ struct FnCompiler<'a> {
     /// True only for the top-level script body: a destruction sweep
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
-    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool, /** (lot 61) the receiver of a `?->m()` under `??` is read in silence */ quiet_recv: bool, /** (lot 61) inside a `const X = …;` statement */ gconst: bool,
+    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool, /** (lot 67) a by-value `function f(): T` */ val_typed: bool, /** (lot 61) the receiver of a `?->m()` under `??` is read in silence */ quiet_recv: bool, /** (lot 61) inside a `const X = …;` statement */ gconst: bool,
     /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
     /// bare `return;`) then raises the "Only variable references should be returned
     /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
@@ -733,7 +733,7 @@ impl<'a> FnCompiler<'a> {
             cur_class,
             closure_scope: false,
             closure_shift: 0, static_shift: 0,
-            is_main, in_const: false, ref_typed: false, quiet_recv: false, gconst: false,
+            is_main, in_const: false, ref_typed: false, val_typed: false, quiet_recv: false, gconst: false,
             returns_ref: false, gen_ref: false,
             slot_names,
             n_locals,
@@ -1309,7 +1309,7 @@ impl<'a> FnCompiler<'a> {
                 // A `return` inside a try-with-finally runs the (innermost) finally
                 // first: park the value, jump to the finally entry; `EndFinally`
                 // then performs the return (EXC-2b).
-                if early { self.emit(Op::Ret); } else { self.ret_through_finally(); }
+                if early { self.emit(Op::Ret); } else { self.ret_val_typed(opt.is_some()); self.ret_through_finally(); }
             }
             StmtKind::ReturnRef(place) => {
                 // `function &f()` returning an lvalue (REF-4b): push a reference
