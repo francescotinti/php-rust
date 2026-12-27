@@ -6628,13 +6628,14 @@ impl<'m> super::Vm<'m> {
                     let mut keys = keys;
                     self.rw_field(*base, top, &steps, &mut keys, "increment/decrement")?;
                     let old = self.field_value(*base, top, &steps, keys.clone()).unwrap_or(Zval::Null);
-                    let mut newv = old.clone();
+                    let mut newv = old.clone(); let said = self.diags.len();
                     if *inc {
                         ops::increment(&mut newv, &mut self.diags)?;
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
-                    self.field_set_op(*base, top, &steps, keys, newv.clone())?;
+                    // (lot 61) a string offset used as an object is refused at the fetch: what the step said is unsaid
+                    if let Err(e) = self.field_set_op(*base, top, &steps, keys, newv.clone()) { if matches!(&e, PhpError::Error(m) if m.starts_with("Cannot use string offset as")) { self.diags.truncate(said); } return Err(e); }
                     // FD1-ext fill: ramo piano a esito Ok, stessi fatti F4.
                     if self.field_prelude_skip(*base, top, &steps) {
                         self.field_assign_fill(*base, top, &steps, ic);
