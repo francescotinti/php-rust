@@ -5281,3 +5281,61 @@ compilata e provata (`TREE-EQUALS-PIN` su `1e2e9aae`, albero del pin `cf08cff8`)
   e ordine rispetto agli argomenti precedenti; «could not be passed by reference» sulle chiamate dinamiche (vecchio
   BUG(port)); `"{$a::C}"`, `C as const`, `use` dentro un blocco nel parser; `ReflectionClass` di `SplObserver` dice
   `<internal>` senza `:SPL` e senza parametri nell'export.
+
+## Lotto 61 — nullsafe nei test quieti, generatori, closure e classi del motore, diagnostiche d'ordine (27/12 notte, pin G184 `96254b4bcba3fb3f`)
+
+Lotto in autonomia (utente a letto: «Fixa tutto ciò che puoi in autonomia … non prendere decisioni di cambi di test senza
+consultarmi»). Piano con cause, effetti e impatti (18 radici) scritto nel turno **prima** del primo edit. Un commit per
+correzione, ritagliato a posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `c3010e0e`, albero del pin
+`1777b3a7`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `ed201fa8` | code degli errori di sintassi dopo `namespace` (`new namespace::$x`, `new namespace`) | testo |
+| `315db9bc` | `__construct as final` da un trait non avvisa più «Private methods cannot be final» | diagnostica tolta |
+| `f338c09d` | `ReflectionFunction::invoke()/invokeArgs()` su una closure chiama la closure (moriva con «Call to undefined function {closure}()») | **comportamento** (difetto vecchio) |
+| `eaa61eaa` | `$weakmap[] = v`: Error «Cannot append to WeakMap» | testo / errore |
+| `d9328741` | `$g->send($indefinita)`, `->throw(…)`: l'argomento è letto per valore, con l'avviso «Undefined variable» | **diagnostica nuova**, commit a sé ritirabile |
+| `297b7ba5` | `yield from` dentro il `finally` di un generatore chiuso a forza: Error | comportamento (piccolo) |
+| `b0c39dfe` | `$a::$b()`: l'operando di classe è giudicato prima del nome del metodo | ordine degli errori |
+| `8283f735` | niente «, called in» quando la closure è chiamata via `->__invoke()`, `->call()`, `[$closure,'__invoke']` | testo |
+| `f7f9d47e` | tipo `self` di una PROPRIETÀ di classe anonima scritto `self` nel TypeError | testo |
+| `ea6ab94f` | `unset($indefinita[0])`, `unset($indefinita->p[0])`: avviso «Undefined variable» | **diagnostica nuova**, commit a sé ritirabile |
+| `f9f4a2a3` | `Closure::$x`, `Generator::$x`: «Access to undeclared static property», `isset` falso (voce di classe nascosta a richiesta) | testo dell'errore |
+| `73eed068` | «Cannot use string offset as an object» con `--`: nessun avviso prima dell'Error | diagnostica tolta |
+| `ec96b322` | `return A::m();` / `return parent::m();` in `function &f()`: l'avviso si decide a run-time come per funzioni e metodi | diagnostica (era spuria) |
+| `dbc577e1` | `$arr[] =& f()` con l'elemento successivo occupato: l'Error esce senza l'avviso prima | ordine |
+| `b39bfe16` | `call_user_func[_array]` con un VALORE dove il builtin vuole un riferimento: avviso «must be passed by reference, value given» | **diagnostica nuova**, commit a sé ritirabile |
+| `15f3ee0f` | `?->` dentro `isset()`, `empty()` e sotto `??` (prima `isset($o?->p)` non compilava, `$u?->p ?? d` avvisava) | **comportamento**, commit a sé ritirabile |
+| `da0e7edb` | `const X = self::class` fuori da una classe: testo di Zend | testo |
+| `c3010e0e` | 18 denti `php-cli/tests/lot61_roots.rs` + 18 sonde `r192_lot61_*` | test |
+
+- **Allargamenti oltre il piano, dichiarati**: (1) `ReflectionFunction::invoke` su closure (radice 12) è comportamento, non
+  testo: prima la chiamata moriva; (2) l'avviso di `unset` ha due esenzioni nate dai cancelli — i temporanei del
+  compilatore e `$GLOBALS` (il corpus di sviluppo aveva reso rosso `foreach/foreach_unset_globals`: curato nel lotto,
+  non emendato); (3) l'avviso per riferimento dei builtin: la prima forma avvisava anche su `$f(...[1,2,3,4])` e mordeva
+  due righe di una sonda esistente (`r14x_m7_builtin` #34/#36, dove Zend tace): **la sonda non è stata toccata**, la cura
+  è stata spostata sul trampolino di `call_user_func[_array]`; (4) `return A::m()` per riferimento (`gc/bug65372`)
+  aggiunta in coda al piano.
+- **Nessun test esistente emendato, nessuna cura uscita dal lotto**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G183→dev 0 morsi (tre giri: 2 morsi al primo, curati come sopra);
+  corpus Zend `total: 5305`, **4.774 pass** (+16), 374 fail, 157 skip, **zero pass→fail**; denti 18/18; dente LOC verde;
+  batteria rc 0; sonde G183→G184 0 morsi (6.881 sonde); fin85 contro s192 rc 0 (conti di file non nulli); ORM dev e pin
+  «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo contro s192 né contro G183; WordPress dev e
+  pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G184 3926,705 G contro G183 3927,077 G = **−0,01 %**.
+- **Fail→pass (15)**: `assign_ref_error_var_handling`, `bug43343`, `bug79979`,
+  `class_name/self_class_const_in_unknown_scope`, `closures/closure_059`, `closures/closure_static_property_error`,
+  `dynamic_call/dynamic_call_004`, `gc/bug65372`, `generators/errors/resume_running_generator_error_003`,
+  `generators/yield_from_force_closed`, `gh19304`, `nullsafe_operator/gh8661`, `string_offset_as_object`,
+  `unset/unset_non_array`, `weakrefs/weakmap_error_conditions`; più uno skip→pass.
+- **Radice del piano non chiusa**: `traits/bugs/gh13177` — l'esenzione dell'avviso è fatta, ma «Cannot override final
+  method» esce alla compilazione (`lower/class.rs`) invece che alla dichiarazione: radice a sé.
+- **Residui**: il parser rifiuta `m as final n` e `as final public`; coda di `f(namespace::X)`; `Closure::X` e
+  `Closure::$x = 1` dicono ancora «Class not found»; `$c = 'Closure'; $c::fromCallable()` e `get_declared_classes()`
+  senza Closure (vecchi, uguali su G183); `$closure->call($o, $indefinita)` senza avviso; tipo di ritorno `self` in
+  classe anonima non controllato e nome del tipo in Reflection; `unset($this->nope[1])` senza la deprecazione «Creation
+  of dynamic property» (vecchio); `${'lit'}[1]` in `unset` muto; `$a = null; $a::f(g())` valuta gli argomenti prima di
+  giudicare la classe; `$x =& val()` non distrugge l'oggetto spostato (vecchio); `$f("a","b","c",5)` dinamica tace dove
+  Zend lancia; `preg_replace` via `call_user_func_array` con `$count` per valore senza avviso (vecchio); un nullsafe
+  di METODO è quieto solo su ricevitore variabile semplice (come Zend nelle forme provate).
