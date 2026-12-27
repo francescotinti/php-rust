@@ -848,13 +848,26 @@ impl<'a> super::FnCompiler<'a> {
         core: impl FnOnce(&mut Self, &Place) -> R<()>,
     ) -> R<()> {
         let t = self.alloc_temp();
-        self.expr(value)?;
-        self.emit(Op::StoreSlot(t));
+        // (lot 62) `f()[k] = v` where `f` returns by reference writes into what the reference names: the call stays
+        // raw and the temp is BOUND to its result (a plain value gets a cell of its own, as before).
+        let through = matches!(steps.first(), Some(PlaceStep::Index(_) | PlaceStep::Append))
+            && matches!(value.kind, ExprKind::Call { .. } | ExprKind::CallDynamic { .. } | ExprKind::MethodCall { .. });
+        if through {
+            self.raw_call(value)?;
+            self.emit(Op::BindRefTo { base: FieldBase::Local(t), steps: [].into() });
+            self.emit(Op::Pop);
+        } else {
+            self.expr(value)?;
+            self.emit(Op::StoreSlot(t));
+        }
         let local = Place {
             base: PlaceBase::Local(t),
             steps: steps.to_vec(),
         };
         core(self, &local)?;
+        if through {
+            self.clear_temp_binding(t);
+        }
         self.free_temp();
         Ok(())
     }
