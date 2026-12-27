@@ -1086,8 +1086,8 @@ fn loose_eq_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
         (Zval::Array(l), Zval::Array(r)) => {
             if Rc::ptr_eq(l, r) {
                 return Ok(true);
-            let _guard = cmp_protect(l)?;
             }
+            let _guard = cmp_protect(l)?;
             if l.len() != r.len() {
                 return Ok(false);
             }
@@ -1181,8 +1181,8 @@ fn identical_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
         (Zval::Array(l), Zval::Array(r)) => {
             if Rc::ptr_eq(l, r) {
                 return Ok(true);
-            let _guard = cmp_protect(l)?;
             }
+            let _guard = cmp_protect(l)?;
             if l.len() != r.len() {
                 return Ok(false);
             }
@@ -1193,6 +1193,7 @@ fn identical_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
                 }
             }
             true
+        }
         // Identity follows references on either side (also reference elements inside arrays).
         (Zval::Ref(c), _) => identical_r(&c.borrow(), b)?,
         (_, Zval::Ref(c)) => identical_r(a, &c.borrow())?,
@@ -1207,7 +1208,6 @@ fn identical_flat(a: &Zval, b: &Zval) -> bool {
         (Zval::Long(l), Zval::Long(r)) => l == r,
         (Zval::Double(l), Zval::Double(r)) => l == r, // IEEE: -0.0===0.0, NAN!==NAN
         (Zval::Str(l), Zval::Str(r)) => l.as_bytes() == r.as_bytes(),
-        }
         // Objects have handle identity: `$a === $b` iff they are the same
         // instance (object assignment shares the `Rc`). Enum cases are interned
         // singletons, so this also gives `E::Case === E::Case` (step 23, D-23.3).

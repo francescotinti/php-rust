@@ -1,0 +1,2 @@
+<?php
+function t($f) { try { $r = $f(); echo is_object($r) ? get_class($r) : var_export($r, true), "\n"; } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } } $a = [&$a]; $b = [&$b]; $l = [[]]; t(fn() => $a === [[]]); t(fn() => [[]] === $a); t(fn() => $a === $a); t(fn() => $a == [[]]); t(fn() => $a === $b); t(fn() => $a == $b); t(fn() => $a <=> $b); t(fn() => $a < $b); t(fn() => $l === $a); t(fn() => $a !== [[]]); t(fn() => $a === [1, 2]); t(fn() => [[], 1] === $a); t(fn() => [[[1]]] === [[[1]]]); t(fn() => match($a) { default => 2 });
