@@ -14,6 +14,15 @@ impl<'m> Vm<'m> {
         self.flush_now(top)
     }
 
+    /// (lot 61) `unset($u[0])`, `unset($u->p[0])`: the walk starts from a local that is not set. The compiler's own
+    /// locals (unnamed, or `@…`: the copy a `$$n` path works on) stay silent.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn unset_undef(&mut self, top: usize, slot: usize) -> Result<(), PhpError> {
+        if unit_slot_name(&self.seed_globals, self.frames[top].func, slot).is_some_and(|n| n.first() == Some(&b'@') || &n[..] == b"GLOBALS") { return Ok(()); } // (`unset($GLOBALS['k'])` walks the symbol table)
+        self.rw_undef(top, slot)
+    }
+
     /// `function() use ($u)` with `$u` not set: the warning carries the line of the `use` variable (S-195 p.67).
     #[cold]
     #[inline(never)]
