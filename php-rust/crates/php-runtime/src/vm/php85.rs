@@ -484,6 +484,37 @@ impl<'m> Vm<'m> {
         Some(if name == b"parent" { c.and_then(|c| self.classes[c].parent) } else { c })
     }
 
+    /// (lot 67) The value a compound assignment or `++` reads at the end of a path (`$o->$name /= 2`,
+    /// `$a->b->magic += 1`): a last property step the class serves by `__get` is read through it, as `ASSIGN_OBJ_OP`
+    /// does — the plain walk read nothing there and the operation ran on null.
+    #[inline(never)]
+    pub(super) fn field_old(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &[Zval]) -> Result<Zval, PhpError> {
+        let (name, nk) = match steps.last() {
+            Some(FieldStep::Prop(n)) => (Some(n.to_vec()), keys.len()),
+            Some(FieldStep::PropDyn) => (keys.last().map(|k| php_types::convert::to_zstr(k, &mut Default::default()).as_bytes().to_vec()), keys.len().saturating_sub(1)),
+            _ => (None, 0),
+        };
+        if let Some(name) = name {
+            let recv = if steps.len() == 1 {
+                match base {
+                    FieldBase::Local(s) => Some(self.frames[top].slots[s as usize].deref_clone()),
+                    FieldBase::Global(s) => Some(self.frames[0].slots[s as usize].deref_clone()),
+                    FieldBase::Superglobal(i) => Some(self.superglobals[i as usize].deref_clone()),
+                    FieldBase::This => self.frames[top].this.as_ref().map(|t| t.deref_clone()),
+                }
+            } else {
+                self.field_value(base, top, &steps[..steps.len() - 1], keys[..nk].to_vec()).map(|v| v.deref_clone())
+            };
+            if let Some(Zval::Object(o)) = &recv {
+                let cur = self.frames[top].class;
+                if self.magic_applies(o, &name, cur, MagicKind::Get, b"__get").is_some() {
+                    return self.prop_read_sync(top, Zval::Object(Rc::clone(o)), &name);
+                }
+            }
+        }
+        Ok(self.field_value(base, top, steps, keys.to_vec()).unwrap_or(Zval::Null))
+    }
+
     /// (lot 63) A default taken from a constant expression (`public string $p = FOO;`) is judged against the property's
     /// type when the `prop_init` thunk writes it — strictly, whatever the unit's mode (only int → float widens), as Zend
     /// does when it updates the default-properties table: `Cannot assign int to property B::$p of type string`.

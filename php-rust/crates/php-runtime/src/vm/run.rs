@@ -6564,7 +6564,7 @@ impl<'m> super::Vm<'m> {
                     }
                     let mut keys = keys;
                     self.rw_field(*base, top, &steps, &mut keys, "assign")?;
-                    let old = self.field_value(*base, top, &steps, keys.clone()).unwrap_or(Zval::Null);
+                    let old = self.field_old(*base, top, &steps, &keys)?;
                     #[cfg(feature = "op-census")]
                     if matches!(*op, crate::hir::BinOp::Concat) {
                         crate::vm::census::census_concat_site(4, &old, &rhs);
@@ -6629,7 +6629,7 @@ impl<'m> super::Vm<'m> {
                     }
                     let mut keys = keys;
                     self.rw_field(*base, top, &steps, &mut keys, "increment/decrement")?;
-                    let old = self.field_value(*base, top, &steps, keys.clone()).unwrap_or(Zval::Null);
+                    let old = self.field_old(*base, top, &steps, &keys)?;
                     let mut newv = old.clone(); let said = self.diags.len();
                     if *inc {
                         ops::increment(&mut newv, &mut self.diags)?;
