@@ -718,6 +718,7 @@ impl<'a> super::FnCompiler<'a> {
                     // Runtime / unknown class: push it beneath the args, resolve at
                     // run time, dispatch non-forwarding (LSB = the resolved class).
                     self.push_class_value(class)?; // [classRef]
+                    self.emit(Op::Dup); self.emit(Op::CallHostBuiltin { name: b"__class_val"[..].into(), argc: 1 }); self.emit(Op::Pop); // (lot 61) judged before `$m` is read
                     if has_named || has_spread {
                         self.build_args_array_named(args, named)?; // [classRef, argsArray]
                         self.expr(method)?; // [classRef, argsArray, method]

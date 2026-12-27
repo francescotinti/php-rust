@@ -49,6 +49,15 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// (lot 61) The hidden `__class_val`: the class operand of `$c::$m()` is judged before the method name is read
+    /// (Zend fetches the class first: an undefined `$m` never speaks when `$c` is not a class).
+    pub(in crate::vm) fn ho_class_val(&self, args: &[Zval]) -> Result<Zval, PhpError> {
+        match args.first().map(|v| v.deref_clone()) {
+            Some(Zval::Null | Zval::Undef | Zval::Bool(_) | Zval::Long(_) | Zval::Double(_) | Zval::Array(_)) | None => Err(PhpError::Error("Class name must be a valid object or a string".to_string())),
+            _ => Ok(Zval::Null),
+        }
+    }
+
     /// The hidden `__tmp_args` (compile/ret_ref_typed): the callee on the stack takes by reference one of the
     /// positions of `mask`, where the call sends an offset or a property of a temporary.
     pub(in crate::vm) fn ho_tmp_args(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
