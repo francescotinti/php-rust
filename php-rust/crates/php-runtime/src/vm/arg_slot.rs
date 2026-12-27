@@ -43,6 +43,28 @@ impl<'m> Vm<'m> {
         f.stack.push(Zval::ArgPlace(Rc::new(ArgPlace { base: ArgPlaceBase::LocalSnap(s), steps: Default::default(), keys: vec![snap], name })));
     }
 
+    /// (lot 61) The methods of a `Generator` take every argument by value: a deferred place is READ here (an
+    /// undefined variable says so on the line of the call) instead of being promoted to a reference.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn read_arg_places(&mut self, top: usize, args: &mut [Zval]) -> Result<(), PhpError> {
+        for a in args.iter_mut() {
+            let Zval::ArgPlace(p) = a else { continue };
+            if let Some(v) = self.slot_place_value(top, p) { *a = v; continue; }
+            let p = Rc::clone(p);
+            if matches!(p.base, ArgPlaceBase::LocalSnap(_)) && !matches!(p.keys[0], Zval::Undef) { *a = p.keys[0].clone(); continue; }
+            let base = match p.base {
+                ArgPlaceBase::Local(s) | ArgPlaceBase::LocalSnap(s) => FieldBase::Local(s),
+                ArgPlaceBase::Global(s) => FieldBase::Global(s),
+                ArgPlaceBase::Superglobal(x) => FieldBase::Superglobal(x),
+                ArgPlaceBase::This => FieldBase::This,
+            };
+            *a = self.arg_place_read(top, base, &p)?;
+        }
+        let line = self.cur_line(top);
+        self.flush_diags(line)
+    }
+
     /// A callable object (`$o(...)`) or a `[$o, 'm']` callable reaches `dispatch_instance_call`
     /// without passing through `method_call`: resolve the deferred places here, as it does.
     pub(super) fn settle_instance_places(&mut self, top: usize, this: &Zval, method: &[u8], args: &mut [Zval]) -> Result<(), PhpError> {

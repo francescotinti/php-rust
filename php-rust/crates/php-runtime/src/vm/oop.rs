@@ -1430,6 +1430,7 @@ impl<'m> Vm<'m> {
         // Deferred place arguments (SEND_VAR_EX) resolve against the callee's
         // by-ref mask now that the receiver — hence the callee — is known; a
         // native receiver or a `__call` route takes every argument by value.
+        if matches!(this, Zval::Generator(_)) && args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) { self.read_arg_places(top, &mut args)?; }
         if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
             let callee = self.instance_arg_ref_target(top, &this, method);
             if callee.map_or(true, |c| self.settle_args(top, &mut args, c)) { self.materialize_arg_places(top, &mut args, callee)?; } // S-194 C4c
