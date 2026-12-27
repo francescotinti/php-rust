@@ -5466,3 +5466,34 @@ stesso albero del lotto 64 con quel rinvio spento, build di sviluppo, mai commit
 - **Lettura**: il costo è dentro la dispersione su entrambi i carichi e nessun test di ORM o WordPress cambia esito. La
   cura è una riga (`names_self` non rinvia più) più denti e sonde; è **errore nuovo** e va in un commit a sé. Decisione
   all'utente.
+
+## Lotto 65 — tipo di ritorno `self` / `parent` controllato (27/12, pin G188 `250dced2ba5d6bfa`)
+
+Deciso dall'utente il 27/12 dopo la sonda di costo qui sopra («si»): la soglia del 03/12 (+0,10 %) non vale più dopo la
+delibera «prima corretto, poi veloce» del 07/12. Piano con cause e impatti scritto nel turno **prima** del primo edit.
+Una sola cura, costruita e provata sulla sua punta (`TREE-EQUALS-PIN` su `afa11504`, albero `bce14ded`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `a4befa3b` | `lower/ret_self.rs`: il ritorno dichiarato `: self`, `: ?self`, `: parent` o un'unione che li nomina non è più rinviato; passa dallo stesso giudice di una classe nominata («Return value must be of type A, stdClass returned») | **errore nuovo**, commit a sé ritirabile |
+| `afa11504` | 3 denti `php-cli/tests/lot65_roots.rs` + 3 sonde `r192_lot65_*` | test |
+
+- **Matrici contro l'oracle**: `p64/s.php` (36 forme, 34 uguali) e `p65/c0…c32.php` (33 forme, 30 uguali): classe,
+  sottoclasse, `new static`, `parent`, enum, classe anonima, interfaccia, astratta, statico, unioni con conversione
+  debole, `?self`, ritorno per riferimento, `try…finally`, corpo vuoto, spazio dei nomi.
+- **Nessun test esistente emendato.** La batteria si è fermata al primo giro su `pc_prio_a` (dente del lotto 20) per una
+  causa ESTERNA alla cura: l'aggiornatore di un'app dell'utente girava con priorità −1 e
+  `pcntl_getpriority(uid, PRIO_USER)` dava −1 anche sull'oracle e su G187. Dente non toccato, processo non toccato:
+  atteso il suo termine, batteria rilanciata, rc 0. Il dente dipende dall'ambiente: decisione all'utente se renderlo indipendente.
+- **Cancelli** (tutti sulla punta): sonde di prova G187→dev 0 morsi (6.896 sonde); corpus Zend `total: 5305`,
+  **4.788 pass** (+1: `type_declarations/union_types/anonymous_class`), 360 fail, 157 skip, **zero pass→fail**; denti
+  3/3 (rossi su G187); dente LOC verde; batteria rc 0; sonde G187→G188 0 morsi; fin85 contro s192 rc 0 (conti non
+  nulli); ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo contro s192 né
+  contro il lotto 64; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G188 3933,665 G contro G187 3930,819 G = **+0,07 %** (dev65 4123,182 G contro dev64 4118,208 G =
+  +0,12 %; la sonda aveva dato −0,03 %: l'ordine di grandezza è la dispersione fra build). Annotato per la fase 2.
+- **CI** dei lotti 64 e sonda (`667c715a`, `8acfbb48`): `corpus-FAIL` atteso della lista congelata (extra 52, mancanti 1068).
+- **Residui, vecchi e distinti (presenti identici su G187)**: closure `: self` RILEGATA con `Closure::bind` a un'altra
+  classe → phpr lancia un TypeError FALSO (fissa `self` alla classe che dichiara la closure; Zend lo risolve sullo scope
+  legato): è il lotto 66, nota del side-agent del 27/12; `: self` nei metodi di trait (non controllato); `self&X`
+  (intersezione, non controllata); closure `: self` fuori da una classe (Zend: Fatal).

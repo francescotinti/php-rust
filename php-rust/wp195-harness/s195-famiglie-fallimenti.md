@@ -2,18 +2,18 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4787 pass, 361 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4788 pass, 360 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (361 falliti)
+## Famiglie (360 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
 | valore/ordine diverso | 120 | 75 | 11 | 64 |
 | nostro Fatal/errore dove Zend prosegue | 52 | 40 | 7 | 33 |
-| uscita mancante o troncata | 45 | 27 | 3 | 24 |
+| uscita mancante o troncata | 44 | 26 | 3 | 23 |
 | nostro diagnostico in più | 24 | 20 | 2 | 18 |
 | errore a run-time atteso, non lanciato | 20 | 19 | 1 | 18 |
 | forma del dump (id oggetto, chiavi, ricorsione) | 18 | 15 | 2 | 13 |
@@ -58,7 +58,7 @@ Firme singole (64): assert/disable_assert_function.phpt · asymmetric_visibility
 
 Firme singole (33): assign_dim_obj_null_return.phpt · attributes/delayed_target_validation/opcache_validator_errors.phpt · bug34064.phpt · bug60825.phpt · bug71266.phpt · call_user_functions/call_user_func_001.phpt · clone/ast.phpt · closures/bug69802_2.phpt · closures/closure_get_current.phpt · constexpr/gh10014.phpt · enum/empty-from.phpt · exceptions/bug73338.phpt · exceptions/exception_during_by_reference_magic_get.phpt · exceptions/gh10695_5.phpt · first_class_callable/constexpr/gh19637_closure_scope.phpt · generators/bug74954.phpt · generators/gh15330-005.phpt · generators/yield_from_deep_recursion.phpt · gh12102_2.phpt · gh8548.phpt · heredoc_nowdoc/bug79934.phpt · iap_on_object_deprecated.phpt · in-de-crement/oss_fuzz_63802.phpt · indirect_reference_this.phpt · lazy_objects/gh20657-002.phpt · list/bug73663.phpt · nullsafe_operator/001.phpt · offset_assign.phpt · property_hooks/array_access.phpt · register_shutdown_function_refcount.phpt · str_offset_007.phpt · traits/bug63911.phpt · try/bug73337.phpt
 
-## uscita mancante o troncata (45)
+## uscita mancante o troncata (44)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
@@ -66,7 +66,7 @@ Firme singole (33): assign_dim_obj_null_return.phpt · attributes/delayed_target
 | 6 | `int(N)` | (firma generica: valori diversi — cause miste, da leggere test per test) | array_splice_empty_ht_iter_removal.phpt · bug76901.phpt · generators/gh8289.phpt · gh13178_1.phpt |
 | 5 | `string(N) "…"` | (firma generica: valori diversi — cause miste, da leggere test per test) | bug38779_1.phpt · bug70089.phpt · constants/gh10709.phpt · foreach/foreach_018.phpt |
 
-Firme singole (24): ArrayAccess/bug71731.phpt · bug40236.phpt · bug79919.phpt · dynamic_call/bug54910.phpt · dynamic_prop_deprecation_002.phpt · exception_stream_wrapper.phpt · exceptions/gh10695_6.phpt · generators/bug69740.phpt · generators/exception_during_shutdown.phpt · generators/finally/run_on_dtor.phpt · gh10169.phpt · gh19613.phpt · illegal_offset_unset_isset_empty.phpt · lazy_objects/oss_fuzz_71407.phpt · magic_methods/bug71359.phpt · nullsafe_operator/016.phpt · property_hooks/gh20479.phpt · property_hooks/set_value_parameter_type_variance_004.phpt · record_errors_001.phpt · recursive_array_comparison.phpt · traits/bugs/gh13177.phpt · try/bug71604_2.phpt · type_declarations/typed_class_constants_diamond_error1.phpt · type_declarations/union_types/anonymous_class.phpt
+Firme singole (23): ArrayAccess/bug71731.phpt · bug40236.phpt · bug79919.phpt · dynamic_call/bug54910.phpt · dynamic_prop_deprecation_002.phpt · exception_stream_wrapper.phpt · exceptions/gh10695_6.phpt · generators/bug69740.phpt · generators/exception_during_shutdown.phpt · generators/finally/run_on_dtor.phpt · gh10169.phpt · gh19613.phpt · illegal_offset_unset_isset_empty.phpt · lazy_objects/oss_fuzz_71407.phpt · magic_methods/bug71359.phpt · nullsafe_operator/016.phpt · property_hooks/gh20479.phpt · property_hooks/set_value_parameter_type_variance_004.phpt · record_errors_001.phpt · recursive_array_comparison.phpt · traits/bugs/gh13177.phpt · try/bug71604_2.phpt · type_declarations/typed_class_constants_diamond_error1.phpt
 
 ## nostro diagnostico in più (24)
 
