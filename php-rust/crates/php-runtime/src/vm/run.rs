@@ -3611,7 +3611,7 @@ impl<'m> super::Vm<'m> {
                         continue;
                     }
                     match self.byref_step(top) {
-                        None => self.frames[top].ip = *end as usize,
+                        None => { self.byref_gone(top)?; self.frames[top].ip = *end as usize; }
                         Some((src, k)) => {
                             let cell = elem_cell(&mut self.frames[top].slots[src as usize], &k);
                             if let Some(ks) = key {

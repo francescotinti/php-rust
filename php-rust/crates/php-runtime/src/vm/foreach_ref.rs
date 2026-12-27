@@ -13,6 +13,15 @@ fn live_has(cell: &Zval, k: &Key) -> bool {
     }
 }
 
+/// What the loop's variable holds is no longer something to walk (the body replaced the array by a scalar or null).
+fn gone(cell: &Zval) -> bool {
+    match cell {
+        Zval::Ref(rc) => gone(&rc.borrow()),
+        Zval::Null | Zval::Bool(_) | Zval::Long(_) | Zval::Double(_) | Zval::Str(_) => true,
+        _ => false,
+    }
+}
+
 /// The keys the array gained after the last one still there among those already walked; false when none.
 #[cold]
 #[inline(never)]
@@ -34,6 +43,7 @@ impl<'m> Vm<'m> {
         };
         let src = *source;
         loop {
+            if gone(&f.slots[src as usize]) { return None; }
             if *pos >= keys.len() && !more(&f.slots[src as usize], keys, *pos) {
                 return None;
             }
@@ -43,5 +53,16 @@ impl<'m> Vm<'m> {
                 return Some((src, k));
             }
         }
+    }
+
+    /// (lot 67) The walk ended: when the body left a scalar or null in the variable, Zend's next fetch says so
+    /// ("foreach() argument must be of type array|object, null given") and the loop is over.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn byref_gone(&mut self, top: usize) -> Result<(), PhpError> {
+        let Some(IterState::ByRef { source, keys, .. }) = self.frames[top].iters.last() else { return Ok(()) };
+        if keys.is_empty() { return Ok(()); } // nothing was walked: what was not iterable from the start has been said
+        let v = self.frames[top].slots[*source as usize].deref_clone();
+        if gone(&v) { self.foreach_non_iterable(top, &v) } else { Ok(()) }
     }
 }
