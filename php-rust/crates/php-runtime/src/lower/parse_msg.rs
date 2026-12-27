@@ -73,6 +73,15 @@ fn context(file: &File, src: &[u8], off: u32, exp: &Expected, found: TokenKind) 
     let head = toks.get(stmt.0..).unwrap_or(&[]);
     let mods = head.iter().take_while(|t| matches!(t.0, K::Public | K::Protected | K::Private | K::Static | K::Readonly | K::Var | K::Final | K::Abstract)).count();
     let first = head.get(mods).map(|t| t.0);
+    // (lot 61) `new namespace`: as an argument `new` reads as the name of a named one; anywhere else an anonymous class may follow.
+    if found == K::Namespace && prev == Some(K::New) {
+        let lead = toks.len().checked_sub(2).map(|j| toks[j].0);
+        let arg = matches!(inner, Some((K::LeftParenthesis, b, at)) if call(b) && (lead == Some(K::Comma) || at + 2 == toks.len()));
+        return Some(if arg { "\":\"" } else { "\"class\"" });
+    }
+    if found == K::ColonColon && prev == Some(K::Namespace) && toks.len() == stmt.0 + 1 {
+        return Some("\"{\"");
+    }
     match exp {
         Expected::Exactly(K::RightBracket) => Some("\"]\""),
         // (lot 60) `"{$a{0}}"`: after the variable of an interpolation only a fetch may follow; an item of `use A\{ … }` is followed by `,` or the brace.
