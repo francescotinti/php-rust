@@ -4335,7 +4335,7 @@ impl<'m> super::Vm<'m> {
                     // from the delegate on the stack; a re-visit pops the resume's
                     // sent value (forwarded into a sub-generator, ignored by arrays).
                     if self.frames[top].ext().is_none_or(|e| e.yield_from.is_none()) {
-                        let delegate = self.frames[top].stack.pop().expect("YieldFrom delegate");
+                        let delegate = self.frames[top].stack.pop().expect("YieldFrom delegate"); super::gc_probe::forced(top)?;
                         match delegate.deref_clone() {
                             Zval::Array(_) => {
                                 let entries = snapshot_entries(&delegate);

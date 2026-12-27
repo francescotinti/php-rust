@@ -39,6 +39,24 @@
 //! (disasm gate |Δbl| ≤ 2 vs the pin, Δsp_refs ≤ +97).
 use super::*;
 
+thread_local! {
+    /// (lot 61) The frame (index + 1) of the generator whose `finally` blocks a destruction is running; 0: none.
+    static FORCED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// (lot 61) `yield from` reached by the `finally` of a generator being destroyed: refused before the delegate starts.
+#[inline]
+pub(super) fn forced(top: usize) -> Result<(), PhpError> {
+    if FORCED.with(|c| c.get()) == top + 1 { return forced_err(); }
+    Ok(())
+}
+
+#[cold]
+#[inline(never)]
+fn forced_err() -> Result<(), PhpError> {
+    Err(PhpError::Error("Cannot use \"yield from\" in a force-closed generator".to_string()))
+}
+
 /// S-192 (criterion `wp192-harness/s192-criterio-candidate.md`, lever B): the
 /// memoised answer of the by-name lookup of `__destruct` (kind 0) and
 /// `__construct` (kind 1) for one class id. `class` is the address of the
@@ -206,6 +224,7 @@ impl<'m> Vm<'m> {
                     self.park(base, super::Transfer::Return(Zval::Null));
                     self.frames[base].ip = reg.target as usize;
                     let mut inject = None;
+                    let outer = FORCED.with(|c| c.replace(base + 1)); // (lot 61) a `yield from` reached meanwhile is refused before its delegate starts
                     let out = loop {
                         let step = match inject.take() { Some(e) => Err(e), None => self.run_loop(base) };
                         match step {
@@ -223,6 +242,7 @@ impl<'m> Vm<'m> {
                             },
                         }
                     };
+                    FORCED.with(|c| c.set(outer));
                     match out {
                         Ok(Some(v)) => self.gc_note_dying(&v),
                         Ok(None) => {}
