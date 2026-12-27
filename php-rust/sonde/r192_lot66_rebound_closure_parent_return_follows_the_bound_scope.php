@@ -1,0 +1,2 @@
+<?php
+function t($f) { try { $r = $f(); echo is_object($r) ? get_class($r) : var_export($r, true), "\n"; } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } } class P0 {} class Q0 {} class A extends P0 { function p() { return function(): parent { return new Q0; }; } function pok() { return fn(): ?parent => new P0; } } class B extends Q0 {} class A2 extends A {} $a = new A; t($a->p()); t(Closure::bind($a->p(), new B, B::class)); t(Closure::bind($a->p(), new A2, A2::class)); t($a->pok()); t(Closure::bind($a->pok(), new B, B::class));
