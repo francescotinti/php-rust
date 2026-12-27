@@ -42,6 +42,28 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
+    /// (lot 61) `call_user_func[_array]('str_replace', …)` with a VALUE where the builtin wants a reference: the
+    /// by-value routes serve such a call without a word ([`Self::dyn_ref_builtin`] steps aside), so the trampoline
+    /// asks here for the by-reference positions and warns as for a user function.
+    pub(in crate::vm) fn quiet_out_sig(&self, name: &[u8]) -> Option<(String, Vec<bool>, Vec<Vec<u8>>)> {
+        let lc = name.strip_prefix(b"\\").unwrap_or(name).to_ascii_lowercase();
+        let (_, first) = host_builtin_out_param(&lc)?;
+        let quiet = self.registry.get(&lc[..]).is_some_and(|b| !matches!(b, Builtin::RefFirst(_))) || host_builtin_canonical(&lc).is_some() || crate::vm::calls::host_builtin_out_dynamic(&lc).is_some();
+        if !quiet {
+            return None;
+        }
+        let pos: Vec<usize> = std::iter::once(first).chain(host_builtin_out_param_second(&lc)).collect();
+        let n = pos.iter().max().map_or(0, |m| m + 1);
+        let named = crate::vm::zpp::by_ref_names(&lc);
+        let mut names = vec![Vec::new(); n];
+        for (i, name) in named.iter() {
+            if let Some(slot) = names.get_mut(*i) {
+                *slot = name.to_string().into_bytes();
+            }
+        }
+        Some((String::from_utf8_lossy(&lc).into_owned(), (0..n).map(|i| pos.contains(&i)).collect(), names))
+    }
+
     /// The call of the by-reference builtin `name` (lower case) made through its name; `None` when `name` is not one
     /// (the arguments are then untouched) or when the by-value routes of [`Self::invoke_named`] already serve it.
     pub(in crate::vm) fn dyn_ref_builtin(&mut self, name: &[u8], args: &mut Vec<Zval>) -> Result<Option<Zval>, PhpError> {

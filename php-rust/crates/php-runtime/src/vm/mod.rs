@@ -8658,7 +8658,7 @@ impl<'m> Vm<'m> {
                     let cid = self.class_index.get(LcKey::new(cls).as_slice()).copied()?;
                     method_sig(cid, &b[pos + 2..], &self.classes[cid].name)
                 } else {
-                    self.named_byref_sig(b)
+                    self.named_byref_sig(b).or_else(|| self.quiet_out_sig(b))
                 }
             }
             Zval::Array(a) => {
