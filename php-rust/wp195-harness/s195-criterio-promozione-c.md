@@ -5411,3 +5411,39 @@ albero del pin `cd005474`).
   (`function f(): self { return new stdClass; }` passa; anche `self|string`, `?self`). È errore nuovo su ogni
   `: self` di ORM e WordPress, con costo a ogni ritorno: serve una decisione e una sonda di costo. Idem: chiamata
   dinamica `['Foo','bar']()` di un metodo non statico (Zend lancia «Non-static method … cannot be called statically»).
+
+## Lotto 64 — callable-valore senza `$this`, `unserialize` e proprietà dinamiche (27/12, pin G187 `94015cfe9c5fe05d`)
+
+Deciso dall'utente il 27/12 mattina: «prova a riprodurre il comportamento dello Zend per tutti i punti 2-3-4» (2 =
+Deprecated di `unserialize`, 3 = chiamata dinamica di metodo non statico, 4 = le due emende dei lotti 55 e 59, che
+restano confermate così). Piano con cause e impatti scritto nel turno **prima** del primo edit. Un commit per correzione,
+ritagliato a posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `f4fd95bc`, albero `be19f97b`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `34bfb278` | `$f = ['Foo','bar']; $f()` e `$s = 'Foo::bar'; $s()` dentro un metodo il cui `$this` è un Foo: phpr eseguiva il metodo non statico su quel `$this`; ora Error «Non-static method Foo::bar() cannot be called statically», anche quando l'oggetto sceglierebbe `__call`. Il letterale `'Foo::bar'()` (che Zend compila come `Foo::bar()`) tiene l'oggetto | **errore nuovo**, commit a sé ritirabile |
+| `944b1254` | `unserialize`: «Creation of dynamic property C::$x is deprecated» per ogni campo non dichiarato, una volta per nome, prima del valore del campo e prima di `__wakeup`; un nome semplice che è una privata della catena di classi scrive in quella privata (prima nasceva una seconda proprietà, dinamica) | **diagnostica nuova + valore**, commit a sé ritirabile |
+| `f4fd95bc` | 3 denti `php-cli/tests/lot64_roots.rs` + 3 sonde `r192_lot64_*` | test |
+
+- **Regole provate sull'oracle** (matrici `p64/u.php`, `u2.php`, `c.php`, `c2.php`): fuori da un oggetto la chiamata
+  dinamica era già uguale; `call_user_func`, `array_map`, `usort`, `Closure::fromCallable`, `$c::$m()` inoltrano
+  `$this` anche in Zend e restano intatti. Per `unserialize` sono esenti `stdClass`, `#[AllowDynamicProperties]` anche
+  ereditato, la classe incompleta, `__unserialize`; il nome di una statica crea la proprietà in silenzio; `__set` non è
+  chiamato.
+- **Allargamenti rispetto al piano, dichiarati**: la privata del GENITORE raggiunta per nome semplice (la matrice l'ha
+  mostrata: Zend scrive nella privata di `P` anche deserializzando un `T extends P`); un campo nuovo in `Vm`
+  (`lit_static`) e una host nascosta `__lit_static` per il letterale.
+- **Nessun test esistente emendato, nessuna cura uscita dal lotto**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G186→dev 0 morsi; corpus Zend `total: 5305`, **4.787 pass** (+1:
+  `dynamic_call/dynamic_call_non_static`), 361 fail, 157 skip, **zero pass→fail**; denti 3/3 (rossi su G186); dente
+  LOC verde; batteria rc 0; sonde G186→G187 0 morsi (6.893 sonde); fin85 contro s192 rc 0 (conti non nulli); ORM dev
+  e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo contro s192 né contro G186;
+  WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2»: né la deprecazione di `unserialize` né il
+  rifiuto della chiamata dinamica toccano un test di ORM o di WordPress.
+- **Costo WordPress**: G187 3930,819 G contro G186 3925,823 G = **+0,13 %** (annotato per la fase 2; il confronto di
+  tipo davanti a `CallValue` e il giudizio dei campi di `unserialize`).
+- **CI del lotto 63** (`8147c5be`): `corpus-FAIL` atteso, extra 52, mancanti 1067.
+- **Residui**: forma con argomenti nominati e letterale a destra di `|>`; privata del genitore con `__call` nel figlio
+  (Zend: «Call to private method»); proprietà virtuali in `unserialize` («Cannot unserialize value for virtual
+  property»); offset veri degli errori del parser di `unserialize`; ordine dei campi interni di `Exception`.
+- **In corso dopo questo lotto**: sonda di costo del tipo di ritorno `self` (punto 1), su build di sviluppo non committata.
