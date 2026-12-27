@@ -23,10 +23,12 @@ impl super::FnCompiler<'_> {
     /// reference — Zend refuses the fetch. The hidden `__tmp_args` looks at the callee under the positions given.
     pub(in crate::compile) fn tmp_args(&mut self, args: &[Expr]) {
         let mask = args.iter().take(62).enumerate().filter(|(_, a)| super::temp_root(a)).fold(0i64, |m, (i, _)| m | 1 << i);
-        if mask != 0 {
-            let k = self.konst(Const::Int(mask));
-            self.emit(Op::PushConst(k));
-            self.emit(Op::CallHostBuiltin { name: b"__tmp_args"[..].into(), argc: 1 });
+        // (lot 67) the positions that send a plain value (a literal, a constant, an operation): SEND_VAL_EX refuses
+        // them when the callee takes that position by reference ("could not be passed by reference").
+        let vals = args.iter().take(62).enumerate().filter(|(_, a)| matches!(a.kind, ExprKind::Null | ExprKind::Bool(_) | ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str(_) | ExprKind::Const { .. } | ExprKind::ClassConst { .. } | ExprKind::Array(_) | ExprKind::Binary(..))).fold(0i64, |m, (i, _)| m | 1 << i);
+        if mask != 0 || vals != 0 {
+            for m in [mask, vals] { let k = self.konst(Const::Int(m)); self.emit(Op::PushConst(k)); }
+            self.emit(Op::CallHostBuiltin { name: b"__tmp_args"[..].into(), argc: 2 });
             self.emit(Op::Pop);
         }
     }

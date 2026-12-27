@@ -63,13 +63,23 @@ impl<'m> Vm<'m> {
     pub(in crate::vm) fn ho_tmp_args(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
         let top = self.frames.len() - 1;
         let mask = match args.first() { Some(Zval::Long(m)) => *m, _ => 0 };
-        let f = match self.frames[top].stack.last().map(Zval::deref_clone) {
-            Some(Zval::Closure(c)) => self.closure_func_mod(&c).map(|p| p.0),
+        let callee = self.frames[top].stack.last().map(Zval::deref_clone);
+        let f = match &callee {
+            Some(Zval::Closure(c)) => self.closure_func_mod(c).map(|p| p.0),
             Some(Zval::Str(s)) => self.user_function_with_mod(s.as_bytes()).map(|p| p.0),
             _ => None,
         };
-        if f.is_some_and(|f| f.param_by_ref.iter().take(62).enumerate().any(|(i, &r)| r && mask >> i & 1 == 1)) {
+        let Some(f) = f else { return Ok(Zval::Null) };
+        if f.param_by_ref.iter().take(62).enumerate().any(|(i, &r)| r && mask >> i & 1 == 1) {
             return Err(PhpError::Error("Cannot use temporary expression in write context".to_string()));
+        }
+        // (lot 67) The second mask: the positions that send a plain value. SEND_VAL_EX refuses one the callee takes by
+        // reference. A first-class callable is left alone: it may stand for `__call` over a method it cannot reach.
+        let vals = match args.get(1) { Some(Zval::Long(m)) => *m, _ => 0 };
+        if vals == 0 || matches!(&callee, Some(Zval::Closure(c)) if c.named.is_some()) { return Ok(Zval::Null); }
+        if let Some(i) = f.param_by_ref.iter().take(62).enumerate().position(|(i, &r)| r && vals >> i & 1 == 1) {
+            let pname = f.param_names.get(i).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default();
+            return Err(PhpError::Error(format!("{}(): Argument #{} (${pname}) could not be passed by reference", String::from_utf8_lossy(&f.name), i + 1)));
         }
         Ok(Zval::Null)
     }
