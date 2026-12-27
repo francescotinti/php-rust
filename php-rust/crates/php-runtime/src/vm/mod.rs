@@ -10518,6 +10518,7 @@ impl<'m> Vm<'m> {
                 // Resolve the class id in the frame's own module (an eval'd /
                 // included frame may differ from `self.module`).
                 Some(cid) if f.eval_origin().is_none() => (Some(PhpStr::new(&self.classes[cid].name[..])), f.this.clone()),
+                None if f.this.is_some() && f.func.name.starts_with(b"{closure") => (Some(PhpStr::new(&b"Closure"[..])), f.this.clone()), // (lot 60)
                 _ => (None, None),
             };
             out.push(BtFrame {
@@ -10526,7 +10527,7 @@ impl<'m> Vm<'m> {
                 line: self.cur_line(ci),
                 class,
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
-                is_static: f.class.is_some() && f.this.is_none(), internal: self.native_site(i),
+                is_static: f.this.is_none() && f.class.is_some(), internal: self.native_site(i),
                 object,
                 args: if ignore_args { Default::default() } else if f.unit_call().is_some() && f.func.name.is_empty() { trace_names::BtArgs::plain(out.last().map(|p| Zval::Str(p.file.clone())).into_iter().collect()) } else { self.frame_args_named(i) },
                 is_eval: f.eval_origin().is_some() || (f.unit_call().is_some() && f.func.name.is_empty() && out.is_empty()), // (no `args` entry: an eval, the innermost include)
