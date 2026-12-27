@@ -6414,7 +6414,7 @@ impl<'m> super::Vm<'m> {
                     // The class reference is on top; peek it so a scheduled init
                     // thunk can re-run this op without losing it (PAR).
                     let classval = self.frames[top].stack.last().expect("class ref").clone();
-                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.trait_class(&classval, e)? };
+                    let cid = match self.resolve_dynamic_class(&classval) { Ok(c) => c, Err(e) => self.member_class(&classval, e)? };
                     let cell = match self.ensure_static(ClassTarget::Class(cid), &name, top, ip)? {
                         Some(c) => c,
                         None => continue,

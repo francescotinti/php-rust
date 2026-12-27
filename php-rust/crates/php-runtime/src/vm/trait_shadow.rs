@@ -117,6 +117,35 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// (lot 61) `Closure::$x`, `Generator::X`: the engine's own classes have no entry here (their values are not
+    /// objects of a compiled class). A static member read through their NAME gets an empty final class under the
+    /// hidden key, so the member is refused as on any class ("Access to undeclared static property Closure::$x").
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn member_class(&mut self, v: &Zval, e: PhpError) -> Result<ClassId, PhpError> {
+        let Zval::Str(s) = v.deref_clone() else { return Err(e) };
+        if let Some(c) = self.trait_shadow(s.as_bytes()) {
+            return Ok(c);
+        }
+        let bare = s.as_bytes().strip_prefix(b"\\").unwrap_or(s.as_bytes()).to_ascii_lowercase();
+        let src: &[u8] = match &bare[..] {
+            b"closure" => b"<?php final class Closure {}",
+            b"generator" => b"<?php final class Generator {}",
+            _ => return Err(e),
+        };
+        let key = [HIDDEN, &bare[..]].concat();
+        if let Some(c) = self.class_index.get(&key[..]) {
+            return Ok(*c);
+        }
+        if self.main_hir.is_none() || self.frames.is_empty() {
+            return Err(e);
+        }
+        self.trait_pending = Some(bare);
+        let ok = self.run_eval(src).is_ok();
+        self.trait_pending = None;
+        self.class_index.get(&key[..]).copied().filter(|_| ok).ok_or(e)
+    }
+
     /// `T::m()` with `T` a trait: its entry, after Zend's notice — raised only for a method the call can reach
     /// (an unknown or invisible one fails as on a class, without the notice).
     #[cold]
