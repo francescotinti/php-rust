@@ -476,6 +476,14 @@ pub(super) fn prop_type_name(hint: &crate::hir::TypeHint) -> String {
 }
 
 impl<'m> Vm<'m> {
+    /// (lot 66) The class a closure's symbolic `self` / `parent` return type names right now: the scope of the running
+    /// frame (the one `Closure::bind` gave it), or that scope's parent. `None` = any other name; `Some(None)` = no scope.
+    pub(super) fn closure_scope_hint(&self, name: &[u8]) -> Option<Option<usize>> {
+        if name != b"self" && name != b"parent" { return None; }
+        let c = self.frames.last().and_then(|f| f.class);
+        Some(if name == b"parent" { c.and_then(|c| self.classes[c].parent) } else { c })
+    }
+
     /// (lot 63) A default taken from a constant expression (`public string $p = FOO;`) is judged against the property's
     /// type when the `prop_init` thunk writes it — strictly, whatever the unit's mode (only int → float widens), as Zend
     /// does when it updates the default-properties table: `Cannot assign int to property B::$p of type string`.

@@ -11440,7 +11440,8 @@ impl<'m> Vm<'m> {
             Zval::Object(o) => {
                 // Is-a, implemented interfaces included (mirrors `instanceof`). S-194 C1c: the exact class answers before lowercase + table.
                 let cid = o.borrow().class_id;
-                if name == b"static" { return self.frames.last().and_then(|f| f.static_class).is_some_and(|sc| self.instance_of(cid as usize, sc)); } // S-194: the called class
+                if name == b"static" { return self.frames.last().and_then(|f| f.static_class).is_some_and(|sc| self.instance_of(cid as usize, sc)); } // S-194: the called class; (lot 66) a closure's `self` / `parent`: the bound scope
+                if let Some(sc) = self.closure_scope_hint(name) { return sc.is_none_or(|sc| self.instance_of(cid as usize, sc)); }
                 if self.hint_memo.borrow().hit(cid, name) { return true; } // S-194 T1: a pair once satisfied stays satisfied
                 let (mut buf, mut heap) = ([0u8; 128], Vec::new()); let lc = lc_name(name, &mut buf, &mut heap);
                 let ok = self.classes.get(cid as usize).is_some_and(|c| c.name.eq_ignore_ascii_case(name)) || matches!(self.class_index.get(&lc[..]), Some(&target) if self.instance_of(cid as usize, target));

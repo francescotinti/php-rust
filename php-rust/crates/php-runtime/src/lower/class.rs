@@ -1973,7 +1973,7 @@ impl<'f> Lowerer<'f> {
         let ret_hint = closure
             .return_type_hint
             .as_ref()
-            .and_then(|r| lower_hint(self, &r.hint));
+            .and_then(|r| ret_self::closure_ret_hint(self, &r.hint));
         let ret_reflect_type = closure
             .return_type_hint
             .as_ref()
@@ -2147,7 +2147,7 @@ impl<'f> Lowerer<'f> {
         let ret_hint = af
             .return_type_hint
             .as_ref()
-            .and_then(|r| lower_hint(self, &r.hint));
+            .and_then(|r| ret_self::closure_ret_hint(self, &r.hint));
         let ret_reflect_type = af
             .return_type_hint
             .as_ref()

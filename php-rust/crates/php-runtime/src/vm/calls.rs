@@ -1941,7 +1941,7 @@ impl<'m> Vm<'m> {
         let called = self.frames.last().and_then(|fr| fr.static_class).and_then(|c| self.classes.get(c)).map(|c| c.name.to_vec());
         let named = |k: &HintKind| match (k, &called) {
             (HintKind::Class(n), Some(c)) if &n[..] == b"static" => HintKind::Class(c[..].into()),
-            _ => k.clone(),
+            (HintKind::Class(n), _) => self.closure_scope_hint(n).flatten().map_or_else(|| k.clone(), |c| HintKind::Class(self.classes[c].name[..].into())), _ => k.clone(),
         };
         let kind = match &hint.kind {
             HintKind::Union(ms) => HintKind::Union(ms.iter().map(named).collect()),
