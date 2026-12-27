@@ -13876,7 +13876,7 @@ impl<'m> Vm<'m> {
         keys: &[Zval],
         empty_mode: bool,
     ) -> Result<Option<bool>, PhpError> {
-        if let Some(r) = self.field_is_plain(base, top, steps, keys, empty_mode) { return Ok(Some(self.null_noted(keys, r))); } // S-194 P1
+        if let Some(r) = self.field_is_plain(base, top, steps, keys, empty_mode) { self.illegal_noted(keys)?; return Ok(Some(self.null_noted(keys, r))); } // S-194 P1
         let cur = self.frames[top].class;
         let base_val = match base {
             FieldBase::Local(s) => self.frames[top].slots.get(s as usize),
@@ -14081,7 +14081,7 @@ impl<'m> Vm<'m> {
         mode: IsMode,
     ) -> Result<DimIsLeaf, PhpError> {
         let first = silent_walk(self.base_cell(base, top), keys, 0, mode);
-        let out = self.is_walk_resume(first, keys, mode);
+        let out = self.is_walk_resume(first, keys, mode); self.illegal_noted(keys)?;
         self.null_noted(keys, out)
     }
 

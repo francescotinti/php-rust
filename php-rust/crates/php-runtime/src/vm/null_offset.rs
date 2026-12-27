@@ -10,11 +10,16 @@ use std::cell::RefCell;
 thread_local! {
     /// What the quiet walks met, in order: `None` = a null key, `Some(f)` = a float key (S-195 lot 41: its
     /// "loses precision" / "not representable" diagnostics are raised by isset, empty and ?? too).
-    static SEEN: RefCell<Vec<(Option<f64>, bool)>> = const { RefCell::new(Vec::new()) }; // (key, applied to a string)
+    /// (lot 60) Where the key that cannot be an offset sat, when a quiet walk applied one to an array (0: none).
+    static ILLEGAL: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static SEEN: RefCell<Vec<(Option<f64>, u8)>> = const { RefCell::new(Vec::new()) }; // (key, 1 = applied to a string, 2 = a resource id)
 }
 
 /// The key of a quiet array fetch; a null or a float one is noted.
 pub(super) fn key_is(k: &Zval) -> Option<Key> {
+    // (lot 60) a resource is its id, with the Warning of the plain read
+    if let Zval::Resource(r) = k { let id = r.borrow().id as i64; SEEN.with(|c| c.borrow_mut().push((Some(id as f64), 2))); return Some(Key::Int(id)); }
+    if illegal(k) { ILLEGAL.with(|c| c.set(k as *const Zval as usize)); return None; }
     note(k, false);
     coerce_key_silent(k)
 }
@@ -23,14 +28,28 @@ pub(super) fn key_is(k: &Zval) -> Option<Key> {
 #[inline]
 pub(super) fn note(k: &Zval, on_str: bool) {
     match k {
-        Zval::Null if !on_str => SEEN.with(|c| c.borrow_mut().push((None, false))),
-        Zval::Double(d) => SEEN.with(|c| c.borrow_mut().push((Some(*d), on_str))),
+        Zval::Null if !on_str => SEEN.with(|c| c.borrow_mut().push((None, 0))),
+        Zval::Double(d) => SEEN.with(|c| c.borrow_mut().push((Some(*d), on_str as u8))),
         _ => {}
     }
 }
 
+fn illegal(k: &Zval) -> bool {
+    matches!(k, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_))
+}
+
 pub(super) fn has_null(keys: &[Zval]) -> bool {
-    keys.iter().any(|k| matches!(k, Zval::Null | Zval::Double(_)))
+    keys.iter().any(|k| matches!(k, Zval::Null | Zval::Double(_) | Zval::Resource(_)))
+}
+
+#[cold]
+#[inline(never)]
+fn illegal_offset(keys: &[Zval]) -> Result<(), PhpError> {
+    let at = ILLEGAL.with(|c| c.replace(0));
+    match keys.iter().position(|k| k as *const Zval as usize == at) {
+        Some(p) => Err(PhpError::TypeError(format!("Cannot access offset of type {} {}", keys[p].type_name_for_error(), if p + 1 == keys.len() { "in isset or empty" } else { "on array" }))),
+        None => Ok(()),
+    }
 }
 
 /// Forget the notes of a walk that decided nothing (the general path walks again).
@@ -49,13 +68,20 @@ impl<'m> Vm<'m> {
         v
     }
 
+    /// `isset($a[[]])`, `empty($a[$obj])`: the key a quiet walk applied to an array cannot be an offset.
+    #[inline]
+    pub(super) fn illegal_noted(&mut self, keys: &[Zval]) -> Result<(), PhpError> {
+        if keys.iter().any(illegal) { illegal_offset(keys) } else { Ok(()) }
+    }
+
     #[cold]
     #[inline(never)]
     pub(super) fn null_offsets(&mut self) {
         for seen in SEEN.with(|c| std::mem::take(&mut *c.borrow_mut())) {
             match seen {
                 (None, _) => self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string())),
-                (Some(d), on_str) => {
+                (Some(id), 2) => self.diags.push(Diag::Warning(format!("Resource ID#{id} used as offset, casting to integer ({id})"))),
+                (Some(d), on_str) => { let on_str = on_str == 1;
                     convert::dval_to_lval_safe(d, &mut self.diags);
                     // (a string offset out of the int range is, besides the Warning, also the lossy conversion)
                     if on_str && !d.is_nan() && !(d >= i64::MIN as f64 && d < -(i64::MIN as f64)) {
@@ -82,6 +108,7 @@ impl<'m> Vm<'m> {
             self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string()));
         }
         if let (Zval::Double(d), Zval::Array(_)) = (key, base) { convert::dval_to_lval_safe(*d, &mut self.diags); }
+        if let (Zval::Resource(r), Zval::Array(_)) = (key, base) { let id = r.borrow().id as i64; self.diags.push(Diag::Warning(format!("Resource ID#{id} used as offset, casting to integer ({id})"))); return Ok(read_dim_nullable(base, &Zval::Long(id))); }
         Ok(read_dim_nullable(base, key))
     }
 

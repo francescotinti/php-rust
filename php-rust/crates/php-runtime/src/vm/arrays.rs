@@ -104,7 +104,7 @@ pub(super) fn silent_walk(cell: &Zval, keys: &[Zval], depth: usize, mode: IsMode
 /// `None` if out of range — the existence test behind `isset($s[i])`.
 pub(super) fn string_offset(s: &PhpStr, key: &Zval) -> Option<u8> {
     let kd = key.deref_clone();
-    if matches!(kd, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+    if matches!(kd, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) | Zval::Resource(_)) {
         return None;
     }
     // A STRING key is a valid offset only when it parses as an integer ('01'
