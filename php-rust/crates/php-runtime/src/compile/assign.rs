@@ -147,6 +147,7 @@ impl<'a> super::FnCompiler<'a> {
             // through to that `Ret`; for a parked break/continue it jumps to the
             // loop target.
             let endf = self.emit(Op::EndFinally { after: Addr::MAX, start });
+            self.ret_ref_typed(); // (lot 63) `function &f(): T`: what the finally left in the returned variable is judged again
             self.ret_through_finally();
             after = self.here();
             self.patch(endf, Op::EndFinally { after, start });
@@ -708,7 +709,7 @@ impl<'a> super::FnCompiler<'a> {
             if let SpName::Lit(n) = &name {
                 let target = self.resolve_target(&class)?.0;
                 self.emit(Op::StaticPropRef { target, name: n.clone().into() }); self.ret_ref_typed();
-                self.emit(Op::Ret);
+                if self.finally_scopes.is_empty() { self.emit(Op::Ret); } else { self.ret_through_finally(); }
                 return Ok(true);
             }
         }
@@ -717,7 +718,7 @@ impl<'a> super::FnCompiler<'a> {
             s.emit(Op::MakeRef { base, steps: steps.into() });
             Ok(())
         })?;
-        self.emit(Op::Ret);
+        if self.finally_scopes.is_empty() { self.emit(Op::Ret); } else { self.ret_through_finally(); }
         Ok(true)
     }
 

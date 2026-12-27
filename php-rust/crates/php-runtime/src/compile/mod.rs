@@ -1320,7 +1320,7 @@ impl<'a> FnCompiler<'a> {
                 if !self.return_ref_static_prop(place)? {
                     let (base, steps) = self.field_path(place)?;
                     self.emit(Op::MakeRef { base, steps: steps.into() }); self.ret_ref_typed();
-                    self.emit(Op::Ret);
+                    if self.finally_scopes.is_empty() { self.emit(Op::Ret); } else { self.ret_through_finally(); } // (lot 63) a `finally` still runs: the reference is parked
                 }
             }
             StmtKind::Unset(places) => {
