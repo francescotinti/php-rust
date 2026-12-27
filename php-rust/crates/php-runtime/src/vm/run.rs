@@ -6763,8 +6763,8 @@ impl<'m> super::Vm<'m> {
                 }
                 Op::FieldUnset { base, steps } => {
                     let keys = self.pop_field_keys(top, &steps); if super::null_offset::has_null(&keys) && steps.iter().any(|s| matches!(s, FieldStep::Index)) { self.unset_keys_noted(&keys); }
-                    // `unset($o->magic)` reached through the path walker (a
                     if let (true, FieldBase::Local(s)) = (steps.len() > 1, base) { if Self::slot_undef(&self.frames[top].slots[*s as usize]) { self.unset_undef(top, *s as usize)?; } } // (lot 61) `unset($u->p[0])`
+                    // `unset($o->magic)` reached through the path walker (a
                     // dynamic name): `__unset` dispatches like Op::PropUnset —
                     // on the initialized-proxy instance, or the uninitialized
                     // wrapper without initializing (gh18038-010).

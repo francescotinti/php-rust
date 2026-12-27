@@ -1,0 +1,2 @@
+<?php
+call_user_func_array("str_replace", ["a", "b", "c", new stdClass]); call_user_func("str_replace", "a", "b", "c", 5); call_user_func_array("str_ireplace", ["a", "b", "c", 1]); var_dump(call_user_func_array("str_replace", ["a", "b", "aa"])); $c = 0; var_dump(call_user_func_array("str_replace", ["a", "b", "aa", &$c]), $c); $f = 'str_replace'; var_dump($f(...["a", "b", "aa", 4])); var_dump(str_replace("a", "b", "aa", $d), $d);

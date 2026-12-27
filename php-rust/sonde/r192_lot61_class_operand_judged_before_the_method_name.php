@@ -1,0 +1,2 @@
+<?php
+function t($f) { try { $f(); echo "ok\n"; } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } t(function() { $a::$b(); }); t(function() { $a = 'stdClass'; $a::$b(); }); t(function() { $a = 5; $b = 'x'; $a::$b(); }); t(function() { $a::f(); }); t(function() { $a = 'ArrayObject'; $b = 'nope'; $a::$b(); }); class K { static function m() { echo "m\n"; } } t(function() { $a = 'K'; $b = 'm'; $a::$b(); });

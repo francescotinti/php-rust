@@ -1,0 +1,2 @@
+<?php
+$foo = new class { public self $v; public ?self $w; public self|int $u; }; class N { public self $v; } foreach ([function() use ($foo) { $foo->v = 0; }, function() use ($foo) { $foo->w = 0; }, function() use ($foo) { $foo->u = []; }, function() { (new N)->v = 0; }, function() use ($foo) { $foo->v = $foo; echo "set\n"; }] as $f) { try { $f(); } catch (Error $e) { echo $e->getMessage(), "\n"; } }

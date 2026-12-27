@@ -1,0 +1,2 @@
+<?php
+class A {} class B {} $f = function (A $a) { return 'ok'; }; $g = fn(int $x) => $x * 2; $rf = new ReflectionFunction($f); var_dump($rf->invoke(new A), $rf->invokeArgs([new A]), (new ReflectionFunction($g))->invoke(4), (new ReflectionFunction('strlen'))->invoke('abc')); try { $rf->invoke(new B); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } $h = function () { throw new Exception("inner"); }; try { (new ReflectionFunction($h))->invoke(); } catch (Exception $e) { echo $e->getMessage(), "\n"; }

@@ -1,0 +1,2 @@
+<?php
+unset($x[0]); unset($y[0][0]); unset($z->p); unset($w->p[0]); unset($v[0]->p); unset($q->p->r); $n = null; unset($n[0]); unset($n[0][1]); $arr = []; unset($arr['a']['b']); function q() { unset($loc[1]); static $s; unset($s[1]); } q(); $k = 'dyn'; unset($$k[1]); $a = 1; unset($GLOBALS['a']); unset($GLOBALS['nope']); function f() { unset($GLOBALS['zz']); unset($_GET['a']['b']); } f(); var_dump(isset($a)); echo "done\n";

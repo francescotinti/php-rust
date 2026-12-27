@@ -1,0 +1,2 @@
+<?php
+function t($f) { try { var_dump($f()); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } t(fn() => Closure::$x); t(function() { $x = 'closure'; return $x::$x; }); t(fn() => Generator::$x); t(fn() => isset(Closure::$x)); t(fn() => Closure::$x ?? 'd'); t(fn() => class_exists('Closure')); t(fn() => (function() {}) instanceof Closure); t(fn() => Closure::fromCallable('strlen')('abc')); t(fn() => Closure::$x);
