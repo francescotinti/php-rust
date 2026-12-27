@@ -76,10 +76,11 @@ impl<'m> Vm<'m> {
         // (lot 67) The second mask: the positions that send a plain value. SEND_VAL_EX refuses one the callee takes by
         // reference. A first-class callable is left alone: it may stand for `__call` over a method it cannot reach.
         let vals = match args.get(1) { Some(Zval::Long(m)) => *m, _ => 0 };
-        if vals == 0 || matches!(&callee, Some(Zval::Closure(c)) if c.named.is_some()) { return Ok(Zval::Null); }
+        if vals == 0 || (vals >> 62 & 1 == 0 && matches!(&callee, Some(Zval::Closure(c)) if c.named.is_some())) { return Ok(Zval::Null); }
         if let Some(i) = f.param_by_ref.iter().take(62).enumerate().position(|(i, &r)| r && vals >> i & 1 == 1) {
             let pname = f.param_names.get(i).map(|n| String::from_utf8_lossy(n).into_owned()).unwrap_or_default();
-            return Err(PhpError::Error(format!("{}(): Argument #{} (${pname}) could not be passed by reference", String::from_utf8_lossy(&f.name), i + 1)));
+            let shown = match &callee { Some(Zval::Closure(c)) if c.named.is_some() => c.named.as_ref().map(|n| n.as_bytes().to_vec()).unwrap_or_default(), _ => f.name.to_vec() };
+            return Err(PhpError::Error(format!("{}(): Argument #{} (${pname}) could not be passed by reference", String::from_utf8_lossy(&shown), i + 1)));
         }
         Ok(Zval::Null)
     }

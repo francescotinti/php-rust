@@ -52,3 +52,17 @@ pub(in crate::compile) fn temp_root(e: &Expr) -> bool {
         steps += 1;
     }
 }
+
+/// (lot 68) A read that goes through `?->`: the chain may end in null, so it is a value, never a place — sent to a
+/// by-reference parameter Zend refuses it ("could not be passed by reference").
+pub(in crate::compile) fn nullsafe_chain(e: &Expr) -> bool {
+    let mut cur = e;
+    loop {
+        cur = match &cur.kind {
+            ExprKind::PropGet { nullsafe: true, .. } => return true,
+            ExprKind::PropGet { object, .. } | ExprKind::PropGetDyn { object, .. } => object,
+            ExprKind::Index { base, .. } => base,
+            _ => return false,
+        };
+    }
+}

@@ -360,7 +360,7 @@ impl<'a> super::FnCompiler<'a> {
                 // left-to-right: push the input first, then the callable, then swap
                 // so the stack is [callable, input] as `CallValue` expects.
                 self.expr(input)?;
-                self.expr(callable)?;
+                self.expr(callable)?; self.pipe_arg(); // (lot 68)
                 self.emit(Op::Swap);
                 self.emit(Op::CallValue { argc: 1 });
             }
@@ -1644,12 +1644,12 @@ impl<'a> super::FnCompiler<'a> {
                         // exporter's recursive by-ref descent) binds via `MakeRef`,
                         // exactly like a by-ref builtin argument. A true non-place
                         // (literal, call result) stays PHP's run-time Error.
-                        if self.static_ref_arg(a)? { continue; } if let Some(place) = expr_field_place(a) {
+                        if self.static_ref_arg(a)? { continue; } if let Some(place) = expr_field_place(a).filter(|_| !super::assign::nullsafe_chain(a)) {
                             let (base, steps) = self.field_path(&place)?;
                             self.emit(Op::MakeRef { base, steps: steps.into() });
                             continue;
                         }
-                        if self.call_ref_arg(a)? { continue; } if !matches!(a.kind, ExprKind::AppendArg(_) | ExprKind::Index { .. } | ExprKind::PropGet { .. } | ExprKind::PropGetDyn { .. }) { self.expr(a)?; self.emit(Op::Pop); } // S-195 lot 36: evaluated, then refused
+                        if self.call_ref_arg(a)? { continue; } if super::assign::nullsafe_chain(a) || !matches!(a.kind, ExprKind::AppendArg(_) | ExprKind::Index { .. } | ExprKind::PropGet { .. } | ExprKind::PropGetDyn { .. }) { self.expr(a)?; self.emit(Op::Pop); } // S-195 lot 36: evaluated, then refused
                         let msg = if super::assign::temp_root(a) { "Cannot use temporary expression in write context".to_string() } else if in_pack {
                             format!(
                                 "{}(): Argument #{} could not be passed by reference",

@@ -6,7 +6,7 @@ mod static_silent; pub(in crate::compile) use static_silent::{STATIC_BODY, STATI
 #[path = "static_ref_arg.rs"]
 mod static_ref_arg;
 #[path = "call_ref_arg.rs"]
-mod call_ref_arg; pub(in crate::compile) use call_ref_arg::temp_root;
+mod call_ref_arg; pub(in crate::compile) use call_ref_arg::{nullsafe_chain, temp_root};
 #[path = "var_dyn_place.rs"]
 mod var_dyn_place;
 use var_dyn_place::var_dyn_base;
