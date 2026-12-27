@@ -10328,12 +10328,12 @@ impl<'m> Vm<'m> {
                 }
                 // Shell first (registered for cycles), fields second.
                 let obj = self.vm_unserialized_shell(&class);
-                ctx.objs.insert(slot, obj.clone());
+                ctx.objs.insert(slot, obj.clone()); self.unser_dyn_ok(&obj, &props)?; // (lot 64) judged before the values are built
                 let fields: Vec<(Vec<u8>, Zval)> = props
                     .into_iter()
                     .map(|(name, v)| Ok((name, self.vm_ser_to_zval_slot(v, ctx)?)))
                     .collect::<Result<_, PhpError>>()?;
-                self.unser_dyn_ok(&obj, &fields)?; self.vm_apply_unserialized_fields(&obj, fields);
+                self.vm_apply_unserialized_fields(&obj, fields);
                 // The legacy `__wakeup` runs after the props are materialised.
                 if let Some(cid) = cid {
                     if resolve_method_runtime(&self.classes, cid, b"__wakeup").is_some() {
@@ -10442,10 +10442,7 @@ impl<'m> Vm<'m> {
             // PHP's wire format mangles protected fields as `\0*\0name`; the
             // VM stores protected properties under the plain name. (A private
             // `\0Class\0name` matches the VM storage key as-is.)
-            let k: Vec<u8> = match k.strip_prefix(b"\0*\0") {
-                Some(rest) => rest.to_vec(),
-                None => k,
-            };
+            let k: Vec<u8> = self.unser_key(rc, cid, k); // (lot 64: vm/dyn_props)
             if prop_readonly_decl(&self.classes, cid, &k).is_some() {
                 rc.borrow_mut().rare_mut().readonly_init.push(k.as_slice().into());
             }

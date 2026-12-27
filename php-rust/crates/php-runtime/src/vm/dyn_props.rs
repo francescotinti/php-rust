@@ -40,19 +40,62 @@ impl<'m> Vm<'m> {
 
     /// (lot 62) `unserialize` into a `readonly` class: a field the class does not declare would be a dynamic property,
     /// and the class refuses it before anything is written.
-    pub(super) fn unser_dyn_ok(&self, obj: &Zval, fields: &[(Vec<u8>, Zval)]) -> Result<(), PhpError> {
+    ///
+    /// (lot 64) On every other class that does not allow them the creation is deprecated, once per name and before the
+    /// value is built (an object nested in the field reports after its holder), as `object_common` does.
+    pub(super) fn unser_dyn_ok<T>(&mut self, obj: &Zval, fields: &[(Vec<u8>, T)]) -> Result<(), PhpError> {
         let Zval::Object(rc) = obj else { return Ok(()) };
         let cid = rc.borrow().class_id as usize;
-        if !self.classes[cid].is_readonly {
+        if self.classes[cid].is_readonly {
+            for (k, _) in fields {
+                let k = k.strip_prefix(b"\0*\0").unwrap_or(k);
+                if rc.borrow().props.get(k).is_none() {
+                    self.dyn_prop_ok(cid, k.rsplit(|b| *b == 0).next().unwrap_or(k))?;
+                }
+            }
             return Ok(());
         }
+        if self.allows_dynamic_props(cid) || &*self.classes[cid].name == b"__PHP_Incomplete_Class" {
+            return Ok(());
+        }
+        let mut born: Vec<&[u8]> = Vec::new();
         for (k, _) in fields {
-            let k = k.strip_prefix(b"\0*\0").unwrap_or(k);
-            if rc.borrow().props.get(k).is_none() {
-                self.dyn_prop_ok(cid, k.rsplit(|b| *b == 0).next().unwrap_or(k))?;
+            if k.first() == Some(&0) || born.contains(&&k[..]) || !matches!(resolve_prop_access(&self.classes, cid, k, Some(cid)), PropAccess::Dynamic) {
+                continue; // (a mangled name is judged by the parser; a declared one is no creation)
+            }
+            if rc.borrow().props.contains(&self.unser_key(rc, cid, k.clone())) || find_static_prop(&self.classes, cid, k).is_some() {
+                continue;
+            }
+            born.push(k);
+            if !self.dyn_prop_ok(cid, k)? {
+                self.diags.push(Diag::Deprecated(format!(
+                    "Creation of dynamic property {}::${} is deprecated",
+                    String::from_utf8_lossy(&self.classes[cid].name),
+                    String::from_utf8_lossy(k)
+                )));
+                self.flush_now(self.frames.len() - 1)?;
             }
         }
         Ok(())
+    }
+
+    /// (lot 64) The storage key of a serialized field: a protected `\0*\0name` is stored under the plain name, and a
+    /// plain name that is a private property of the object's class chain reaches that private slot.
+    pub(super) fn unser_key(&self, rc: &Rc<RefCell<Object>>, cid: ClassId, k: Vec<u8>) -> Vec<u8> {
+        if let Some(rest) = k.strip_prefix(b"\0*\0") {
+            return rest.to_vec();
+        }
+        if k.first() != Some(&0) && !rc.borrow().props.contains(&k) {
+            let mut c = Some(cid); // (the nearest class of the chain that declares it private)
+            while let Some(d) = c {
+                let own = [&b"\0"[..], &self.classes[d].name, b"\0", &k].concat();
+                if rc.borrow().props.contains(&own) {
+                    return own;
+                }
+                c = self.classes[d].parent;
+            }
+        }
+        k
     }
 
     /// `$o->name` resolved as undeclared on class `cid`: when the class has a STATIC `name` that `scope` may see, Zend's
