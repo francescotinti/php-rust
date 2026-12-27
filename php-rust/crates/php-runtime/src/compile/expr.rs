@@ -2292,7 +2292,7 @@ impl<'a> super::FnCompiler<'a> {
                     // run-time (rebindable) scope.
                     t @ (ClassTarget::SelfScope | ClassTarget::ParentScope) => {
                         let arg = Expr { line: self.cur_line, kind: ExprKind::Bool(matches!(t, ClassTarget::ParentScope)) };
-                        self.call(b"__scope_class", None, &[arg], &[])?; // (hidden: the name, or the refusal worded as `::class` words it)
+                        let both = [arg, Expr { line: self.cur_line, kind: ExprKind::Bool(true) }]; self.call(b"__scope_class", None, &both[..1 + self.gconst as usize], &[])?; // (hidden: the name, or the refusal worded as `::class` words it)
                     }
                 },
             }

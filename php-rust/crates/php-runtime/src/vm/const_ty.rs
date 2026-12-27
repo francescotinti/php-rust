@@ -119,7 +119,11 @@ impl<'m> Vm<'m> {
     /// closure, a trait method).
     pub(in crate::vm) fn ho_scope_class(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
         let target = if matches!(args.first(), Some(Zval::Bool(true))) { ClassTarget::ParentScope } else { ClassTarget::SelfScope };
-        let cid = self.target_class_id(target, self.frames.len() - 1).map_err(class_name_err)?;
+        // (lot 61) a `const X = self::class;` statement keeps Zend's run-time wording, and says "self" for `parent` too
+        let cid = self.target_class_id(target, self.frames.len() - 1).map_err(class_name_err).map_err(|e| match e {
+            PhpError::Error(m) if args.len() > 1 && m.ends_with("in the global scope") => PhpError::Error("Cannot use \"self\" when no class scope is active".to_string()),
+            e => e,
+        })?;
         Ok(Zval::Str(php_types::PhpStr::new(self.classes[cid].name.to_vec())))
     }
 

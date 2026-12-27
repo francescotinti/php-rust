@@ -1096,7 +1096,7 @@ impl<'a> FnCompiler<'a> {
             }
             StmtKind::ConstDecl(items) => {
                 for (name, value) in items {
-                    self.expr(value)?;
+                    self.gconst = true; self.expr(value)?; self.gconst = false;
                     self.emit(Op::DefineConst { name: name.clone().into() });
                 }
             }
