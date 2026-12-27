@@ -23,6 +23,12 @@ impl super::FnCompiler<'_> {
         }
     }
 
+    /// (lot 64) Marks the dynamic call that follows as the literal `'C::m'()`: it keeps the caller's `$this`.
+    pub(in crate::compile) fn lit_static(&mut self) {
+        self.emit(Op::CallHostBuiltin { name: b"__lit_static"[..].into(), argc: 0 });
+        self.emit(Op::Pop);
+    }
+
     /// After the check, the notice of a non-variable operand that the untyped function raises before it.
     pub(in crate::compile) fn ret_ref_notice(&mut self, is_call: bool) {
         if self.ref_typed && !is_call {

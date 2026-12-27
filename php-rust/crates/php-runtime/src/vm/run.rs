@@ -2992,6 +2992,7 @@ impl<'m> super::Vm<'m> {
                     }
                     args.reverse();
                     let callee = self.frames[top].stack.pop().expect("CallValue callee");
+                    if matches!(callee, Zval::Str(_) | Zval::Array(_)) { self.dyn_callee_static(&callee)?; } // (lot 64)
                     self.invoke_value(callee, args)?;
                 }
                 Op::CallNsBuiltin { name, f, bind, argc, fl, bare, kind } => self.call_ns_builtin(top, name, f.0, bind, *argc, *fl, *bare, *kind)?,
@@ -3001,7 +3002,7 @@ impl<'m> super::Vm<'m> {
                     // array (the callee sits beneath it), expanded in order.
                     let argsval = self.frames[top].stack.pop().expect("CallValueArgs array");
                     if super::named_call::spread_has_names(&argsval) { self.call_value_spread_named(top, argsval)?; } else {
-                        let (args, callee) = (super::calls::args_from_array_value(argsval), self.frames[top].stack.pop().expect("CallValueArgs callee")); self.invoke_value(callee, args)?;
+                        let (args, callee) = (super::calls::args_from_array_value(argsval), self.frames[top].stack.pop().expect("CallValueArgs callee")); if matches!(callee, Zval::Str(_) | Zval::Array(_)) { self.dyn_callee_static(&callee)?; } self.invoke_value(callee, args)?;
                     }
                 }
                 Op::CallNsFallbackArgs { name, fallback } => {

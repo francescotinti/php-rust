@@ -343,14 +343,15 @@ impl<'a> super::FnCompiler<'a> {
                 // arguments are built into a runtime array and expanded by
                 // `CallValueArgs` (the value-callee analogue of `MethodCallDynamicArgs`).
                 match &callee.kind { ExprKind::Str(s) if s.first() == Some(&b'\\') && !s.contains(&b':') => { let k = self.konst(Const::Str(php_types::PhpStr::new(s[1..].to_vec()))); self.emit(Op::PushConst(k)); } _ => self.expr(callee)? } // (lot 40) a literal name: Zend drops the leading backslash while compiling
+                let lit = matches!(&callee.kind, ExprKind::Str(s) if s.windows(2).any(|w| w == b"::")); // (lot 64) Zend compiles a literal `'C::m'()` as `C::m()`
                 if args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) {
-                    self.build_args_array(args)?;
+                    self.build_args_array(args)?; if lit { self.lit_static(); }
                     self.emit(Op::CallValueArgs);
                 } else {
                     // The callee — hence its by-ref mask — is a runtime value:
                     // SEND_VAR_EX arguments, like any dynamic dispatch (a
                     // closure/function with `&$param` invoked via `$f(...)`).
-                    self.tmp_args(args); self.push_dyn_args(args)?;
+                    self.tmp_args(args); self.push_dyn_args(args)?; if lit { self.lit_static(); }
                     self.emit(Op::CallValue { argc: args.len() as u32 });
                 }
             }
