@@ -75,6 +75,13 @@ fn context(file: &File, src: &[u8], off: u32, exp: &Expected, found: TokenKind) 
     let first = head.get(mods).map(|t| t.0);
     match exp {
         Expected::Exactly(K::RightBracket) => Some("\"]\""),
+        // (lot 60) `"{$a{0}}"`: after the variable of an interpolation only a fetch may follow; an item of `use A\{ … }` is followed by `,` or the brace.
+        Expected::Exactly(K::RightBrace) => match inner {
+            Some((K::LeftBrace, Some(K::StringPart | K::DoubleQuote), _)) if matches!(prev, Some(K::Variable | K::Identifier | K::RightBracket)) => Some("\"->\" or \"?->\" or \"[\""),
+            Some((K::LeftBrace, Some(K::NamespaceSeparator), _)) => Some("\"}\""),
+            _ => None,
+        },
+        Expected::OneOf(v) if matches!(v[..], [K::Variable, K::DollarLeftBrace, K::Dollar]) && prev == Some(K::Dollar) => Some("variable or \"{\" or \"$\""),
         Expected::Exactly(K::EqualGreaterThan) => Some("\"=>\""),
         Expected::Exactly(K::LeftParenthesis) => Some("\"(\""),
         Expected::OneOf(v) if matches!(v[..], [K::Variable, K::DollarLeftBrace, K::Dollar, K::LeftBrace, K::Identifier]) && matches!(prev, Some(K::MinusGreaterThan | K::QuestionMinusGreaterThan)) => Some("identifier or variable or \"{\" or \"$\""),
@@ -324,6 +331,29 @@ fn scope_refusal(file: &File, src: &[u8], first: u32) -> Option<(String, u32)> {
     None
 }
 
+/// (S-195 lot 60) `use const A\{B, const C}`: inside a group `use` that already names its kind, an item's own
+/// `function`/`const` is the token Zend refuses; the parser here reads it and stops on the name after it. Gives the
+/// keyword and its offset.
+fn group_use_kind(file: &File, first: &ParseError) -> Option<(&'static str, u32, &'static str)> {
+    use TokenKind as K;
+    let ParseError::UnexpectedToken(Expected::Exactly(K::RightBrace), _, span) = first else { return None };
+    let mut lexer = Lexer::new(Input::from_file(file), LexerSettings::default());
+    let mut toks: Vec<(K, u32)> = Vec::new();
+    while let Some(Ok(t)) = lexer.advance() {
+        if t.start.offset >= span.start.offset {
+            break;
+        }
+        if !t.kind.is_trivia() {
+            toks.push((t.kind, t.start.offset));
+        }
+    }
+    let &(kw, at) = toks.last()?;
+    let kw = match kw { K::Function => "function", K::Const => "const", _ => return None };
+    let brace = toks.iter().rposition(|t| t.0 == K::LeftBrace)?;
+    let from = toks[..brace].iter().rposition(|t| matches!(t.0, K::Use | K::Semicolon | K::LeftBrace | K::RightBrace))?;
+    (toks[from].0 == K::Use && brace >= 1 && toks[brace - 1].0 == K::NamespaceSeparator && toks[from..brace].iter().any(|t| matches!(t.0, K::Function | K::Const)) && !toks[brace..].iter().any(|t| t.0 == K::RightBrace)).then_some((kw, at, if toks.len() - 2 == brace { "identifier or namespaced name" } else { "\"}\"" })) // (the first item: a name is what Zend waits for)
+}
+
 /// The first error of the parser as the Fatal the unit ends with.
 pub(in crate::lower) fn zend<'e>(errors: impl Iterator<Item = &'e ParseError>, file: &File, src: &[u8]) -> LowerError {
     let Some(first) = errors.min_by_key(|e| e.span().start.offset) else {
@@ -335,6 +365,9 @@ pub(in crate::lower) fn zend<'e>(errors: impl Iterator<Item = &'e ParseError>, f
     }
     if let Some((message, at)) = scope_refusal(file, src, first.span().start.offset) {
         return LowerError::Fatal { message, line: line_at(src, at) };
+    }
+    if let Some((kw, at, exp)) = group_use_kind(file, first) {
+        return LowerError::Fatal { message: format!("{PARSE}syntax error, unexpected token \"{kw}\", expecting {exp}"), line: line_at(src, at) };
     }
     let (message, off) = match first {
         ParseError::UnexpectedToken(exp, kind, span) => {
