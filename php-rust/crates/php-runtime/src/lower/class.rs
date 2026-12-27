@@ -1297,8 +1297,8 @@ impl<'f> Lowerer<'f> {
                     PropertyItem::Concrete(c) => (&c.variable, Some(Self::float_default(h.hint.as_ref(), self.lower_expr(c.value)?))),
                 };
                 let name: Box<[u8]> = strip_dollar(var.name).into();
-                let (get_hook, set_hook, hooks_backing, abstract_hooks) =
-                    self.lower_hooks(&h.hook_list, &name, line)?;
+                let (mut get_hook, set_hook, hooks_backing, abstract_hooks) =
+                    self.lower_hooks(&h.hook_list, &name, line)?; ret_self::hook_ret(self, get_hook.as_mut(), h.hint.as_ref());
                 // A property is backed iff it has a default, or a hook reads/writes
                 // its own `$this->name`; otherwise it is virtual (no storage).
                 let backed = default.is_some() || hooks_backing;
@@ -1869,7 +1869,7 @@ impl<'f> Lowerer<'f> {
                 // A promoted constructor property cannot be abstract (the class is
                 // instantiable), so any abstract-hook list is ignored here.
                 let (get_hook, set_hook, backed, _abstract) = match &p.hooks {
-                    Some(list) => self.lower_hooks(list, &pname, _line)?,
+                    Some(list) => { let mut l = self.lower_hooks(list, &pname, _line)?; ret_self::hook_ret(self, l.0.as_mut(), p.hint.as_ref()); l }
                     None => (None, None, true, Vec::new()),
                 };
                 promoted.push(PromotedParam {

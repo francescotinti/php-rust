@@ -55,3 +55,11 @@ fn names_self(hint: &Hint) -> bool {
         _ => false,
     }
 }
+
+/// (lot 68) A `get` hook returns the property's type: ZEND_VERIFY_RETURN_TYPE converts or refuses what the body returns
+/// ("C::$p::get(): Return value must be of type int, string returned"). It used to hand the raw value out.
+pub(super) fn hook_ret(lo: &mut Lowerer, get: Option<&mut FnDecl>, hint: Option<&Hint>) {
+    if let (Some(g), Some(h)) = (get, hint) {
+        if !g.by_ref { g.ret_hint = lower_ret_hint(lo, h); }
+    }
+}
