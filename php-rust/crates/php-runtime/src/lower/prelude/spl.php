@@ -722,6 +722,14 @@ class IteratorIterator implements Iterator {
     // whole Iterator/ stack leans on this.
     public function __call($name, $args) { return $this->__it->$name(...$args); }
 }
+interface SplObserver {
+    public function update(SplSubject $subject): void;
+}
+interface SplSubject {
+    public function attach(SplObserver $observer): void;
+    public function detach(SplObserver $observer): void;
+    public function notify(): void;
+}
 interface OuterIterator extends Iterator {
     public function getInnerIterator();
 }
