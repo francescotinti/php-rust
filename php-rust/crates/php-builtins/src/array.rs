@@ -242,32 +242,33 @@ pub fn array_merge(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// `['k'=>['x','y']]`) and nested arrays deep-merge. Integer keys append with
 /// renumbering, exactly like `array_merge`.
 pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
-    fn to_arr(v: &Zval) -> PhpArray {
-        match v.deref_clone() {
-            Zval::Array(a) => (*a).clone(),
-            other => {
-                let mut w = PhpArray::new();
-                let _ = w.append(other);
-                w
-            }
-        }
-    }
-    fn merge_into(out: &mut PhpArray, src: &PhpArray) {
+    // (S-195 lot 62) an append the array cannot take (next index past PHP_INT_MAX) is Zend's Error, not a silent drop.
+    fn merge_into(out: &mut PhpArray, src: &PhpArray) -> Result<(), PhpError> {
+        let full = |_| PhpError::Error("Cannot add element to the array as the next element is already occupied".to_string());
         for (k, v) in src.iter() {
             match k {
-                Key::Int(_) => {
-                    let _ = out.append(v.clone());
-                }
+                Key::Int(_) => out.append(v.clone()).map_err(full)?,
                 Key::Str(_) => match out.get(&k) {
                     Some(existing) => {
-                        let mut merged = to_arr(existing);
-                        merge_into(&mut merged, &to_arr(v));
+                        let mut merged = match existing.deref_clone() {
+                            Zval::Array(a) => (*a).clone(),
+                            other => {
+                                let mut w = PhpArray::new();
+                                w.append(other).map_err(full)?;
+                                w
+                            }
+                        };
+                        match v.deref_clone() {
+                            Zval::Array(a) => merge_into(&mut merged, &a)?,
+                            other => merged.append(other).map_err(full)?,
+                        }
                         out.insert(k.clone(), Zval::Array(Rc::new(merged)));
                     }
                     None => out.insert(k.clone(), v.clone()),
                 },
             }
         }
+        Ok(())
     }
     let mut out = PhpArray::new();
     for (i, arg) in args.iter().enumerate() {
@@ -278,7 +279,7 @@ pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpE
                 arg.type_name_for_error()
             )));
         };
-        merge_into(&mut out, &a);
+        merge_into(&mut out, &a)?;
     }
     Ok(Zval::Array(Rc::new(out)))
 }
