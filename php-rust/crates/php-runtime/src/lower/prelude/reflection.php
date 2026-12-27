@@ -1018,8 +1018,8 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public function returnsReference() { return $this->__info['byRef'] ?? false; }
     // Deprecated via the #[\Deprecated] attribute (8.4).
     public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
-    public function invoke(...$args) { return call_user_func_array($this->name, $args); }
-    public function invokeArgs($args) { return call_user_func_array($this->name, $args); }
+    public function invoke(...$args) { return call_user_func_array($this->__closure ?? $this->name, $args); }
+    public function invokeArgs($args) { return call_user_func_array($this->__closure ?? $this->name, $args); }
     // The underlying closure (for a Closure-reflection) or the named function
     // wrapped as one.
     public function getClosure() {
