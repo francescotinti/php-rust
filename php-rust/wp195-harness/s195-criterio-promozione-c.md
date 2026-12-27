@@ -5536,3 +5536,42 @@ aggiornatore a −1 diventava rosso anche a phpr corretto (lotto 65). Ora quella
 dell'oracle presa subito prima e subito dopo la corsa di phpr; le altre quattro restano fisse a 0; senza il binario
 dell'oracle vale l'atteso di prima. Solo test, nessun codice del motore: `lot20_pcntl` 30/30. Non provato nella
 condizione che lo rendeva rosso (non si può dare priorità negativa a un processo senza root).
+
+## Lotto 67 — avvisi ed errori mancanti a un passo dal pass (27/12, pin G190 `b500e7fb86078bac`)
+
+Scelto dall'agente su richiesta dell'utente («scegli il lotto successivo»): le famiglie dove la cura è locale e l'uscita
+INTERA oracle↔phpr ha una sola divergenza (verificata test per test prima degli edit). Piano con cause e impatti nel
+turno **prima** del primo edit; variazioni dichiarate nel turno appena emerse. Un commit per correzione, ritagliato a
+posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `407c1f5c`, albero `3fea5fb4`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `c6dbb457` | `foreach ($a as &$v) { $a = null; }`: il ciclo finiva in silenzio; ora «foreach() argument must be of type array\|object, null given» sulla riga del `foreach` (oggetto e array vuoto tacciono; il non iterabile dall'inizio è detto una volta sola) | diagnostica |
+| `4779b715` | `$o->$nome /= 2` e `$a->b->magica += 1` (anche `.=`, `++`, `--`) non chiamavano `__get`: il calcolo partiva da null e `__set` riceveva il valore sbagliato (Zend «get p; set p 3», phpr «set p 0»). Il vecchio valore dell'ultimo passo-proprietà è letto col protocollo magico (`Vm::field_old`) | **valore**, commit a sé ritirabile |
+| `0a8a962f` | `return $d` dentro `try…finally` in una funzione tipizzata: il tipo giudica e converte PRIMA del `finally` (`__ret_typed` anche per le funzioni per valore), non dopo | ordine della diagnostica |
+| `1f3e999b` | `$f(1)`, `$f($a + 1)`, `$closure(2)` su un parametro `&`: ora Error «f(): Argument #1 ($x) could not be passed by reference» (seconda maschera di `__tmp_args`: letterali, costanti, array, operazioni) | **errore nuovo**, commit a sé ritirabile |
+| `4c7cc74f` | `unset($a[$risorsa])`: non toglieva l'elemento e non avvisava; ora la risorsa è il suo id, con «Resource ID#N used as offset, casting to integer (N)» solo quando è applicata davvero a un array | **valore** + diagnostica |
+| `407c1f5c` | 5 denti `php-cli/tests/lot67_roots.rs` + 5 sonde `r192_lot67_*` | test |
+
+- **Uscite dal lotto, dichiarate nel turno**: radice 2 (`foreach ($str['2bbb'] as &$v)`: l'avviso va emesso da un cammino
+  senza accesso ai diagnostici); radice 6 (`bug72598*`: è l'emulazione del refcount, `array_slice` che scioglie un
+  riferimento con un solo possessore — già rinviata per decisione); radice 7 (`[&$v] = f()`: non è solo la Notice, serve
+  il legame vero al riferimento restituito); `match/027` (metodo statico di classe ignota alla compilazione).
+- **Regressi miei presi dal cancello sonde di prova e curati alla radice prima dei denti** (5 morsi, poi 0): l'avviso di
+  fine ciclo usciva due volte sul non iterabile dall'inizio; il rifiuto del valore giudicava un callable di prima classe
+  (`$g->j(...)`, che passa da `__call`) con la firma del metodo privato nascosto. Primo taglio della radice 5 ritirato
+  perché avvisava dove Zend tace (contenitore mancante, stringa, null): la matrice l'ha mostrato.
+- **Matrice** `p67/m.php` (129 righe) uguale all'oracle salvo residui VECCHI, identici su G189.
+- **Nessun test esistente emendato**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G189→dev 0 morsi (6.904 sonde, +125 righe uguali all'oracle); corpus
+  Zend `total: 5305`, **4.793 pass** (+5: `bug72347`, `bug79792`, `closures/closure_019`, `magic_methods/bug76667`,
+  `resource_key`), 355 fail, 157 skip, **zero pass→fail**; denti 5/5 (rossi su G189); dente LOC verde; sonde G189→G190
+  0 morsi; fin85 contro s192 rc 0; ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun
+  nome nuovo contro s192 né contro il lotto 66; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G190 3934,124 G contro G189 3934,753 G = **−0,02 %** (dev67 4116,612 G contro dev66 4119,604 G =
+  −0,07 %): né la lettura magica nelle operazioni composte né il rifiuto del valore toccano un test di ORM o WordPress.
+- **CI** dei lotti 66 e del dente `pc_prio_a` (`14828996`, `8e9b40e6`): `corpus-FAIL` atteso (extra 52, mancanti 1069).
+- **Residui**: `??=` con nome dinamico su proprietà magica; classe con `__set` e senza `__get` (Zend crea la
+  proprietà direttamente); ordine Deprecated/Warning sulla proprietà indefinita; `$f(g())` (Notice «Only variables
+  should be passed by reference»); `unset($o->p[$risorsa])`; destrutturazione per riferimento annidata
+  (`[&$a, [&$b]] = $arr`: «unsupported construct»).

@@ -2,12 +2,12 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4788 pass, 360 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4793 pass, 355 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (360 falliti)
+## Famiglie (355 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
@@ -15,14 +15,14 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | nostro Fatal/errore dove Zend prosegue | 52 | 40 | 7 | 33 |
 | uscita mancante o troncata | 44 | 26 | 3 | 23 |
 | nostro diagnostico in più | 24 | 20 | 2 | 18 |
-| errore a run-time atteso, non lanciato | 20 | 19 | 1 | 18 |
+| errore a run-time atteso, non lanciato | 19 | 18 | 1 | 17 |
 | forma del dump (id oggetto, chiavi, ricorsione) | 18 | 15 | 2 | 13 |
 | traccia dello stack diversa | 16 | 14 | 2 | 12 |
-| Warning atteso, non emesso | 15 | 14 | 1 | 13 |
 | Fatal di compilazione con testo diverso | 15 | 15 | 0 | 15 |
 | diagnostico con testo/riga diversi | 13 | 12 | 1 | 11 |
+| Warning atteso, non emesso | 12 | 11 | 1 | 10 |
 | errore non catturato con testo diverso | 9 | 9 | 0 | 9 |
-| Deprecated atteso, non emesso | 9 | 7 | 1 | 6 |
+| Deprecated atteso, non emesso | 8 | 6 | 1 | 5 |
 | Notice atteso, non emesso | 4 | 3 | 1 | 2 |
 | Fatal di compilazione atteso, non emesso | 1 | 1 | 0 | 1 |
 
@@ -77,13 +77,13 @@ Firme singole (23): ArrayAccess/bug71731.phpt · bug40236.phpt · bug79919.phpt 
 
 Firme singole (18): bug39542.phpt · bug70083.phpt · constants/class_constant_inheritance_mutable_data.phpt · exceptions/exception_during_include_stat.phpt · exceptions/exception_from_toString.phpt · exceptions/gh10695_7.phpt · generators/yield_ref_function_call_by_reference.phpt · get_defined_vars.phpt · gh10072.phpt · gh17162.phpt · gh8548_2.phpt · list/list_keyed_non_literals.phpt · magic_methods/bug36214.phpt · magic_methods/bug39449.phpt · magic_methods/bug50394.phpt · pipe_operator_reference_context.phpt · type_declarations/typed_properties_043.phpt · weakrefs/weakmap_basic_map_behavior.phpt
 
-## errore a run-time atteso, non lanciato (20)
+## errore a run-time atteso, non lanciato (19)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 2 | `Fatal error: Uncaught Error: Class "…" not found in FghN_N_definition.inc:N` |  | constexpr/gh7771_1.phpt · constexpr/gh7771_2.phpt |
 
-Firme singole (18): GHSA-wm6j-2649-pv75.phpt · array_multisort_exception.phpt · array_unpack/gh9769.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · bug47572.phpt · closures/closure_019.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/gh9916-009.phpt · fibers/ticks.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · inheritance/deprecation_to_exception_during_inheritance.phpt · line_numbers/gh8821.phpt · magic_methods/bug48248.phpt · match/027.phpt · serialize/bug70121.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt
+Firme singole (17): GHSA-wm6j-2649-pv75.phpt · array_multisort_exception.phpt · array_unpack/gh9769.phpt · attributes/deprecated/functions/deprecated_handler_002.phpt · bug47572.phpt · constexpr/gh10356.phpt · enum/offsetGet-in-const-expr.phpt · fibers/gh9916-009.phpt · fibers/ticks.phpt · first_class_callable/constexpr/error_magic_callStatic.phpt · inheritance/deprecation_to_exception_during_inheritance.phpt · line_numbers/gh8821.phpt · magic_methods/bug48248.phpt · match/027.phpt · serialize/bug70121.phpt · type_declarations/variance/loading_exception1.phpt · type_declarations/variance/loading_exception2.phpt
 
 ## forma del dump (id oggetto, chiavi, ricorsione) (18)
 
@@ -103,14 +103,6 @@ Firme singole (13): constexpr/constant_expressions_cast.phpt · disable_classes_
 
 Firme singole (12): attributes/031_backtrace.phpt · bug60909_1.phpt · enum/update-class-constant-failure.phpt · exceptions/bug53511.phpt · first_class_callable/constexpr/attributes_scope_002.phpt · function_arguments/sensitive_parameter_eval_call.phpt · generators/backtrace_multi_yield_from.phpt · gh16799.phpt · gh_21699_parent.phpt · use_unlinked_class.phpt · weakrefs/gh17442_1.phpt · weakrefs/gh17442_2.phpt
 
-## Warning atteso, non emesso (15)
-
-| Test | Firma | Causa | Esempi |
-|---:|---|---|---|
-| 2 | `Warning: ref(): Argument #N ($v) must be passed by reference, value given in F` | callback con parametro per riferimento chiamata per valore: avviso non emesso | bug72598.phpt · bug72598_2.phpt |
-
-Firme singole (13): attributes/nodiscard/005.phpt · bug79792.phpt · bug81070.phpt · class_properties_const.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · foreach/bug73792.phpt · magic_methods/bug76667.phpt · multibyte/multibyte_encoding_007.phpt · property_hooks/unserialize.phpt · resource_key.phpt · type_coercion/nan_to_other.phpt
-
 ## Fatal di compilazione con testo diverso (15)
 
 | Test | Firma | Causa | Esempi |
@@ -126,6 +118,14 @@ Firme singole (15): bug64660.phpt · class_alias/bug54268.phpt · fibers/out-of-
 
 Firme singole (11): attributes/deprecated/functions/deprecated_handler_001.phpt · bug69732.phpt · dynamic_prop_deprecation.phpt · gc/bug64960.phpt · gc/gc_043.phpt · lazy_objects/gh20875.phpt · magic_methods/bug43201.phpt · offsets/array_offset.phpt · require_parse_exception.phpt · serialize/bug70253.phpt · undefined_variables_operations.phpt
 
+## Warning atteso, non emesso (12)
+
+| Test | Firma | Causa | Esempi |
+|---:|---|---|---|
+| 2 | `Warning: ref(): Argument #N ($v) must be passed by reference, value given in F` | callback con parametro per riferimento chiamata per valore: avviso non emesso | bug72598.phpt · bug72598_2.phpt |
+
+Firme singole (10): attributes/nodiscard/005.phpt · bug81070.phpt · class_properties_const.phpt · exceptions/bug63762.phpt · exit/disabling_die.phpt · exit/disabling_exit.phpt · foreach/bug73792.phpt · multibyte/multibyte_encoding_007.phpt · property_hooks/unserialize.phpt · type_coercion/nan_to_other.phpt
+
 ## errore non catturato con testo diverso (9)
 
 | Test | Firma | Causa | Esempi |
@@ -133,13 +133,13 @@ Firme singole (11): attributes/deprecated/functions/deprecated_handler_001.phpt 
 
 Firme singole (9): assign_ref_to_overloaded_prop.phpt · attributes/030_strict_types.phpt · bug51827.phpt · bug71221.phpt · bug76534.phpt · exceptions/exception_during_variance_autoload.phpt · fibers/destructors_008.phpt · lazy_objects/gh20085.phpt · named_params/call_user_func_array_variadic.phpt
 
-## Deprecated atteso, non emesso (9)
+## Deprecated atteso, non emesso (8)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 3 | `Deprecated: ArrayIterator::__construct(): Using an object as a backing array for ArrayIterator is deprecated, ` | Deprecated di ArrayIterator su oggetto come array (legato al residuo (w) della cura 123) | type_declarations/typed_properties_113.phpt · type_declarations/typed_properties_114.phpt · type_declarations/typed_properties_115.phpt |
 
-Firme singole (6): attributes/delayed_target_validation/with_ReturnTypeWillChange.phpt · bug72347.phpt · callable_self_parent_static_deprecation.phpt · tentative_type_early_binding.phpt · type_declarations/variance/internal_parent/incompatible_return_type.phpt · type_declarations/variance/internal_parent/missing_return_type.phpt
+Firme singole (5): attributes/delayed_target_validation/with_ReturnTypeWillChange.phpt · callable_self_parent_static_deprecation.phpt · tentative_type_early_binding.phpt · type_declarations/variance/internal_parent/incompatible_return_type.phpt · type_declarations/variance/internal_parent/missing_return_type.phpt
 
 ## Notice atteso, non emesso (4)
 
