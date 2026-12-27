@@ -1476,9 +1476,9 @@ impl<'m> Vm<'m> {
             let cl = Rc::clone(cl);
             // `$c->__invoke(...)` is the call `$c(...)`: same frame, same by-ref mask.
             if method.eq_ignore_ascii_case(b"__invoke") {
-                return self.invoke_value(this, args);
+                return self.via_method(|vm| vm.invoke_value(this, args));
             }
-            let result = self.closure_instance_method(&cl, method, decay_args(args))?;
+            let result = if method.eq_ignore_ascii_case(b"call") { self.via_method(|vm| vm.closure_instance_method(&cl, method, decay_args(args)))? } else { self.closure_instance_method(&cl, method, decay_args(args))? };
             let result =
                 if deref && matches!(result, Zval::Ref(_)) { result.deref_clone() } else { result };
             self.frames[top].stack.push(result);

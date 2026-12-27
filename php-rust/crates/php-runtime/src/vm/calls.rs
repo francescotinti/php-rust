@@ -849,7 +849,7 @@ impl<'m> Vm<'m> {
         // S-195 cure 74: `self::m`, `[parent, m]`… given as a callable are a forwarding call (a direct `$f()` is not).
         let entered = match self.scope_word_callee(&callee).or_else(|| self.forwarded_callee(&callee)) {
             Some((cid, m)) => self.dispatch_static_call(baseline - 1, cid, &m, true, args, Vec::new(), None),
-            None => match self.rel_callee(&callee) { Some((first, t, m)) => self.rel_call(&first, t, &m, args), None => self.invoke_value(callee, args) }, // S-195 lot 32
+            None => match self.rel_callee(&callee) { Some((first, t, m)) => self.rel_call(&first, t, &m, args), None if matches!(&callee, Zval::Array(a) if matches!(a.iter().next(), Some((_, Zval::Closure(_))))) => self.via_method(|vm| vm.invoke_value(callee, args)), None => self.invoke_value(callee, args) }, // S-195 lot 32; (lot 61) `[$closure, '__invoke']`: no «called in»
         };
         self.host_weak = false; self.cb_refs = false;
         entered?; if names && self.frames.len() == baseline + 1 { self.cb_called_class(baseline); }

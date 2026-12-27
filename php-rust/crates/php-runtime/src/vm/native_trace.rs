@@ -4,6 +4,11 @@
 //! mark here while it runs; the two trace builders interleave the marks with the frames.
 
 use super::{trace_names::BtArgs, BtFrame, PhpError, Slot, Vm};
+
+thread_local! {
+    /// (lot 61) See [`Vm::via_method`].
+    static VIA_METHOD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 use php_types::{Key, PhpArray, PhpStr, Zval};
 use std::rc::Rc;
 
@@ -170,11 +175,20 @@ impl<'m> Vm<'m> {
         self.native_calls.iter().any(|m| m.depth == k && self.native_caller(m).is_some())
     }
 
+    /// (lot 61) `$closure->__invoke(…)` and `$closure->call(…)` reach the closure through an internal method: its
+    /// argument TypeError has no «called in». The mark lives for the binding of that one call.
+    pub(super) fn via_method<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = VIA_METHOD.with(|c| c.replace(true));
+        let r = f(self);
+        VIA_METHOD.with(|c| c.set(outer));
+        r
+    }
+
     /// Whether the running frame was called by internal code — a host builtin that a trace shows, or the prelude standing
     /// in for one: Zend's argument TypeError then has no «called in» (S-195 lot 40).
     pub(super) fn internal_caller(&self) -> bool {
         let top = self.frames.len() - 1;
-        self.native_site(top) || self.trace_caller(top).is_some_and(|c| self.frames[c].func.file.as_ref() == b"prelude")
+        VIA_METHOD.with(|c| c.get()) || self.native_site(top) || self.trace_caller(top).is_some_and(|c| self.frames[c].func.file.as_ref() == b"prelude")
     }
 
     /// The marks frame `k` is running (innermost first), each with its call-site frame — `None` when another internal
