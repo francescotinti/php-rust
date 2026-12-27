@@ -14,6 +14,10 @@ impl<'a> Lowerer<'a> {
             };
             return Ok(Place { base: PlaceBase::Value(Box::new(quiet(object))), steps: vec![step] });
         }
+        // (lot 62) `isset($GLOBALS)`, `empty($GLOBALS)`: the symbol table, not a variable of that name.
+        if matches!(e, Expression::Variable(Variable::Direct(d)) if strip_dollar(d.name) == b"GLOBALS") {
+            return Ok(Place { base: PlaceBase::Value(Box::new(Expr { line, kind: ExprKind::GlobalsArray })), steps: Vec::new() });
+        }
         let mut place = self.lower_place(e, line)?;
         if let (PlaceBase::Value(v), false) = (&place.base, place.steps.is_empty()) {
             if matches!(&v.kind, ExprKind::MethodCall { nullsafe: true, object, .. } if matches!(object.kind, ExprKind::Var(_))) {

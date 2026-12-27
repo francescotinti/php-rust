@@ -890,11 +890,7 @@ impl<'f> Lowerer<'f> {
                 let kind = match v {
                     Variable::Direct(d) => {
                         let nm = strip_dollar(d.name);
-                        if nm == b"this" {
-                            ExprKind::This
-                        } else {
-                            ExprKind::Var(self.slot_for(nm))
-                        }
+                        if nm == b"this" { ExprKind::This } else if nm == b"GLOBALS" { ExprKind::GlobalsArray } else { ExprKind::Var(self.slot_for(nm)) } // (lot 62) `->$GLOBALS`
                     }
                     // `$obj->$$x` / `$obj->${expr}`: the member name comes from
                     // a variable variable — read it like any `$$x` value.
