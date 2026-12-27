@@ -1530,7 +1530,7 @@ impl super::FnCompiler<'_> {
 }
 
 pub(super) fn ret_is_call(opt: &Option<Expr>) -> bool {
-    matches!(opt, Some(Expr { kind: ExprKind::Call { .. } | ExprKind::CallDynamic { .. } | ExprKind::MethodCall { .. }, .. }))
+    matches!(opt, Some(Expr { kind: ExprKind::Call { .. } | ExprKind::CallDynamic { .. } | ExprKind::MethodCall { .. } | ExprKind::StaticCall { .. } | ExprKind::StaticCallDyn { .. }, .. })) // (lot 61) `return A::m();`, `return parent::m();`
 }
 
 impl super::FnCompiler<'_> {
