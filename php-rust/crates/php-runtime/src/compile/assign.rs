@@ -14,6 +14,10 @@ use var_dyn_place::var_dyn_base;
 mod settype_var;
 #[path = "assert_gate.rs"]
 mod assert_gate;
+#[path = "undef_const.rs"]
+mod undef_const;
+#[path = "ret_ref_typed.rs"]
+mod ret_ref_typed;
 
 /// The static-property NAME for the rmw/read wrappers: a compile-time literal
 /// (`self::$arr[k]`) or an expression resolved at run time

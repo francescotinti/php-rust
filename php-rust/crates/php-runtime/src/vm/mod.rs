@@ -13630,6 +13630,7 @@ impl<'m> Vm<'m> {
         for k in (0..n).rev() {
             self.native_trace(k, &mut i, &mut s, &mut arr); if k == 0 { break; } // S-195 p.96
             let Some(ck) = self.trace_caller(k) else { continue };
+            if self.const_frame(k) && self.const_frame(ck) { continue; } // (lot 60) constants read by a constant: one `[constant expression]()` frame
             let frame = &self.frames[k];
             let line = self.cur_line(ck) as i64;
             // The file/line are the *call site* in the caller (frame `k-1`): the
@@ -13661,8 +13662,9 @@ impl<'m> Vm<'m> {
             // the frame's own module (an eval'd/included frame may differ from the
             // currently executing `self.module`).
             let class: Option<&[u8]> = frame
-                .class.filter(|_| frame.eval_origin().is_none() && &frame.func.name[..] != b"{prop-init}") // the DECLARING class; an `eval()` frame carries none
-                .map(|cid| self.classes[cid].name.as_ref());
+                .class.filter(|_| frame.eval_origin().is_none() && &frame.func.name[..] != b"{prop-init}" && !self.const_frame(k)) // the DECLARING class; an `eval()` frame carries none
+                .map(|cid| self.classes[cid].name.as_ref())
+                .or_else(|| (frame.this.is_some() && frame.func.name.starts_with(b"{closure")).then_some(&b"Closure"[..])); // (lot 60) bound to an object, no scope: `Closure->{closure}()`
             let is_static = frame.this.is_none();
 
             s.extend_from_slice(format!("#{i} ").as_bytes());
@@ -13684,7 +13686,7 @@ impl<'m> Vm<'m> {
             // (`require()`), exactly like Zend (batteria ordering-s68 a-func).
             let fname: &[u8] = match frame.unit_call() {
                 Some(kw) if frame.func.name.is_empty() => kw.as_bytes(),
-                _ => if frame.eval_origin().is_some() { b"eval" } else if &frame.func.name[..] == b"{prop-init}" { b"[constant expression]" } else { &frame.func.name },
+                _ => if frame.eval_origin().is_some() { b"eval" } else if &frame.func.name[..] == b"{prop-init}" || self.const_frame(k) { b"[constant expression]" } else { &frame.func.name },
             };
             s.extend_from_slice(fname);
             s.push(b'(');

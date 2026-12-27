@@ -6115,7 +6115,7 @@ impl<'m> super::Vm<'m> {
                             self.cur_line(top)
                         )));
                     }
-                    self.const_deprecated(*class, *idx as usize, top)?; let thunk = &self.classes[*class].consts[*idx as usize].func;
+                    self.const_deprecated(*class, *idx as usize, top)?; if self.frames[top].func.line == 0 { self.const_cycle(*class, *idx as usize, top, false)?; } let thunk = &self.classes[*class].consts[*idx as usize].func;
                     let mut frame = Frame::new(thunk, self.class_mod(*class));
                     frame.class = Some(*class);
                     frame.static_class = Some(*class);
@@ -6197,7 +6197,7 @@ impl<'m> super::Vm<'m> {
                                 String::from_utf8_lossy(&name)
                             )));
                         };
-                        self.const_seen(cid, decl, idx, top)?; let thunk = &self.classes[decl].consts[idx].func;
+                        self.const_seen(cid, decl, idx, top)?; if self.frames[top].func.line == 0 { self.const_cycle(decl, idx, top, true)?; } let thunk = &self.classes[decl].consts[idx].func;
                         let mut frame = Frame::new(thunk, self.class_mod(decl));
                         frame.class = Some(decl);
                         frame.static_class = Some(decl);
@@ -6901,7 +6901,7 @@ impl<'m> super::Vm<'m> {
                         crate::bytecode::Const::Str(b) => String::from_utf8_lossy(b.as_bytes()).into_owned(),
                         _ => "VM: unsupported construct".to_string(),
                     };
-                    return Err(PhpError::Error(msg));
+                    return Err(PhpError::Error(self.fatal_text(top, msg)));
                 }
                 Op::EmitNotice(i) => {
                     if let crate::bytecode::Const::Str(b) = &self.frames[top].func.consts[*i as usize] {

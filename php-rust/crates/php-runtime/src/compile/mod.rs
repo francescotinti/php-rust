@@ -632,7 +632,7 @@ struct FnCompiler<'a> {
     /// True only for the top-level script body: a destruction sweep
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
-    is_main: bool,
+    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool,
     /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
     /// bare `return;`) then raises the "Only variable references should be returned
     /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
@@ -733,7 +733,7 @@ impl<'a> FnCompiler<'a> {
             cur_class,
             closure_scope: false,
             closure_shift: 0, static_shift: 0,
-            is_main,
+            is_main, in_const: false, ref_typed: false,
             returns_ref: false, gen_ref: false,
             slot_names,
             n_locals,

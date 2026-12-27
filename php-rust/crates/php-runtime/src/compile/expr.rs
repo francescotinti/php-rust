@@ -2308,7 +2308,7 @@ impl<'a> super::FnCompiler<'a> {
         match target {
             ClassTarget::Class(cid) => match self.find_class_const(cid, name) {
                 Some((decl, idx)) => {
-                    if self.ctx.classes[decl].consts[idx].visibility != crate::hir::Visibility::Public && !self.const_seen_here(cid, decl, idx) { self.push_class_value(class)?; self.emit(Op::ClassConstFromValue { name: name.into() }); } else { self.emit(Op::ClassConst { class: decl, idx: idx as u32 }); } // (lot 41) a hidden constant read from elsewhere is judged when it runs
+                    if (self.ctx.classes[decl].consts[idx].visibility != crate::hir::Visibility::Public && !self.const_seen_here(cid, decl, idx)) || (self.in_const && self.cur_class == Some(cid) && matches!(class, ClassRef::Named(_))) { self.push_class_value(class)?; self.emit(Op::ClassConstFromValue { name: name.into() }); } else { self.emit(Op::ClassConst { class: decl, idx: idx as u32 }); } // (lot 41) a hidden constant read from elsewhere is judged when it runs
                 }
                 // An enum case `E::Case` (Session A): materialise its singleton at
                 // run time. Cases are matched case-sensitively (like PHP); a backed
@@ -2320,12 +2320,7 @@ impl<'a> super::FnCompiler<'a> {
                     Some(case) => {
                         self.emit(Op::EnumCase { class: cid, case });
                     }
-                    None => {
-                        return Err(CompileError::Unsupported(format!(
-                            "class constant `{}` (undefined here, or an enum case)",
-                            String::from_utf8_lossy(name)
-                        )))
-                    }
+                    None => self.undefined_class_const(class, cid, name), // (lot 60) thrown where it runs
                 },
             },
             ClassTarget::Static => {

@@ -523,6 +523,7 @@ pub(super) fn compile_default_thunk(value: &Expr, ctx: &ProgramCtx, cur_class: O
 /// evaluated in `decl_class`'s context (so a `self::OTHER` inside resolves).
 pub(super) fn compile_const_thunk(name: &[u8], value: &Expr, ctx: &ProgramCtx, decl_class: ClassId) -> R<Func> {
     let mut c = FnCompiler::new(ctx, 0, Some(decl_class), false, &[]);
+    c.in_const = true;
     c.expr(value)?;
     c.emit(Op::Ret);
     Ok(Func {
