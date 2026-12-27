@@ -5447,3 +5447,22 @@ ritagliato a posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN`
   (Zend: «Call to private method»); proprietà virtuali in `unserialize` («Cannot unserialize value for virtual
   property»); offset veri degli errori del parser di `unserialize`; ordine dei campi interni di `Exception`.
 - **In corso dopo questo lotto**: sonda di costo del tipo di ritorno `self` (punto 1), su build di sviluppo non committata.
+
+## Sonda di costo — tipo di ritorno `self` / `parent` controllato (27/12, solo misura, NIENTE nel tree)
+
+Chiesta dall'utente il 27/12 («per il punto 1 ok sonda»). Oggi `lower/ret_self.rs` lascia non controllato ogni ritorno che
+nomina `self` o `parent` (scelta del 03/12, quando la soglia era +0,10 %: allora ORM +0,29 % / +0,10 %). Sonda: lo
+stesso albero del lotto 64 con quel rinvio spento, build di sviluppo, mai committata (edit ritirato dopo la misura).
+
+| Carico | senza controllo (dev64 `2cfa4172db2ec17f`) | con controllo (`aae5eba26c5d7793`) | Delta | Nomi dei falliti |
+|---|---|---|---|---|
+| ORM intero (2 gambe per binario, stessa corsa) | 273,335 G (disp. 0,08 %) | 273,400 G (disp. 0,04 %) | **+0,02 %** | uguali (Errors 3, Failures 9) |
+| WordPress intero (una gamba per binario, corse a 80 min) | 4118,208 G | 4117,007 G | **−0,03 %** | uguali (Failures 2) |
+
+- **Semantica**: su 36 forme contro l'oracle (classe, sottoclasse, classe anonima, enum, interfaccia, closure in classe,
+  `?self`, `self|int`, `parent`, ritorno per riferimento, `static`) 34 uguali. Restano fuori, difetti vecchi e distinti:
+  `: self` nei metodi di TRAIT (non controllato), closure `: self` fuori da una classe (Zend: Fatal «Cannot access "self"
+  when no class scope is active»).
+- **Lettura**: il costo è dentro la dispersione su entrambi i carichi e nessun test di ORM o WordPress cambia esito. La
+  cura è una riga (`names_self` non rinvia più) più denti e sonde; è **errore nuovo** e va in un commit a sé. Decisione
+  all'utente.
