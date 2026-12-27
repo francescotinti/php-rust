@@ -350,7 +350,7 @@ impl<'a> super::FnCompiler<'a> {
                     // The callee — hence its by-ref mask — is a runtime value:
                     // SEND_VAR_EX arguments, like any dynamic dispatch (a
                     // closure/function with `&$param` invoked via `$f(...)`).
-                    self.push_dyn_args(args)?;
+                    self.tmp_args(args); self.push_dyn_args(args)?;
                     self.emit(Op::CallValue { argc: args.len() as u32 });
                 }
             }
