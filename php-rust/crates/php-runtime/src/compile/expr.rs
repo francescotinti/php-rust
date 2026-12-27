@@ -509,7 +509,7 @@ impl<'a> super::FnCompiler<'a> {
                     self.chain_exit(root);
                     return Ok(());
                 }
-                self.expr(object)?;
+                if std::mem::take(&mut self.quiet_recv) { self.coalesce_load(object)?; } else { self.expr(object)?; }
                 // A `$this->m(...)` receiver has a statically-known class, so the
                 // method's by-reference parameters can be honoured (REF-2); any other
                 // receiver is dynamic and stays by-value.

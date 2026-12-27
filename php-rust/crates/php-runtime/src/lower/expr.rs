@@ -18,6 +18,8 @@ use crate::hir::{
 
 
 use super::*;
+#[path = "nullsafe_place.rs"]
+mod nullsafe_place;
 
 /// The lowered form of a member selector (`->name`): a compile-time static name
 /// or a runtime-evaluated dynamic name (`$obj->$n` / `$obj->{expr}`), step 51.
@@ -521,7 +523,7 @@ impl<'f> Lowerer<'f> {
                         // so only falsiness is tested.
                         let is_value_access = matches!(
                             em.value,
-                            Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
+                            Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_))
                         );
                         let val = self.lower_expr(em.value)?;
                         let operand = if is_value_access {
@@ -1413,7 +1415,7 @@ impl<'f> Lowerer<'f> {
             Err(e) => {
                 let is_value_access = matches!(
                     v,
-                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_))
+                    Expression::ArrayAccess(_) | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_))
                 );
                 if !is_value_access {
                     return Err(e);
@@ -1459,7 +1461,7 @@ impl<'f> Lowerer<'f> {
         if let Some(place) = self.class_const_test_place(e, line)? {
             return Ok(place);
         }
-        self.lower_place(e, line)
+        self.nullsafe_test_place(e, line)
     }
 
     /// Recognise a class-constant-rooted read path for [`Self::lower_test_place`]:

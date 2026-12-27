@@ -632,7 +632,7 @@ struct FnCompiler<'a> {
     /// True only for the top-level script body: a destruction sweep
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
-    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool,
+    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool, /** (lot 61) the receiver of a `?->m()` under `??` is read in silence */ quiet_recv: bool, /** (lot 61) inside a `const X = …;` statement */ gconst: bool,
     /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
     /// bare `return;`) then raises the "Only variable references should be returned
     /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
@@ -733,7 +733,7 @@ impl<'a> FnCompiler<'a> {
             cur_class,
             closure_scope: false,
             closure_shift: 0, static_shift: 0,
-            is_main, in_const: false, ref_typed: false,
+            is_main, in_const: false, ref_typed: false, quiet_recv: false, gconst: false,
             returns_ref: false, gen_ref: false,
             slot_names,
             n_locals,
@@ -1593,17 +1593,17 @@ impl<'a> FnCompiler<'a> {
                 self.expr(index)?;
                 self.emit(Op::CoalesceFetchDim);
             }
-            ExprKind::PropGetDyn { object, name, nullsafe } if !nullsafe => {
-                self.coalesce_load(object)?;
+            ExprKind::PropGetDyn { object, name, nullsafe } => {
+                self.coalesce_load(object)?; let skip = nullsafe.then(|| self.emit(Op::JumpIfNull(Addr::MAX)));
                 self.expr(name)?;
-                self.emit(Op::PropGetDynamicSilent);
+                self.emit(Op::PropGetDynamicSilent); if let Some(s) = skip { let end = self.here(); self.patch(s, Op::JumpIfNull(end)); }
             }
-            ExprKind::PropGet { object, name, nullsafe } if !nullsafe => {
+            ExprKind::PropGet { object, name, nullsafe } => {
                 // `$o->p[k] ?? d`: an unset `$o->p` must yield null silently (no
                 // "Undefined property" warning, and `__get` runs only when
                 // `__isset` says the property exists) — same gate the top-level
                 // `$o->p ?? d` uses.
-                self.coalesce_load(object)?; // [obj]
+                self.coalesce_load(object)?; let skip = nullsafe.then(|| self.emit(Op::JumpIfNull(Addr::MAX))); // [obj] ((lot 61) `?->`: a null object is the answer, in silence)
                 self.emit(Op::Dup); // [obj, obj]
                 // Fetch gate (BP_VAR_IS): `__get` without `__isset` serves the
                 // base (`WP_Block->attributes['k'] ?? d`).
@@ -1616,11 +1616,11 @@ impl<'a> FnCompiler<'a> {
                 self.emit(Op::Pop); // drop the kept object
                 let k = self.konst(Const::Null);
                 self.emit(Op::PushConst(k)); // [null]
-                let end = self.here();
+                let end = self.here(); if let Some(s) = skip { self.patch(s, Op::JumpIfNull(end)); }
                 self.patch(to_end, Op::Jump(end));
             }
             _ => {
-                self.expr(a)?;
+                self.quiet_recv = matches!(&a.kind, ExprKind::MethodCall { nullsafe: true, object, .. } if matches!(object.kind, ExprKind::Var(_))); self.expr(a)?;
             }
         }
         Ok(())
