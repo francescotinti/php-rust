@@ -32,6 +32,13 @@ pub(super) fn key_is(k: &Zval) -> Option<Key> {
     coerce_key_silent(k)
 }
 
+/// (lot 67) The key `unset($a[$k])` applies to an array: a resource is its id, noted for the Warning (the walk used
+/// to take it for no key at all and removed nothing).
+pub(super) fn unset_key(k: &Zval) -> Option<Key> {
+    if let Zval::Resource(r) = k { let id = r.borrow().id as i64; SEEN.with(|c| c.borrow_mut().push((Some(id as f64), 2))); return Some(Key::Int(id)); }
+    coerce_key_silent(k)
+}
+
 /// The same note for a key applied to a string offset.
 #[inline]
 pub(super) fn note(k: &Zval, on_str: bool) {
@@ -107,6 +114,7 @@ impl<'m> Vm<'m> {
         for k in keys {
             if let Zval::Double(d) = k.deref_clone() { convert::dval_to_lval_safe(d, &mut self.diags); }
         }
+        self.null_offsets(); // (lot 67) what `unset_key` noted: a resource applied to an array
     }
 
     /// `$base[$key] ?? …` on a plain value.

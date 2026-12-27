@@ -169,7 +169,7 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
         return UnsetIntoWalk::IntoRef(Rc::clone(rc), i);
     }
     if let Zval::Array(rc) = cell {
-        if let Some(key) = coerce_key_silent(k) {
+        if let Some(key) = super::null_offset::unset_key(k) {
             let arr = Rc::make_mut(rc);
             if i + 1 == keys.len() {
                 *aa = arr.remove(&key).map(UnsetAa::Dropped);
