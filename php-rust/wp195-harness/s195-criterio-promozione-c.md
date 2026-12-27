@@ -5378,3 +5378,36 @@ compilata e provata (`TREE-EQUALS-PIN` su `823480f3`, albero del pin `6dab6c77`)
 - **Residui**: `unserialize` non emette la Deprecated «Creation of dynamic property» per le classi ordinarie (toccherebbe
   WordPress: **da decidere con l'utente**); `$null?->x::${'s'}` lancia invece di dare null (vecchio, uguale su G184);
   le chiamate statiche `A::m()[k] = v` restano in copia; numeri d'oggetto dopo un `unserialize` rifiutato.
+
+## Lotto 63 — ritorno per riferimento attraverso `finally`, default tipizzati da costante (27/12 mattina, pin G186 `42e65888730dfc6f`)
+
+Terzo lotto della notte in autonomia. Piano (due radici, entrambe di valore) scritto nel turno **prima** del primo edit. Un
+commit per correzione, ritagliato a posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `2ee76e68`,
+albero del pin `cd005474`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `6d4e1c41` | `return $a;` in una `function &f()` dentro `try … finally`: il `finally` veniva SALTATO (scritture perse, uscita mai stampata); ora il riferimento è parcheggiato e il `finally` gira; in `function &f(): T` il tipo è rigiudicato dopo il `finally` | **valore** (difetto vecchio di comportamento), commit a sé ritirabile |
+| `5b5cda27` | default tipizzato preso da una costante (`public string $p = FOO;` con `FOO = 5`): TypeError a ogni `new`, giudizio stretto (solo int → float) | **errore nuovo**, commit a sé ritirabile |
+| `2ee76e68` | 3 denti `php-cli/tests/lot63_roots.rs` + 3 sonde `r192_lot63_*` | test |
+
+- **Causa vera della radice 1, diversa dall'ipotesi del piano**: non una riscrittura dopo il `finally`, ma il `finally`
+  mai eseguito (`StmtKind::ReturnRef` emetteva `Ret` diretto). Difetto muto presente anche su s192.
+- **Allargamento dichiarato**: il rigiudizio del tipo dopo il `finally` (`gh18736`) — senza, la cura 1 avrebbe lasciato
+  uscire una stringa da `function &f(): int`.
+- **Nessun test esistente emendato, nessuna cura uscita dal lotto**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G185→dev 0 morsi; corpus Zend `total: 5305`, **4.786 pass** (+5),
+  362 fail, 157 skip, **zero pass→fail**; denti 3/3; dente LOC verde; batteria rc 0; sonde G185→G186 0 morsi (6.890
+  sonde); fin85 contro s192 rc 0 (conti di file non nulli); ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3,
+  Failures: 9», nessun nome nuovo contro s192 né contro G185; WordPress dev e pin «Tests: 30472, Assertions: 4558029,
+  Failures: 2» (il controllo dei default tipizzati non tocca codice reale di ORM né di WordPress).
+- **Costo WordPress**: G186 3925,823 G contro G185 3929,326 G = **−0,09 %**.
+- **CI del lotto 62** (`2407ec0b`): `corpus-FAIL` atteso, extra 52, mancanti 1055→1062.
+- **Fail→pass (5)**: `gh18736`, `oss_fuzz_438780145`, `try/bug72215_1`, `try/bug72215_3`,
+  `type_declarations/typed_properties_058`.
+- **Residui**: `newInstanceWithoutConstructor()` e `unserialize` inghiottono l'errore del thunk dei default (vecchio: il
+  thunk degrada) e lasciano la proprietà a null; default tipizzati STATICI non controllati.
+- **Trovato e NON curato (da presentare all'utente)**: il tipo di ritorno `self` non è controllato in NESSUNA classe
+  (`function f(): self { return new stdClass; }` passa; anche `self|string`, `?self`). È errore nuovo su ogni
+  `: self` di ORM e WordPress, con costo a ogni ritorno: serve una decisione e una sonda di costo. Idem: chiamata
+  dinamica `['Foo','bar']()` di un metodo non statico (Zend lancia «Non-static method … cannot be called statically»).
