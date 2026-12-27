@@ -34,9 +34,24 @@ pub(super) fn key_is(k: &Zval) -> Option<Key> {
 
 /// (lot 67) The key `unset($a[$k])` applies to an array: a resource is its id, noted for the Warning (the walk used
 /// to take it for no key at all and removed nothing).
-pub(super) fn unset_key(k: &Zval) -> Option<Key> {
-    if let Zval::Resource(r) = k { let id = r.borrow().id as i64; SEEN.with(|c| c.borrow_mut().push((Some(id as f64), 2))); return Some(Key::Int(id)); }
-    coerce_key_silent(k)
+pub(super) fn unset_key(k: &Zval, last: bool, aa: &mut Option<super::arrays::UnsetAa>) -> Option<Key> {
+    match k {
+        Zval::Resource(r) => { let id = r.borrow().id as i64; SEEN.with(|c| c.borrow_mut().push((Some(id as f64), 2))); Some(Key::Int(id)) }
+        // (lot 68) an array or an object is no key: the drain throws the TypeError (the walk used to remove nothing, in silence)
+        Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) => {
+            UNSET_ILLEGAL.with(|c| *c.borrow_mut() = Some(format!("Cannot {} offset of type {} on array", if last { "unset" } else { "access" }, k.type_name_for_error())));
+            *aa = Some(super::arrays::UnsetAa::Refused(""));
+            None
+        }
+        _ => coerce_key_silent(k),
+    }
+}
+
+thread_local! { static UNSET_ILLEGAL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) }; }
+
+/// What a refused `unset` throws: the Error the walk named, or the TypeError [`unset_key`] left.
+pub(super) fn refusal(m: &str) -> PhpError {
+    if m.is_empty() { PhpError::TypeError(UNSET_ILLEGAL.with(|c| c.borrow_mut().take()).unwrap_or_default()) } else { PhpError::Error(m.to_string()) }
 }
 
 /// The same note for a key applied to a string offset.

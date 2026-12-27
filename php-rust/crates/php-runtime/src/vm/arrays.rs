@@ -169,7 +169,7 @@ fn unset_into_walk(cell: &mut Zval, keys: &[Zval], i: usize, aa: &mut Option<Uns
         return UnsetIntoWalk::IntoRef(Rc::clone(rc), i);
     }
     if let Zval::Array(rc) = cell {
-        if let Some(key) = super::null_offset::unset_key(k) {
+        if let Some(key) = super::null_offset::unset_key(k, i + 1 == keys.len(), aa) {
             let arr = Rc::make_mut(rc);
             if i + 1 == keys.len() {
                 *aa = arr.remove(&key).map(UnsetAa::Dropped);
@@ -777,7 +777,7 @@ fn field_unset_walk(
         FieldStep::Index => {
             let Some(key) = keys.next() else { return Ok(UnsetWalk::Done) };
             if let Zval::Array(rc) = target {
-                if let Some(k) = coerce_key_silent(&key) {
+                if let Some(k) = super::null_offset::unset_key(&key, steps.len() == i + 1, aa) {
                     let arr = Rc::make_mut(rc);
                     if steps.len() == i + 1 {
                         *aa = arr.remove(&k).map(UnsetAa::Dropped);
@@ -2115,7 +2115,7 @@ impl<'m> Vm<'m> {
         while let Some(op) = pending.take() {
             let recv = match &op {
                 UnsetAa::Dropped(v) => { self.gc_note(v); continue; }
-                UnsetAa::Refused(m) => return Err(PhpError::Error(m.to_string())),
+                UnsetAa::Refused(m) => return Err(super::null_offset::refusal(m)),
                 UnsetAa::Unset { obj, .. } | UnsetAa::Descend { obj, .. } => obj,
             };
             if !self.object_implements(recv, b"arrayaccess") {
