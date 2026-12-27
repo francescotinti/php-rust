@@ -1,0 +1,2 @@
+<?php
+class Test { static $s = 1; static function m() { return new stdClass; } } $null = null; $o = new stdClass; $o->foo = 's'; $o->mm = 'm'; function t($f) { try { var_dump($f()); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } } t(fn() => Test::${$null?->foo}->bar); t(fn() => Test::{$null?->foo}()->bar); t(fn() => Test::${$o?->foo}); t(fn() => get_class(Test::{$o?->mm}())); t(fn() => $null?->x->y); $cls = 'Test'; t(fn() => $cls::{$null?->foo}()); t(fn() => Test::{$null?->foo}(...[]));

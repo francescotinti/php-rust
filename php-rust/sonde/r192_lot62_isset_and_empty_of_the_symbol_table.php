@@ -1,0 +1,2 @@
+<?php
+var_dump(isset($GLOBALS), isset($GLOBALS[1]), empty($GLOBALS), isset($GLOBALS['argv']), isset($GLOBALS, $argv), isset($nope, $GLOBALS)); function f() { var_dump(isset($GLOBALS), empty($GLOBALS), isset($GLOBALS['argc'])); $n = 'GLOBALS'; var_dump(isset($$n)); } f(); var_dump(isset($GLOBALS[1]->$GLOBALS), isset($GLOBALS['GLOBALS'])); $x = 1; var_dump(isset($GLOBALS['x']), isset($GLOBALS['x'][0]), empty($GLOBALS['x']));
