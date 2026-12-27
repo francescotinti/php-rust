@@ -932,6 +932,7 @@ impl<'m> super::Vm<'m> {
         // The slot is the declared one (unconditional, mangled for a
         // private) regardless of the running scope.
         if self.frames[top].flags.get(FrameFlags::INIT_PROPS) {
+            let value = match object_class_id(&target) { Some(ocid) => self.default_typed(ocid, name, value)?, None => value }; // (lot 63)
             let key = match object_class_id(&target) {
                 Some(ocid) => self.prop_decl_storage_key(ocid, name),
                 None => Cow::Borrowed(&name[..]),

@@ -474,3 +474,20 @@ pub(super) fn prop_type_name(hint: &crate::hir::TypeHint) -> String {
     };
     s.split('|').map(word).collect::<Vec<_>>().join("|")
 }
+
+impl<'m> Vm<'m> {
+    /// (lot 63) A default taken from a constant expression (`public string $p = FOO;`) is judged against the property's
+    /// type when the `prop_init` thunk writes it — strictly, whatever the unit's mode (only int → float widens), as Zend
+    /// does when it updates the default-properties table: `Cannot assign int to property B::$p of type string`.
+    #[inline(never)]
+    pub(super) fn default_typed(&mut self, ocid: ClassId, name: &[u8], value: Zval) -> Result<Zval, PhpError> {
+        let Some((decl, hint)) = prop_type_decl(&self.classes, ocid, name) else { return Ok(value) };
+        match self.coerce_or_check_hint(value.clone(), &hint, true) {
+            Ok(v) => Ok(v),
+            r => {
+                let obj_name = deref_object(&value).map(|o| String::from_utf8_lossy(&self.classes[o.borrow().class_id as usize].name).into_owned());
+                self.prop_write_miss(r, value, obj_name, true, ocid, name, decl, &hint)
+            }
+        }
+    }
+}
