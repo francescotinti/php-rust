@@ -459,3 +459,18 @@ pub(super) fn class_name_err(e: PhpError) -> PhpError {
         e => e,
     }
 }
+
+/// (lot 61) The type of a property as its TypeError shows it: `self` declared in an anonymous class keeps the word
+/// (Zend resolves it to the class name everywhere else).
+pub(super) fn prop_type_name(hint: &crate::hir::TypeHint) -> String {
+    let s = hint.display_name();
+    if !s.contains("class@anonymous") {
+        return s;
+    }
+    let word = |p: &str| match p.strip_prefix('?') {
+        Some(b) if b.starts_with("class@anonymous") => "?self".to_string(),
+        None if p.starts_with("class@anonymous") => "self".to_string(),
+        _ => p.to_string(),
+    };
+    s.split('|').map(word).collect::<Vec<_>>().join("|")
+}

@@ -1157,7 +1157,7 @@ impl<'m> Vm<'m> {
             "Cannot assign {given} to property {}::${} of type {}",
             String::from_utf8_lossy(&self.classes[decl].name),
             String::from_utf8_lossy(name),
-            hint.display_name(),
+            super::php85::prop_type_name(hint),
         )))
     }
 
