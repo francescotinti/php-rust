@@ -1287,7 +1287,7 @@ impl<'a> FnCompiler<'a> {
                 // A plain `return <expr>;` (or bare `return;`) inside a `function
                 // &f()` means the operand is a non-lvalue: PHP raises a notice and
                 // returns by value (D-13.4). The condition is known at compile time.
-                if self.returns_ref && !self.gen_ref && !assign::ret_is_call(opt) {
+                if self.returns_ref && !self.gen_ref && !self.ref_typed && !assign::ret_is_call(opt) {
                     let k = self.konst(Const::Str(php_types::PhpStr::new(
                         &b"Only variable references should be returned by reference"[..],
                     )));
@@ -1305,7 +1305,7 @@ impl<'a> FnCompiler<'a> {
                         self.emit(Op::PushConst(null));
                     }
                 }
-                if self.returns_ref && assign::ret_is_call(opt) { self.emit(Op::CallHostBuiltin { name: b"__ret_call"[..].into(), argc: 1 }); } if !plain { self.diag_point(); }
+                self.ret_ref_typed(); self.ret_ref_notice(assign::ret_is_call(opt)); if self.returns_ref && assign::ret_is_call(opt) { self.emit(Op::CallHostBuiltin { name: b"__ret_call"[..].into(), argc: 1 }); } if !plain { self.diag_point(); }
                 // A `return` inside a try-with-finally runs the (innermost) finally
                 // first: park the value, jump to the finally entry; `EndFinally`
                 // then performs the return (EXC-2b).
@@ -1319,7 +1319,7 @@ impl<'a> FnCompiler<'a> {
                 // base in `field_path`).
                 if !self.return_ref_static_prop(place)? {
                     let (base, steps) = self.field_path(place)?;
-                    self.emit(Op::MakeRef { base, steps: steps.into() });
+                    self.emit(Op::MakeRef { base, steps: steps.into() }); self.ret_ref_typed();
                     self.emit(Op::Ret);
                 }
             }

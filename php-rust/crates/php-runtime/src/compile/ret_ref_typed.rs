@@ -1,0 +1,33 @@
+//! S-195 lot 60 — `function &f(): T`: the declared type judges what a by-reference function returns
+//! (ZEND_VERIFY_RETURN_TYPE runs before RETURN_BY_REF, so a refused value is never noticed as a non-variable).
+
+use super::*;
+
+impl super::FnCompiler<'_> {
+    /// The hidden `__ret_typed` over the returned value, a reference or not: converted in place or refused.
+    pub(in crate::compile) fn ret_ref_typed(&mut self) {
+        if self.ref_typed {
+            self.emit(Op::CallHostBuiltin { name: b"__ret_typed"[..].into(), argc: 1 });
+        }
+    }
+
+    /// `$f([0, 1][0])`: an offset or a property of a temporary sent where the callee, known when the call runs, takes a
+    /// reference — Zend refuses the fetch. The hidden `__tmp_args` looks at the callee under the positions given.
+    pub(in crate::compile) fn tmp_args(&mut self, args: &[Expr]) {
+        let mask = args.iter().take(62).enumerate().filter(|(_, a)| super::temp_root(a)).fold(0i64, |m, (i, _)| m | 1 << i);
+        if mask != 0 {
+            let k = self.konst(Const::Int(mask));
+            self.emit(Op::PushConst(k));
+            self.emit(Op::CallHostBuiltin { name: b"__tmp_args"[..].into(), argc: 1 });
+            self.emit(Op::Pop);
+        }
+    }
+
+    /// After the check, the notice of a non-variable operand that the untyped function raises before it.
+    pub(in crate::compile) fn ret_ref_notice(&mut self, is_call: bool) {
+        if self.ref_typed && !is_call {
+            let k = self.konst(Const::Str(php_types::PhpStr::new(&b"Only variable references should be returned by reference"[..])));
+            self.emit(Op::EmitNotice(k));
+        }
+    }
+}

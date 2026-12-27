@@ -700,7 +700,7 @@ impl<'a> super::FnCompiler<'a> {
         if place.steps.is_empty() && !self.is_runtime_class(&class) {
             if let SpName::Lit(n) = &name {
                 let target = self.resolve_target(&class)?.0;
-                self.emit(Op::StaticPropRef { target, name: n.clone().into() });
+                self.emit(Op::StaticPropRef { target, name: n.clone().into() }); self.ret_ref_typed();
                 self.emit(Op::Ret);
                 return Ok(true);
             }
