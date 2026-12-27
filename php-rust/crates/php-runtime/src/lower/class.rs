@@ -433,7 +433,7 @@ impl<'f> Lowerer<'f> {
                     src.decl.name = new_name.clone(); src.is_final |= a.fin;
                     if let Some(v) = a.vis {
                         src.visibility = v;
-                    } else if a.fin && src.visibility == Visibility::Private { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); }
+                    } else if a.fin && src.visibility == Visibility::Private && !src.decl.name.eq_ignore_ascii_case(b"__construct") { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); }
                     self.alias_clash(uses, &from_trait, (a.trait_lc.as_deref(), &a.method_orig), new_name, consumer_name, line)?; methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
                     self.own_statics(&mut src.decl); methods.push(src);
                 }
@@ -443,7 +443,7 @@ impl<'f> Lowerer<'f> {
                             .iter_mut()
                             .find(|m| m.decl.name.to_ascii_lowercase() == a.method_lc)
                         {
-                            if let Some(v) = a.vis { m.visibility = v; } else if m.visibility == Visibility::Private { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); } m.is_final |= a.fin;
+                            if let Some(v) = a.vis { m.visibility = v; } else if m.visibility == Visibility::Private && !m.decl.name.eq_ignore_ascii_case(b"__construct") { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); } m.is_final |= a.fin;
                         }
                     }
                 }
