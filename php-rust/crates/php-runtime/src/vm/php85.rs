@@ -484,6 +484,29 @@ impl<'m> Vm<'m> {
         Some(if name == b"parent" { c.and_then(|c| self.classes[c].parent) } else { c })
     }
 
+    /// (lot 68) `is_callable([C, 'm'])` where `m` is no method of `C`: inside an instance of `C` whose class has `__call`
+    /// the call would reach it (zend_is_callable_check_func with an object in scope), so it is callable.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn callable_through_call(&self, v: &Zval) -> bool {
+        let (cls, m): (Vec<u8>, Vec<u8>) = match v {
+            Zval::Str(s) => match s.as_bytes().windows(2).position(|w| w == b"::") {
+                Some(p) => (s.as_bytes()[..p].to_vec(), s.as_bytes()[p + 2..].to_vec()),
+                None => return false,
+            },
+            Zval::Array(a) if a.len() == 2 => match (a.get(&Key::Int(0)).map(|z| z.deref_clone()), a.get(&Key::Int(1)).map(|z| z.deref_clone())) {
+                (Some(Zval::Str(c)), Some(Zval::Str(m))) => (c.as_bytes().to_vec(), m.as_bytes().to_vec()),
+                _ => return false,
+            },
+            _ => return false,
+        };
+        let Some(Zval::Object(o)) = self.frames.last().and_then(|f| f.this.as_ref()).map(|t| t.deref_clone()) else { return false };
+        let key = cls.strip_prefix(b"\\").unwrap_or(&cls).to_ascii_lowercase();
+        let Some(&cid) = self.class_index.get(&key[..]) else { return false };
+        let oc = o.borrow().class_id as usize;
+        self.instance_of(oc, cid) && self.find_method_reflect(cid, &m).is_none() && self.find_method_reflect(cid, b"__call").is_some() // the NAMED class: a parent without `__call` is not callable
+    }
+
     /// (lot 67) The value a compound assignment or `++` reads at the end of a path (`$o->$name /= 2`,
     /// `$a->b->magic += 1`): a last property step the class serves by `__get` is read through it, as `ASSIGN_OBJ_OP`
     /// does — the plain walk read nothing there and the operation ran on null.
