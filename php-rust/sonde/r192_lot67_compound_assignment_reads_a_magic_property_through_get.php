@@ -1,0 +1,2 @@
+<?php
+class T { public $o; public $real = 3; function __get($k) { echo "get $k\n"; return 6; } function __set($k, $v) { echo "set $k ", var_export($v, true), "\n"; } } $x = new T; $x->o = new T; $n = 'p'; $x->$n /= 2; $x->$n++; ++$x->$n; $x->$n--; $x->$n .= 'a'; $x->o->$n += 1; $x->o->b += 1; $x->o->b++; $x->{'q'} *= 2; $m = 'real'; $x->$m += 1; $x->o->real .= 'z'; var_dump($x->real, $x->o->real); $arr = ['o' => new T]; $arr['o']->$n += 1; $arr['o']->zz++;
