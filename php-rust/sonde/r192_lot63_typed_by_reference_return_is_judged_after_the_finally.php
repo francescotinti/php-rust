@@ -1,0 +1,2 @@
+<?php
+function &t(): int { $x = 0; try { return $x; } finally { $x = 'test'; } } function &u(): int { $x = 0; try { return $x; } finally { $x = '7'; } } function &w(): ?string { $x = 'a'; try { try { return $x; } finally { $x = null; } } finally { $x = []; } } function &ok(): int { $x = 0; try { return $x; } finally { $x = 5; } } foreach (['t', 'u', 'w', 'ok'] as $f) { try { $r = &$f(); var_dump($r); } catch (Error $e) { echo $e->getMessage(), "\n"; } }
