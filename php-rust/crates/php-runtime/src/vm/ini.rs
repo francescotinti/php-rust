@@ -778,6 +778,12 @@ impl<'m> Vm<'m> {
     pub(super) fn apply_ini_overrides(&mut self, overrides: &[(Vec<u8>, Vec<u8>)]) {
         self.zend_test_startup();
         for (k, v) in overrides {
+            if k == b"disable_functions" {
+                // (lot 68) `exit` and `die` are functions since 8.4, but cannot be disabled: the engine says so at startup
+                for f in v.split(|&c| c == b',' || c == b' ').filter(|f| f.eq_ignore_ascii_case(b"exit") || f.eq_ignore_ascii_case(b"die")) {
+                    self.render_startup_diag("Warning", &format!("Cannot disable function {}()", String::from_utf8_lossy(f)));
+                }
+            }
             if !self.ini_session_value_ok("PHP Startup", k, v) {
                 continue;
             }
