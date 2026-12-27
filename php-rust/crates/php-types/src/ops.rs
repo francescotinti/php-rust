@@ -607,7 +607,7 @@ fn compare_r(a: &Zval, b: &Zval) -> Result<i32, NestingTooDeep> {
             (Zval::Double(l), Zval::Long(r)) => return Ok(threeway(*l, *r as f64)),
             (Zval::Long(l), Zval::Double(r)) => return Ok(threeway(*l as f64, *r)),
             (Zval::Double(l), Zval::Double(r)) => return Ok(threeway(*l, *r)),
-            (Zval::Array(l), Zval::Array(r)) => return Ok(compare_arrays(l, r)),
+            (Zval::Array(l), Zval::Array(r)) => return compare_arrays(l, r),
             // (`zend_closure_compare`: equal as `==` says, uncomparable otherwise)
             (Zval::Closure(_), Zval::Closure(_)) => return Ok(if loose_eq_r(a, b)? { 0 } else { 1 }),
             // Zend's date_object_compare: DateTime / DateTimeImmutable compare
@@ -924,22 +924,28 @@ fn scalar_to_number_silent(v: &Zval) -> Zval {
 
 /// zend_compare_arrays -> zend_hash_compare unordered: count first, then
 /// each key of the left side must exist on the right with == values.
-fn compare_arrays(a: &PhpArray, b: &PhpArray) -> i32 {
+/// (lot 68) The left array is protected while it is walked, as zend_hash_compare does: an array that contains itself
+/// (`$a = [&$a]`) used to recurse until the stack overflowed.
+fn compare_arrays(a: &Rc<PhpArray>, b: &Rc<PhpArray>) -> Result<i32, NestingTooDeep> {
+    if Rc::ptr_eq(a, b) {
+        return Ok(0);
+    }
+    let _guard = cmp_protect(a)?;
     if a.len() != b.len() {
-        return if a.len() < b.len() { -1 } else { 1 };
+        return Ok(if a.len() < b.len() { -1 } else { 1 });
     }
     for (k, v1) in a.iter() {
         match b.get(&k) {
-            None => return 1,
+            None => return Ok(1),
             Some(v2) => {
-                let c = compare(v1, v2);
+                let c = compare_r(v1, v2)?;
                 if c != 0 {
-                    return c;
+                    return Ok(c);
                 }
             }
         }
     }
-    0
+    Ok(0)
 }
 
 // Zend's recursion protection for comparing self-referential object graphs
@@ -1030,7 +1036,7 @@ pub fn compare_checked(a: &Zval, b: &Zval) -> Result<i32, PhpError> {
 /// `<` for the VM (see [`smaller`]), recursion guard surfaced.
 pub fn smaller_checked(a: &Zval, b: &Zval) -> Result<bool, PhpError> {
     match (a, b) {
-        (Zval::Object(_), Zval::Object(_)) => Ok(compare_r(a, b)? < 0),
+        (Zval::Object(_), Zval::Object(_)) | (Zval::Array(_), Zval::Array(_)) => Ok(compare_r(a, b)? < 0),
         _ => Ok(smaller(a, b)),
     }
 }
@@ -1038,7 +1044,7 @@ pub fn smaller_checked(a: &Zval, b: &Zval) -> Result<bool, PhpError> {
 /// `<=` for the VM (see [`smaller_or_equal`]), recursion guard surfaced.
 pub fn smaller_or_equal_checked(a: &Zval, b: &Zval) -> Result<bool, PhpError> {
     match (a, b) {
-        (Zval::Object(_), Zval::Object(_)) => Ok(compare_r(a, b)? <= 0),
+        (Zval::Object(_), Zval::Object(_)) | (Zval::Array(_), Zval::Array(_)) => Ok(compare_r(a, b)? <= 0),
         _ => Ok(smaller_or_equal(a, b)),
     }
 }
@@ -1081,6 +1087,7 @@ fn loose_eq_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
         (Zval::Array(l), Zval::Array(r)) => {
             if Rc::ptr_eq(l, r) {
                 return Ok(true);
+            let _guard = cmp_protect(l)?;
             }
             if l.len() != r.len() {
                 return Ok(false);
@@ -1150,25 +1157,57 @@ pub fn smaller_or_equal(a: &Zval, b: &Zval) -> bool {
     }
 }
 
-/// zend_is_identical (zend_operators.c:2474-2510).
+/// zend_is_identical (zend_operators.c:2474-2510). Boolean API: an array that contains itself is not identical; the VM
+/// uses [`identical_checked`] to throw the `Error` instead.
+#[inline]
 pub fn identical(a: &Zval, b: &Zval) -> bool {
+    match (a, b) {
+        (Zval::Array(_) | Zval::Ref(_), _) | (_, Zval::Ref(_)) => identical_r(a, b).unwrap_or(false),
+        _ => identical_flat(a, b),
+    }
+}
+
+/// `===` for the VM: the recursion guard surfaces as the catchable `Error` (lot 68).
+#[inline]
+pub fn identical_checked(a: &Zval, b: &Zval) -> Result<bool, PhpError> {
+    match (a, b) {
+        (Zval::Array(_) | Zval::Ref(_), _) | (_, Zval::Ref(_)) => Ok(identical_r(a, b)?),
+        _ => Ok(identical_flat(a, b)),
+    }
+}
+
+/// [`identical`] on arrays and references, the left array protected while it is walked.
+fn identical_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
+    Ok(match (a, b) {
+        (Zval::Array(l), Zval::Array(r)) => {
+            if Rc::ptr_eq(l, r) {
+                return Ok(true);
+            let _guard = cmp_protect(l)?;
+            }
+            if l.len() != r.len() {
+                return Ok(false);
+            }
+            // Ordered: same key sequence, identical values.
+            for ((k1, v1), (k2, v2)) in l.iter().zip(r.iter()) {
+                if !keys_identical(&k1, &k2) || !identical_r(v1, v2)? {
+                    return Ok(false);
+                }
+            }
+            true
+        // Identity follows references on either side (also reference elements inside arrays).
+        (Zval::Ref(c), _) => identical_r(&c.borrow(), b)?,
+        (_, Zval::Ref(c)) => identical_r(a, &c.borrow())?,
+        _ => identical_flat(a, b),
+    })
+}
+
+fn identical_flat(a: &Zval, b: &Zval) -> bool {
     match (a, b) {
         (Zval::Undef | Zval::Null, Zval::Undef | Zval::Null) => true,
         (Zval::Bool(l), Zval::Bool(r)) => l == r,
         (Zval::Long(l), Zval::Long(r)) => l == r,
         (Zval::Double(l), Zval::Double(r)) => l == r, // IEEE: -0.0===0.0, NAN!==NAN
         (Zval::Str(l), Zval::Str(r)) => l.as_bytes() == r.as_bytes(),
-        (Zval::Array(l), Zval::Array(r)) => {
-            if Rc::ptr_eq(l, r) {
-                return true;
-            }
-            if l.len() != r.len() {
-                return false;
-            }
-            // Ordered: same key sequence, identical values.
-            l.iter()
-                .zip(r.iter())
-                .all(|((k1, v1), (k2, v2))| keys_identical(&k1, &k2) && identical(v1, v2))
         }
         // Objects have handle identity: `$a === $b` iff they are the same
         // instance (object assignment shares the `Rc`). Enum cases are interned
@@ -1181,10 +1220,6 @@ pub fn identical(a: &Zval, b: &Zval) -> bool {
         // (`$c === $c`, and `$c(...)`/fromCallable pass the same instance through).
         (Zval::Closure(l), Zval::Closure(r)) => Rc::ptr_eq(l, r),
         (Zval::Generator(l), Zval::Generator(r)) => Rc::ptr_eq(l, r),
-        // Identity follows references on either side (also covers reference
-        // elements inside arrays via the recursive call above).
-        (Zval::Ref(c), _) => identical(&c.borrow(), b),
-        (_, Zval::Ref(c)) => identical(a, &c.borrow()),
         _ => false,
     }
 }

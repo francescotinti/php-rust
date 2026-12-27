@@ -18602,8 +18602,8 @@ fn apply_binop(op: BinOp, a: &Zval, b: &Zval, d: &mut Diags) -> Result<Zval, Php
         // cyclic object graph is compared (bug63882) instead of recursing.
         Eq => Zval::Bool(ops::loose_eq_checked(a, b)?),
         NotEq => Zval::Bool(!ops::loose_eq_checked(a, b)?),
-        Identical => Zval::Bool(ops::identical(a, b)),
-        NotIdentical => Zval::Bool(!ops::identical(a, b)),
+        Identical => Zval::Bool(ops::identical_checked(a, b)?),
+        NotIdentical => Zval::Bool(!ops::identical_checked(a, b)?),
         Lt => Zval::Bool(ops::smaller_checked(a, b)?),
         Le => Zval::Bool(ops::smaller_or_equal_checked(a, b)?),
         // `a > b` is `b < a`; `a >= b` is `b <= a`.

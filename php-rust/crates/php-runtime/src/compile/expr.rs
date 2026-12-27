@@ -108,7 +108,7 @@ impl<'a> super::FnCompiler<'a> {
             ExprKind::IncDec { slot, inc, pre } => {
                 self.emit(Op::IncDecSlot { slot: *slot, inc: *inc, pre: *pre });
             }
-            ExprKind::Binary(op, a, b) => {
+            ExprKind::Binary(op, a, b) => { if let Some(sw) = self.const_left(*op, a, b) { return self.expr(&sw); }
                 if *op == BinOp::Concat {
                     // String concatenation stringifies each operand, honouring `__toString` (OOP-3c). The nested Concat
                     // spine (`.` chains, interpolation) is FLATTENED (WP-34): literal Str parts skip their no-op

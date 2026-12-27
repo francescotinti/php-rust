@@ -33,6 +33,28 @@ impl super::FnCompiler<'_> {
         }
     }
 
+    /// (lot 68) `[[]] === $a`: Zend compiles a commutative comparison with the constant on the right, so the walk protects
+    /// `$a` — an array that contains itself answers "Nesting level too deep" from either side.
+    pub(in crate::compile) fn const_left(&self, op: BinOp, a: &Expr, b: &Expr) -> Option<Expr> {
+        fn lit(e: &Expr) -> bool {
+            match &e.kind {
+                ExprKind::Array(els) => els.iter().all(|el| !el.by_ref && el.key.as_ref().is_none_or(lit) && lit(&el.value)),
+                _ => crate::compile::const_eval(e).is_some(),
+            }
+        }
+        let comm = matches!(op, BinOp::Identical | BinOp::NotIdentical | BinOp::Eq | BinOp::NotEq);
+        (comm && matches!(a.kind, ExprKind::Array(_)) && lit(a) && !lit(b))
+            .then(|| Expr { line: a.line, kind: ExprKind::Binary(op, Box::new(b.clone()), Box::new(a.clone())) })
+    }
+
+    /// (lot 68) `$v |> f(...)` sends a value: a callee that takes it by reference refuses it (bit 62: judge a
+    /// first-class callable too).
+    pub(in crate::compile) fn pipe_arg(&mut self) {
+        for m in [0i64, 1 | 1 << 62] { let k = self.konst(Const::Int(m)); self.emit(Op::PushConst(k)); }
+        self.emit(Op::CallHostBuiltin { name: b"__tmp_args"[..].into(), argc: 2 });
+        self.emit(Op::Pop);
+    }
+
     /// (lot 64) Marks the dynamic call that follows as the literal `'C::m'()`: it keeps the caller's `$this`.
     pub(in crate::compile) fn lit_static(&mut self) {
         self.emit(Op::CallHostBuiltin { name: b"__lit_static"[..].into(), argc: 0 });
