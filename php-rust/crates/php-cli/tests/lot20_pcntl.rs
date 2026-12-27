@@ -167,11 +167,21 @@ fn pc_wmac() {
 
 #[test]
 fn pc_prio_a() {
-    check(r##"var_dump(pcntl_getpriority(), pcntl_getpriority(null), pcntl_getpriority(posix_getpid(), PRIO_PROCESS), pcntl_getpriority(0, PRIO_PGRP), pcntl_getpriority(posix_getuid(), PRIO_USER));"##, r##"int(0)
-int(0)
-int(0)
-int(0)
-int(0)"##, 0);
+    // `PRIO_USER` reads the lowest priority among ALL the user's processes, so it depends on the machine (an app updater
+    // running at -1 turned this tooth red on 27/12): that one line is compared with PHP's own reading, taken right before
+    // and right after phpr runs. Without the oracle binary the expected value is the plain 0.
+    let script = r##"var_dump(pcntl_getpriority(), pcntl_getpriority(null), pcntl_getpriority(posix_getpid(), PRIO_PROCESS), pcntl_getpriority(0, PRIO_PGRP), pcntl_getpriority(posix_getuid(), PRIO_USER));"##;
+    let oracle = || {
+        let o = Command::new("/opt/homebrew/opt/php/bin/php").arg("-r").arg("var_dump(pcntl_getpriority(posix_getuid(), PRIO_USER));").output().ok()?;
+        o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    let before = oracle().unwrap_or_else(|| "int(0)".to_string());
+    let out = Command::new(env!("CARGO_BIN_EXE_phpr")).env_clear().arg("-r").arg(script).output().expect("run phpr");
+    let after = oracle().unwrap_or_else(|| "int(0)".to_string());
+    let got = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let want = |last: &str| format!("int(0)\nint(0)\nint(0)\nint(0)\n{last}");
+    assert!(got == want(&before) || got == want(&after), "got: {got}; PHP read {before} before and {after} after");
+    assert_eq!(out.status.code(), Some(0));
 }
 
 #[test]

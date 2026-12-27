@@ -5527,3 +5527,12 @@ edit. Una sola cura, costruita e provata sulla sua punta (`TREE-EQUALS-PIN` su `
 - **Residui**: closure dichiarata in un TRAIT (`: self` non controllato; Zend lo giudica sulla classe che usa il trait);
   `parent` su uno scope legato senza genitore (Zend: Fatal «Cannot access "parent" when current class scope has no
   parent»); parametri `self` delle closure (non controllati); testo di Reflection del tipo (`A` invece di `self`).
+
+## Emenda approvata — dente `pc_prio_a` indipendente dall'ambiente (27/12)
+
+Approvata dall'utente il 27/12 («si procedi con confrontando il valore dell'oracle»). Il dente del lotto 20 fissava a 0 la
+lettura `pcntl_getpriority(uid, PRIO_USER)`, che è la priorità più bassa fra TUTTI i processi dell'utente: con un
+aggiornatore a −1 diventava rosso anche a phpr corretto (lotto 65). Ora quella sola riga è confrontata con la lettura
+dell'oracle presa subito prima e subito dopo la corsa di phpr; le altre quattro restano fisse a 0; senza il binario
+dell'oracle vale l'atteso di prima. Solo test, nessun codice del motore: `lot20_pcntl` 30/30. Non provato nella
+condizione che lo rendeva rosso (non si può dare priorità negativa a un processo senza root).
