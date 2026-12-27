@@ -1,0 +1,2 @@
+<?php
+$a = [1, 2]; $aa = ["x" => [1, 2]]; $s = "abc"; $n = null; foreach ([fn() => isset($a[[]]), fn() => isset($a[new stdClass]), fn() => empty($a[[]]), fn() => isset($aa["x"][[]]), fn() => isset($aa["nope"][[]]), fn() => isset($n[[]]), fn() => isset($s[[]]), fn() => empty($s[new stdClass]), fn() => isset($a[fn() => 1]), fn() => isset($aa[[]]["x"]), fn() => isset($a[1][[]]), fn() => isset($a[0]), fn() => empty($aa["x"][1])] as $i => $c) { try { echo $i, " "; var_dump($c()); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } }

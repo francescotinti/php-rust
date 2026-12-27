@@ -1,0 +1,2 @@
+<?php
+function g() { return [5, 6]; } function ff(&$r) {} $fn = function(&$ref) { $ref = 1; }; $m = "ff"; foreach ([fn() => $fn([0, 1][0]), fn() => $fn([0, 1]->prop), fn() => $fn(g()[0]), fn() => $fn("abc"[0]), fn() => $fn((1 + 2)[0]), fn() => $fn([[1]][0][0]), fn() => $fn(PHP_VERSION[0]), fn() => $m([0, 1][0])] as $i => $c) { try { @$c(); echo "$i ok\n"; } catch (Error $e) { echo "$i ", get_class($e), ": ", $e->getMessage(), "\n"; } }

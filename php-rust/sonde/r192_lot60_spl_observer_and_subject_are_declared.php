@@ -1,0 +1,2 @@
+<?php
+class O implements SplObserver { function update(SplSubject $s): void { echo "upd\n"; } } class S implements SplSubject { private $o = []; function attach(SplObserver $o): void { $this->o[] = $o; } function detach(SplObserver $o): void {} function notify(): void { foreach ($this->o as $o) $o->update($this); } } $s = new S; $s->attach(new O); $s->notify(); var_dump(interface_exists("SplObserver"), (new ReflectionClass("SplSubject"))->isInternal(), $s instanceof SplSubject);

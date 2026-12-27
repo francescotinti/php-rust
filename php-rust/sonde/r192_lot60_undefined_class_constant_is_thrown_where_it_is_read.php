@@ -1,0 +1,2 @@
+<?php
+class A { const Z = 3; function f() { return A::NOPE; } static function g() { return self::NOPE2; } } class B extends A { function p() { return parent::NOPE3; } } class C { const X = self::Y; const I = D::NOPE4; } class D {} echo "start\n"; foreach ([fn() => C::X, fn() => C::I, fn() => (new A)->f(), fn() => A::g(), fn() => (new B)->p(), fn() => A::Z] as $f) { try { var_dump($f()); } catch (Error $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } }
