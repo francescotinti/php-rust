@@ -5575,3 +5575,52 @@ posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `407c1f5c
   proprietà direttamente); ordine Deprecated/Warning sulla proprietà indefinita; `$f(g())` (Notice «Only variables
   should be passed by reference»); `unset($o->p[$risorsa])`; destrutturazione per riferimento annidata
   (`[&$a, [&$b]] = $arr`: «unsupported construct»).
+
+## Lotto 68 — otto radici dai «quasi passati» (27–28/12, pin G191 `c05e5cdf1a02b16c`)
+
+Preceduto da una **mappa** nuova: uscita INTERA oracle↔phpr sui 355 falliti del lotto 67 (`s195-attrezzi/scratch/map68.py`,
+`map68-quasi-passati.txt`): 125 test con al più 3 righe diverse, 197 larghi, 20 artefatti d'estrazione, 9 timeout, 4
+uguali fuori dal runner. Piano approvato dall'utente; analisi di cause e impatti su oracle e sorgente **prima** del primo
+edit, con tre variazioni dichiarate nel turno (sotto). Un commit per correzione, ritagliato a posteriori: solo la punta è
+compilata e provata (`TREE-EQUALS-PIN` su `56575fb2`, albero `01cdf72e`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `571f7df7` | `$a = [&$a]; $a === [[]]` faceva morire phpr per **stack overflow**: la guardia di ricorsione c'era solo per gli oggetti. Ora l'array sinistro è protetto in `===`, `==`, `<=>`, `<` → Error «Nesting level too deep». Zend mette l'array costante a destra nei confronti commutativi: il compilatore scambia l'array letterale a sinistra | **crash** → errore, commit a sé |
+| `b7fd0724` | `1.75 <=> "1.75abc"` convertiva il float con 14 cifre fisse: ora segue `precision` | valore |
+| `1166df5b` | il `get` di un property hook non aveva tipo di ritorno: il valore usciva grezzo. Ora è convertito o rifiutato col tipo della proprietà («C::$p::get(): Return value must be of type int, string returned») | **valore + errore nuovo**, commit a sé |
+| `5c59164b` | `unset($a[[]])`, `unset($a[$obj])`: TypeError «Cannot unset offset of type array on array» | errore nuovo |
+| `b33b2f01` | `f($o?->p)` e `$v \|> f(...)` verso un parametro `&`: Error «could not be passed by reference» | **errore nuovo**, commit a sé |
+| `6e6e0f0f` | `is_callable([C, 'assente'])` da dentro un'istanza di `C` con `__call` → vero | valore |
+| `cc71aa67` | `-d disable_functions=die` / `exit`: Warning d'avvio «Cannot disable function die()» | diagnostica |
+| `d76ff567` | `ErrorException` con file esplicito e senza riga → riga 0 | valore |
+| `56575fb2` | 7 denti `php-cli/tests/lot68_roots.rs` + 7 sonde `r192_lot68_*` | test |
+
+- **Variazioni rispetto al piano approvato, dichiarate nel turno**:
+  1. la radice «funzione di namespace col nome di una builtin» è **uscita**: la sonda mostra che phpr chiama la globale
+     per circa 50 builtin su 95 quando la funzione di namespace è dichiarata a run-time (`sprintf`, `implode`,
+     `json_encode`, `array_map`, `usort`, `is_callable`, `define`, `sort`, `fopen`…; reggono solo le builtin «per valore»).
+     Tocca ogni chiamata non qualificata in codice con namespace (tutto ORM): lotto suo, commit a sé, conto in
+     istruzioni di ORM (lo chiede anche la nota del side-agent);
+  2. il rifiuto del valore su parametro `&` manca su OGNI chiamata di metodo (`$o->m(5)`, `C::m(5)`), ma `bind_params`
+     (14 chiamanti) non conosce il chiamante: curate solo le forme decidibili (`?->`, pipe); `match/027`, `match/028` residuo;
+  3. l'offset di `unserialize` è uscito (il parser non traccia la posizione dell'errore).
+- **Regresso mio preso dal corpus e curato alla radice nel lotto**: `is_callable_trampoline_uaf` (pass→fail al primo
+  giro): cercavo `__call` nella classe dell'oggetto invece che in quella NOMINATA. Secondo giro: zero pass→fail.
+- **Errore di processo mio, dichiarato**: ho ricostruito il binario dev e rilanciato i cancelli veloci mentre la prima
+  catena era ancora in corsa. Fermata la seconda catena (era al corpus); la gamba WordPress dev della prima è partita
+  DOPO la build ed è valida; corpus, denti e ORM rifatti da capo sul binario definitivo. Nessuna gamba WordPress uccisa.
+- **Nessun test esistente emendato**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G190→dev 0 morsi; corpus Zend `total: 5305`, **4.803 pass** (+10:
+  `ErrorException_construct`, `dynamic_call/bug54910`, `exit/disabling_die`, `exit/disabling_exit`,
+  `illegal_offset_unset_isset_empty`, `nullsafe_operator/016`, `pipe_operator/call_by_ref`,
+  `property_hooks/get_type_check`, `recursive_array_comparison`, `string_to_number_comparison`), 345 fail, 157 skip,
+  **zero pass→fail**; denti 7/7 (rossi su G190); dente LOC verde; sonde G190→G191 0 morsi (6.911 sonde); fin85 contro
+  s192 rc 0; ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo; WordPress dev
+  e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G191 3938,509 G contro G190 3934,124 G = **+0,11 %** (dev68 4122,534 G contro dev67 4116,612 G =
+  +0,14 %): è la protezione dell'array sinistro in ogni confronto fra array. Da recuperare in fase 2 (cella singola
+  per il primo livello invece del vettore).
+- **Residui**: `in_array`/`array_search` su array ricorsivi (falso invece di Error, mai più crash); hook `&get` non
+  controllato; `ArrayObject` nel messaggio di `unset`; valore su parametro `&` di un metodo; in `is_callable` i metodi
+  privati/protetti visti da una sottoclasse (`[B, 'pr']` da dentro `A`: Zend falso, phpr vero — vecchio).
