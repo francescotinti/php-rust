@@ -2677,7 +2677,7 @@ impl<'m> super::Vm<'m> {
                     // `$o[$k] = v` / `$o[] = v` on an ArrayAccess object dispatches `offsetSet` (a single step only); the expression yields `v`.
                     if nkeys + *append as u32 == 1 {
                         if let Some(recv) = self.as_arrayaccess(self.base_cell(*base, top)) {
-                            let key = if *append { Zval::Null } else { keys.pop().expect("set key") };
+                            let key = if *append { super::null_offset::append_key(&recv)? } else { keys.pop().expect("set key") };
                             self.frames[top].stack.push(value.clone());
                             self.enter_object_method(recv, b"offsetSet", vec![key, value], RetMode::Discard)?;
                             continue;

@@ -455,9 +455,9 @@ fn field_write_walk(
                     .try_borrow()
                     .map(|b| String::from_utf8_lossy(b.class_name.as_bytes()).into_owned())
                     .unwrap_or_default();
-                return Err(PhpError::Error(format!(
+                return Err(PhpError::Error(if cname == "WeakMap" { "Cannot append to WeakMap".to_string() } else { format!(
                     "Cannot use object of type {cname} as array"
-                )));
+                ) }));
             }
             super::scalar_ref::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
@@ -1347,7 +1347,7 @@ impl<'m> Vm<'m> {
             }
             match op {
                 super::PathAa::Write(AaWrite { obj, key, value }) => {
-                    self.call_method_sync(obj, b"offsetSet", vec![key.unwrap_or(Zval::Null), value])?;
+                    self.call_method_sync(obj.clone(), b"offsetSet", vec![match key { Some(k) => k, None => super::null_offset::append_key(&obj)? }, value])?;
                 }
                 super::PathAa::Op { obj, key, op, rhs } => {
                     let old = self
@@ -2073,7 +2073,7 @@ impl<'m> Vm<'m> {
             match op {
                 AaOp::MagicSet(_) | AaOp::MagicDescend(_) => unreachable!("handled above"),
                 AaOp::Write(AaWrite { obj, key, value }) => {
-                    self.call_method_sync(obj, b"offsetSet", vec![key.unwrap_or(Zval::Null), value])?;
+                    self.call_method_sync(obj.clone(), b"offsetSet", vec![match key { Some(k) => k, None => super::null_offset::append_key(&obj)? }, value])?;
                 }
                 AaOp::Descend(AaDescend { obj, key, rest, keys, value }) => {
                     let cname = deref_object(&obj)

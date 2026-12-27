@@ -15,6 +15,14 @@ thread_local! {
     static SEEN: RefCell<Vec<(Option<f64>, u8)>> = const { RefCell::new(Vec::new()) }; // (key, 1 = applied to a string, 2 = a resource id)
 }
 
+/// (lot 61) The key `$o[] = v` hands to `offsetSet`: null — a `WeakMap` refuses the append by name.
+pub(super) fn append_key(obj: &Zval) -> Result<Zval, PhpError> {
+    match super::oop::deref_object(obj) {
+        Some(o) if o.try_borrow().is_ok_and(|b| b.class_name.as_bytes() == b"WeakMap") => Err(PhpError::Error("Cannot append to WeakMap".to_string())),
+        _ => Ok(Zval::Null),
+    }
+}
+
 /// The key of a quiet array fetch; a null or a float one is noted.
 pub(super) fn key_is(k: &Zval) -> Option<Key> {
     // (lot 60) a resource is its id, with the Warning of the plain read
