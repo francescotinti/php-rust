@@ -32,10 +32,16 @@ pub(crate) fn reflection_hidden(class: &[u8], key: &[u8]) -> bool {
 /// Whether a reference element points back into a container currently being
 /// dumped — the case Zend prints as a bare `*RECURSION*` (no `&` prefix:
 /// var.c emits it via PUTS, bypassing the COMMON reference marker).
+/// (S-195 lot 60) The guard key of a closure being dumped: its id with the top bit set, which no pointer has.
+fn closure_seen(id: u32) -> usize {
+    (id as usize) | (1 << (usize::BITS - 1))
+}
+
 fn ref_recurses(cell: &std::rc::Rc<std::cell::RefCell<Zval>>, seen: &[usize]) -> bool {
     match &*cell.borrow() {
         Zval::Array(a) => seen.contains(&(Rc::as_ptr(a) as usize)),
         Zval::Object(o) => seen.contains(&(Rc::as_ptr(o) as usize)),
+        Zval::Closure(c) => seen.contains(&closure_seen(c.id)),
         _ => false,
     }
 }
@@ -112,6 +118,12 @@ pub(crate) fn dump(
         // A closure dumps as a `Closure` object with its name/file/line (or the
         // wrapped `function`) plus a `parameter` pseudo-property (step 18-7).
         Zval::Closure(c) => {
+            // (lot 60) A closure that captures itself (`use (&$f)`) closes a cycle: Zend prints `*RECURSION*`.
+            if seen.contains(&closure_seen(c.id)) {
+                out.extend_from_slice(b"*RECURSION*\n");
+                return;
+            }
+            seen.push(closure_seen(c.id));
             let props = closure_properties(c, debug.get(&c.id));
             out.extend_from_slice(
                 format!("object(Closure)#{} ({}) {{\n", c.id, props.len()).as_bytes(),
@@ -124,6 +136,7 @@ pub(crate) fn dump(
                 spaces(out, indent + 2);
                 dump(out, val, indent + 2, seen, debug);
             }
+            seen.pop();
             spaces(out, indent);
             out.extend_from_slice(b"}\n");
         }
@@ -699,8 +712,13 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
         // A closure prints as a `Closure Object` with the same pseudo-properties
         // var_dump uses (step 18-7).
         Zval::Closure(c) => {
-            let props = closure_properties(c, ctx.debug_info.get(&c.id));
             out.extend_from_slice(b"Closure Object\n");
+            if seen.contains(&closure_seen(c.id)) {
+                out.extend_from_slice(b" *RECURSION*");
+                return;
+            }
+            seen.push(closure_seen(c.id));
+            let props = closure_properties(c, ctx.debug_info.get(&c.id));
             spaces(out, indent);
             out.extend_from_slice(b"(\n");
             for (k, val) in &props {
@@ -711,6 +729,7 @@ pub(crate) fn print_r_into(out: &mut Vec<u8>, v: &Zval, indent: usize, ctx: &mut
                 print_r_into(out, val, indent + 8, ctx, seen);
                 out.push(b'\n');
             }
+            seen.pop();
             spaces(out, indent);
             out.extend_from_slice(b")\n");
         }
