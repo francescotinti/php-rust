@@ -5497,3 +5497,33 @@ Una sola cura, costruita e provata sulla sua punta (`TREE-EQUALS-PIN` su `afa115
   classe → phpr lancia un TypeError FALSO (fissa `self` alla classe che dichiara la closure; Zend lo risolve sullo scope
   legato): è il lotto 66, nota del side-agent del 27/12; `: self` nei metodi di trait (non controllato); `self&X`
   (intersezione, non controllata); closure `: self` fuori da una classe (Zend: Fatal).
+
+## Lotto 66 — closure `: self` / `: parent` rilegata: il tipo segue lo scope legato (27/12, pin G189 `d31b2aea613c3cc8`)
+
+Difetto vecchio (identico su G187) trovato dalla matrice del lotto 65 e segnalato dalla nota del side-agent del 27/12: era
+un errore FALSO su codice valido, quindi curato subito. Piano con cause e impatti scritto nel turno **prima** del primo
+edit. Una sola cura, costruita e provata sulla sua punta (`TREE-EQUALS-PIN` su `4d50250b`, albero `0ee82fe1`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `72055b86` | Il tipo di ritorno di una closure era abbassato fuori dal suo contesto: `self` diventava per sempre la classe che la dichiara, e la stessa closure rilegata a `B` (`Closure::bind`, `bindTo`, `call`) lanciava TypeError restituendo un `B`. Ora `self` / `parent` (anche nullable e dentro un'unione) restano nome simbolico (`lower/ret_self.rs::closure_ret_hint`) e la VM li giudica sulla classe del frame in esecuzione (`closure_scope_hint` in `vm/php85.rs`, agganci in `value_satisfies_class` e `return_type_error`), come già per `static`; il messaggio nomina la classe legata | **valore/errore**, commit a sé ritirabile |
+| `4d50250b` | 3 denti `php-cli/tests/lot66_roots.rs` + 3 sonde `r192_lot66_*` | test |
+
+- **Matrici contro l'oracle** (`p66/m.php` 62 righe, `m2.php` 22 righe, più le 33 forme del lotto 65): legata, rilegata a
+  classe estranea e a sottoclasse, `bindTo` con e senza scope, `call`, closure annidata, statica, da metodo statico,
+  per riferimento, `try…finally`, enum, classe anonima, unioni con conversione debole.
+- **Allargamenti rispetto al piano, dichiarati**: le unioni che nominano `self` restano CONTROLLATE sullo scope legato
+  (il piano le dava per non controllate: la matrice ha mostrato che si sarebbe perso un errore giusto); le closure
+  annidate, prima non controllate, ora lo sono.
+- **Nessun test esistente emendato**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G188→dev 0 morsi (6.899 sonde); corpus Zend `total: 5305`, 4.788
+  pass, 360 fail, 157 skip, **zero pass→fail** (nessun nome cambiato); denti 3/3 (rossi su G188); dente LOC verde
+  (`vm/calls.rs` fermo a 2000, `vm/mod.rs` +1); sonde G188→G189 0 morsi; fin85 contro s192 rc 0; ORM dev e pin
+  «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo contro s192 né contro il lotto 65;
+  WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G189 3934,753 G contro G188 3933,665 G = **+0,03 %** (dev66 4119,604 G contro dev65 4123,182 G =
+  −0,09 %). Annotato per la fase 2.
+- **CI del lotto 65** (`29ccff8e`): `corpus-FAIL` atteso della lista congelata (extra 52, mancanti 1069).
+- **Residui**: closure dichiarata in un TRAIT (`: self` non controllato; Zend lo giudica sulla classe che usa il trait);
+  `parent` su uno scope legato senza genitore (Zend: Fatal «Cannot access "parent" when current class scope has no
+  parent»); parametri `self` delle closure (non controllati); testo di Reflection del tipo (`A` invece di `self`).
