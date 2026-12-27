@@ -721,11 +721,11 @@ impl<'a> super::FnCompiler<'a> {
                     self.emit(Op::Dup); self.emit(Op::CallHostBuiltin { name: b"__class_val"[..].into(), argc: 1 }); self.emit(Op::Pop); // (lot 61) judged before `$m` is read
                     if has_named || has_spread {
                         self.build_args_array_named(args, named)?; // [classRef, argsArray]
-                        self.expr(method)?; // [classRef, argsArray, method]
+                        self.chain_pause(|s| s.expr(method))?; // [classRef, argsArray, method]
                         self.emit(Op::StaticCallDynamicMethodArgs);
                     } else {
                         self.push_dyn_args(args)?; // [classRef, arg0…]
-                        self.expr(method)?; // [classRef, arg0…, method]
+                        self.chain_pause(|s| s.expr(method))?; // [classRef, arg0…, method]
                         self.emit(Op::StaticCallDynamicMethod { argc: args.len() as u32 });
                     }
                 } else {
@@ -735,11 +735,11 @@ impl<'a> super::FnCompiler<'a> {
                     let (target, forwarding) = self.resolve_target(class)?;
                     if has_named || has_spread {
                         self.build_args_array_named(args, named)?; // [argsArray]
-                        self.expr(method)?; // [argsArray, method]
+                        self.chain_pause(|s| s.expr(method))?; // [argsArray, method]
                         self.emit(Op::StaticCallTargetDynamicMethodArgs { target, forwarding });
                     } else {
                         self.push_dyn_args(args)?; // [arg0…]
-                        self.expr(method)?; // [arg0…, method]
+                        self.chain_pause(|s| s.expr(method))?; // [arg0…, method]
                         self.emit(Op::StaticCallTargetDynamicMethod {
                             target,
                             forwarding,
@@ -774,7 +774,7 @@ impl<'a> super::FnCompiler<'a> {
             }
             ExprKind::StaticPropDyn { class, name } => {
                 self.push_class_value(class)?;
-                self.expr(name)?;
+                self.chain_pause(|s| s.expr(name))?; // (lot 62) a `?->` inside `${…}` ends there
                 self.emit(Op::StaticPropGetDynName);
             }
             ExprKind::StaticPropDynAssign { class, name, rhs } => {
