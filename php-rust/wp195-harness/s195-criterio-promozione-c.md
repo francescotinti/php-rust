@@ -5222,3 +5222,62 @@ provata (`TREE-EQUALS-PIN` su `bef79e75`).
   nel dump; `unset($o->p[k])` su proprietà `false`; riga del Deprecated «false → array» quando l'offset poi lancia;
   `array_push($false)` dice «bool given»; `exit(altro: …)` («Unknown named parameter») e `exit()` in `strict_types`;
   `exit(1.5)` con gestore che lancia stampa «1.5» nell'oracle.
+
+## Lotto 60 — coda lunga di classe A: costanti di classe, ritorni per riferimento tipizzati, offset quieti (27/12, pin G183 `6939095125dc0c3f`)
+
+Piano con cause, effetti e impatti (15 radici, 37 test, resa attesa 20–28) scritto all'utente **prima** del primo edit e
+approvato («si, parti dal lotto 60 con il piano»). Un commit per correzione, ritagliato a posteriori: solo la punta è
+compilata e provata (`TREE-EQUALS-PIN` su `1e2e9aae`, albero del pin `cf08cff8`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `011ca21e` | closure che cattura sé stessa: `*RECURSION*` in `var_dump`/`print_r` (era stack overflow) | crash |
+| `7c9714ed` | code «expecting» degli errori di sintassi dentro le stringhe e nei `use` di gruppo | testo |
+| `454d5e11` | closure legata a un oggetto senza scope: `Closure->{closure}()` nelle tracce, chiavi `class`/`type` in `debug_backtrace()` | testo + piccolo valore |
+| `21de8545` | costante di classe indefinita lanciata dove viene letta; «Cannot declare self-referencing constant»; frame `[constant expression]()` | **comportamento + errore nuovo**, commit a sé ritirabile |
+| `77b06be2` | testa dell'eccezione non catturata con `message` non stringa (oggetto con `__toString`, oggetto senza forma stringa) | testo |
+| `98ecfed3` | `ArrayObject`/`ArrayIterator`: costanti `STD_PROP_LIST`, `ARRAY_AS_PROPS` | costanti mancanti |
+| `31baeb01` | interfacce `SplObserver`, `SplSubject` | classi mancanti |
+| `01484a16` | tipo di ritorno di `function &f(): T` controllato e convertito sul posto | **errore nuovo + valore**, commit a sé ritirabile |
+| `8e1e12ed` | offset di un temporaneo passato a un chiamato dinamico che lo prende per riferimento: «Cannot use temporary expression in write context» | **errore nuovo**, commit a sé ritirabile |
+| `5b047975` | offset risorsa nei fetch quieti (Warning + valore di `isset`), offset illegali in `isset`/`empty` (TypeError) | **diagnostica nuova, valore, errore nuovo**, commit a sé ritirabile |
+| `1e2e9aae` | 19 denti `php-cli/tests/lot60_roots.rs` + 19 sonde `r192_lot60_*` | test |
+
+- **Allargamenti oltre il piano, dichiarati**: (1) la costante indefinita era presentata come cura di testo: in realtà
+  phpr rifiutava l'INTERA unità («unsupported construct») anche se la riga non veniva mai eseguita; ora l'unità parte e
+  l'`Error` esce alla lettura (nota del side-agent; una costante scritta col nome della propria classe dentro
+  un'espressione costante è cercata per nome a run-time); (2) offset illegali (`isset($a[[]])`) = errore nuovo, serviva
+  a `isset/isset_array`; (3) `isset($s[$risorsa])` su stringa ora falso (era vero); (4) costanti di `ArrayObject`, per
+  tre test che la cura (1) ha fatto partire; (5) `Closure->` più stretta del piano (solo closure legate senza scope).
+- **Nessun test esistente emendato**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): sonde di prova G182→dev 0 morsi; corpus Zend `total: 5305`, **4.758 pass** (+31),
+  389 fail, 158 skip, **zero pass→fail**; denti 19/19; dente LOC verde; batteria rc 0; sonde G182→G183 0 morsi (6.863
+  sonde); fin85 contro s192 rc 0 (32 blocchi a 0 morsi, 125 file / 139.640 casi); ORM dev e pin «Tests: 3484,
+  Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo contro s192 né contro G182; WordPress dev e pin
+  «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **fin85 falso verde scoperto e rifatto**: al primo giro diceva «files 0» su ogni blocco (macOS aveva svuotato le
+  cartelle `rev195*`/`mx*` di `/private/tmp/claude-501`, non toccate da 3 giorni); ripristinate da
+  `s195-attrezzi/rev-recuperate.tgz` (`tar xzkmf … --strip-components 1`) e cancello ripassato. Erano spariti anche
+  `pinbuild.py` e `ormleg-s192.names` (ripristinati da `s195-attrezzi/scratch` PRIMA del pin).
+- **Costo WordPress**: G183 3927,077 G contro G182 3911,525 G = **+0,40 %** (annotato, fase 2; candidati: la scansione
+  delle chiavi illegali a ogni `isset`, il controllo sul frame a ogni `Op::ClassConst`).
+- **Skip→fail (1)**: `new_without_parentheses/new_without_ctor_arguments_parentheses_static_method` (prima non
+  compilava; `new A::test()` deve essere un Parse error — residuo del parser).
+- **Fail→pass (27)**: `array_unpack/classes`, `attributes/013_class_scope`, `bug70117`, `bug80781`,
+  `closures/closure_034/035/038/039`, `constants/bug41633_2`, `bug41633_3`, `bug74657`,
+  `constexpr/constant_expressions_self_referencing_array`, `empty_str_offset`, `exceptions/exception_009`,
+  `exception_delayed_message`, `grammar/alternative_offset_syntax_in_encaps_string`, `grammar/bug70430`,
+  `isset/isset_array`, `isset/isset_str_offset`, `namespaces/ns_054/056/088/094`, `return_types/010`,
+  `return_reference_separation`, `varSyntax/tempDimFetchByRefError`, `tempPropFetchByRefError`; skip→pass:
+  `namespaces/bug42819`, `ns_035`, `ns_036` e altri due.
+- **Radici del piano lasciate fuori (non locali)**: frame `include()`/`require()` dell'include fallito
+  (`bug60909_1`, `backtrace/debug_backtrace_with_include_and_this`); chiamate del motore a script finito
+  («[no active file]», quattro test); `assert_options()`; `disable_functions`; confronto stringa ↔ oggetto con
+  `__toString` annidato in array/oggetti (`gh19305-001/002`: php-types non ha accesso alla VM); le tre matrici
+  `offsets/*` (altre ~13 forme rosse ciascuna).
+- **Residui**: i default dei parametri nominano la PRIMA costante del ciclo (Zend marca l'ingresso); il frame
+  `[constant expression]` è omesso da Zend quando dichiarazione e lettura hanno stesso file e riga; `??` con offset
+  illegale o risorsa su stringa (TypeError «on array»/«on string»); temporaneo per riferimento alle chiamate di METODO
+  e ordine rispetto agli argomenti precedenti; «could not be passed by reference» sulle chiamate dinamiche (vecchio
+  BUG(port)); `"{$a::C}"`, `C as const`, `use` dentro un blocco nel parser; `ReflectionClass` di `SplObserver` dice
+  `<internal>` senza `:SPL` e senza parametri nell'export.
