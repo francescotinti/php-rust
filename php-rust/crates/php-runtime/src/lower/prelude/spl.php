@@ -623,7 +623,7 @@ function __spl_array_backing($o, $class) {
     }
     if ($o instanceof UnitEnum) { throw new InvalidArgumentException('Enums are not compatible with ' . $class); }
 }
-class ArrayIterator implements Iterator, ArrayAccess, Countable {
+class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
     const STD_PROP_LIST = 1; const ARRAY_AS_PROPS = 2;
     private $__storage = [];
     private $__keys = [];
@@ -638,6 +638,7 @@ class ArrayIterator implements Iterator, ArrayAccess, Countable {
     public function current() { return $this->__storage[$this->__keys[$this->__pos]]; }
     public function key() { return $this->__keys[$this->__pos]; }
     public function next() { $this->__pos++; }
+    public function seek(int $offset) { if ($offset < 0 || $offset >= count($this->__keys)) { throw new OutOfBoundsException("Seek position $offset is out of range"); } $this->__pos = $offset; }
     public function offsetExists($key) { return isset($this->__storage[$key]); }
     public function offsetGet($key) { return $this->__storage[$key] ?? null; }
     public function &__offsetRef($key) { if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
