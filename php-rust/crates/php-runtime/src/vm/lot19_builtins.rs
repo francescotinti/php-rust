@@ -87,4 +87,43 @@ impl<'m> Vm<'m> {
         }
         Ok(if out.is_empty() { Zval::Bool(false) } else { Zval::Array(Rc::new(out)) })
     }
+
+    /// (S-195 lot 77) `__reflect_ext(kind, key)`: what PHP 8.5.7 says of its extensions (`extension_meta.tsv`, taken from
+    /// the oracle). `"c"` / `"i"`: the class / ini names of extension `key`; `"d"`: its dependencies (name => kind);
+    /// `"C"` / `"f"`: the extension that owns class / function `key`, or `false`.
+    pub(in crate::vm) fn ho_reflect_ext(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let kind = args.first().map(|a| convert::to_zstr_cast(&a.deref_clone(), &mut self.diags).as_bytes().to_vec()).unwrap_or_default();
+        let key = args.get(1).map(|a| convert::to_zstr_cast(&a.deref_clone(), &mut self.diags).as_bytes().to_vec()).unwrap_or_default();
+        let text = |s: &str| Zval::Str(PhpStr::new(s.as_bytes().to_vec()));
+        if kind == b"f" {
+            for line in include_str!("extension_funcs.tsv").lines() {
+                if let Some((e, f)) = line.split_once('\t') {
+                    if f.as_bytes().eq_ignore_ascii_case(&key) {
+                        return Ok(text(e));
+                    }
+                }
+            }
+            return Ok(Zval::Bool(false));
+        }
+        let mut out = PhpArray::new();
+        for line in include_str!("extension_meta.tsv").lines() {
+            let mut p = line.split('\t');
+            let (Some(t), Some(e), Some(n)) = (p.next(), p.next(), p.next()) else { continue };
+            if kind == b"C" {
+                if t == "c" && n.as_bytes().eq_ignore_ascii_case(&key) {
+                    return Ok(text(e));
+                }
+            } else if t.as_bytes() == &kind[..] && e.as_bytes().eq_ignore_ascii_case(&key) {
+                match p.next() {
+                    Some(v) => {
+                        out.insert(Key::Str(PhpStr::new(n.as_bytes().to_vec())), text(v));
+                    }
+                    None => {
+                        let _ = out.append(text(n));
+                    }
+                }
+            }
+        }
+        Ok(if kind == b"C" { Zval::Bool(false) } else { Zval::Array(Rc::new(out)) })
+    }
 }

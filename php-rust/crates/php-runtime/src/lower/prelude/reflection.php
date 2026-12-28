@@ -177,6 +177,8 @@ class ReflectionClass implements Reflector {
         }
     }
     public function getFileName() { $l = __reflect_class_loc($this->name); return $l[0]; }
+    public function getExtensionName() { return $this->isUserDefined() ? false : (ReflectionExtension::__named(__reflect_ext('C', $this->name)) ?? false); }
+    public function getExtension() { $e = $this->getExtensionName(); return $e === false ? null : new ReflectionExtension($e); }
     public function isInternal() { return $this->getFileName() === false; }
     public function isUserDefined() { return $this->getFileName() !== false; }
     public function getDocComment() { return __reflect_class_doc($this->name); }
@@ -794,6 +796,15 @@ class ReflectionConstant {
     }
     public function getName() { return $this->name; }
     public function getValue() { return constant($this->name); }
+    public function getNamespaceName() { $n = ltrim($this->name, '\\'); $p = strrpos($n, '\\'); return $p === false ? '' : substr($n, 0, $p); }
+    public function getShortName() { $n = ltrim($this->name, '\\'); $p = strrpos($n, '\\'); return $p === false ? $n : substr($n, $p + 1); }
+    // The extension is the group get_defined_constants(true) files the constant under; a script's own constant has none.
+    public function getExtensionName() {
+        $n = ltrim($this->name, '\\');
+        foreach (get_defined_constants(true) as $e => $cs) { if ($e !== 'user' && array_key_exists($n, $cs)) { return ReflectionExtension::__named($e) ?? false; } }
+        return false;
+    }
+    public function getExtension() { $e = $this->getExtensionName(); return $e === false ? null : new ReflectionExtension($e); }
     public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
     public function getAttributes($name = null, $flags = 0) {
         $hostName = ($flags & ReflectionAttribute::IS_INSTANCEOF) ? null : $name;
@@ -983,6 +994,12 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public function isUserDefined() { return ($this->__info['file'] ?? false) !== false; }
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
     public function isClosure() { return $this->__closure !== null; }
+    public function getExtensionName() { return $this->isUserDefined() || $this->__closure !== null ? false : (ReflectionExtension::__named(__reflect_ext('f', $this->name)) ?? false); }
+    public function getExtension() { $e = $this->getExtensionName(); return $e === false ? null : new ReflectionExtension($e); }
+    public function isDisabled() {
+        __deprecated_from_caller('Method ReflectionFunction::isDisabled() is deprecated since 8.0, as ReflectionFunction can no longer be constructed for disabled functions');
+        return false;
+    }
     // Anonymous = a genuine `function () {}` literal; a first-class callable
     // or method-backed closure reports the named function (Zend checks the
     // ZEND_ACC_ANON_FUNCTION flag, visible here as the `{closure:…}` name).
@@ -1546,7 +1563,36 @@ class ReflectionExtension implements Reflector {
     // phpr's registered extensions are all statically built in, never runtime-loaded.
     public function isPersistent() { return true; }
     public function isTemporary() { return false; }
-    public function getDependencies() { return []; }
+    public function getDependencies() { return __reflect_ext('d', $this->name); }
+    public function getFunctions() {
+        $r = [];
+        foreach (get_extension_funcs($this->name) ?: [] as $f) { $r[$f] = new ReflectionFunction($f); }
+        return $r;
+    }
+    // The classes PHP 8.5.7 gives the extension, kept where they exist here.
+    public function getClassNames() {
+        $r = [];
+        foreach (__reflect_ext('c', $this->name) as $c) {
+            if (class_exists($c, false) || interface_exists($c, false) || trait_exists($c, false) || enum_exists($c, false)) { $r[] = $c; }
+        }
+        return $r;
+    }
+    public function getClasses() {
+        $r = [];
+        foreach ($this->getClassNames() as $c) { $r[$c] = enum_exists($c, false) ? new ReflectionEnum($c) : new ReflectionClass($c); }
+        return $r;
+    }
+    public function getINIEntries() {
+        $r = [];
+        foreach (__reflect_ext('i', $this->name) as $n) { $v = ini_get($n); if ($v !== false) { $r[$n] = $v; } }
+        return $r;
+    }
+    // The name of an extension as get_loaded_extensions() spells it; null when it is not loaded here.
+    public static function __named($e) {
+        if ($e === false) { return null; }
+        foreach (get_loaded_extensions() as $x) { if (strcasecmp($x, $e) === 0) { return $x; } }
+        return null;
+    }
     // info() prints the phpinfo() block for the extension. phpr models these
     // extensions with Rust crates, not the C internals whose text this reports,
     // so it emits nothing (the OpenSSL-text-rendering class of rabbit hole);

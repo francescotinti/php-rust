@@ -15271,7 +15271,7 @@ host_builtins! {
     b"__dom_by_tag" => vm.ho_dom_by_tag(args),
     b"__dom_xpath" => vm.ho_dom_xpath(args),
     b"__dom_doc_meta" => vm.ho_dom_doc_meta(args),
-    b"__reflect_ref_id" => vm.ho_reflect_ref_id(args),
+    b"__reflect_ref_id" => vm.ho_reflect_ref_id(args), b"__reflect_ext" => vm.ho_reflect_ext(args),
     b"__reflect_gen_info" => vm.ho_reflect_gen_info(args),
     b"__reflect_fiber_info" => vm.ho_reflect_fiber_info(args),
     b"array_diff" => vm.ho_array_diff(args),

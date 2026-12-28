@@ -1,0 +1,662 @@
+c	Core	Traversable
+c	Core	IteratorAggregate
+c	Core	Iterator
+c	Core	Serializable
+c	Core	ArrayAccess
+c	Core	Countable
+c	Core	Stringable
+c	Core	InternalIterator
+c	Core	Throwable
+c	Core	Exception
+c	Core	ErrorException
+c	Core	Error
+c	Core	CompileError
+c	Core	ParseError
+c	Core	TypeError
+c	Core	ArgumentCountError
+c	Core	ValueError
+c	Core	ArithmeticError
+c	Core	DivisionByZeroError
+c	Core	UnhandledMatchError
+c	Core	RequestParseBodyException
+c	Core	Closure
+c	Core	Generator
+c	Core	ClosedGeneratorException
+c	Core	WeakReference
+c	Core	WeakMap
+c	Core	Attribute
+c	Core	ReturnTypeWillChange
+c	Core	AllowDynamicProperties
+c	Core	SensitiveParameter
+c	Core	SensitiveParameterValue
+c	Core	Override
+c	Core	Deprecated
+c	Core	NoDiscard
+c	Core	DelayedTargetValidation
+c	Core	UnitEnum
+c	Core	BackedEnum
+c	Core	Fiber
+c	Core	FiberError
+c	Core	stdClass
+i	Core	highlight.comment
+i	Core	highlight.default
+i	Core	highlight.html
+i	Core	highlight.keyword
+i	Core	highlight.string
+i	Core	display_errors
+i	Core	display_startup_errors
+i	Core	enable_dl
+i	Core	expose_php
+i	Core	docref_root
+i	Core	docref_ext
+i	Core	html_errors
+i	Core	xmlrpc_errors
+i	Core	xmlrpc_error_number
+i	Core	max_input_time
+i	Core	ignore_user_abort
+i	Core	implicit_flush
+i	Core	log_errors
+i	Core	ignore_repeated_errors
+i	Core	ignore_repeated_source
+i	Core	report_memleaks
+i	Core	report_zend_debug
+i	Core	output_buffering
+i	Core	output_handler
+i	Core	register_argc_argv
+i	Core	auto_globals_jit
+i	Core	short_open_tag
+i	Core	unserialize_callback_func
+i	Core	serialize_precision
+i	Core	arg_separator.output
+i	Core	arg_separator.input
+i	Core	auto_append_file
+i	Core	auto_prepend_file
+i	Core	doc_root
+i	Core	default_charset
+i	Core	default_mimetype
+i	Core	internal_encoding
+i	Core	input_encoding
+i	Core	output_encoding
+i	Core	error_log
+i	Core	error_log_mode
+i	Core	extension_dir
+i	Core	sys_temp_dir
+i	Core	include_path
+i	Core	max_execution_time
+i	Core	open_basedir
+i	Core	file_uploads
+i	Core	upload_max_filesize
+i	Core	post_max_size
+i	Core	upload_tmp_dir
+i	Core	max_input_nesting_level
+i	Core	max_input_vars
+i	Core	user_dir
+i	Core	variables_order
+i	Core	request_order
+i	Core	error_append_string
+i	Core	error_prepend_string
+i	Core	SMTP
+i	Core	smtp_port
+i	Core	mail.add_x_header
+i	Core	mail.mixed_lf_and_crlf
+i	Core	mail.cr_lf_mode
+i	Core	mail.log
+i	Core	browscap
+i	Core	max_memory_limit
+i	Core	memory_limit
+i	Core	precision
+i	Core	sendmail_from
+i	Core	sendmail_path
+i	Core	mail.force_extra_parameters
+i	Core	disable_functions
+i	Core	max_file_uploads
+i	Core	max_multipart_body_parts
+i	Core	allow_url_fopen
+i	Core	allow_url_include
+i	Core	enable_post_data_reading
+i	Core	realpath_cache_size
+i	Core	realpath_cache_ttl
+i	Core	user_ini.filename
+i	Core	user_ini.cache_ttl
+i	Core	hard_timeout
+i	Core	syslog.facility
+i	Core	syslog.ident
+i	Core	syslog.filter
+i	Core	error_reporting
+i	Core	fatal_error_backtraces
+i	Core	zend.assertions
+i	Core	zend.enable_gc
+i	Core	zend.multibyte
+i	Core	zend.script_encoding
+i	Core	zend.detect_unicode
+i	Core	zend.signal_check
+i	Core	zend.exception_ignore_args
+i	Core	zend.exception_string_param_max_len
+i	Core	fiber.stack_size
+i	Core	zend.max_allowed_stack_size
+i	Core	zend.reserved_stack_size
+c	date	DateTimeInterface
+c	date	DateTime
+c	date	DateTimeImmutable
+c	date	DateTimeZone
+c	date	DateInterval
+c	date	DatePeriod
+c	date	DateError
+c	date	DateObjectError
+c	date	DateRangeError
+c	date	DateException
+c	date	DateInvalidTimeZoneException
+c	date	DateInvalidOperationException
+c	date	DateMalformedStringException
+c	date	DateMalformedIntervalStringException
+c	date	DateMalformedPeriodStringException
+i	date	date.timezone
+i	date	date.default_latitude
+i	date	date.default_longitude
+i	date	date.sunset_zenith
+i	date	date.sunrise_zenith
+c	openssl	OpenSSLCertificate
+c	openssl	OpenSSLCertificateSigningRequest
+c	openssl	OpenSSLAsymmetricKey
+i	openssl	openssl.cafile
+i	openssl	openssl.capath
+i	openssl	openssl.libctx
+i	pcre	pcre.backtrack_limit
+i	pcre	pcre.recursion_limit
+i	pcre	pcre.jit
+c	sqlite3	SQLite3Exception
+c	sqlite3	SQLite3
+c	sqlite3	SQLite3Stmt
+c	sqlite3	SQLite3Result
+i	sqlite3	sqlite3.extension_dir
+i	sqlite3	sqlite3.defensive
+c	zlib	InflateContext
+c	zlib	DeflateContext
+i	zlib	zlib.output_compression
+i	zlib	zlib.output_compression_level
+i	zlib	zlib.output_handler
+c	bcmath	BcMath\Number
+i	bcmath	bcmath.scale
+c	curl	CurlHandle
+c	curl	CurlMultiHandle
+c	curl	CurlShareHandle
+c	curl	CurlSharePersistentHandle
+c	curl	CURLFile
+c	curl	CURLStringFile
+i	curl	curl.cainfo
+c	dba	Dba\Connection
+i	dba	dba.default_handler
+c	uri	Uri\Rfc3986\Uri
+c	uri	Uri\WhatWg\Url
+c	uri	Uri\UriComparisonMode
+c	uri	Uri\UriException
+c	uri	Uri\UriError
+c	uri	Uri\InvalidUriException
+c	uri	Uri\WhatWg\InvalidUrlException
+c	uri	Uri\WhatWg\UrlValidationError
+c	uri	Uri\WhatWg\UrlValidationErrorType
+d	uri	lexbor	Required
+c	json	JsonSerializable
+c	json	JsonException
+d	mbstring	pcre	Required
+i	mbstring	mbstring.language
+i	mbstring	mbstring.detect_order
+i	mbstring	mbstring.http_input
+i	mbstring	mbstring.http_output
+i	mbstring	mbstring.internal_encoding
+i	mbstring	mbstring.substitute_character
+i	mbstring	mbstring.encoding_translation
+i	mbstring	mbstring.http_output_conv_mimetypes
+i	mbstring	mbstring.strict_detection
+i	mbstring	mbstring.regex_stack_limit
+i	mbstring	mbstring.regex_retry_limit
+c	SPL	LogicException
+c	SPL	BadFunctionCallException
+c	SPL	BadMethodCallException
+c	SPL	DomainException
+c	SPL	InvalidArgumentException
+c	SPL	LengthException
+c	SPL	OutOfRangeException
+c	SPL	RuntimeException
+c	SPL	OutOfBoundsException
+c	SPL	OverflowException
+c	SPL	RangeException
+c	SPL	UnderflowException
+c	SPL	UnexpectedValueException
+c	SPL	RecursiveIterator
+c	SPL	OuterIterator
+c	SPL	RecursiveIteratorIterator
+c	SPL	IteratorIterator
+c	SPL	FilterIterator
+c	SPL	RecursiveFilterIterator
+c	SPL	CallbackFilterIterator
+c	SPL	RecursiveCallbackFilterIterator
+c	SPL	ParentIterator
+c	SPL	SeekableIterator
+c	SPL	LimitIterator
+c	SPL	CachingIterator
+c	SPL	RecursiveCachingIterator
+c	SPL	NoRewindIterator
+c	SPL	AppendIterator
+c	SPL	InfiniteIterator
+c	SPL	RegexIterator
+c	SPL	RecursiveRegexIterator
+c	SPL	EmptyIterator
+c	SPL	RecursiveTreeIterator
+c	SPL	ArrayObject
+c	SPL	ArrayIterator
+c	SPL	RecursiveArrayIterator
+c	SPL	SplFileInfo
+c	SPL	DirectoryIterator
+c	SPL	FilesystemIterator
+c	SPL	RecursiveDirectoryIterator
+c	SPL	GlobIterator
+c	SPL	SplFileObject
+c	SPL	SplTempFileObject
+c	SPL	SplDoublyLinkedList
+c	SPL	SplQueue
+c	SPL	SplStack
+c	SPL	SplHeap
+c	SPL	SplMinHeap
+c	SPL	SplMaxHeap
+c	SPL	SplPriorityQueue
+c	SPL	SplFixedArray
+c	SPL	SplObserver
+c	SPL	SplSubject
+c	SPL	SplObjectStorage
+c	SPL	MultipleIterator
+d	SPL	json	Required
+c	FFI	FFI\Exception
+c	FFI	FFI\ParserException
+c	FFI	FFI
+c	FFI	FFI\CData
+c	FFI	FFI\CType
+i	FFI	ffi.enable
+i	FFI	ffi.preload
+c	fileinfo	finfo
+c	filter	Filter\FilterException
+c	filter	Filter\FilterFailedException
+i	filter	filter.default
+i	filter	filter.default_flags
+c	ftp	FTP\Connection
+c	gd	GdImage
+c	gd	GdFont
+i	gd	gd.jpeg_ignore_warning
+c	gmp	GMP
+c	hash	HashContext
+i	iconv	iconv.input_encoding
+i	iconv	iconv.output_encoding
+i	iconv	iconv.internal_encoding
+c	intl	Collator
+c	intl	NumberFormatter
+c	intl	IntlListFormatter
+c	intl	Normalizer
+c	intl	Locale
+c	intl	MessageFormatter
+c	intl	IntlDateFormatter
+c	intl	IntlDatePatternGenerator
+c	intl	ResourceBundle
+c	intl	Transliterator
+c	intl	IntlTimeZone
+c	intl	IntlCalendar
+c	intl	IntlGregorianCalendar
+c	intl	Spoofchecker
+c	intl	IntlException
+c	intl	IntlIterator
+c	intl	IntlBreakIterator
+c	intl	IntlRuleBasedBreakIterator
+c	intl	IntlCodePointBreakIterator
+c	intl	IntlPartsIterator
+c	intl	UConverter
+c	intl	IntlChar
+i	intl	intl.default_locale
+i	intl	intl.error_level
+i	intl	intl.use_exceptions
+c	session	SessionHandlerInterface
+c	session	SessionIdInterface
+c	session	SessionUpdateTimestampHandlerInterface
+c	session	SessionHandler
+d	session	spl	Optional
+i	session	session.save_path
+i	session	session.name
+i	session	session.save_handler
+i	session	session.auto_start
+i	session	session.gc_probability
+i	session	session.gc_divisor
+i	session	session.gc_maxlifetime
+i	session	session.serialize_handler
+i	session	session.cookie_lifetime
+i	session	session.cookie_path
+i	session	session.cookie_domain
+i	session	session.cookie_secure
+i	session	session.cookie_partitioned
+i	session	session.cookie_httponly
+i	session	session.cookie_samesite
+i	session	session.use_cookies
+i	session	session.use_only_cookies
+i	session	session.use_strict_mode
+i	session	session.referer_check
+i	session	session.cache_limiter
+i	session	session.cache_expire
+i	session	session.use_trans_sid
+i	session	session.sid_length
+i	session	session.sid_bits_per_character
+i	session	session.lazy_write
+i	session	session.upload_progress.enabled
+i	session	session.upload_progress.cleanup
+i	session	session.upload_progress.prefix
+i	session	session.upload_progress.name
+i	session	session.upload_progress.freq
+i	session	session.upload_progress.min_freq
+c	ldap	LDAP\Connection
+c	ldap	LDAP\Result
+c	ldap	LDAP\ResultEntry
+i	ldap	ldap.max_links
+c	standard	__PHP_Incomplete_Class
+c	standard	AssertionError
+c	standard	RoundingMode
+c	standard	php_user_filter
+c	standard	StreamBucket
+c	standard	Directory
+d	standard	uri	Required
+d	standard	session	Optional
+i	standard	unserialize_max_depth
+i	standard	user_agent
+i	standard	from
+i	standard	default_socket_timeout
+i	standard	auto_detect_line_endings
+i	standard	assert.active
+i	standard	assert.bail
+i	standard	assert.warning
+i	standard	assert.callback
+i	standard	assert.exception
+i	standard	session.trans_sid_tags
+i	standard	session.trans_sid_hosts
+i	standard	url_rewriter.tags
+i	standard	url_rewriter.hosts
+c	libxml	LibXMLError
+d	libxml	standard	Required
+d	mysqlnd	standard	Required
+i	mysqlnd	mysqlnd.collect_statistics
+i	mysqlnd	mysqlnd.collect_memory_statistics
+i	mysqlnd	mysqlnd.debug
+i	mysqlnd	mysqlnd.trace_alloc
+i	mysqlnd	mysqlnd.net_cmd_buffer_size
+i	mysqlnd	mysqlnd.net_read_buffer_size
+i	mysqlnd	mysqlnd.net_read_timeout
+i	mysqlnd	mysqlnd.log_mask
+i	mysqlnd	mysqlnd.mempool_default_size
+i	mysqlnd	mysqlnd.sha256_server_public_key
+c	mysqli	mysqli_sql_exception
+c	mysqli	mysqli_driver
+c	mysqli	mysqli
+c	mysqli	mysqli_warning
+c	mysqli	mysqli_result
+c	mysqli	mysqli_stmt
+d	mysqli	spl	Required
+d	mysqli	mysqlnd	Required
+i	mysqli	mysqli.max_links
+i	mysqli	mysqli.max_persistent
+i	mysqli	mysqli.allow_persistent
+i	mysqli	mysqli.rollback_on_cached_plink
+i	mysqli	mysqli.default_host
+i	mysqli	mysqli.default_user
+i	mysqli	mysqli.default_pw
+i	mysqli	mysqli.default_port
+i	mysqli	mysqli.default_socket
+i	mysqli	mysqli.allow_local_infile
+i	mysqli	mysqli.local_infile_directory
+c	odbc	Odbc\Connection
+c	odbc	Odbc\Result
+i	odbc	odbc.allow_persistent
+i	odbc	odbc.max_persistent
+i	odbc	odbc.max_links
+i	odbc	odbc.defaultlrl
+i	odbc	odbc.defaultbinmode
+i	odbc	odbc.check_persistent
+i	odbc	odbc.default_cursortype
+i	Zend OPcache	opcache.enable
+i	Zend OPcache	opcache.use_cwd
+i	Zend OPcache	opcache.validate_timestamps
+i	Zend OPcache	opcache.validate_permission
+i	Zend OPcache	opcache.validate_root
+i	Zend OPcache	opcache.dups_fix
+i	Zend OPcache	opcache.revalidate_path
+i	Zend OPcache	opcache.log_verbosity_level
+i	Zend OPcache	opcache.memory_consumption
+i	Zend OPcache	opcache.interned_strings_buffer
+i	Zend OPcache	opcache.max_accelerated_files
+i	Zend OPcache	opcache.max_wasted_percentage
+i	Zend OPcache	opcache.force_restart_timeout
+i	Zend OPcache	opcache.revalidate_freq
+i	Zend OPcache	opcache.file_update_protection
+i	Zend OPcache	opcache.preferred_memory_model
+i	Zend OPcache	opcache.blacklist_filename
+i	Zend OPcache	opcache.max_file_size
+i	Zend OPcache	opcache.protect_memory
+i	Zend OPcache	opcache.save_comments
+i	Zend OPcache	opcache.record_warnings
+i	Zend OPcache	opcache.optimization_level
+i	Zend OPcache	opcache.opt_debug_level
+i	Zend OPcache	opcache.enable_file_override
+i	Zend OPcache	opcache.enable_cli
+i	Zend OPcache	opcache.error_log
+i	Zend OPcache	opcache.restrict_api
+i	Zend OPcache	opcache.lockfile_path
+i	Zend OPcache	opcache.file_cache
+i	Zend OPcache	opcache.file_cache_read_only
+i	Zend OPcache	opcache.file_cache_only
+i	Zend OPcache	opcache.file_cache_consistency_checks
+i	Zend OPcache	opcache.huge_code_pages
+i	Zend OPcache	opcache.preload
+i	Zend OPcache	opcache.preload_user
+i	Zend OPcache	opcache.jit
+i	Zend OPcache	opcache.jit_buffer_size
+i	Zend OPcache	opcache.jit_debug
+i	Zend OPcache	opcache.jit_bisect_limit
+i	Zend OPcache	opcache.jit_prof_threshold
+i	Zend OPcache	opcache.jit_max_root_traces
+i	Zend OPcache	opcache.jit_max_side_traces
+i	Zend OPcache	opcache.jit_max_exit_counters
+i	Zend OPcache	opcache.jit_hot_loop
+i	Zend OPcache	opcache.jit_hot_func
+i	Zend OPcache	opcache.jit_hot_return
+i	Zend OPcache	opcache.jit_hot_side_exit
+i	Zend OPcache	opcache.jit_blacklist_root_trace
+i	Zend OPcache	opcache.jit_blacklist_side_trace
+i	Zend OPcache	opcache.jit_max_loop_unrolls
+i	Zend OPcache	opcache.jit_max_recursive_calls
+i	Zend OPcache	opcache.jit_max_recursive_returns
+i	Zend OPcache	opcache.jit_max_polymorphic_calls
+i	Zend OPcache	opcache.jit_max_trace_length
+c	pcntl	Pcntl\QosClass
+c	PDO	PDOException
+c	PDO	PDO
+c	PDO	PDOStatement
+c	PDO	PDORow
+d	PDO	spl	Required
+c	pdo_dblib	Pdo\Dblib
+d	pdo_dblib	pdo	Required
+c	pdo_mysql	Pdo\Mysql
+d	pdo_mysql	pdo	Required
+d	pdo_mysql	mysqlnd	Required
+i	pdo_mysql	pdo_mysql.default_socket
+c	PDO_ODBC	Pdo\Odbc
+d	PDO_ODBC	pdo	Required
+c	pdo_pgsql	Pdo\Pgsql
+d	pdo_pgsql	pdo	Required
+c	pdo_sqlite	Pdo\Sqlite
+d	pdo_sqlite	pdo	Required
+c	pgsql	PgSql\Connection
+c	pgsql	PgSql\Result
+c	pgsql	PgSql\Lob
+d	pgsql	pcre	Required
+i	pgsql	pgsql.allow_persistent
+i	pgsql	pgsql.max_persistent
+i	pgsql	pgsql.max_links
+i	pgsql	pgsql.auto_reset_persistent
+i	pgsql	pgsql.ignore_notice
+i	pgsql	pgsql.log_notice
+c	Phar	PharException
+c	Phar	Phar
+c	Phar	PharData
+c	Phar	PharFileInfo
+d	Phar	apc	Optional
+d	Phar	bz2	Optional
+d	Phar	openssl	Optional
+d	Phar	zlib	Optional
+d	Phar	standard	Optional
+d	Phar	hash	Required
+d	Phar	spl	Required
+i	Phar	phar.readonly
+i	Phar	phar.require_hash
+i	Phar	phar.cache_list
+c	random	Random\Engine
+c	random	Random\CryptoSafeEngine
+c	random	Random\RandomError
+c	random	Random\BrokenRandomEngineError
+c	random	Random\RandomException
+c	random	Random\Engine\Mt19937
+c	random	Random\Engine\PcgOneseq128XslRr64
+c	random	Random\Engine\Xoshiro256StarStar
+c	random	Random\Engine\Secure
+c	random	Random\Randomizer
+c	random	Random\IntervalBoundary
+i	readline	cli.pager
+i	readline	cli.prompt
+c	Reflection	ReflectionException
+c	Reflection	Reflection
+c	Reflection	Reflector
+c	Reflection	ReflectionFunctionAbstract
+c	Reflection	ReflectionFunction
+c	Reflection	ReflectionGenerator
+c	Reflection	ReflectionParameter
+c	Reflection	ReflectionType
+c	Reflection	ReflectionNamedType
+c	Reflection	ReflectionUnionType
+c	Reflection	ReflectionIntersectionType
+c	Reflection	ReflectionMethod
+c	Reflection	ReflectionClass
+c	Reflection	ReflectionObject
+c	Reflection	ReflectionProperty
+c	Reflection	ReflectionClassConstant
+c	Reflection	ReflectionExtension
+c	Reflection	ReflectionZendExtension
+c	Reflection	ReflectionReference
+c	Reflection	ReflectionAttribute
+c	Reflection	ReflectionEnum
+c	Reflection	ReflectionEnumUnitCase
+c	Reflection	ReflectionEnumBackedCase
+c	Reflection	ReflectionFiber
+c	Reflection	ReflectionConstant
+c	Reflection	PropertyHookType
+d	exif	standard	Required
+d	exif	mbstring	Optional
+i	exif	exif.encode_unicode
+i	exif	exif.decode_unicode_motorola
+i	exif	exif.decode_unicode_intel
+i	exif	exif.encode_jis
+i	exif	exif.decode_jis_motorola
+i	exif	exif.decode_jis_intel
+c	shmop	Shmop
+c	SimpleXML	SimpleXMLElement
+c	SimpleXML	SimpleXMLIterator
+d	SimpleXML	libxml	Required
+d	SimpleXML	spl	Required
+c	snmp	SNMP
+c	snmp	SNMPException
+d	snmp	spl	Required
+c	soap	SoapClient
+c	soap	SoapVar
+c	soap	SoapServer
+c	soap	SoapFault
+c	soap	SoapParam
+c	soap	SoapHeader
+c	soap	Soap\Url
+c	soap	Soap\Sdl
+d	soap	date	Required
+d	soap	libxml	Required
+d	soap	session	Optional
+i	soap	soap.wsdl_cache_enabled
+i	soap	soap.wsdl_cache_dir
+i	soap	soap.wsdl_cache_ttl
+i	soap	soap.wsdl_cache
+i	soap	soap.wsdl_cache_limit
+c	sockets	Socket
+c	sockets	AddressInfo
+c	sodium	SodiumException
+d	sodium	standard	Required
+c	sysvmsg	SysvMessageQueue
+c	sysvsem	SysvSemaphore
+c	sysvshm	SysvSharedMemory
+c	tidy	tidy
+c	tidy	tidyNode
+i	tidy	tidy.default_config
+i	tidy	tidy.clean_output
+c	tokenizer	PhpToken
+c	dom	Dom\AdjacentPosition
+c	dom	DOMException
+c	dom	dom\domexception
+c	dom	DOMParentNode
+c	dom	Dom\ParentNode
+c	dom	DOMChildNode
+c	dom	Dom\ChildNode
+c	dom	DOMImplementation
+c	dom	Dom\Implementation
+c	dom	DOMNode
+c	dom	Dom\Node
+c	dom	DOMNameSpaceNode
+c	dom	Dom\NamespaceInfo
+c	dom	DOMDocumentFragment
+c	dom	Dom\DocumentFragment
+c	dom	Dom\Document
+c	dom	DOMDocument
+c	dom	Dom\HTMLDocument
+c	dom	Dom\XMLDocument
+c	dom	DOMNodeList
+c	dom	Dom\NodeList
+c	dom	DOMNamedNodeMap
+c	dom	Dom\NamedNodeMap
+c	dom	Dom\DtdNamedNodeMap
+c	dom	Dom\HTMLCollection
+c	dom	DOMCharacterData
+c	dom	Dom\CharacterData
+c	dom	DOMAttr
+c	dom	Dom\Attr
+c	dom	DOMElement
+c	dom	Dom\Element
+c	dom	Dom\HTMLElement
+c	dom	DOMText
+c	dom	Dom\Text
+c	dom	DOMComment
+c	dom	Dom\Comment
+c	dom	DOMCdataSection
+c	dom	Dom\CDATASection
+c	dom	DOMDocumentType
+c	dom	Dom\DocumentType
+c	dom	DOMNotation
+c	dom	Dom\Notation
+c	dom	DOMEntity
+c	dom	Dom\Entity
+c	dom	DOMEntityReference
+c	dom	Dom\EntityReference
+c	dom	DOMProcessingInstruction
+c	dom	Dom\ProcessingInstruction
+c	dom	DOMXPath
+c	dom	Dom\XPath
+c	dom	Dom\TokenList
+d	dom	libxml	Required
+d	dom	lexbor	Required
+d	dom	domxml	Conflicts
+c	xml	XMLParser
+d	xml	libxml	Required
+c	xmlreader	XMLReader
+d	xmlreader	dom	Required
+d	xmlreader	libxml	Required
+c	xmlwriter	XMLWriter
+d	xmlwriter	libxml	Required
+c	xsl	XSLTProcessor
+d	xsl	libxml	Required
+d	xsl	dom	Required
+c	zip	ZipArchive
+d	zip	pcre	Required
