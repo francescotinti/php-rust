@@ -101,6 +101,8 @@ class SplFileInfo {
     protected $__path;
     public function __construct($path) {
         if (is_string($path) && strpos($path, "\0") !== false) { throw new ValueError('SplFileInfo::__construct(): Argument #1 ($filename) must not contain any null bytes'); }
+        // spl_filesystem_info_set_filename: trailing slashes go, the last character stays.
+        if (is_string($path)) { $n = strlen($path); while ($n > 1 && $path[$n - 1] === '/') { $n--; } $path = substr($path, 0, $n); }
         $this->__path = $path;
     }
     // (S-195 lot 75) Zend's "path" of a file name: what precedes its last slash ('' when there is none).
@@ -119,9 +121,9 @@ class SplFileInfo {
     public function isDir() { return is_dir($this->__sfiF()); }
     public function isFile() { return is_file($this->__sfiF()); }
     public function isLink() { return is_link($this->__sfiF()); }
-    public function getFilename() { return basename($this->__sfiF()); }
-    public function getBasename($suffix = '') { return basename($this->__sfiF(), $suffix); }
-    public function getPath() { return dirname((string) $this->__path); }
+    public function getFilename() { return self::__sfiN($this->__sfiF()); }
+    public function getBasename($suffix = '') { return basename(self::__sfiN($this->__sfiF()), $suffix); }
+    public function getPath() { return self::__sfiP((string) $this->__path); }
     public function getRealPath() { return $this->__path === null ? false : realpath($this->__path); }
     public function getSize() { return filesize($this->__sfiF()); }
     public function getPerms() { return fileperms($this->__sfiF()); }
@@ -129,9 +131,9 @@ class SplFileInfo {
     public function isReadable() { return is_readable($this->__sfiF()); }
     public function isWritable() { return is_writable($this->__sfiF()); }
     public function getExtension() {
-        $f = basename($this->__sfiF());
+        $f = basename(self::__sfiN($this->__sfiF()));
         $p = strrpos($f, '.');
-        return $p === false || $p === 0 ? '' : substr($f, $p + 1);
+        return $p === false ? '' : substr($f, $p + 1);
     }
     public function __toString() { return $this->__path ?? ''; }
     // (S-195 lot 72) the stat getters and the class setters that were "Call to undefined method".
@@ -179,9 +181,6 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         }
         $this->__fh = $h;
     }
-    // A stream URI keeps its full spelling (oracle: getFilename() on
-    // "php://temp" is "php://temp", not basename's "temp").
-    public function getFilename() { return strpos($this->__path, '://') !== false ? $this->__path : parent::getFilename(); }
     private static function __sfoN($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("SplFileObject::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
     private static function __sfoInt($fn, $name, $v) { if (is_int($v)) { return $v; } if (is_bool($v) || is_float($v) || (is_string($v) && is_numeric($v))) { return (int) $v; } throw new TypeError("SplFileObject::$fn(): Argument #1 (\$$name) must be of type int, " . get_debug_type($v) . ' given'); }
     private static function __sfoCh($fn, $n, $name, $v) { if (strlen($v) !== 1) { throw new ValueError("SplFileObject::$fn(): Argument #$n (\$$name) must be a single character"); } return $v; }
@@ -307,6 +306,9 @@ class SplTempFileObject extends SplFileObject {
         if ($d !== null) { __deprecated_from_caller($d); }
         parent::__construct($maxMemory < 0 ? 'php://memory' : (func_num_args() ? "php://temp/maxmemory:$maxMemory" : 'php://temp'), 'w+b');
     }
+    // Zend gives the temporary file an empty path: the whole URI is its file name.
+    public function getFilename() { return $this->__path; }
+    public function getPath() { return ''; }
 }
 // FilesystemIterator: DirectoryIterator with flag-shaped key()/current() and
 // (by default) dot entries skipped. Oracle-pinned on 8.5: SKIP_DOTS is in the
