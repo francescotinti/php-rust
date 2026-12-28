@@ -1,0 +1,2 @@
+<?php
+namespace Foo; for ($i = 0; $i < 3; $i++) { echo sprintf('%d:', $i), implode('', ['ab']), "\n"; if ($i == 0) { eval('namespace Foo; function sprintf($f, ...$a) { return "S!"; } function implode(...$a) { return "I!"; }'); } } echo sprintf('%d', 7), implode('', ['z']), "\n"; function f() { return ucwords_like(); } function ucwords_like() { return json_encode([1]); } echo f(), "\n"; eval('namespace Foo; function json_encode($v) { return "late"; }'); echo f(), json_encode([2]), "\n";

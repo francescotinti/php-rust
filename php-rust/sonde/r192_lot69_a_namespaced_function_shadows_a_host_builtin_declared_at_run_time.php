@@ -1,0 +1,2 @@
+<?php
+namespace Foo; function decl() { function class_exists() { return 'mine ' . __FUNCTION__; } function sprintf() { return 'S!'; } function json_encode($v) { return 'J!'; } function array_map($c, $a) { return 'M!'; } function is_callable($c) { return 'C!'; } } var_dump(function_exists('Foo\\sprintf')); decl(); var_dump(CLASS_EXISTS('Foo'), sprintf('%s', 1), json_encode([1]), array_map('strlen', ['a']), is_callable('x'), \sprintf('%s', 2), \json_encode([1]), implode(',', [1, 2]), function_exists('Foo\\sprintf'));
