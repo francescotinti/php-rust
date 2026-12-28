@@ -1260,23 +1260,60 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
 // `IteratorAggregate` to its inner iterator once at construction; protocol calls
 // delegate to the inner. `getInnerIterator()` returns the wrapped iterator.
 class IteratorIterator implements OuterIterator {
-    private $__it;
-    public function __construct($iterator) {
-        if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
-        $this->__it = $iterator;
+    // Zend's dual iterator (spl_dual_it): the current element and key are fetched once, after rewind() and next(), and served from there.
+    private $__it = null; private $__ok = false; private $__cur = null; private $__key = null;
+    public function __construct($iterator) { $this->__ditInit($iterator, 'IteratorIterator'); }
+    public function __ditInit($it, $base) {
+        if ($this->__it !== null) { throw new BadMethodCallException($base . '::getIterator() must be called exactly once per instance'); }
+        if ($it instanceof IteratorAggregate) { $it = $it->getIterator(); }
+        $this->__it = $it;
     }
-    public function getInnerIterator() { return $this->__it; }
-    public function rewind() { return $this->__it->rewind(); }
-    public function valid() { return $this->__it->valid(); }
-    public function current() { return $this->__it->current(); }
-    public function key() { return $this->__it->key(); }
-    public function next() { return $this->__it->next(); }
+    public static function __ditBad() { throw new Error('The object is in an invalid state as the parent constructor was not called'); }
+    public function __ditIt() { return $this->__it ?? self::__ditBad(); }
+    public function __ditSet($it) { $this->__it = $it; }
+    public function __ditFree() { $this->__ok = false; $this->__cur = null; $this->__key = null; }
+    public function __ditFetch($more) {
+        $this->__ok = false; $this->__cur = null; $this->__key = null;
+        $it = $this->__it ?? self::__ditBad();
+        if ($more && !$it->valid()) { return false; }
+        $this->__cur = $it->current(); $this->__key = $it->key(); $this->__ok = true;
+        return true;
+    }
+    public function getInnerIterator() { return $this->__it ?? self::__ditBad(); }
+    public function rewind() {
+        $it = $this->__it ?? self::__ditBad(); $this->__ok = false; $this->__cur = null; $this->__key = null; $it->rewind();
+        if ($it->valid()) { $this->__cur = $it->current(); $this->__key = $it->key(); $this->__ok = true; }
+    }
+    public function valid() { if ($this->__it === null) { self::__ditBad(); } return $this->__ok; }
+    public function current() { if ($this->__it === null) { self::__ditBad(); } return $this->__cur; }
+    public function key() { if ($this->__it === null) { self::__ditBad(); } return $this->__key; }
+    public function next() {
+        $it = $this->__it ?? self::__ditBad(); $this->__ok = false; $this->__cur = null; $this->__key = null; $it->next();
+        if ($it->valid()) { $this->__cur = $it->current(); $this->__key = $it->key(); $this->__ok = true; }
+    }
+    // FilterIterator's rewind()/next() (spl_filter_it_fetch): fetch, ask accept(), move the inner iterator on, until one is accepted.
+    public function __ditFilt($rewind) {
+        $it = $this->__it ?? self::__ditBad(); $this->__ok = false; $this->__cur = null; $this->__key = null;
+        if ($rewind) { $it->rewind(); } else { $it->next(); }
+        while ($it->valid()) {
+            $this->__cur = $it->current(); $this->__key = $it->key(); $this->__ok = true;
+            if ($this->accept()) { return; }
+            $it->next(); $this->__ok = false; $this->__cur = null; $this->__key = null;
+        }
+    }
+    // AppendIterator::current(): Zend fetches again at every call.
+    public function __ditRe() { $this->__ditFetch(true); return $this->__cur; }
     // SPL's dual-iterators forward unknown method calls to the inner iterator
     // (spl_dual_it_call_method): `$filterIt->getFilename()` reaches the
     // wrapped (Recursive)DirectoryIterator down the chain. Symfony Finder's
     // whole Iterator/ stack leans on this.
     public function __call($name, $args) {
-        if (!method_exists($this->__it, $name) && ($this->__it instanceof IteratorIterator || !is_callable([$this->__it, $name]))) { throw new Error('Call to undefined method ' . static::class . '::' . $name . '()'); }
+        if (!method_exists($this->__it, $name) && ($this->__it instanceof IteratorIterator || !is_callable([$this->__it, $name]))) {
+            // Zend refuses the call before any frame exists: the frame of this __call leaves the trace.
+            $e = new Error('Call to undefined method ' . static::class . '::' . $name . '()'); $ls = explode("\n", $e->getTraceAsString()); array_shift($ls);
+            foreach ($ls as $i => $l) { $ls[$i] = '#' . $i . substr($l, strpos($l, ' ')); }
+            __spl_ht($e, "\0Error\0trace", array_slice($e->getTrace(), 1)); __spl_ht($e, "\0Error\0traceString", implode("\n", $ls)); throw $e;
+        }
         return $this->__it->$name(...$args);
     }
 }
@@ -1300,24 +1337,19 @@ interface RecursiveIterator extends Iterator {
 // whole Iterator/ directory is built on it).
 abstract class FilterIterator extends IteratorIterator {
     abstract public function accept(): bool;
-    public function rewind() {
-        parent::rewind();
-        while (parent::valid() && !$this->accept()) { parent::next(); }
-    }
-    public function next() {
-        parent::next();
-        while (parent::valid() && !$this->accept()) { parent::next(); }
-    }
+    public function __construct($iterator) { $this->__ditInit($iterator, 'FilterIterator'); }
+    public function rewind() { $this->__ditFilt(true); }
+    public function next() { $this->__ditFilt(false); }
 }
 class CallbackFilterIterator extends FilterIterator {
     private $__cb;
     public function __construct($iterator, $callback) {
-        parent::__construct($iterator);
+        $this->__ditInit($iterator, 'CallbackFilterIterator');
         $this->__cb = $callback;
     }
     public function accept(): bool {
         $cb = $this->__cb;
-        return (bool) $cb($this->current(), $this->key(), $this->getInnerIterator());
+        return (bool) $cb(parent::current(), parent::key(), $this->__ditIt());
     }
 }
 // `RecursiveFilterIterator`: FilterIterator over a RecursiveIterator; children
@@ -1333,30 +1365,42 @@ abstract class RecursiveFilterIterator extends FilterIterator implements Recursi
 }
 // `AppendIterator`: iterate several iterators in sequence. Each appended
 // iterator is rewound when it becomes current (append-after-start supported).
-class AppendIterator implements OuterIterator {
-    private $__its = [];
-    private $__idx = 0;
-    public function __construct() {}
-    public function append($iterator) { $this->__its[] = $iterator; }
-    public function getInnerIterator() { return $this->__its[$this->__idx] ?? null; }
-    private function __settle() {
-        while ($this->__idx < count($this->__its) && !$this->__its[$this->__idx]->valid()) {
-            $this->__idx++;
-            if ($this->__idx < count($this->__its)) { $this->__its[$this->__idx]->rewind(); }
+class AppendIterator extends IteratorIterator {
+    // Zend keeps the appended iterators in an ArrayIterator and walks it: here a list and an index, same steps. "No inner iterator" is an EmptyIterator.
+    private $__its = null; private $__idx = 0; private $__none = null;
+    public function __construct() {
+        if ($this->__its !== null) { throw new BadMethodCallException('AppendIterator::getIterator() must be called exactly once per instance'); }
+        $this->__its = []; $this->__none = new EmptyIterator(); $this->__ditSet($this->__none);
+    }
+    public function __appNext() {
+        $this->__ditFree(); $this->__ditSet($this->__none);
+        if ($this->__idx < count($this->__its)) { $it = $this->__its[$this->__idx]; $this->__ditSet($it); $it->rewind(); return true; }
+        return false;
+    }
+    public function __appFetch() {
+        while (!$this->__ditIt()->valid()) { $this->__idx++; if (!$this->__appNext()) { return; } }
+        $this->__ditFetch(false);
+    }
+    public function append($iterator) {
+        $in = $this->__ditIt();
+        if ($this->__idx < count($this->__its) && !$in->valid()) { $this->__its[] = $iterator; $this->__idx++; } else { $this->__its[] = $iterator; }
+        if ($in === $this->__none || !$in->valid()) {
+            if ($this->__idx >= count($this->__its)) { $this->__idx = 0; }
+            do { if (!$this->__appNext()) { break; } } while ($this->__ditIt() !== $iterator);
+            $this->__appFetch();
         }
     }
-    public function rewind() {
-        $this->__idx = 0;
-        if (count($this->__its) > 0) { $this->__its[0]->rewind(); }
-        $this->__settle();
-    }
-    public function valid() { return $this->__idx < count($this->__its) && $this->__its[$this->__idx]->valid(); }
-    public function current() { return $this->valid() ? $this->__its[$this->__idx]->current() : null; }
-    public function key() { return $this->valid() ? $this->__its[$this->__idx]->key() : null; }
+    public function getInnerIterator() { $in = $this->__ditIt(); return $in === $this->__none ? null : $in; }
+    public function rewind() { $this->__ditIt(); $this->__idx = 0; if ($this->__appNext()) { $this->__appFetch(); } }
+    public function current() { return $this->__ditRe(); }
     public function next() {
-        if ($this->valid()) { $this->__its[$this->__idx]->next(); }
-        $this->__settle();
+        $in = $this->__ditIt();
+        if ($in->valid()) { $in->next(); }
+        while (!$in->valid()) { $this->__idx++; if (!$this->__appNext()) { return; } $in = $this->__ditIt(); }
+        $this->__ditFetch(false);
     }
+    public function getIteratorIndex() { $this->__ditIt(); return $this->__idx < count($this->__its) ? $this->__idx : null; }
+    public function getArrayIterator() { $this->__ditIt(); return new ArrayIterator($this->__its); }
 }
 // `SplFixedArray`: a fixed-size, integer-indexed array. Backed by `$__storage`
 // filled with nulls to `$__size`; out-of-range offsets throw RuntimeException.
@@ -1469,54 +1513,55 @@ class LimitIterator extends IteratorIterator {
     public function __construct(Iterator $iterator, int $offset = 0, int $limit = -1) {
         if ($offset < 0) { throw new ValueError('LimitIterator::__construct(): Argument #2 ($offset) must be greater than or equal to 0'); }
         if ($limit < -1) { throw new ValueError('LimitIterator::__construct(): Argument #3 ($limit) must be greater than or equal to -1'); }
-        parent::__construct($iterator);
+        $this->__ditInit($iterator, 'LimitIterator');
         $this->__off = $offset; $this->__lim = $limit;
     }
-    public function seek(int $offset) {
+    public function seek(int $offset) { return $this->__limSeek($offset); }
+    public function __limSeek($offset) {
+        $this->__ditFree();
         if ($offset < $this->__off) { throw new OutOfBoundsException("Cannot seek to $offset which is below the offset {$this->__off}"); }
         if ($this->__lim != -1 && $offset >= $this->__off + $this->__lim) { throw new OutOfBoundsException("Cannot seek to $offset which is behind offset {$this->__off} plus count {$this->__lim}"); }
-        $it = $this->getInnerIterator();
-        if ($it instanceof SeekableIterator) {
+        $it = $this->__ditIt();
+        if ($offset != $this->__pos && $it instanceof SeekableIterator) {
             $it->seek($offset);
             $this->__pos = $offset;
+            if (($this->__lim == -1 || $this->__pos - $this->__off < $this->__lim) && $it->valid()) { $this->__ditFetch(false); }
         } else {
-            if ($offset < $this->__pos) { $it->rewind(); $this->__pos = 0; }
-            while ($this->__pos < $offset && $it->valid()) { $it->next(); $this->__pos++; }
+            if ($offset < $this->__pos) { $this->__pos = 0; $it->rewind(); }
+            while ($offset > $this->__pos && $it->valid()) { $it->next(); $this->__pos++; }
+            if ($it->valid()) { $this->__ditFetch(true); }
         }
         return $this->__pos;
     }
-    public function rewind() {
-        $this->getInnerIterator()->rewind();
-        $this->__pos = 0;
-        $this->seek($this->__off);
-    }
-    public function valid() { return ($this->__lim == -1 || $this->__pos < $this->__off + $this->__lim) && $this->getInnerIterator()->valid(); }
+    public function rewind() { $it = $this->__ditIt(); $this->__ditFree(); $this->__pos = 0; $it->rewind(); $this->__limSeek($this->__off); }
+    public function valid() { return ($this->__lim == -1 || $this->__pos - $this->__off < $this->__lim) && parent::valid(); }
     public function next() {
         $this->__pos++;
-        if ($this->__lim == -1 || $this->__pos < $this->__off + $this->__lim) { $this->getInnerIterator()->next(); }
+        if ($this->__lim == -1 || $this->__pos - $this->__off < $this->__lim) { parent::next(); } else { $this->__ditFree(); $this->__ditIt()->next(); }
     }
     public function getPosition() { return $this->__pos; }
 }
-// `NoRewindIterator`: the inner iterator is rewound once, at the first rewind().
+// `NoRewindIterator`: rewind() does nothing; everything else goes straight to the inner iterator.
 class NoRewindIterator extends IteratorIterator {
-    private $__fired = false;
-    public function __construct(Iterator $iterator) { parent::__construct($iterator); }
-    public function rewind() {
-        if (!$this->__fired) { $this->__fired = true; $this->getInnerIterator()->rewind(); }
-    }
+    public function __construct(Iterator $iterator) { $this->__ditInit($iterator, 'NoRewindIterator'); }
+    private $__nrHas = false; private $__nrCur = null; // Zend asks the inner iterator for its current element once per position
+    public function rewind() { $this->__ditIt(); }
+    public function valid() { return $this->__ditIt()->valid(); }
+    public function key() { return $this->__ditIt()->key(); }
+    public function current() { if (!$this->__nrHas) { $this->__nrCur = $this->__ditIt()->current(); $this->__nrHas = true; } return $this->__nrCur; }
+    public function next() { $this->__nrHas = false; $this->__nrCur = null; $this->__ditIt()->next(); }
 }
 // `InfiniteIterator`: past the end, the inner iterator starts again.
 class InfiniteIterator extends IteratorIterator {
-    public function __construct(Iterator $iterator) { parent::__construct($iterator); }
+    public function __construct(Iterator $iterator) { $this->__ditInit($iterator, 'InfiniteIterator'); }
     public function next() {
-        $it = $this->getInnerIterator();
-        $it->next();
-        if (!$it->valid()) { $it->rewind(); }
+        $it = $this->__ditIt(); $this->__ditFree(); $it->next();
+        if ($it->valid()) { $this->__ditFetch(false); } else { $it->rewind(); if ($it->valid()) { $this->__ditFetch(false); } }
     }
 }
 // `ParentIterator`: only the entries that have children.
 class ParentIterator extends RecursiveFilterIterator {
-    public function __construct(RecursiveIterator $iterator) { parent::__construct($iterator); }
+    public function __construct(RecursiveIterator $iterator) { $this->__ditInit($iterator, 'ParentIterator'); }
     public function accept(): bool { return $this->getInnerIterator()->hasChildren(); }
 }
 class RecursiveCallbackFilterIterator extends CallbackFilterIterator implements RecursiveIterator {
@@ -1535,7 +1580,7 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
     private $__fl; private $__ok = false; private $__cur = null; private $__key = null; private $__str = null; private $__cache = [];
     public function __construct(Iterator $iterator, int $flags = self::CALL_TOSTRING) {
         self::__flagsOk($flags, '__construct', 2);
-        parent::__construct($iterator);
+        $this->__ditInit($iterator, 'CachingIterator');
         $this->__fl = $flags;
     }
     private static function __flagsOk($flags, $fn, $n) {
