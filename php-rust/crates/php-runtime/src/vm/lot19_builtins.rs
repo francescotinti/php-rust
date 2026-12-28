@@ -126,4 +126,10 @@ impl<'m> Vm<'m> {
         }
         Ok(if kind == b"C" { Zval::Bool(false) } else { Zval::Array(Rc::new(out)) })
     }
+
+    /// (S-195 lot 77) Too few arguments to a method of an internal class (ours live in the prelude): the text of
+    /// zend_wrong_parameters_count_error, not the one of a user function.
+    pub(in crate::vm) fn internal_arity(name: &str, exactly: bool, required: usize, argc: usize) -> String {
+        format!("{name}() expects {} {required} argument{}, {argc} given", if exactly { "exactly" } else { "at least" }, if required == 1 { "" } else { "s" })
+    }
 }
