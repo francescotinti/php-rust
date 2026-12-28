@@ -1,0 +1,2 @@
+<?php
+var_dump(array_keys(get_defined_vars())); $x = 1; $k = array_keys(get_defined_vars()); var_dump(array_slice($k, 0, 3), end($k), is_array(get_defined_vars()['_SERVER']), get_defined_vars()['argc'] === count(get_defined_vars()['argv'])); function f() { $l = 1; return array_keys(get_defined_vars()); } var_dump(f()); $argc = 77; var_dump(get_defined_vars()['argc'], array_keys(get_defined_vars())[1]);

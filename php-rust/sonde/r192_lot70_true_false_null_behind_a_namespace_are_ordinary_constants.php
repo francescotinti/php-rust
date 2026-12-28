@@ -1,0 +1,2 @@
+<?php
+namespace foo; define('foo\\true', 'test'); define('foo\\null', 'N'); function t($f) { try { \var_dump($f()); } catch (\Error $e) { echo $e->getMessage(), "\n"; } } t(fn() => true); t(fn() => TrUe); t(fn() => namespace\true); t(fn() => \true); t(fn() => namespace\TRUE); t(fn() => namespace\null); t(fn() => null); t(fn() => \NULL); t(fn() => \foo\true); t(fn() => namespace\false); t(fn() => foo\true); function f($x = namespace\true) { return $x; } t(fn() => f()); const K = namespace\true; t(fn() => K); class C { const D = namespace\null; } t(fn() => C::D);

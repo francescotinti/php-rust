@@ -1,0 +1,2 @@
+<?php
+$it = new IteratorIterator(new ArrayIterator([1, 2, 3])); var_dump(method_exists($it, 'offsetGet'), method_exists($it, 'count'), method_exists($it, 'nope'), is_callable([$it, 'offsetGet']), method_exists('IteratorIterator', 'offsetGet'), $it->offsetGet(0), $it->count()); try { $it->nope(); } catch (Error $e) { echo $e->getMessage(), "\n"; } class My extends IteratorIterator {} $m = new My(new IteratorIterator(new ArrayIterator([5]))); var_dump(method_exists($m, 'offsetGet'), $m->offsetGet(0)); try { $m->nope(); } catch (Error $e) { echo $e->getMessage(), "\n"; }

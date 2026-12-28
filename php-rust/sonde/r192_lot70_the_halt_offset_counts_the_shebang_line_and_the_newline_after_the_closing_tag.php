@@ -1,0 +1,2 @@
+<?php
+$f = sys_get_temp_dir() . '/phpr_lot70_halt_' . getmypid() . '.php'; register_shutdown_function(function () use ($f) { @unlink($f); }); foreach (["#!/usr/bin/env php\n<?php\nreturn __COMPILER_HALT_OFFSET__;\n__halt_compiler() ?>\nDATA", "<?php\nreturn __COMPILER_HALT_OFFSET__;\n__halt_compiler();DATA", "<?php\nreturn __COMPILER_HALT_OFFSET__;\n__halt_compiler() ?>\r\nDATA", "#!x\n<?php\nreturn __COMPILER_HALT_OFFSET__;\n__halt_compiler();DATA"] as $src) { file_put_contents($f, $src); ob_start(); $o = include $f; ob_end_clean(); var_dump($o, substr($src, $o)); }

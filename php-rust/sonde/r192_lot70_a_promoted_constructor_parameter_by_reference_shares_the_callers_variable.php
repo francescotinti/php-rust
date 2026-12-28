@@ -1,0 +1,2 @@
+<?php
+class A { function __construct(public array &$a, public &$b, protected int &$c = 0) {} function c() { return $this->c; } } $x = []; $y = 1; $z = 5; $o = new A($x, $y, $z); $x[] = 42; $y = 'two'; $z = 9; var_dump($o->a, $o->b, $o->c()); $o->a[] = 7; $o->b = 3; var_dump($x, $y); try { $z = 'str'; } catch (TypeError $e) { echo $e->getMessage(), "\n"; } var_dump($z); class B { function __construct(public array $r, public int $v) {} } $q = [1]; $n = 2; $b = new B($q, $n); $q[] = 2; $n = 3; var_dump($b);
