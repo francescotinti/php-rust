@@ -119,6 +119,23 @@ class SplFileInfo {
         return $p === false || $p === 0 ? '' : substr($f, $p + 1);
     }
     public function __toString() { return $this->__path; }
+    // (S-195 lot 72) the stat getters and the class setters that were "Call to undefined method".
+    private $__fileClass = 'SplFileObject'; private $__infoClass = 'SplFileInfo';
+    private function __st($fn, $name, $what = 'stat') { $p = $this->getPathname(); if (!file_exists($p) && !is_link($p)) { throw new RuntimeException("SplFileInfo::$name(): $what failed for $p"); } return $fn($p); }
+    public function getInode() { return $this->__st('fileinode', 'getInode'); }
+    public function getGroup() { return $this->__st('filegroup', 'getGroup'); }
+    public function getOwner() { return $this->__st('fileowner', 'getOwner'); }
+    public function getATime() { return $this->__st('fileatime', 'getATime'); }
+    public function getCTime() { return $this->__st('filectime', 'getCTime'); }
+    public function getType() { return $this->__st('filetype', 'getType', 'Lstat'); }
+    public function isExecutable() { return is_executable($this->getPathname()); }
+    public function getLinkTarget() { $p = $this->getPathname(); if (!is_link($p)) { throw new RuntimeException("Unable to read link $p, error: " . (file_exists($p) ? 'Invalid argument' : 'No such file or directory')); } return readlink($p); }
+    private static function __cls($fn, $c, $base, $orNull = '') { if (!is_string($c) || !is_a($c, $base, true)) { throw new TypeError("SplFileInfo::$fn(): Argument #1 (\$class) must be a class name derived from $base$orNull, " . (is_string($c) ? $c : get_debug_type($c)) . ' given'); } return $c; }
+    public function setFileClass($class = 'SplFileObject') { $this->__fileClass = self::__cls('setFileClass', $class, 'SplFileObject'); }
+    public function setInfoClass($class = 'SplFileInfo') { $this->__infoClass = self::__cls('setInfoClass', $class, 'SplFileInfo'); }
+    public function getFileInfo($class = null) { $c = $class === null ? $this->__infoClass : self::__cls('getFileInfo', $class, $this->__infoClass, ' or null'); return new $c($this->getPathname()); }
+    public function getPathInfo($class = null) { $c = $class === null ? $this->__infoClass : self::__cls('getPathInfo', $class, $this->__infoClass, ' or null'); $p = $this->getPathname(); return $p === '' ? null : new $c(dirname($p)); }
+    public function openFile($mode = 'r', $useIncludePath = false, $context = null) { $c = $this->__fileClass; try { return new $c($this->getPathname(), $mode); } catch (RuntimeException $e) { throw new RuntimeException(str_replace('SplFileObject::__construct(', 'SplFileInfo::openFile(', $e->getMessage())); } }
 }
 // SplFileObject / SplTempFileObject: the SPL file-handle layer over the fopen
 // family (symfony BinaryFileResponse streams responses through them). Modelled:
