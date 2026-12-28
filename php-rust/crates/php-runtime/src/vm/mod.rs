@@ -10193,7 +10193,7 @@ impl<'m> Vm<'m> {
                         sb.props.remove(&k);
                     }
                     if opaque_keys {
-                        sb.info = Rc::new(php_types::ObjectInfo::opaque());
+                        sb.info = Rc::new(php_types::ObjectInfo::opaque()); sb.props = php_types::Props::new(); // (lot 74) the payload keeps its own order
                     }
                 }
                 let out = Zval::Object(synth.clone());
