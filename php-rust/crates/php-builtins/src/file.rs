@@ -1746,7 +1746,7 @@ pub fn fgetcsv(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let sep = crate::csv::first_byte(argv.get(2), ctx, b',');
     let enc = crate::csv::first_byte(argv.get(3), ctx, b'"');
     let esc = crate::csv::escape_byte(argv.get(4), ctx);
-    let line = {
+    let mut line = {
         let mut res = r.borrow_mut();
         let stream = res.as_stream_mut().expect("open stream checked in stream_arg");
         match stream.read_line(None) {
@@ -1754,8 +1754,15 @@ pub fn fgetcsv(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             _ => return Ok(Zval::Bool(false)), // EOF or read error
         }
     };
+    // (S-195 lot 73) php_fgetcsv reads on while an enclosure is still open at the end of the line.
+    let mut unclosed = false; // never closed before EOF: Zend keeps the line ending in the field
+    while crate::csv::open_enclosure(&line, sep, enc, esc) {
+        let more = r.borrow_mut().as_stream_mut().and_then(|s| s.read_line(None).ok().flatten());
+        let Some(m) = more else { unclosed = true; break };
+        line.extend_from_slice(&m);
+    }
     let mut end = line.len();
-    while end > 0 && matches!(line[end - 1], b'\n' | b'\r') {
+    while !unclosed && end > 0 && matches!(line[end - 1], b'\n' | b'\r') {
         end -= 1;
     }
     Ok(crate::csv::fields_to_array(&line[..end], sep, enc, esc))

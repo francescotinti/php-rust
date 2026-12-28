@@ -57,6 +57,45 @@ pub fn parse_csv_line(line: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> Vec<Vec
     fields
 }
 
+/// (S-195 lot 73) Whether `line` ends inside an enclosure that is still open: the
+/// record then continues on the next line of the stream (php_fgetcsv). Same walk as
+/// `parse_field`, without building the fields.
+pub fn open_enclosure(line: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> bool {
+    let mut i = 0;
+    loop {
+        if line.get(i) == Some(&enc) {
+            i += 1;
+            let mut closed = false;
+            while i < line.len() {
+                let b = line[i];
+                if Some(b) == esc && i + 1 < line.len() {
+                    i += 2;
+                } else if b == enc {
+                    if line.get(i + 1) == Some(&enc) {
+                        i += 2;
+                    } else {
+                        i += 1;
+                        closed = true;
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            if !closed {
+                return true;
+            }
+        }
+        while i < line.len() && line[i] != sep {
+            i += 1;
+        }
+        if i >= line.len() {
+            return false;
+        }
+        i += 1;
+    }
+}
+
 /// Parse a single field starting at `i`; returns `(field_bytes, index_at_sep_or_end)`.
 fn parse_field(line: &[u8], mut i: usize, sep: u8, enc: u8, esc: Option<u8>) -> (Vec<u8>, usize) {
     let mut field = Vec::new();
