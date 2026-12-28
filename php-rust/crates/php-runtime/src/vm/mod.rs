@@ -15240,7 +15240,7 @@ host_builtins! {
     b"restore_error_handler" => vm.ho_restore_error_handler(),
     b"get_error_handler" => vm.ho_get_error_handler(),
     b"get_exception_handler" => vm.ho_get_exception_handler(),
-    b"unserialize" => vm.ho_unserialize(args),
+    b"unserialize" => vm.ho_unserialize(args), b"__unser_at" => vm.ho_unser_at(&args),
     b"fopen" => vm.ho_fopen(args),
     b"tmpfile" => vm.ho_tmpfile(),
     b"opendir" => vm.ho_opendir(args),

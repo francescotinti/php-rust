@@ -513,13 +513,14 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess {
     const IT_MODE_FIFO = 0;
     const IT_MODE_DELETE = 1;
     const IT_MODE_KEEP = 0;
-    protected $__items = [];
-    protected $__pos = 0;
-    protected $__mode = 0; // FIFO|KEEP; SplStack flips to LIFO
-    private function __lifo() { return ($this->__mode & self::IT_MODE_LIFO) === self::IT_MODE_LIFO; }
-    private function __real($index, $method) {
+    private $__items = [];
+    private $__pos = 0;
+    private $__dir = null;  // the direction the running iteration was started in (fixed at rewind)
+    private $__mode = null; // the flags of spl_dllist.c: LIFO 2, DELETE 1, and 4 = frozen direction (SplQueue 4, SplStack 6)
+    private function __dlF() { return $this->__mode ?? ($this->__mode = $this instanceof SplStack ? 6 : ($this instanceof SplQueue ? 4 : 0)); }
+    private function __lifo() { return ($this->__dlF() & 2) === 2; }
+    private function __real($i, $method) {
         $n = count($this->__items);
-        $i = (int)$index;
         $r = $this->__lifo() ? $n - 1 - $i : $i;
         if ($i < 0 || $r < 0 || $r >= $n) {
             throw new OutOfRangeException("SplDoublyLinkedList::$method(): Argument #1 (\$index) is out of range");
@@ -546,15 +547,20 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess {
     }
     public function isEmpty() { return count($this->__items) === 0; }
     public function count(): int { return count($this->__items); }
-    public function setIteratorMode($mode) { $this->__mode = (int)$mode; }
-    public function getIteratorMode() { return $this->__mode; }
+    public function setIteratorMode($mode) {
+        $mode = __spl_int('SplDoublyLinkedList::setIteratorMode', 1, 'mode', $mode, $d); if ($d) { __deprecated_from_caller($d); }
+        $f = $this->__dlF();
+        if (($f & 4) && ($f & 2) !== ($mode & 2)) { throw new RuntimeException("Iterators' LIFO/FIFO modes for SplStack/SplQueue objects are frozen"); }
+        return $this->__mode = ($mode & 3) | ($f & 4);
+    }
+    public function getIteratorMode() { return $this->__dlF(); }
     public function toArray() { return $this->__items; }
-    public function rewind(): void { $this->__pos = $this->__lifo() ? count($this->__items) - 1 : 0; }
+    public function rewind(): void { $this->__dir = $this->__lifo(); $this->__pos = $this->__dir ? count($this->__items) - 1 : 0; }
     public function valid(): bool { return $this->__pos >= 0 && $this->__pos < count($this->__items); }
     public function current(): mixed { return $this->valid() ? $this->__items[$this->__pos] : null; }
     public function key(): mixed { return $this->__pos; }
     public function next(): void {
-        if ($this->__lifo()) {
+        if ($this->__dir ?? $this->__lifo()) {
             if (($this->__mode & self::IT_MODE_DELETE) === self::IT_MODE_DELETE && $this->valid()) { $this->pop(); }
             $this->__pos--;
         } else {
@@ -565,27 +571,57 @@ class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess {
             }
         }
     }
-    public function prev(): void { if ($this->__lifo()) { $this->__pos++; } else { $this->__pos--; } }
+    public function prev(): void { if ($this->__dir ?? $this->__lifo()) { $this->__pos++; } else { $this->__pos--; } }
     public function offsetExists($index): bool {
-        $n = count($this->__items);
-        $i = (int)$index;
-        return $i >= 0 && $i < $n;
+        $i = __spl_int('SplDoublyLinkedList::offsetExists', 1, 'index', $index, $d); if ($d) { __deprecated_from_caller($d); }
+        return $i >= 0 && $i < count($this->__items);
     }
-    public function offsetGet($index): mixed { return $this->__items[$this->__real($index, "offsetGet")]; }
+    public function offsetGet($index): mixed {
+        $i = __spl_int('SplDoublyLinkedList::offsetGet', 1, 'index', $index, $d); if ($d) { __deprecated_from_caller($d); }
+        return $this->__items[$this->__real($i, "offsetGet")];
+    }
     public function offsetSet($index, $value): void {
         if ($index === null) { $this->__items[] = $value; return; }
-        $this->__items[$this->__real($index, "offsetSet")] = $value;
+        $i = __spl_int('SplDoublyLinkedList::offsetSet', 1, 'index', $index, $d, '?int'); if ($d) { __deprecated_from_caller($d); }
+        $this->__items[$this->__real($i, "offsetSet")] = $value;
     }
     public function offsetUnset($index): void {
-        array_splice($this->__items, $this->__real($index, "offsetUnset"), 1);
+        $i = __spl_int('SplDoublyLinkedList::offsetUnset', 1, 'index', $index, $d); if ($d) { __deprecated_from_caller($d); }
+        array_splice($this->__items, $this->__real($i, "offsetUnset"), 1);
     }
     public function add($index, $value) {
-        $n = count($this->__items);
-        $i = (int)$index;
-        if ($i < 0 || $i > $n) {
+        $i = __spl_int('SplDoublyLinkedList::add', 1, 'index', $index, $d); if ($d) { __deprecated_from_caller($d); }
+        if ($i < 0 || $i > count($this->__items)) {
             throw new OutOfRangeException("SplDoublyLinkedList::add(): Argument #1 (\$index) is out of range");
         }
         array_splice($this->__items, $i, 0, [$value]);
+    }
+    // spl_dllist.c: "i:<flags>;" then ":<element>" per element; __serialize is [flags, elements, members].
+    public function serialize() { $s = 'i:' . $this->__dlF() . ';'; $it = $this->__items; foreach ($it as $v) { $s .= ':' . serialize($v); } return $s; }
+    public function unserialize($data) {
+        $data = (string) $data; $n = strlen($data); if ($n === 0) { return; }
+        $r = __unser_at($data, 0);
+        if ($r === null || !is_int($r[0])) { throw new UnexpectedValueException("Error at offset 0 of $n bytes"); }
+        $this->__mode = $r[0]; $p = $r[1]; $this->__items = [];
+        while ($p < $n && $data[$p] === ':') {
+            $r = __unser_at($data, $p + 1);
+            if ($r === null) { throw new UnexpectedValueException('Error at offset ' . ($p + 1) . " of $n bytes"); }
+            $this->__items[] = $r[0]; $p = $r[1];
+        }
+        if ($p !== $n) { throw new UnexpectedValueException("Error at offset $p of $n bytes"); }
+    }
+    public function __serialize() { return [$this->__dlF(), $this->__items, __spl_members($this)]; }
+    public function __unserialize(array $data) {
+        $f = $data[0] ?? null; $e = $data[1] ?? null; $m = $data[2] ?? null;
+        if (!is_int($f) || !is_array($e) || !is_array($m)) { throw new UnexpectedValueException('Incomplete or ill-typed serialization data'); }
+        $this->__mode = $f;
+        foreach ($e as $v) { $this->__items[] = $v; }
+        foreach (__spl_members($this, $m) as $k => $v) { $this->$k = $v; }
+    }
+    public function __debugInfo() {
+        $r = __spl_members($this);
+        $r["\0SplDoublyLinkedList\0flags"] = $this->__dlF(); $r["\0SplDoublyLinkedList\0dllist"] = $this->__items;
+        return $r;
     }
 }
 class SplQueue extends SplDoublyLinkedList {
@@ -593,7 +629,6 @@ class SplQueue extends SplDoublyLinkedList {
     public function dequeue() { return $this->shift(); }
 }
 class SplStack extends SplDoublyLinkedList {
-    protected $__mode = 2; // IT_MODE_LIFO | IT_MODE_KEEP
 }
 // `SplPriorityQueue`: a max-heap keyed by an arbitrary $priority (Symfony's
 // DecoratorServicePass inserts [$priority, --$seq] array priorities). The

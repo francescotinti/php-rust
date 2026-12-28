@@ -48,4 +48,23 @@ impl<'m> Vm<'m> {
         }
         Zval::Array(Rc::new(arr))
     }
+
+    /// `__unser_at($string, $offset)`: `[value, offset after it]` for the value serialized at `$offset`, or null. The
+    /// payload of the legacy `Serializable` records of SplDoublyLinkedList / SplObjectStorage is a run of values.
+    pub(in crate::vm) fn ho_unser_at(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
+        let (Some(Zval::Str(s)), Some(Zval::Long(off))) = (args.first().map(|v| v.deref_clone()), args.get(1).map(|v| v.deref_clone())) else {
+            return Ok(Zval::Null);
+        };
+        let Some(rest) = usize::try_from(off).ok().and_then(|o| s.as_bytes().get(o..)) else { return Ok(Zval::Null) };
+        self.unser_fail = None;
+        let Some((ser, used)) = crate::unserialize::parse_prefix(rest) else { return Ok(Zval::Null) };
+        let v = self.vm_ser_to_zval(ser)?;
+        if self.unser_fail.take().is_some() {
+            return Ok(Zval::Null);
+        }
+        let mut arr = PhpArray::new();
+        arr.insert(Key::Int(0), v);
+        arr.insert(Key::Int(1), Zval::Long(off + used as i64));
+        Ok(Zval::Array(Rc::new(arr)))
+    }
 }
