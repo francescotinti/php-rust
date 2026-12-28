@@ -142,11 +142,18 @@ class SplFileInfo {
 // construction, the f* passthroughs, eof/rewind, fstat. Residues: the
 // line-iterator protocol (current/next/key/valid, READ_CSV and friends), the
 // $useIncludePath/$context constructor args, flock's by-ref $wouldBlock.
-class SplFileObject extends SplFileInfo {
+class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIterator {
+    const DROP_NEW_LINE = 1; const READ_AHEAD = 2; const SKIP_EMPTY = 4; const READ_CSV = 8;
     protected $__fh;
+    // (S-195 lot 73) the line-iterator state of spl_directory.c: current line, current CSV row, line number.
+    private $__line = null; private $__row = null; private $__ln = 0; private $__sfl = 0; private $__max = 0;
+    private $__over = null;
     public function __construct($filename, $mode = 'r') {
+        if ($this->__fh !== null) { throw new Error('Cannot call constructor twice'); }
         parent::__construct($filename);
-        $h = @fopen($filename, $mode);
+        if (strpos($filename, '://') === false && is_dir($filename)) { throw new LogicException('Cannot use SplFileObject with directories'); }
+        // Zend turns the open warning into the exception without calling a user error handler.
+        $h = (strpos($filename, '://') === false && ($mode[0] ?? '') === 'r' && !file_exists($filename)) ? false : @fopen($filename, $mode);
         if ($h === false) {
             throw new RuntimeException("SplFileObject::__construct($filename): Failed to open stream: No such file or directory");
         }
@@ -155,23 +162,83 @@ class SplFileObject extends SplFileInfo {
     // A stream URI keeps its full spelling (oracle: getFilename() on
     // "php://temp" is "php://temp", not basename's "temp").
     public function getFilename() { return strpos($this->__path, '://') !== false ? $this->__path : parent::getFilename(); }
-    public function fread($length) { return fread($this->__fh, $length); }
-    public function fwrite($data, $length = null) { return $length === null ? fwrite($this->__fh, $data) : fwrite($this->__fh, $data, $length); }
-    public function fgets() { return fgets($this->__fh); }
-    public function fgetc() { return fgetc($this->__fh); }
-    public function fseek($offset, $whence = SEEK_SET) { return fseek($this->__fh, $offset, $whence); }
-    public function ftell() { return ftell($this->__fh); }
+    private static function __sfoN($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("SplFileObject::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
+    private static function __sfoInt($fn, $name, $v) { if (is_int($v)) { return $v; } if (is_bool($v) || is_float($v) || (is_string($v) && is_numeric($v))) { return (int) $v; } throw new TypeError("SplFileObject::$fn(): Argument #1 (\$$name) must be of type int, " . get_debug_type($v) . ' given'); }
+    private function __sfoFree() { $this->__line = null; $this->__row = null; }
+    private function __sfoReadEx($silent, $add, $csv) {
+        $this->__sfoFree();
+        if (feof($this->__fh)) { if (!$silent) { throw new RuntimeException('Cannot read from file ' . $this->__path); } return false; }
+        $buf = $this->__max > 0 ? fgets($this->__fh, $this->__max + 1) : fgets($this->__fh);
+        if ($buf === false) { $this->__line = ''; }
+        else {
+            if (!$csv && ($this->__sfl & 1) && substr($buf, -1) === "\n") { $buf = substr($buf, 0, -1); if (substr($buf, -1) === "\r") { $buf = substr($buf, 0, -1); } }
+            $this->__line = $buf;
+        }
+        $this->__ln += $add;
+        return true;
+    }
+    private function __sfoEmpty() { $l = $this->__line; return $l === '' || (($this->__sfl & 9) === 9 && ($l === "\n" || $l === "\r\n")); }
+    private function __sfoLineEx($silent) {
+        if ($this->__over === null) { $this->__over = (new ReflectionMethod($this, 'getCurrentLine'))->getDeclaringClass()->getName() !== 'SplFileObject'; }
+        if (!$this->__over) { return $this->__sfoReadEx($silent, $this->__line !== null ? 1 : 0, false); }
+        $this->__sfoFree();
+        if (feof($this->__fh)) { if (!$silent) { throw new RuntimeException('Cannot read from file ' . $this->__path); } return false; }
+        $r = $this->getCurrentLine();
+        if (!is_string($r)) { throw new TypeError(static::class . '::getCurrentLine(): Return value must be of type string, ' . get_debug_type($r) . ' returned'); }
+        if ($this->__line !== null || $this->__row !== null) { $this->__ln++; }
+        $this->__sfoFree();
+        $this->__line = $r;
+        return true;
+    }
+    private function __sfoLine($silent) {
+        $r = $this->__sfoLineEx($silent);
+        while (($this->__sfl & 4) && $r && $this->__sfoEmpty()) { $this->__sfoFree(); $r = $this->__sfoLineEx($silent); }
+        return $r;
+    }
+    public function rewind() {
+        if (!rewind($this->__fh)) { throw new RuntimeException('Cannot rewind file ' . $this->__path); }
+        $this->__sfoFree(); $this->__ln = 0;
+        if ($this->__sfl & 2) { $this->__sfoLine(true); }
+    }
     public function eof() { return feof($this->__fh); }
-    public function rewind() { rewind($this->__fh); }
+    public function valid() { if ($this->__sfl & 2) { return $this->__line !== null || $this->__row !== null; } return !feof($this->__fh); }
+    public function fgets() { $this->__sfoReadEx(false, 1, false); return $this->__line; }
+    public function getCurrentLine() { $this->__sfoReadEx(false, 1, false); return $this->__line; }
+    public function current() {
+        if ($this->__line === null && $this->__row === null) { $this->__sfoLine(true); }
+        if ($this->__line !== null && (!($this->__sfl & 8) || $this->__row === null)) { return $this->__line; }
+        return $this->__row ?? false;
+    }
+    public function key() { return $this->__ln; }
+    public function next() { $this->__sfoFree(); if ($this->__sfl & 2) { $this->__sfoLine(true); } $this->__ln++; }
+    public function seek(...$a) {
+        $a = self::__sfoN('seek', $a, 1, 1); $line = self::__sfoInt('seek', 'line', $a[0]);
+        if ($line < 0) { throw new ValueError('SplFileObject::seek(): Argument #1 ($line) must be greater than or equal to 0'); }
+        $this->rewind();
+        for ($i = 0; $i < $line; $i++) { if (!$this->__sfoLine(true)) { return; } }
+        if ($line > 0 && !($this->__sfl & 2)) { $this->__ln++; $this->__sfoFree(); }
+    }
+    public function __toString(): string { if ($this->__line === null) { $this->__sfoLine(false); } return $this->__line; }
+    public function hasChildren() { return false; }
+    public function getChildren() { return null; }
+    public function getFlags() { return $this->__sfl; }
+    public function setFlags(...$a) { $a = self::__sfoN('setFlags', $a, 1, 1); $this->__sfl = self::__sfoInt('setFlags', 'flags', $a[0]); }
+    public function getMaxLineLen() { return $this->__max; }
+    public function setMaxLineLen(...$a) { $a = self::__sfoN('setMaxLineLen', $a, 1, 1); $n = self::__sfoInt('setMaxLineLen', 'maxLength', $a[0]); if ($n < 0) { throw new ValueError('SplFileObject::setMaxLineLen(): Argument #1 ($maxLength) must be greater than or equal to 0'); } $this->__max = $n; }
+    public function fread($length) { if ($length <= 0) { throw new ValueError('SplFileObject::fread(): Argument #1 ($length) must be greater than 0'); } return fread($this->__fh, $length); }
+    public function fwrite($data, $length = null) { return $length === null ? fwrite($this->__fh, $data) : fwrite($this->__fh, $data, $length); }
+    public function fgetc() { $this->__sfoFree(); $c = fgetc($this->__fh); if ($c === "\n") { $this->__ln++; } return $c; }
+    public function fseek($offset, $whence = SEEK_SET) { $this->__sfoFree(); return fseek($this->__fh, $offset, $whence); }
+    public function ftell() { return ftell($this->__fh); }
     public function fpassthru() { return fpassthru($this->__fh); }
     public function fstat() { return fstat($this->__fh); }
-    public function ftruncate($size) { return ftruncate($this->__fh, $size); }
+    public function ftruncate($size) { if ($size < 0) { throw new ValueError('SplFileObject::ftruncate(): Argument #1 ($size) must be greater than or equal to 0'); } return ftruncate($this->__fh, $size); }
     public function fflush() { return fflush($this->__fh); }
     public function flock($operation) { return flock($this->__fh, $operation); }
 }
 class SplTempFileObject extends SplFileObject {
     public function __construct($maxMemory = 2097152) {
-        parent::__construct('php://temp', 'w+b');
+        parent::__construct($maxMemory < 0 ? 'php://memory' : (func_num_args() ? "php://temp/maxmemory:$maxMemory" : 'php://temp'), 'w+b');
     }
 }
 // FilesystemIterator: DirectoryIterator with flag-shaped key()/current() and
