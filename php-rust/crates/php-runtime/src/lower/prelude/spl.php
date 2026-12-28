@@ -125,9 +125,9 @@ class SplFileInfo {
     public function getBasename($suffix = '') { return basename(self::__sfiN($this->__sfiF()), $suffix); }
     public function getPath() { return self::__sfiP((string) $this->__path); }
     public function getRealPath() { return $this->__path === null ? false : realpath($this->__path); }
-    public function getSize() { return filesize($this->__sfiF()); }
-    public function getPerms() { return fileperms($this->__sfiF()); }
-    public function getMTime() { return filemtime($this->__sfiF()); }
+    public function getSize() { return $this->__st('filesize', 'getSize'); }
+    public function getPerms() { return $this->__st('fileperms', 'getPerms'); }
+    public function getMTime() { return $this->__st('filemtime', 'getMTime'); }
     public function isReadable() { return is_readable($this->__sfiF()); }
     public function isWritable() { return is_writable($this->__sfiF()); }
     public function getExtension() {
