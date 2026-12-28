@@ -1,0 +1,2 @@
+<?php
+function t($f) { try { $r = $f(); echo is_array($r) ? json_encode($r) : var_export($r, true), "\n"; } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } } $ai = fn() => new ArrayIterator([10, 20, 30, 40, 50]); $a = $ai(); t(fn() => $a instanceof SeekableIterator); $a->seek(3); t(fn() => [$a->current(), $a->key()]); t(fn() => $a->seek(5)); t(fn() => $a->seek(-1)); t(fn() => iterator_to_array(new LimitIterator($ai(), 9, 3))); t(fn() => in_array('SeekableIterator', class_implements('ArrayIterator')));
