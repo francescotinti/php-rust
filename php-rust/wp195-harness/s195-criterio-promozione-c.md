@@ -5781,3 +5781,46 @@ correzione, ritagliato a posteriori da versioni intermedie del file: solo la pun
   `$useIncludePath`/`$context`; `ARRAY_AS_PROPS` resta non modellato. Mappa residua `ext/spl`: `SplFileObject::seek`
   e CSV (≈30 test), `RecursiveTreeIterator` (8), `RecursiveIteratorIterator::getSubIterator` (4), `GlobIterator` (3).
 - **Disco**: tolti i pin `/private/tmp/phpr-s195X-G186, G189–G192` (creati da me; copie in `s195-attrezzi/pin/`).
+
+## Lotto 73 — runner e shebang, `SplFileObject` iteratore di righe, CSV (28/12, pin G196 `c446774e42481fea`)
+
+Lotto deciso con l'utente la mattina del 28/12 («ok per entrambi»: riga `#!` nel runner e lotto SPL). Piano con cause,
+effetti e impatti nel turno prima del primo edit. Un commit per correzione, ritagliato a posteriori (versioni intermedie
+del prelude): solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `aa875d53`, albero `0a46b02b`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `6fddf4fb` | **phpt-runner**: salta la riga `#!` dello script d'ingresso come il CLI (prima la dava al motore come HTML in linea) e registra i byte saltati per `__COMPILER_HALT_OFFSET__` | **attrezzo di cancello**, modifica approvata dall'utente il 28/12 |
+| `78d50ad2` | `fgetcsv` del motore leggeva una sola riga fisica: un campo fra virgolette con un a-capo usciva spezzato in due record. Ora accoda le righe finché la virgoletta è aperta (`php_fgetcsv`); mai chiusa prima della fine = tiene il suo a-capo | **valore di un builtin**, fuori piano, commit a sé |
+| `455754d7` | `feof` su `php://temp` è vero appena `fgets`/`fgetcsv` consuma l'ultimo byte (non su `php://memory`, non con `fread`/`fgetc`: 45 forme sull'oracle) | **valore**, fuori piano, commit a sé |
+| `64990654` | `SplFileObject` iteratore di righe secondo `spl_directory.c`: `current`, `key`, `next`, `valid`, `seek`, `getCurrentLine`, `__toString`, flag `DROP_NEW_LINE`/`READ_AHEAD`/`SKIP_EMPTY`, `setMaxLineLen`, `hasChildren`/`getChildren`; implementa `RecursiveIterator, SeekableIterator` | classe riscritta + **comportamenti cambiati** (sotto) |
+| `34cd22c6` | `fgetcsv`, `fputcsv`, `setCsvControl`, `getCsvControl`, flag `READ_CSV`, con deprecazioni di `$escape` e `ValueError` di Zend | metodi nuovi |
+| `d64c0b46` | `GlobIterator` (`FilesystemIterator` su `glob()`, `Countable`) | classe nuova |
+| `aa875d53` | 6 denti `php-cli/tests/lot73_roots.rs` + 6 sonde `r192_lot73_*` | test |
+
+- **Comportamenti cambiati su metodi che esistevano** (`64990654`): `fgets()` a fine file lancia `RuntimeException`
+  «Cannot read from file …» (prima `false`); `fgetc`/`fseek` azzerano la riga corrente; `fread(0)` e `ftruncate(-1)`
+  lanciano `ValueError`; directory e seconda chiamata del costruttore rifiutate; un file assente non arriva più al
+  gestore d'errore utente. Symfony `BinaryFileResponse` usa questi passanti: ORM e WordPress stessi nomi.
+- **Allargamenti rispetto al piano**, dichiarati nel turno appena emersi: le due radici del motore (`78d50ad2`,
+  `455754d7`), scoperte dalla matrice di `SplFileObject`. Entrambe difetti vecchi del motore, non del lotto.
+- **Dente del runner**: è il test di corpus `constants/halt_compiler/bug48930` (ora verde, 13/13 nella cartella). Un
+  test d'unità con `#!` in `tests/runner.rs` correrebbe in parallelo sullo stesso `HALT_SKIPPED` di processo: non scritto.
+- **Serena**: bloccata due volte (10 e 30 minuti senza risposta, anche dopo `clean-appledouble.sh`); i punti del motore
+  li ho letti coi file in memoria nel REPL. Leggere tutti i 577 `.rs` dal volume esterno in un colpo è costato 8 minuti:
+  da non rifare.
+- **`ext/spl/tests`**: 325 → **393 pass** (+68), 381 fail, 13 skip, zero pass→fail. **Corpus Zend**: `total: 5305`,
+  **4.812 pass** (+1 `bug48930`), 336 fail, 157 skip, zero pass→fail.
+- **Nessun test esistente emendato**; batteria rc 0 (compresi i test CSV dei builtin).
+- **Cancelli**: matrice `p73/mx.php` (80 righe) uguale all'oracle salvo l'ordine di `class_implements` (vecchio); sonde di
+  prova 0 morsi; denti 6/6 (rossi su G195); dente LOC verde (`file.rs` 2.755/2.758); sonde G195→G196 0 morsi (6.936);
+  fin85 contro s192 rc 0; ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo;
+  WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G196 3938,103 G contro G195 3935,290 G = **+0,07 %** (dev73 4120,927 G contro dev72 4118,387 G =
+  +0,06 %): ~135 righe di prelude in più lette a ogni avvio. Somma dei lotti 71–73 sul prelude ≈ +0,10 %: da recuperare
+  in fase 2 col prelude già compilato.
+- **Residui**: `RecursiveTreeIterator` e `RecursiveIteratorIterator::getSubIterator` (chiedono l'iteratore ricorsivo
+  pigro: lotto a sé, tocca codice usato da WordPress e Symfony); `SplFileObject::fscanf`; `READ_CSV` su flussi non
+  riposizionabili ripiega su `str_getcsv` della riga; `$useIncludePath`/`$context` del costruttore; `var_dump` di
+  `SplFileObject` mostra le proprietà interne del prelude; `HALT_SKIPPED` resta di processo.
+- **Disco**: tolto il pin `/private/tmp/phpr-s195X-G193` (copia in `s195-attrezzi/pin/`); interno a 3,3 GB.

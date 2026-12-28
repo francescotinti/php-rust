@@ -2,16 +2,16 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4811 pass, 337 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4812 pass, 336 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (337 falliti)
+## Famiglie (336 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
-| valore/ordine diverso | 113 | 70 | 11 | 59 |
+| valore/ordine diverso | 112 | 69 | 11 | 58 |
 | nostro Fatal/errore dove Zend prosegue | 50 | 40 | 7 | 33 |
 | uscita mancante o troncata | 39 | 22 | 3 | 19 |
 | nostro diagnostico in più | 22 | 19 | 2 | 17 |
@@ -26,7 +26,7 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | Notice atteso, non emesso | 4 | 3 | 1 | 2 |
 | Fatal di compilazione atteso, non emesso | 1 | 1 | 0 | 1 |
 
-## valore/ordine diverso (113)
+## valore/ordine diverso (112)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
@@ -42,7 +42,7 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | 2 | `string(N) "…"  ⇒  NULL` | (firma generica: valori diversi — cause miste, da leggere test per test) | bug75573.phpt · gh19280.phpt |
 | 2 | `string(N) "…"  ⇒  int(N)` | (firma generica: valori diversi — cause miste, da leggere test per test) | assign_typed_ref_result.phpt · static_variables/static_variables_recursive.phpt |
 
-Firme singole (59): assert/disable_assert_function.phpt · asymmetric_visibility/static_props.phpt · attributes/017_closure_scope.phpt · backtrace/debug_backtrace_with_include_and_this.phpt · binary.phpt · bug42767.phpt · bug71336.phpt · bug74084.phpt · clone/clone_with_010.phpt · closures/closure_const_expr/static_variable.phpt · coalesce/assign_coalesce_002.phpt · coalesce/assign_coalesce_003.phpt · constants/halt_compiler/bug48930.phpt · enum/backed-duplicate-int.phpt · enum/backed-duplicate-string.phpt · enum/backed-mismatch.phpt · enum/spl-object-storage.phpt · errmsg/errmsg_020.phpt · exceptions/bug47771.phpt · exceptions/bug73350.phpt · falsetoarray_002.phpt · fibers/destructors_005.phpt · fibers/destructors_006.phpt · fibers/fatal-error-with-multiple-fibers.phpt · foreach/foreach_reference.phpt · generators/bug71980.phpt · generators/generator_method_by_ref.phpt · generators/gh14387.phpt · generators/gh15275-006.phpt · generators/gh9750-008.phpt · generators/mutli_yield_from_with_exception.phpt · generators/yield_from_throw_with_throwing_exception.phpt · get_class_methods/bug64239_1.phpt · get_mangled_object_vars.phpt · gh13178_4.phpt · inheritance/bug43200.phpt · lazy_objects/gh15999_001.phpt · lazy_objects/skipLazyInitialization.phpt · magic_methods/bug29368_3.phpt · match/028.phpt · methods-on-non-objects-usort.phpt · multibyte/multibyte_encoding_002.phpt · multibyte/multibyte_encoding_003.phpt · new_oom.phpt · offsets/reference_containers_appended.phpt · operator_unsupported_types.phpt · property_hooks/cache.phpt · property_hooks/dump.phpt · property_hooks/gh18000.phpt · property_hooks/gh20270.phpt · property_hooks/parent_wrong_property_info.phpt · property_hooks/private_override.phpt · str_offset_006.phpt · temporary_cleaning/temporary_cleaning_013.phpt · try/catch_novar_2.phpt · type_declarations/typed_properties_064.phpt · type_declarations/typed_properties_073.phpt · type_declarations/typed_properties_083.phpt · type_declarations/typed_properties_108.phpt
+Firme singole (58): assert/disable_assert_function.phpt · asymmetric_visibility/static_props.phpt · attributes/017_closure_scope.phpt · backtrace/debug_backtrace_with_include_and_this.phpt · binary.phpt · bug42767.phpt · bug71336.phpt · bug74084.phpt · clone/clone_with_010.phpt · closures/closure_const_expr/static_variable.phpt · coalesce/assign_coalesce_002.phpt · coalesce/assign_coalesce_003.phpt · enum/backed-duplicate-int.phpt · enum/backed-duplicate-string.phpt · enum/backed-mismatch.phpt · enum/spl-object-storage.phpt · errmsg/errmsg_020.phpt · exceptions/bug47771.phpt · exceptions/bug73350.phpt · falsetoarray_002.phpt · fibers/destructors_005.phpt · fibers/destructors_006.phpt · fibers/fatal-error-with-multiple-fibers.phpt · foreach/foreach_reference.phpt · generators/bug71980.phpt · generators/generator_method_by_ref.phpt · generators/gh14387.phpt · generators/gh15275-006.phpt · generators/gh9750-008.phpt · generators/mutli_yield_from_with_exception.phpt · generators/yield_from_throw_with_throwing_exception.phpt · get_class_methods/bug64239_1.phpt · get_mangled_object_vars.phpt · gh13178_4.phpt · inheritance/bug43200.phpt · lazy_objects/gh15999_001.phpt · lazy_objects/skipLazyInitialization.phpt · magic_methods/bug29368_3.phpt · match/028.phpt · methods-on-non-objects-usort.phpt · multibyte/multibyte_encoding_002.phpt · multibyte/multibyte_encoding_003.phpt · new_oom.phpt · offsets/reference_containers_appended.phpt · operator_unsupported_types.phpt · property_hooks/cache.phpt · property_hooks/dump.phpt · property_hooks/gh18000.phpt · property_hooks/gh20270.phpt · property_hooks/parent_wrong_property_info.phpt · property_hooks/private_override.phpt · str_offset_006.phpt · temporary_cleaning/temporary_cleaning_013.phpt · try/catch_novar_2.phpt · type_declarations/typed_properties_064.phpt · type_declarations/typed_properties_073.phpt · type_declarations/typed_properties_083.phpt · type_declarations/typed_properties_108.phpt
 
 ## nostro Fatal/errore dove Zend prosegue (50)
 
