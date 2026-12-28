@@ -5939,3 +5939,40 @@ ritagliati a posteriori (versioni intermedie del prelude ricostruite dalla punta
   `__toString`); `RegexIterator` (7); `foreach` per riferimento sugli iteratori (7); `spl_autoload_*` (9); `*_disabled` (6).
 - **Macchina**: una ricerca Serena su tutto `crates/` è rimasta appesa 10 minuti (fermata; ricerche solo su file nominati).
 - **Prossimo lotto approvato**: 76 = `RecursiveIteratorIterator` pigro e `RecursiveTreeIterator`, da solo (~32 test).
+
+## Lotto 76 — `RecursiveIteratorIterator` pigro e `RecursiveTreeIterator` (28/12, pin G199 `4d71a1ca7e1963cf`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Causa**: la classe del prelude percorreva tutto l'albero al `rewind()` e ne faceva una lista; Zend tiene una pila di
+  sotto-iteratori e una macchina a stati che avanza di un elemento per `next()` (`spl_recursive_it_move_forward_ex`).
+- **Commit** (solo la punta è compilata e provata): `ba95687d` macchina a stati (ganci chiamati solo se ridefiniti,
+  `getSubIterator`, `getInnerIterator`/`getDepth` sul livello corrente, `CATCH_GET_CHILD`, `UnexpectedValueException`,
+  `IteratorAggregate`, inoltro dei metodi ignoti al sotto-iteratore corrente); `b0206f72` `RecursiveTreeIterator` (classe
+  nuova) e `RecursiveCachingIterator::__construct` che esige un `RecursiveIterator`; `7dfa8de2` 2 denti + 2 sonde.
+- **Comportamenti cambiati**: l'albero non è più fotografato al `rewind()` (le modifiche durante il giro si vedono; gli
+  errori di `hasChildren()`/`getChildren()` escono al passo che li raggiunge); `getInnerIterator()` rende il livello
+  corrente (prima la radice); `getSubPathname()`/`getSubPath()` non sono più metodi dell'esterno, passano dall'inoltro;
+  `setMaxDepth(-2)` lancia `ValueError` (prima `InvalidArgumentException`); un oggetto il cui costruttore non è girato
+  lancia «The X instance wasn't initialized properly»; un argomento non oggetto dà `TypeError`; un
+  `RecursiveCachingIterator` su un iteratore non ricorsivo dà `TypeError`.
+- **ORM e WordPress per nome**: ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», `comm -13` contro
+  `ormleg-s192.names` e contro il dev75 vuoti; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2» (gli stessi due).
+- **Costo WordPress**: G199 3970,796 G contro G198 3962,797 G = **+0,20 %** (dev76 4144,934 G contro dev75 4145,314 G = −0,01 %:
+  il delta del pin non si ritrova sul dev). Microbanco (giro su `RecursiveArrayIterator` a tre livelli, dev contro
+  G198, il dev senza LTO pesa da solo ~6 %): +16 %, cioè circa +10 % netti.
+- **Nessun test esistente emendato**; batteria rc 0; nessun morso incontrato.
+- **`ext/spl/tests`** (runner dev): 558 → **599 pass** (+41), 175 fail, `total: 787`, zero pass→fail. **Corpus Zend**:
+  `total: 5305`, 4.814 pass, 334 fail, 157 skip, invariato (famiglie non rigenerate).
+- **Cancelli**: matrice `p76/r1` (244 righe: tre modi × profondità massima × ganci × eccezioni con e senza
+  `CATCH_GET_CHILD` × non inizializzato × albero disegnato × directory vere) uguale all'oracle salvo i due residui sotto;
+  sonde di prova 0 morsi (6.950); denti 2/2; dente LOC verde; sonde G198→G199 0 morsi (6.952); fin85 contro s192 rc 0.
+- **Residui** (16 test): `rewind()` su oggetto non inizializzato dice «Object is not initialized» (testo del `foreach` di
+  Zend, che il metodo diretto non usa) e `bug54281` mostra il frame di `rewind()` nella traccia; testo di
+  `ArgumentCountError` dei costruttori interni (`recursive_tree_iterator_002`); frame `[internal function]` nelle tracce
+  dei ganci (`recursiveIteratorIterator_endchildren_error`); `iterator_047/052/053` (`RecursiveCachingIterator`: ordine
+  di `hasChildren`/`getChildren` e `valid()` in più), `bug61527` (iteratore vivo di `ArrayObject`), `bug68128`
+  (`RecursiveRegexIterator`), `spl_iterator_getcallchildren`, `RecursiveDirectoryIterator_*` (3: link simbolici,
+  sotto-percorsi con i punti), `bug65006`, `bug73423`, `iterator_035`, `spl_iterator_recursive_getiterator_error`
+  (`foreach` per riferimento).
+- **Prossimo**: attributi e reflection (piano prima degli edit), poi vita degli oggetti.
