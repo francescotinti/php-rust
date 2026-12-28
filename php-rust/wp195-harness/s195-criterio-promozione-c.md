@@ -5877,3 +5877,65 @@ prelude, `vm/mod.rs`, `vm/spl_members.rs`): solo la punta è compilata e provata
   `s195-attrezzi/pin/`).
 - **Prossimi lotti approvati**: 75 = `ArrayObject` su un oggetto + ordine delle chiamate + file e directory; 76 =
   `RecursiveIteratorIterator` pigro e `RecursiveTreeIterator`, da solo.
+
+## Lotto 75 — file e directory SPL, `ArrayObject` su un oggetto, ordine delle chiamate degli iteratori doppi (28/12, pin G198 `42d8515f4605946b`)
+
+Lotto approvato dall'utente il 28/12 («si») sul piano G1–G3 (file/directory), B1–B3 (`ArrayObject`/`ArrayIterator`), E (ordine
+delle chiamate), in quest'ordine, un commit per radice. Piano con cause, effetti e impatti nel turno prima del primo edit. Commit
+ritagliati a posteriori (versioni intermedie del prelude ricostruite dalla punta): solo la punta è compilata e provata
+(`TREE-EQUALS-PIN` su `3d5417aa`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `1ab20a85` | G: forma di dump di `SplFileInfo`/`SplFileObject`/`DirectoryIterator` (`pathName`, `fileName`, `openMode`, `delimiter`, `enclosure`, `glob`, `subPathName`), NUL e directory vuota rifiutati (`ValueError`), modo non stringa (`TypeError`), doppia inizializzazione, «Object not initialized», `SplFileObject` non clonabile, `fscanf`, maschere dei modi, `seek` oltre la fine lancia, `getFlags`/`setFlags` mascherati | forma + **errori nuovi** |
+| `ec01625b` | Nomi di `SplFileInfo` secondo `spl_filesystem_object_get_path` | **valori**, fuori piano, commit a sé |
+| `ccec2ca9` | `getSize`/`getPerms`/`getMTime` lanciano `RuntimeException` su file assente | **comportamento**, fuori piano, commit a sé |
+| `de12c679` | `FilesystemIterator::FOLLOW_SYMLINKS` 512 → 16384 | **valore**, fuori piano, commit a sé |
+| `9f11bfc1` | B2+B3: `ArrayObject`/`ArrayIterator` su un oggetto leggono e scrivono la tabella di quell'oggetto (non più una copia), giudizio degli offset, blocco durante un riordino, flag ereditati, `CHILD_ARRAYS_ONLY`. Host nascosta `__spl_ht`, due agganci in `vm/mod.rs` (cast ad array, `json_encode`) | **comportamento cambiato** |
+| `7ba9ef2f` | `ArrayObject::offsetGet` su chiave assente avvisa «Undefined array key» | **diagnostico nuovo**, commit a sé |
+| `616eb19a` | B1: `serialize()`/`unserialize()` di `ArrayObject`/`ArrayIterator` nella forma `x:i:F;…;m:…` con gli offset d'errore | metodi nuovi |
+| `40c87018` | E: iteratori doppi secondo `spl_dual_it` (elemento e chiave presi una volta dopo `rewind()`/`next()`), `NoRewindIterator` non riavvolge mai, `AppendIterator` estende `IteratorIterator`, costruttore del genitore mancante o doppio, frame di `__call` fuori dalla traccia | **comportamento cambiato** + costo |
+| `3d5417aa` | 8 denti `php-cli/tests/lot75_roots.rs` (rossi su G197) + 8 sonde `r192_lot75_*` | test |
+
+- **Nota del side-agent ripresa per intero** (28/12, a lotto in corso): la riscrittura di `getFilename`/`getPath`/`getBasename`/
+  `getExtension`, il lancio di `getSize`/`getPerms`/`getMTime` e il valore di `FOLLOW_SYMLINKS` non erano nel piano e sono
+  valori che Symfony Finder e WordPress leggono ⇒ tre commit a sé, ritirabili (`ec01625b`, `ccec2ca9`, `de12c679`).
+- **Valori e comportamenti cambiati**: `getPath()` di `a.txt` è `''` (prima `.`); `getFilename()` di `/file` è `/file`;
+  l'estensione di `.htaccess` è `htaccess`; le barre finali cadono nel costruttore; `php://memory` ha nome `memory`
+  (`SplTempFileObject` tiene l'URI intero con percorso vuoto); i tre getter di stat lanciano; `FOLLOW_SYMLINKS` vale 16384;
+  le scritture attraverso un `ArrayObject` costruito su un oggetto **arrivano all'oggetto** (prima a una copia); `$ao['assente']`
+  avvisa; `valid()`/`current()` di un `IteratorIterator` prima di `rewind()` sono `false`/`null`; `key()` dell'iteratore interno è
+  chiamato a ogni passo; `NoRewindIterator` non chiama mai `rewind()` dell'interno (prima una volta); `AppendIterator
+  instanceof IteratorIterator` è vero.
+- **Raggruppamento dichiarato**: B2 e B3 stanno in un solo commit perché scritture su oggetto e blocco del riordino usano lo
+  stesso flag di scrittura lenta; l'avviso sulla chiave assente è stato staccato in un commit suo perché ritirabile da solo.
+- **ORM e WordPress per nome**: ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», `comm -13` contro
+  `ormleg-s192.names` e contro il dev74 vuoti; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2» (gli stessi due).
+- **Costo WordPress**: G198 3962,797 G contro G197 3958,033 G = **+0,12 %** (dev75 4145,314 G contro dev74 4138,313 G = +0,17 %).
+- **Costo sui microbanchi** (dev contro G197, il dev senza LTO pesa da solo ~6 %): `ArrayObject` su array, giro misto
+  set/get/isset/unset/append **+31 %** (prima versione +43 %: tolto l'aiutante di giudizio dal cammino caldo); `foreach` su
+  `ArrayObject`/`ArrayIterator` +16 %; ciclo su `IteratorIterator`/`FilterIterator`/`LimitIterator`/`AppendIterator`
+  **circa +85–100 %**: Zend prende valido/corrente/chiave a ogni passo e li tiene, qui ogni presa è una chiamata PHP in più
+  nel prelude (~2.000 istruzioni l'una). Prima versione +130 %, ridotta mettendo la presa in linea. Da recuperare in fase 2
+  (iteratori doppi nativi o chiamate di prelude più leggere). Sui carichi interi non si vede (ORM invariato, WordPress +0,12 %).
+- **Morsi e regressi incontrati e chiusi nel lotto** (nessuna sonda, test o cancello toccato): `ArrayObject/gh16646` (il valore
+  tolto da un oggetto portante doveva morire subito: l'host rende il valore tolto al chiamante); sonda esistente
+  `r45_p02_sweep_reent` (l'iteratore di `getIterator()` teneva vivo l'`ArrayObject` e spostava un distruttore: riferimento
+  tolto, il dump dell'iteratore mostra l'array e non l'`ArrayObject` d'origine — residuo `array_007`); un ciclo infinito
+  su `ArrayObject` costruito su se stesso (4 test bloccati, residui nell'albero dei test tolti); `bug49972`/`bug75173`
+  (traccia di «Call to undefined method», `append` durante l'iterazione).
+- **Nessun test esistente emendato**; batteria rc 0.
+- **`ext/spl/tests`** (runner dev): 485 → **558 pass** (+73), 216 fail, 13 skip, `total: 787`, zero pass→fail (G 513, G+B
+  546, G+B+E 558). **Corpus Zend**: `total: 5305`, **4.814 pass** (+1 `offsets/array_offset`), 334 fail, 157 skip, zero pass→fail.
+- **Cancelli**: matrici `p75/g1` (uguale all'oracle salvo l'id d'oggetto, difetto vecchio), `b1` (residuo: `offsetExists` di
+  un elemento `null`), `e1` (110 righe, uguale all'oracle); sonde di prova 0 morsi (6.942); denti 8/8; dente LOC verde;
+  sonde G197→G198 0 morsi (6.950); fin85 contro s192 rc 0.
+- **Residui**: `ARRAY_AS_PROPS` (accesso per proprietà: servirebbero `__get`/`__set` visibili a `method_exists`, ~12 test);
+  `isset($ao[k])` su elemento `null` (Zend distingue `isset` diretto da `offsetExists()`); riordino su oggetto portante;
+  iteratore vivo durante le modifiche (`array_008/013/015`); `r:`/`R:` in `unserialize` (`bug45826`, `bug70166`); offset
+  d'errore dentro il formato `C:` (`bug70068`, `bug73029`); `getArrayIterator()` rende una copia (Zend: l'iteratore vivo);
+  `glob://`, wrapper utente, `include_path`, `SplFileObject` non inizializzato, `fputcsv`/`fgetcsv` (argomenti nominati,
+  `escape`); testo di `ArgumentCountError` dei costruttori interni (6); `CachingIterator` (tipi degli offset, ordine di
+  `__toString`); `RegexIterator` (7); `foreach` per riferimento sugli iteratori (7); `spl_autoload_*` (9); `*_disabled` (6).
+- **Macchina**: una ricerca Serena su tutto `crates/` è rimasta appesa 10 minuti (fermata; ricerche solo su file nominati).
+- **Prossimo lotto approvato**: 76 = `RecursiveIteratorIterator` pigro e `RecursiveTreeIterator`, da solo (~32 test).

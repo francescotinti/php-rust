@@ -2,12 +2,12 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4813 pass, 335 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4814 pass, 334 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (335 falliti)
+## Famiglie (334 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
@@ -19,7 +19,7 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 | forma del dump (id oggetto, chiavi, ricorsione) | 19 | 16 | 2 | 14 |
 | traccia dello stack diversa | 16 | 14 | 2 | 12 |
 | Fatal di compilazione con testo diverso | 15 | 15 | 0 | 15 |
-| diagnostico con testo/riga diversi | 12 | 11 | 1 | 10 |
+| diagnostico con testo/riga diversi | 11 | 10 | 1 | 9 |
 | Warning atteso, non emesso | 10 | 9 | 1 | 8 |
 | errore non catturato con testo diverso | 9 | 9 | 0 | 9 |
 | Deprecated atteso, non emesso | 8 | 6 | 1 | 5 |
@@ -110,13 +110,13 @@ Firme singole (12): attributes/031_backtrace.phpt · bug60909_1.phpt · enum/upd
 
 Firme singole (15): bug64660.phpt · class_alias/bug54268.phpt · fibers/out-of-memory-in-recursive-fiber.phpt · generators/gh9801.phpt · gh18026.phpt · heredoc_nowdoc/flexible-heredoc-error8.phpt · inheritance/argument_restriction_005.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_constant.phpt · new_without_parentheses/new_without_ctor_arguments_parentheses_static_method.phpt · property_hooks/bug003.phpt · property_hooks/parent_get_not_in_class.phpt · short_echo_as_identifier.phpt · traits/bug81192.phpt · traits/error_010.phpt · type_declarations/variance/infinite_recursion.phpt
 
-## diagnostico con testo/riga diversi (12)
+## diagnostico con testo/riga diversi (11)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
 | 2 | `Warning: Undefined variable $v in F  ⇒  Warning: Undefined variable $v in /Volumes/Extreme ProF` | avviso «Undefined variable» in più — gruppo eterogeneo (by-ref opzionali, arrow fn, residuo (s) di `$$n`) | assign_dim_op_undef.phpt · gh10251.phpt |
 
-Firme singole (10): attributes/deprecated/functions/deprecated_handler_001.phpt · bug69732.phpt · dynamic_prop_deprecation.phpt · gc/bug64960.phpt · lazy_objects/gh20875.phpt · magic_methods/bug43201.phpt · offsets/array_offset.phpt · require_parse_exception.phpt · serialize/bug70253.phpt · undefined_variables_operations.phpt
+Firme singole (9): attributes/deprecated/functions/deprecated_handler_001.phpt · bug69732.phpt · dynamic_prop_deprecation.phpt · gc/bug64960.phpt · lazy_objects/gh20875.phpt · magic_methods/bug43201.phpt · require_parse_exception.phpt · serialize/bug70253.phpt · undefined_variables_operations.phpt
 
 ## Warning atteso, non emesso (10)
 
