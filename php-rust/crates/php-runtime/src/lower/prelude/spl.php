@@ -866,3 +866,272 @@ function iterator_apply($iterator = null, $callback = null, $args = null) {
     }
     return $n;
 }
+// --- S-195 lot 71: the SPL classes that were missing -----------------------------------------------------------
+// `LimitIterator`: a window [offset, offset + limit) over the inner iterator (limit -1: to the end).
+class LimitIterator extends IteratorIterator {
+    private $__off; private $__lim; private $__pos = 0;
+    public function __construct(Iterator $iterator, int $offset = 0, int $limit = -1) {
+        if ($offset < 0) { throw new ValueError('LimitIterator::__construct(): Argument #2 ($offset) must be greater than or equal to 0'); }
+        if ($limit < -1) { throw new ValueError('LimitIterator::__construct(): Argument #3 ($limit) must be greater than or equal to -1'); }
+        parent::__construct($iterator);
+        $this->__off = $offset; $this->__lim = $limit;
+    }
+    public function seek(int $offset) {
+        if ($offset < $this->__off) { throw new OutOfBoundsException("Cannot seek to $offset which is below the offset {$this->__off}"); }
+        if ($this->__lim != -1 && $offset >= $this->__off + $this->__lim) { throw new OutOfBoundsException("Cannot seek to $offset which is behind offset {$this->__off} plus count {$this->__lim}"); }
+        $it = $this->getInnerIterator();
+        if ($it instanceof SeekableIterator) {
+            $it->seek($offset);
+            $this->__pos = $offset;
+        } else {
+            if ($offset < $this->__pos) { $it->rewind(); $this->__pos = 0; }
+            while ($this->__pos < $offset && $it->valid()) { $it->next(); $this->__pos++; }
+        }
+        return $this->__pos;
+    }
+    public function rewind() {
+        $this->getInnerIterator()->rewind();
+        $this->__pos = 0;
+        $this->seek($this->__off);
+    }
+    public function valid() { return ($this->__lim == -1 || $this->__pos < $this->__off + $this->__lim) && $this->getInnerIterator()->valid(); }
+    public function next() {
+        $this->__pos++;
+        if ($this->__lim == -1 || $this->__pos < $this->__off + $this->__lim) { $this->getInnerIterator()->next(); }
+    }
+    public function getPosition() { return $this->__pos; }
+}
+// `NoRewindIterator`: the inner iterator is rewound once, at the first rewind().
+class NoRewindIterator extends IteratorIterator {
+    private $__fired = false;
+    public function __construct(Iterator $iterator) { parent::__construct($iterator); }
+    public function rewind() {
+        if (!$this->__fired) { $this->__fired = true; $this->getInnerIterator()->rewind(); }
+    }
+}
+// `InfiniteIterator`: past the end, the inner iterator starts again.
+class InfiniteIterator extends IteratorIterator {
+    public function __construct(Iterator $iterator) { parent::__construct($iterator); }
+    public function next() {
+        $it = $this->getInnerIterator();
+        $it->next();
+        if (!$it->valid()) { $it->rewind(); }
+    }
+}
+// `ParentIterator`: only the entries that have children.
+class ParentIterator extends RecursiveFilterIterator {
+    public function __construct(RecursiveIterator $iterator) { parent::__construct($iterator); }
+    public function accept(): bool { return $this->getInnerIterator()->hasChildren(); }
+}
+class RecursiveCallbackFilterIterator extends CallbackFilterIterator implements RecursiveIterator {
+    private $__rcb;
+    public function __construct(RecursiveIterator $iterator, callable $callback) {
+        parent::__construct($iterator, $callback);
+        $this->__rcb = $callback;
+    }
+    public function hasChildren() { return $this->getInnerIterator()->hasChildren(); }
+    public function getChildren() { return new static($this->getInnerIterator()->getChildren(), $this->__rcb); }
+}
+// `CachingIterator`: one element of look-ahead (hasNext()), optionally the whole run kept (FULL_CACHE).
+class CachingIterator extends IteratorIterator implements ArrayAccess, Countable, Stringable {
+    const CALL_TOSTRING = 1; const CATCH_GET_CHILD = 16; const TOSTRING_USE_KEY = 2; const TOSTRING_USE_CURRENT = 4;
+    const TOSTRING_USE_INNER = 8; const FULL_CACHE = 256;
+    private $__fl; private $__ok = false; private $__cur = null; private $__key = null; private $__str = null; private $__cache = [];
+    public function __construct(Iterator $iterator, int $flags = self::CALL_TOSTRING) {
+        self::__flagsOk($flags, '__construct', 2);
+        parent::__construct($iterator);
+        $this->__fl = $flags;
+    }
+    private static function __flagsOk($flags, $fn, $n) {
+        $one = $flags & (self::CALL_TOSTRING | self::TOSTRING_USE_KEY | self::TOSTRING_USE_CURRENT | self::TOSTRING_USE_INNER);
+        if ($one & ($one - 1)) { throw new ValueError("CachingIterator::$fn(): Argument #$n (\$flags) must contain only one of CachingIterator::CALL_TOSTRING, CachingIterator::TOSTRING_USE_KEY, CachingIterator::TOSTRING_USE_CURRENT, or CachingIterator::TOSTRING_USE_INNER"); }
+    }
+    protected function __fetch() {
+        $it = $this->getInnerIterator();
+        if ($this->__ok = $it->valid()) {
+            $this->__cur = $it->current(); $this->__key = $it->key();
+            if ($this->__fl & self::CALL_TOSTRING) { $this->__str = is_object($this->__cur) ? $this->__cur->__toString() : (string) $this->__cur; }
+            if ($this->__fl & self::FULL_CACHE) { $this->__cache[$this->__key] = $this->__cur; }
+            $this->__more();
+            $it->next();
+        } else {
+            $this->__cur = null; $this->__key = null; $this->__str = null;
+        }
+    }
+    protected function __more() {}
+    public function rewind() { $this->getInnerIterator()->rewind(); $this->__cache = []; $this->__fetch(); }
+    public function valid() { return $this->__ok; }
+    public function next() { $this->__fetch(); }
+    public function current() { return $this->__cur; }
+    public function key() { return $this->__key; }
+    public function hasNext() { return $this->getInnerIterator()->valid(); }
+    public function __toString(): string {
+        if ($this->__fl & self::TOSTRING_USE_KEY) { return (string) $this->__key; }
+        if ($this->__fl & self::TOSTRING_USE_CURRENT) { return (string) $this->__cur; }
+        if ($this->__fl & self::TOSTRING_USE_INNER) { return (string) $this->getInnerIterator(); }
+        if (!($this->__fl & self::CALL_TOSTRING)) { throw new BadMethodCallException('CachingIterator does not fetch string value (see CachingIterator::__construct)'); }
+        return (string) $this->__str;
+    }
+    private function __full() {
+        if (!($this->__fl & self::FULL_CACHE)) { throw new BadMethodCallException(static::class . ' does not use a full cache (see CachingIterator::__construct)'); }
+    }
+    public function offsetSet($key, $value): void { $this->__full(); $this->__cache[$key] = $value; }
+    public function offsetGet($key): mixed {
+        $this->__full();
+        if (!array_key_exists($key, $this->__cache)) { trigger_error('Undefined array key "' . $key . '"', E_USER_WARNING); return null; }
+        return $this->__cache[$key];
+    }
+    public function offsetUnset($key): void { $this->__full(); unset($this->__cache[$key]); }
+    public function offsetExists($key): bool { $this->__full(); return isset($this->__cache[$key]); }
+    public function getCache() { $this->__full(); return $this->__cache; }
+    public function getFlags() { return $this->__fl; }
+    public function setFlags(int $flags) {
+        self::__flagsOk($flags, 'setFlags', 1);
+        if (($this->__fl & self::CALL_TOSTRING) && !($flags & self::CALL_TOSTRING)) { throw new InvalidArgumentException('Unsetting flag CALL_TO_STRING is not possible'); }
+        if (($this->__fl & self::TOSTRING_USE_INNER) && !($flags & self::TOSTRING_USE_INNER)) { throw new InvalidArgumentException('Unsetting flag TOSTRING_USE_INNER is not possible'); }
+        if (($flags & self::FULL_CACHE) && !($this->__fl & self::FULL_CACHE)) { $this->__cache = []; }
+        $this->__fl = $flags;
+    }
+    public function count(): int { $this->__full(); return count($this->__cache); }
+}
+class RecursiveCachingIterator extends CachingIterator implements RecursiveIterator {
+    private $__kids = null;
+    public function __construct(Iterator $iterator, int $flags = self::CALL_TOSTRING) { parent::__construct($iterator, $flags); }
+    protected function __more() {
+        $it = $this->getInnerIterator();
+        $this->__kids = $it->hasChildren() ? new RecursiveCachingIterator($it->getChildren(), $this->getFlags()) : null;
+    }
+    public function rewind() { $this->__kids = null; parent::rewind(); }
+    public function hasChildren() { return $this->__kids !== null; }
+    public function getChildren() { return $this->__kids; }
+}
+// `SplHeap`: the binary heap of spl_heap.c (same sift order, so equal elements leave in Zend's order).
+abstract class SplHeap implements Iterator, Countable {
+    private $flags = 0; private $isCorrupted = false; private $heap = [];
+    abstract protected function compare(mixed $value1, mixed $value2): int;
+    private function __sound() {
+        if ($this->isCorrupted) { throw new RuntimeException('Heap is corrupted, heap properties are no longer ensured.'); }
+    }
+    public function insert(mixed $value) {
+        $this->__sound();
+        $i = count($this->heap);
+        $this->heap[] = $value;
+        try {
+            while ($i > 0) {
+                $p = ($i - 1) >> 1;
+                if ($this->compare($this->heap[$p], $value) >= 0) { break; }
+                $this->heap[$i] = $this->heap[$p];
+                $i = $p;
+            }
+        } catch (Throwable $e) {
+            $this->heap[$i] = $value; $this->isCorrupted = true;
+            throw $e;
+        }
+        $this->heap[$i] = $value;
+        return true;
+    }
+    private function __deleteTop() {
+        $last = array_pop($this->heap);
+        $n = count($this->heap);
+        if ($n === 0) { return; }
+        $i = 0;
+        try {
+            while (true) {
+                $j = 2 * $i + 1;
+                if ($j >= $n) { break; }
+                if ($j + 1 < $n && $this->compare($this->heap[$j + 1], $this->heap[$j]) > 0) { $j += 1; }
+                if ($this->compare($last, $this->heap[$j]) >= 0) { break; }
+                $this->heap[$i] = $this->heap[$j];
+                $i = $j;
+            }
+        } catch (Throwable $e) {
+            $this->heap[$i] = $last; $this->isCorrupted = true;
+            throw $e;
+        }
+        $this->heap[$i] = $last;
+    }
+    public function extract() {
+        $this->__sound();
+        if (!$this->heap) { throw new RuntimeException("Can't extract from an empty heap"); }
+        $top = $this->heap[0];
+        $this->__deleteTop();
+        return $top;
+    }
+    public function top() {
+        $this->__sound();
+        if (!$this->heap) { throw new RuntimeException("Can't peek at an empty heap"); }
+        return $this->heap[0];
+    }
+    public function count(): int { return count($this->heap); }
+    public function isEmpty() { return !$this->heap; }
+    public function isCorrupted() { return $this->isCorrupted; }
+    public function recoverFromCorruption() { $this->isCorrupted = false; return true; }
+    public function rewind(): void {}
+    public function valid(): bool { return (bool) $this->heap; }
+    public function current(): mixed { return $this->heap ? $this->heap[0] : null; }
+    public function key(): mixed { return count($this->heap) - 1; }
+    public function next(): void { if ($this->heap) { $this->__deleteTop(); } }
+}
+class SplMinHeap extends SplHeap {
+    protected function compare(mixed $value1, mixed $value2): int { return $value2 <=> $value1; }
+}
+class SplMaxHeap extends SplHeap {
+    protected function compare(mixed $value1, mixed $value2): int { return $value1 <=> $value2; }
+}
+// `MultipleIterator`: several iterators stepped together; current()/key() are arrays, one entry per iterator.
+class MultipleIterator implements Iterator {
+    const MIT_NEED_ANY = 0; const MIT_NEED_ALL = 1; const MIT_KEYS_NUMERIC = 0; const MIT_KEYS_ASSOC = 2;
+    private $__its = []; private $__fl;
+    public function __construct(int $flags = MultipleIterator::MIT_NEED_ALL | MultipleIterator::MIT_KEYS_NUMERIC) { $this->__fl = $flags; }
+    public function getFlags() { return $this->__fl; }
+    public function setFlags(int $flags) { $this->__fl = $flags; }
+    public function attachIterator(Iterator $iterator, string|int|null $info = null) {
+        foreach ($this->__its as $k => $pair) {
+            if ($pair[0] === $iterator) { $this->__its[$k][1] = $info; return; }
+            if ($info !== null && $pair[1] === $info) { throw new InvalidArgumentException('Key duplication error'); }
+        }
+        $this->__its[] = [$iterator, $info];
+    }
+    public function detachIterator(Iterator $iterator) {
+        foreach ($this->__its as $k => $pair) {
+            if ($pair[0] === $iterator) { unset($this->__its[$k]); $this->__its = array_values($this->__its); return; }
+        }
+    }
+    public function containsIterator(Iterator $iterator) {
+        foreach ($this->__its as $pair) { if ($pair[0] === $iterator) { return true; } }
+        return false;
+    }
+    public function countIterators() { return count($this->__its); }
+    public function rewind(): void { foreach ($this->__its as $pair) { $pair[0]->rewind(); } }
+    public function valid(): bool {
+        if (!$this->__its) { return false; }
+        $all = (bool) ($this->__fl & self::MIT_NEED_ALL);
+        foreach ($this->__its as $pair) {
+            if ($pair[0]->valid()) { if (!$all) { return true; } } elseif ($all) { return false; }
+        }
+        return $all;
+    }
+    public function next(): void { foreach ($this->__its as $pair) { $pair[0]->next(); } }
+    private function __row($what) {
+        if (!$this->__its) { throw new RuntimeException("Called $what() on an invalid iterator"); }
+        $row = [];
+        foreach ($this->__its as $pair) {
+            if ($pair[0]->valid()) {
+                $v = $what === 'current' ? $pair[0]->current() : $pair[0]->key();
+            } elseif ($this->__fl & self::MIT_NEED_ALL) {
+                throw new RuntimeException("Called $what() with non valid sub iterator");
+            } else {
+                $v = null;
+            }
+            if ($this->__fl & self::MIT_KEYS_ASSOC) {
+                if ($pair[1] === null) { throw new InvalidArgumentException('Sub-Iterator is associated with NULL'); }
+                $row[$pair[1]] = $v;
+            } else {
+                $row[] = $v;
+            }
+        }
+        return $row;
+    }
+    public function current(): mixed { return $this->__row('current'); }
+    public function key(): mixed { return $this->__row('key'); }
+}
