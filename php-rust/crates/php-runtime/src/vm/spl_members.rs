@@ -5,8 +5,12 @@ use super::*;
 
 /// A private field of a prelude SPL class (`\0Class\0__name`): the state Zend keeps outside the property table.
 fn spl_private(key: &[u8]) -> bool {
-    const OWNERS: [&[u8]; 7] = [b"ArrayObject", b"ArrayIterator", b"SplFixedArray", b"SplDoublyLinkedList", b"SplObjectStorage", b"SplHeap", b"SplPriorityQueue"];
-    key.strip_prefix(b"\0").is_some_and(|k| OWNERS.iter().any(|o| k.strip_prefix(*o).is_some_and(|r| r.starts_with(b"\0__"))))
+    const OWNERS: [&[u8]; 13] = [
+        b"ArrayObject", b"ArrayIterator", b"SplFixedArray", b"SplDoublyLinkedList", b"SplObjectStorage", b"SplHeap", b"SplPriorityQueue",
+        b"SplFileInfo", b"SplFileObject", b"DirectoryIterator", b"FilesystemIterator", b"RecursiveDirectoryIterator", b"GlobIterator",
+    ];
+    // __path / __fh: the protected state the file classes share down their hierarchy.
+    key == b"__path" || key == b"__fh" || key.strip_prefix(b"\0").is_some_and(|k| OWNERS.iter().any(|o| k.strip_prefix(*o).is_some_and(|r| r.starts_with(b"\0__"))))
 }
 
 impl<'m> Vm<'m> {

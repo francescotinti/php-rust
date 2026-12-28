@@ -99,29 +99,44 @@ class RecursiveRegexIterator extends RegexIterator implements RecursiveIterator 
 // and the flag combinations beyond SKIP_DOTS/CURRENT_AS_PATHNAME are residues.
 class SplFileInfo {
     protected $__path;
-    public function __construct($path) { $this->__path = $path; }
-    public function getPathname() { return $this->__path; }
-    public function isDir() { return is_dir($this->__path); }
-    public function isFile() { return is_file($this->__path); }
-    public function isLink() { return is_link($this->__path); }
-    public function getFilename() { return basename($this->__path); }
-    public function getBasename($suffix = '') { return basename($this->__path, $suffix); }
-    public function getPath() { return dirname($this->__path); }
-    public function getRealPath() { return realpath($this->__path); }
-    public function getSize() { return filesize($this->__path); }
-    public function getPerms() { return fileperms($this->__path); }
-    public function getMTime() { return filemtime($this->__path); }
-    public function isReadable() { return is_readable($this->__path); }
-    public function isWritable() { return is_writable($this->__path); }
+    public function __construct($path) {
+        if (is_string($path) && strpos($path, "\0") !== false) { throw new ValueError('SplFileInfo::__construct(): Argument #1 ($filename) must not contain any null bytes'); }
+        $this->__path = $path;
+    }
+    // (S-195 lot 75) Zend's "path" of a file name: what precedes its last slash ('' when there is none).
+    private static function __sfiP($f) { $n = strlen($f); while ($n > 1 && $f[$n - 1] !== '/') { $n--; } return substr($f, 0, $n ? $n - 1 : 0); }
+    private static function __sfiN($f) { $l = strlen(self::__sfiP($f)); return $l && $l < strlen($f) ? substr($f, $l + 1) : $f; }
+    private function __sfiF() { if ($this->__path === null) { throw new Error('Object not initialized'); } return (string) $this->__path; }
+    public function __debugInfo() {
+        $r = __spl_members($this);
+        $f = (string) $this->__path;
+        $r["\0SplFileInfo\0pathName"] = $f;
+        if ($this->__path !== null) { $r["\0SplFileInfo\0fileName"] = $this instanceof SplTempFileObject ? $f : self::__sfiN($f); }
+        if ($this instanceof DirectoryIterator) { $r["\0DirectoryIterator\0glob"] = $this instanceof GlobIterator; $r["\0RecursiveDirectoryIterator\0subPathName"] = $this instanceof RecursiveDirectoryIterator ? $this->getSubPath() : ''; }
+        return $r;
+    }
+    public function getPathname() { return $this->__path ?? ''; }
+    public function isDir() { return is_dir($this->__sfiF()); }
+    public function isFile() { return is_file($this->__sfiF()); }
+    public function isLink() { return is_link($this->__sfiF()); }
+    public function getFilename() { return basename($this->__sfiF()); }
+    public function getBasename($suffix = '') { return basename($this->__sfiF(), $suffix); }
+    public function getPath() { return dirname((string) $this->__path); }
+    public function getRealPath() { return $this->__path === null ? false : realpath($this->__path); }
+    public function getSize() { return filesize($this->__sfiF()); }
+    public function getPerms() { return fileperms($this->__sfiF()); }
+    public function getMTime() { return filemtime($this->__sfiF()); }
+    public function isReadable() { return is_readable($this->__sfiF()); }
+    public function isWritable() { return is_writable($this->__sfiF()); }
     public function getExtension() {
-        $f = basename($this->__path);
+        $f = basename($this->__sfiF());
         $p = strrpos($f, '.');
         return $p === false || $p === 0 ? '' : substr($f, $p + 1);
     }
-    public function __toString() { return $this->__path; }
+    public function __toString() { return $this->__path ?? ''; }
     // (S-195 lot 72) the stat getters and the class setters that were "Call to undefined method".
     private $__fileClass = 'SplFileObject'; private $__infoClass = 'SplFileInfo';
-    private function __st($fn, $name, $what = 'stat') { $p = $this->getPathname(); if (!file_exists($p) && !is_link($p)) { throw new RuntimeException("SplFileInfo::$name(): $what failed for $p"); } return $fn($p); }
+    private function __st($fn, $name, $what = 'stat') { $p = $this->__sfiF(); if (!file_exists($p) && !is_link($p)) { throw new RuntimeException("SplFileInfo::$name(): $what failed for $p"); } return $fn($p); }
     public function getInode() { return $this->__st('fileinode', 'getInode'); }
     public function getGroup() { return $this->__st('filegroup', 'getGroup'); }
     public function getOwner() { return $this->__st('fileowner', 'getOwner'); }
@@ -129,7 +144,7 @@ class SplFileInfo {
     public function getCTime() { return $this->__st('filectime', 'getCTime'); }
     public function getType() { return $this->__st('filetype', 'getType', 'Lstat'); }
     public function isExecutable() { return is_executable($this->getPathname()); }
-    public function getLinkTarget() { $p = $this->getPathname(); if (!is_link($p)) { throw new RuntimeException("Unable to read link $p, error: " . (file_exists($p) ? 'Invalid argument' : 'No such file or directory')); } return readlink($p); }
+    public function getLinkTarget() { $p = $this->__sfiF(); if (!is_link($p)) { throw new RuntimeException("Unable to read link $p, error: " . (file_exists($p) ? 'Invalid argument' : 'No such file or directory')); } return readlink($p); }
     private static function __cls($fn, $c, $base, $orNull = '') { if (!is_string($c) || !is_a($c, $base, true)) { throw new TypeError("SplFileInfo::$fn(): Argument #1 (\$class) must be a class name derived from $base$orNull, " . (is_string($c) ? $c : get_debug_type($c)) . ' given'); } return $c; }
     public function setFileClass($class = 'SplFileObject') { $this->__fileClass = self::__cls('setFileClass', $class, 'SplFileObject'); }
     public function setInfoClass($class = 'SplFileInfo') { $this->__infoClass = self::__cls('setInfoClass', $class, 'SplFileInfo'); }
@@ -148,9 +163,14 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     // (S-195 lot 73) the line-iterator state of spl_directory.c: current line, current CSV row, line number.
     private $__line = null; private $__row = null; private $__ln = 0; private $__sfl = 0; private $__max = 0;
     private $__csv = [',', '"', '\\']; private $__escDef = true; private $__over = null;
+    private $__mode = 'r';
+    public function __debugInfo() { $r = parent::__debugInfo(); $r["\0SplFileObject\0openMode"] = $this->__mode; $r["\0SplFileObject\0delimiter"] = $this->__csv[0]; $r["\0SplFileObject\0enclosure"] = $this->__csv[1]; return $r; }
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function __construct($filename, $mode = 'r') {
         if ($this->__fh !== null) { throw new Error('Cannot call constructor twice'); }
-        parent::__construct($filename);
+        if (!is_string($mode)) { throw new TypeError('SplFileObject::__construct(): Argument #2 ($mode) must be of type string, ' . get_debug_type($mode) . ' given'); }
+        if (is_string($filename) && strpos($filename, "\0") !== false) { throw new ValueError('SplFileObject::__construct(): Argument #1 ($filename) must not contain any null bytes'); }
+        $this->__path = $filename; $this->__mode = $this instanceof SplTempFileObject ? 'wb' : $mode;
         if (strpos($filename, '://') === false && is_dir($filename)) { throw new LogicException('Cannot use SplFileObject with directories'); }
         // Zend turns the open warning into the exception without calling a user error handler.
         $h = (strpos($filename, '://') === false && ($mode[0] ?? '') === 'r' && !file_exists($filename)) ? false : @fopen($filename, $mode);
@@ -270,10 +290,21 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     public function fstat() { return fstat($this->__fh); }
     public function ftruncate($size) { if ($size < 0) { throw new ValueError('SplFileObject::ftruncate(): Argument #1 ($size) must be greater than or equal to 0'); } return ftruncate($this->__fh, $size); }
     public function fflush() { return fflush($this->__fh); }
+    public function fscanf($format, &...$vars) {
+        $this->__sfoReadEx(false, $this->__line !== null ? 1 : 0, false);
+        if (trim($this->__line) === '') { return $vars ? -1 : null; } // input exhausted before the first conversion
+        $r = sscanf($this->__line, $format);
+        if (!$vars || !is_array($r)) { return $r; }
+        $n = 0;
+        foreach ($vars as $i => $_) { $vars[$i] = $r[$i] ?? null; if (isset($r[$i])) { $n++; } }
+        return $n;
+    }
     public function flock($operation) { return flock($this->__fh, $operation); }
 }
 class SplTempFileObject extends SplFileObject {
     public function __construct($maxMemory = 2097152) {
+        $d = null; $maxMemory = __spl_int('SplTempFileObject::__construct', 1, 'maxMemory', $maxMemory, $d);
+        if ($d !== null) { __deprecated_from_caller($d); }
         parent::__construct($maxMemory < 0 ? 'php://memory' : (func_num_args() ? "php://temp/maxmemory:$maxMemory" : 'php://temp'), 'w+b');
     }
 }
@@ -287,12 +318,14 @@ class FilesystemIterator extends DirectoryIterator {
     const KEY_AS_PATHNAME = 0; const KEY_AS_FILENAME = 256;
     const FOLLOW_SYMLINKS = 512; const NEW_CURRENT_AND_KEY = 256;
     const SKIP_DOTS = 4096; const UNIX_PATHS = 8192;
+    const CURRENT_MODE_MASK = 240; const KEY_MODE_MASK = 3840; const OTHER_MODE_MASK = 28672;
     private $__fsdir;
     private $__fsnames = [];
     private $__fspos = 0;
     private $__fsflags;
     // Default = KEY_AS_PATHNAME | CURRENT_AS_FILEINFO | SKIP_DOTS.
     public function __construct($directory, $flags = 4096) {
+        self::__dirArg('FilesystemIterator', $directory);
         if (!is_dir($directory)) {
             throw new UnexpectedValueException("FilesystemIterator::__construct($directory): Failed to open directory: No such file or directory");
         }
@@ -316,7 +349,10 @@ class FilesystemIterator extends DirectoryIterator {
     public function rewind(): void { $this->__fspos = 0; $this->__fssync(); }
     public function valid(): bool { return $this->__fspos < count($this->__fsnames); }
     public function next(): void { $this->__fspos++; $this->__fssync(); }
-    public function seek($offset): void { $this->__fspos = $offset; $this->__fssync(); }
+    public function seek($offset): void {
+        if ($offset < $this->__fspos) { $this->rewind(); }
+        while ($this->__fspos < $offset) { if (!$this->valid()) { throw new OutOfBoundsException("Seek position $offset is out of range"); } $this->next(); }
+    }
     public function key(): mixed {
         if (($this->__fsflags & self::KEY_AS_FILENAME) === self::KEY_AS_FILENAME) {
             return $this->__fsnames[$this->__fspos];
@@ -336,8 +372,8 @@ class FilesystemIterator extends DirectoryIterator {
         $n = $this->__fsnames[$this->__fspos] ?? '';
         return $n === '.' || $n === '..';
     }
-    public function getFlags() { return $this->__fsflags; }
-    public function setFlags($flags) { $this->__fsflags = $flags; }
+    public function getFlags() { return $this->__fsflags & 32752; }
+    public function setFlags($flags) { $this->__fsflags = $flags & 32752; }
 }
 // DirectoryIterator (flat, dots included): the native iterator is the current
 // entry, like RecursiveDirectoryIterator below (Symfony Console's completion
@@ -346,8 +382,15 @@ class DirectoryIterator extends SplFileInfo implements SeekableIterator {
     private $__dir;
     private $__names = [];
     private $__pos = 0;
+    protected static function __dirArg($c, $d) {
+        if (is_string($d) && strpos($d, "\0") !== false) { throw new ValueError($c . '::__construct(): Argument #1 ($directory) must not contain any null bytes'); }
+        if ($d === '') { throw new ValueError($c . '::__construct(): Argument #1 ($directory) must not be empty'); }
+    }
+    private function __diOk() { if ($this->__dir === null) { throw new Error('Object not initialized'); } }
     public function __construct($directory) {
-        parent::__construct($directory);
+        if ($this->__dir !== null) { throw new Error('Directory object is already initialized'); }
+        if (!($this instanceof FilesystemIterator)) { self::__dirArg('DirectoryIterator', $directory); }
+        $this->__path = $directory;
         if (!is_dir($directory)) {
             throw new UnexpectedValueException("DirectoryIterator::__construct($directory): Failed to open directory: No such file or directory");
         }
@@ -365,13 +408,18 @@ class DirectoryIterator extends SplFileInfo implements SeekableIterator {
     private function __disync() {
         if ($this->__pos < count($this->__names)) { $this->__path = $this->__dicur(); }
     }
-    public function rewind(): void { $this->__pos = 0; $this->__disync(); }
-    public function valid(): bool { return $this->__pos < count($this->__names); }
-    public function next(): void { $this->__pos++; $this->__disync(); }
-    public function seek($offset): void { $this->__pos = $offset; $this->__disync(); }
-    public function key(): mixed { return $this->__pos; }
-    public function current(): mixed { return $this; }
+    public function rewind(): void { $this->__diOk(); $this->__pos = 0; $this->__disync(); }
+    public function valid(): bool { $this->__diOk(); return $this->__pos < count($this->__names); }
+    public function next(): void { $this->__diOk(); $this->__pos++; $this->__disync(); }
+    public function seek($offset): void {
+        $this->__diOk();
+        if ($offset < $this->__pos) { $this->rewind(); }
+        while ($this->__pos < $offset) { if (!$this->valid()) { throw new OutOfBoundsException("Seek position $offset is out of range"); } $this->next(); }
+    }
+    public function key(): mixed { $this->__diOk(); return $this->__pos; }
+    public function current(): mixed { $this->__diOk(); return $this; }
     public function isDot(): bool {
+        $this->__diOk();
         $n = $this->__names[$this->__pos] ?? '';
         return $n === '.' || $n === '..';
     }
@@ -390,6 +438,7 @@ class RecursiveDirectoryIterator extends FilesystemIterator implements Recursive
         // Validate BEFORE chaining up: the parent (FilesystemIterator) throws
         // its own-branded message, but a bad directory must report
         // "RecursiveDirectoryIterator::__construct(...)".
+        self::__dirArg('RecursiveDirectoryIterator', $directory);
         if (!is_dir($directory)) {
             throw new UnexpectedValueException("RecursiveDirectoryIterator::__construct($directory): Failed to open directory: No such file or directory");
         }
