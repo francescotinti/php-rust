@@ -5624,3 +5624,44 @@ compilata e provata (`TREE-EQUALS-PIN` su `56575fb2`, albero `01cdf72e`).
 - **Residui**: `in_array`/`array_search` su array ricorsivi (falso invece di Error, mai più crash); hook `&get` non
   controllato; `ArrayObject` nel messaggio di `unset`; valore su parametro `&` di un metodo; in `is_callable` i metodi
   privati/protetti visti da una sottoclasse (`[B, 'pr']` da dentro `A`: Zend falso, phpr vero — vecchio).
+
+## Lotto 69 — la funzione di namespace che copre una builtin, e `$$n` di nome «this» (28/12, pin G192 `b0a5bd3346005f0c`)
+
+Lotto in autonomia notturna (via dell'utente del 27/12 sera, «altri lotti per altre 8 ore»). È la radice uscita dal lotto 68
+(variazione 1) e chiesta dalla nota del side-agent: commit a sé e conto in istruzioni di ORM. Analisi di cause e impatti
+su oracle e sorgente prima del primo edit. Un commit per correzione, ritagliato a posteriori: solo la punta è compilata e
+provata (`TREE-EQUALS-PIN` su `ddaf1722`, albero `a74b41ff`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `0625fc67` | dentro un namespace, una chiamata non qualificata il cui nome nudo è una builtin host (`sprintf`, `implode`, `json_encode`, `array_map`, `class_exists`, `is_callable`, `sort`, `preg_match`…: ~50 su 95 sondate) era compilata dritta sulla builtin: una `Foo\sprintf` dichiarata dopo (eval, corpo di funzione, file incluso — lo schema di php-mock) non veniva mai chiamata. Ora il sito chiede, alla PRIMA esecuzione, se la funzione di namespace esiste (host nascosta `__ns_fn`, risposta tenuta per sito come la cache di run-time di Zend) e chiama quella, altrimenti la builtin | **comportamento**, commit a sé, ritirabile |
+| `170cea40` | `$n = "this"; $$n` dentro un metodo, una closure o una arrow function leggeva NULL con «Undefined variable $this»: è l'oggetto | valore |
+| `ddaf1722` | 3 denti `php-cli/tests/lot69_roots.rs` + 3 sonde `r192_lot69_*` | test |
+
+- **Causa ed effetti della cura larga** (`0625fc67`): tocca OGNI chiamata non qualificata a una builtin host in codice con
+  namespace (tutto ORM, i plugin moderni; il core di WordPress è globale). Costo per chiamata: tre dispacci e una ricerca
+  in mappa. Le builtin per valore compilano gli argomenti una volta sola; quelle con parametro `&` (`sort`, `preg_match`,
+  `is_callable`…) compilano una lista di argomenti per ramo. Invariati: chiamate qualificate (`\sprintf`), namespace
+  globale, funzioni di namespace già note alla compilazione, builtin «per valore» (già giuste).
+- **Fedeltà alla cache di Zend, verificata sull'oracle**: un sito che ha già girato una volta NON vede un doppione
+  dichiarato dopo (ciclo `for` con `eval` al primo giro: i giri 2 e 3 chiamano ancora la builtin). La prima stesura
+  chiedeva a ogni esecuzione e divergeva lì: corretta nel lotto prima dei cancelli.
+- **Conto in istruzioni** (chiesto dalla nota): **ORM** gamba intera G191 260,067 G → G192 260,181 G = **+0,04 %**
+  (dispersione 0,04–0,06 %: dentro il rumore), stessi «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun
+  nome nuovo. **WordPress** G191 3938,509 G → G192 3937,202 G = **−0,03 %**; dev69 4118,681 G contro dev68 4122,534 G.
+- **Errore mio di attrezzi, senza effetti**: la sostituzione `68→69` che deriva gli script del lotto ha toccato anche il
+  numero dentro al percorso dello scratchpad (`…886337`): la prima catena veloce è uscita al `cd` senza eseguire nulla.
+  Script rigenerati con il percorso riparato e verifica dei token cambiati. Nello stesso passo ho letto un esito di
+  corpus a file assente (elenco «fixed» senza senso, scartato): l'esito valido è quello letto dopo il `.done`.
+- **Nessun test esistente emendato**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): matrice `m69.php` (52 righe: argomenti nominati, spread, `call_user_func`, forme
+  negative, builtin `&` senza doppione) uguale all'oracle; sonde di prova G191→dev 0 morsi; corpus Zend `total: 5305`,
+  **4.805 pass** (+2: `frameless_jmp_004`, `arrow_functions/005`), 343 fail, 157 skip, **zero pass→fail**; denti 3/3
+  (rossi su G191); dente LOC verde; sonde G191→G192 0 morsi (6.914 sonde); fin85 contro s192 rc 0; ORM e WordPress come sopra
+  («Tests: 30472, Assertions: 4558029, Failures: 2»).
+- **Residui**: builtin con parametro `&` chiamata con argomenti nominati o spread dentro un namespace (va ancora alla
+  builtin); il doppione che prende a sua volta un parametro `&` riceve gli argomenti come li passa una chiamata dinamica.
+- **Guardati e lasciati** (radici distinte, non in questo lotto): `__COMPILER_HALT_OFFSET__` (l'offset è cercato come
+  testo: sbaglia se la parola compare prima nel file, e `?>` deve inghiottire l'a-capo che segue), `get_defined_vars()` in
+  cima (ordine `argv`/`argc` e superglobali `_GET`…`_SERVER` assenti), `$$n` di nome «this» fuori da un oggetto
+  in SCRITTURA di prova (`isset($$n)`: phpr lancia «Cannot re-assign $this», Zend dà falso).
