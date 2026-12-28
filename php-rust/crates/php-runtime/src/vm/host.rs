@@ -3229,10 +3229,9 @@ impl<'m> super::Vm<'m> {
         if !matches!(a0.deref_clone(), Zval::Object(_)) { if let Some((d, i)) = resolve_method_runtime(&self.classes, cid, m.as_bytes()) { if d != cid && self.classes[d].methods[i].visibility == Visibility::Private { return Ok(Zval::Bool(false)); } } } // S-195 lot 37: by class NAME, an ancestor's private method is not the class's
         // Abstract/interface-declared methods exist in Zend's function table
         // even without a body — the reflect walk covers them.
-        Ok(Zval::Bool(
-            resolve_method_runtime(&self.classes, cid, m.as_bytes()).is_some()
-                || self.find_method_reflect(cid, m.as_bytes()).is_some(),
-        ))
+        let found = resolve_method_runtime(&self.classes, cid, m.as_bytes()).is_some() || self.find_method_reflect(cid, m.as_bytes()).is_some();
+        if found || !matches!(a0.deref_clone(), Zval::Object(_)) { return Ok(Zval::Bool(found)); }
+        self.dual_it_method_exists(cid, a0, a1) // (lot 70) an IteratorIterator answers for its inner iterator too
     }
     /// `property_exists($object_or_class, $property)` (Session B4): whether the class
     /// declares an instance or static `property` (any visibility) — or, for an object

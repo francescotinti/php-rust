@@ -484,6 +484,24 @@ impl<'m> Vm<'m> {
         Some(if name == b"parent" { c.and_then(|c| self.classes[c].parent) } else { c })
     }
 
+    /// (lot 70) `method_exists` on an `IteratorIterator` (and its descendants): SPL forwards unknown methods to the
+    /// inner iterator, and the method table says so.
+    #[cold]
+    pub(in crate::vm) fn dual_it_method_exists(&mut self, cid: usize, obj: &Zval, m: &Zval) -> Result<Zval, PhpError> {
+        let Some(it) = self.class_id_from_value_autoload(&Zval::Str(PhpStr::new(b"IteratorIterator".to_vec())))? else { return Ok(Zval::Bool(false)) };
+        if !self.instance_of(cid, it) {
+            return Ok(Zval::Bool(false));
+        }
+        let mut pair = PhpArray::new();
+        let _ = pair.append(obj.deref_clone());
+        let _ = pair.append(Zval::Str(PhpStr::new(b"getInnerIterator".to_vec())));
+        let inner = self.call_callable(Zval::Array(Rc::new(pair)), Vec::new())?;
+        if !matches!(inner, Zval::Object(_)) {
+            return Ok(Zval::Bool(false));
+        }
+        self.ho_method_exists(&[inner, m.clone()])
+    }
+
     /// (lot 68) `is_callable([C, 'm'])` where `m` is no method of `C`: inside an instance of `C` whose class has `__call`
     /// the call would reach it (zend_is_callable_check_func with an object in scope), so it is callable.
     #[cold]

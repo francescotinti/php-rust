@@ -720,7 +720,10 @@ class IteratorIterator implements Iterator {
     // (spl_dual_it_call_method): `$filterIt->getFilename()` reaches the
     // wrapped (Recursive)DirectoryIterator down the chain. Symfony Finder's
     // whole Iterator/ stack leans on this.
-    public function __call($name, $args) { return $this->__it->$name(...$args); }
+    public function __call($name, $args) {
+        if (!method_exists($this->__it, $name) && ($this->__it instanceof IteratorIterator || !is_callable([$this->__it, $name]))) { throw new Error('Call to undefined method ' . static::class . '::' . $name . '()'); }
+        return $this->__it->$name(...$args);
+    }
 }
 interface SplObserver {
     public function update(SplSubject $subject): void;
