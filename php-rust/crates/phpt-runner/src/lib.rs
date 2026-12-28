@@ -337,11 +337,15 @@ pub fn run_phpt_opts(src: &[u8], name: &[u8], reg: &Registry, opts: RunOpts) -> 
     // when it is absent, and only remove the one we created.
     let script_path = Path::new(OsStr::from_bytes(name)).to_path_buf();
     let materialized = !script_path.exists() && fs::write(&script_path, source).is_ok();
+    // (S-195 lot 73) run-tests is the CLI, which skips a `#!` line of the entry script
+    // (cli_seek_file_begin); the file on disk keeps it, so the halt offset counts it.
+    let shebang = if source.starts_with(b"#!") { source.iter().position(|&b| b == b'\n').map_or(source.len(), |p| p + 1) } else { 0 };
+    php_runtime::HALT_SKIPPED.store(shebang, std::sync::atomic::Ordering::Relaxed);
     // Run on the bytecode VM: it yields the CLI-faithful `rendered` stream and an
     // optional fatal message, and additionally reports a construct its compiler
     // rejects (a coverage gap, skipped distinctly).
     let run: Result<(Vec<u8>, Option<String>), TestResult> =
-        match php_runtime::vm::run_source_with_argv(name, source, reg, &[name], &ini) { // (S-195 lot 40) run-tests is the CLI: its superglobals are seeded
+        match php_runtime::vm::run_source_with_argv(name, &source[shebang..], reg, &[name], &ini) { // (S-195 lot 40) run-tests is the CLI: its superglobals are seeded
             Ok(o) => Ok((o.rendered, o.fatal.as_ref().map(|e| e.message().to_string()))),
             Err(php_runtime::vm::VmRunError::Unsupported(what)) => {
                 Err(TestResult::skip("vm-unsupported", what))
