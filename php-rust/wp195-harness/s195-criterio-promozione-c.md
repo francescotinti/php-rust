@@ -5665,3 +5665,44 @@ provata (`TREE-EQUALS-PIN` su `ddaf1722`, albero `a74b41ff`).
   testo: sbaglia se la parola compare prima nel file, e `?>` deve inghiottire l'a-capo che segue), `get_defined_vars()` in
   cima (ordine `argv`/`argc` e superglobali `_GET`…`_SERVER` assenti), `$$n` di nome «this» fuori da un oggetto
   in SCRITTURA di prova (`isset($$n)`: phpr lancia «Cannot re-assign $this», Zend dà falso).
+
+## Lotto 70 — cinque radici scollegate (28/12, pin G193 `5e1af5b4e316312b`)
+
+Lotto in autonomia notturna. Piano con cause, effetti e impatti scritto nel turno prima del primo edit; ogni radice
+sondata sull'oracle. Un commit per correzione, ritagliato a posteriori: solo la punta è compilata e provata
+(`TREE-EQUALS-PIN` su `126004b6`, albero `a0313193`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `3219e626` | `__construct(public array &$a)`: la proprietà promossa copiava l'argomento (il prologo era sempre `$this->a = $a`). Per un parametro `&` ora è `$this->a =& $a`: proprietà e variabile del chiamante sono la stessa cella, e una proprietà tipizzata vincola la variabile («Cannot assign string to reference held by property A::$c of type int») | **valore**, commit a sé |
+| `89ea2c11` | `namespace\true`, `\foo\null`, `foo\true` venivano piegati al letterale (si guardava solo l'ultimo segmento). Ora sono costanti ordinarie: il valore dato da `define('foo\true', …)` oppure Error «Undefined constant "foo\TRUE"» | **valore + errore nuovo**, commit a sé |
+| `52d2da0a` | `get_defined_vars()` nello scope globale elencava solo le variabili nominate dallo script: ora apre con `argv`, `argc`, `_GET`, `_POST`, `_COOKIE`, `_FILES`, `_SERVER` nell'ordine di Zend | **valore**, commit a sé |
+| `d32e2b62` | `__COMPILER_HALT_OFFSET__` conta la riga `#!` tolta dal sorgente (script d'ingresso e file inclusi) e l'a-capo dopo `?>` | valore |
+| `d470e152` | `method_exists($iteratorIterator, 'offsetGet')` vede l'iteratore interno (anche annidato e nelle sottoclassi); il metodo che nessuno ha è «Call to undefined method IteratorIterator::nope()» (nominava la classe interna) | valore + testo |
+| `126004b6` | 5 denti `php-cli/tests/lot70_roots.rs` + 5 sonde `r192_lot70_*` | test |
+
+- **Decisione aperta per l'utente (attrezzo dei cancelli, non toccato)**: `constants/halt_compiler/bug48930` ora dà
+  l'offset giusto sotto la CLI (116), ma nel runner resta rosso perché `phpt-runner` non salta la riga `#!` dello script
+  d'ingresso come fa la CLI (la stampa). La modifica sarebbe di quattro righe nel runner (saltare la riga e dichiararla a
+  `HALT_SKIPPED`); non l'ho fatta perché cambia un attrezzo dei cancelli.
+- **Difetto vecchio scoperto e NON curato** (radice distinta): la parte namespace del nome di una costante è sensibile
+  alle maiuscole in phpr (`\FOO\X` per `foo\X` è «Undefined constant»; Zend la trova). Tocca la tabella delle costanti
+  (`define`, `const`, `defined`, `constant`, lettura): lotto suo.
+- **Trovato durante le sonde, in fila per il lotto 71**: mancano 13 classi SPL (`LimitIterator`, `SplHeap`,
+  `SplMinHeap`, `SplMaxHeap`, `CachingIterator`, `RecursiveCachingIterator`, `NoRewindIterator`, `InfiniteIterator`,
+  `MultipleIterator`, `ParentIterator`, `RecursiveCallbackFilterIterator`, `RecursiveTreeIterator`, `GlobIterator`);
+  `ArrayIterator` non è `SeekableIterator` e `IteratorIterator` non dichiara `OuterIterator`. Linea di base nuova: sul
+  corpus `ext/spl/tests` il runner dà **237 pass su 787** (537 fail, 13 skip) — `s195-attrezzi/scratch/spl-base.out`.
+- **Nessun test esistente emendato**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): matrici `p70/*.php` uguali all'oracle salvo i residui dichiarati; sonde di prova
+  G192→dev 0 morsi; corpus Zend `total: 5305`, **4.809 pass** (+4: `bug76901`, `ctor_promotion/ctor_promotion_by_ref`,
+  `eval_constant_resolution`, `get_defined_vars`), 339 fail, 157 skip, **zero pass→fail**; denti 5/5 (rossi su G192);
+  dente LOC verde; sonde G192→G193 0 morsi (6.919 sonde); fin85 contro s192 rc 0; ORM dev e pin «Tests: 3484,
+  Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo; WordPress dev e pin «Tests: 30472, Assertions: 4558029,
+  Failures: 2».
+- **Costo WordPress**: G193 3934,093 G contro G192 3937,202 G = **−0,08 %** (dev70 4119,766 G contro dev69 4118,681 G =
+  +0,03 %).
+- **Residui**: `_ENV`/`_REQUEST` in `get_defined_vars()` (Zend li elenca solo se lo script li usa); `$argc` tolto con
+  `unset` resta elencato col valore della SAPI; `__halt_compiler` è ancora cercato come testo (una stringa che contiene
+  la parola prima dell'istruzione sposta l'offset); `HALT_SKIPPED` è di processo (nel server uno script d'ingresso senza
+  `#!` dopo un include con `#!` erediterebbe il conto).
