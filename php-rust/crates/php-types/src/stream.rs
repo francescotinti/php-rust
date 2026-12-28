@@ -779,6 +779,11 @@ impl Stream {
             }
             out.push(one[0]);
             if one[0] == b'\n' {
+                // (S-195 lot 73) Zend's php://temp reports EOF as soon as a line read
+                // consumes the last byte (php://memory does not: oracle-pinned).
+                if self.uri.starts_with(b"php://temp") && self.at_end() {
+                    self.eof = true;
+                }
                 break;
             }
         }
