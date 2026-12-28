@@ -228,6 +228,7 @@ impl<'m> super::Vm<'m> {
     /// array, reusing the same protocol-driver as spread. With `$preserve_keys`
     /// false the values are reindexed 0..n.
     pub(super) fn ho_iterator_to_array(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        self.iterable_arg(&args, "iterator_to_array")?;
         let src = args.first().cloned().unwrap_or(Zval::Null);
         let preserve = args.get(1).is_none_or(|v| convert::to_bool(v, &mut self.diags));
         let pairs = self.iter_pairs(src)?;
@@ -243,6 +244,7 @@ impl<'m> super::Vm<'m> {
     }
     /// `iterator_count(iterable $it): int` (step 56b).
     pub(super) fn ho_iterator_count(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        self.iterable_arg(&args, "iterator_count")?;
         let src = args.first().cloned().unwrap_or(Zval::Null);
         Ok(Zval::Long(self.iter_pairs(src)?.len() as i64))
     }
@@ -2515,7 +2517,7 @@ impl<'m> super::Vm<'m> {
         if self.first_arg_is_trait_name(&args) {
             return Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_parents")) else {
+        let Some(cid) = self.class_arg_judged(&args, "class_parents")? else {
             return Ok(Zval::Bool(false));
         };
         let mut arr = php_types::PhpArray::new();
@@ -2560,7 +2562,7 @@ impl<'m> super::Vm<'m> {
             }
             return Ok(Zval::Array(Rc::new(arr)));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_implements")) else {
+        let Some(cid) = self.class_arg_judged(&args, "class_implements")? else {
             return Ok(Zval::Bool(false));
         };
         let mut arr = php_types::PhpArray::new();
@@ -2618,7 +2620,7 @@ impl<'m> super::Vm<'m> {
         if args.first().and_then(Self::engine_special_class_name).is_some() {
             return Ok(Zval::Array(Rc::new(php_types::PhpArray::new())));
         }
-        let Some(cid) = args.into_iter().next().and_then(|v| self.class_arg_or_warn(v, "class_uses"))
+        let Some(cid) = self.class_arg_judged(&args, "class_uses")?
         else {
             return Ok(Zval::Bool(false));
         };

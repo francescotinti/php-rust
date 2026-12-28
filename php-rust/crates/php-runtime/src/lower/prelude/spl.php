@@ -1246,6 +1246,7 @@ function iterator_apply($iterator = null, $callback = null, $args = null) {
     $argc = func_num_args();
     if ($argc < 2 || $argc > 3) { throw new ArgumentCountError('iterator_apply() expects at ' . ($argc < 2 ? 'least 2' : 'most 3') . " arguments, $argc given"); }
     if (!($iterator instanceof Traversable)) { throw new TypeError('iterator_apply(): Argument #1 ($iterator) must be of type Traversable, ' . get_debug_type($iterator) . ' given'); }
+    if ($args !== null && !is_array($args)) { throw new TypeError('iterator_apply(): Argument #3 ($args) must be of type ?array, ' . get_debug_type($args) . ' given'); }
     $it = $iterator;
     while ($it instanceof IteratorAggregate) { $it = $it->getIterator(); }
     $n = 0;

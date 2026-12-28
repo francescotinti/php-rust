@@ -8839,34 +8839,6 @@ impl<'m> Vm<'m> {
 
 
 
-    /// "object or class-name string" -> [`ClassId`] for `class_parents` /
-    /// `class_implements`: an object yields its class; a string is resolved against
-    /// the class table, and an unresolved one warns ("Class X does not exist and
-    /// could not be loaded") and yields `None` (the caller returns `false`). A
-    /// non-object/non-string also yields `None`.
-    fn class_arg_or_warn(&mut self, v: Zval, fname: &str) -> Option<ClassId> {
-        match v.deref_clone() {
-            Zval::Object(o) => Some(o.borrow().class_id as usize),
-            Zval::Str(s) => {
-                let raw = s.as_bytes();
-                let name = raw.strip_prefix(b"\\").unwrap_or(raw);
-                // These builtins autoload (their `$autoload` param defaults to
-                // true) — a swallowed autoloader throw degrades to not-found.
-                match self.resolve_class_autoload(name).ok().flatten() {
-                    Some(c) => Some(c),
-                    None => {
-                        self.diags.push(Diag::Warning(format!(
-                            "{fname}(): Class {} does not exist and could not be loaded",
-                            String::from_utf8_lossy(name)
-                        )));
-                        None
-                    }
-                }
-            }
-            _ => None,
-        }
-    }
-
     /// The name of the special engine class an argument denotes, if any:
     /// `Generator` / `Closure` are modelled as bare zvals with no `ClassId`, so
     /// the class-registry lookups (`class_parents` / `class_implements`) miss them

@@ -67,4 +67,47 @@ impl<'m> Vm<'m> {
         arr.insert(Key::Int(1), Zval::Long(off + used as i64));
         Ok(Zval::Array(Rc::new(arr)))
     }
+
+    /// (S-195 lot 74) The class `class_implements` / `class_parents` / `class_uses` are asked about: an object, or a
+    /// name that is autoloaded unless `$autoload` is false. An unknown name warns and gives `None` (the caller
+    /// returns false); anything but an object or a string is the TypeError of the parameter.
+    pub(in crate::vm) fn class_arg_judged(&mut self, args: &[Zval], fname: &str) -> Result<Option<ClassId>, PhpError> {
+        let autoload = match args.get(1) {
+            Some(v) => convert::to_bool(&v.deref_clone(), &mut self.diags),
+            None => true,
+        };
+        match args.first().map(|v| v.deref_clone()) {
+            Some(Zval::Object(o)) => Ok(Some(o.borrow().class_id as usize)),
+            Some(Zval::Str(s)) => {
+                let raw = s.as_bytes();
+                let name = raw.strip_prefix(b"\\").unwrap_or(raw);
+                let found = if autoload {
+                    self.resolve_class_autoload(name).ok().flatten()
+                } else {
+                    self.class_index.get(name.to_ascii_lowercase().as_slice()).copied()
+                };
+                if found.is_none() {
+                    let tail = if autoload { " and could not be loaded" } else { "" };
+                    self.diags.push(Diag::Warning(format!("{fname}(): Class {} does not exist{tail}", String::from_utf8_lossy(name))));
+                }
+                Ok(found)
+            }
+            Some(other) => Err(PhpError::TypeError(format!(
+                "{fname}(): Argument #1 ($object_or_class) must be of type object|string, {} given",
+                other.value_name_for_error()
+            ))),
+            None => Ok(None),
+        }
+    }
+
+    /// (S-195 lot 74) `iterator_count` / `iterator_to_array`: the first argument is `Traversable|array`.
+    pub(in crate::vm) fn iterable_arg(&self, args: &[Zval], fname: &str) -> Result<(), PhpError> {
+        match args.first().map(|v| v.deref_clone()) {
+            Some(Zval::Array(_) | Zval::Object(_) | Zval::Generator(_)) | None => Ok(()),
+            Some(v) => Err(PhpError::TypeError(format!(
+                "{fname}(): Argument #1 ($iterator) must be of type Traversable|array, {} given",
+                v.value_name_for_error()
+            ))),
+        }
+    }
 }
