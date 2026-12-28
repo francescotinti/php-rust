@@ -708,8 +708,13 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
 class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     const STD_PROP_LIST = 1; const ARRAY_AS_PROPS = 2;
     private $__storage = [];
-    public function __construct($array = [], $flags = 0, $iteratorClass = 'ArrayIterator') { if (!is_array($array) && !is_object($array)) { throw new TypeError('ArrayObject::__construct(): Argument #1 ($array) must be of type array, ' . (is_bool($array) ? ($array ? 'true' : 'false') : get_debug_type($array)) . ' given'); } if (is_array($flags) || is_object($flags) || (is_string($flags) && !is_numeric($flags))) { throw new TypeError('ArrayObject::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($flags) . ' given'); } $__ic = (is_scalar($iteratorClass) || $iteratorClass instanceof Stringable) ? (string)$iteratorClass : null; if ($__ic === null || !is_a($__ic, 'ArrayIterator', true)) { throw new TypeError('ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, ' . ($__ic ?? get_debug_type($iteratorClass)) . ' given'); } if (is_object($array)) { __deprecated_from_caller('ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($array, get_class($this)); } $this->__storage = (array)$array; $this->__flags = self::__cfl($flags); }
-    public function getIterator() { return new ArrayIterator($this->__storage); }
+    public function __construct($array = [], $flags = 0, $iteratorClass = 'ArrayIterator') { if (!is_array($array) && !is_object($array)) { throw new TypeError('ArrayObject::__construct(): Argument #1 ($array) must be of type array, ' . (is_bool($array) ? ($array ? 'true' : 'false') : get_debug_type($array)) . ' given'); } if (is_array($flags) || is_object($flags) || (is_string($flags) && !is_numeric($flags))) { throw new TypeError('ArrayObject::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($flags) . ' given'); } $__ic = (is_scalar($iteratorClass) || $iteratorClass instanceof Stringable) ? (string)$iteratorClass : null; if ($__ic === null || !is_a($__ic, 'ArrayIterator', true)) { throw new TypeError('ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, ' . ($__ic ?? get_debug_type($iteratorClass)) . ' given'); } if (is_object($array)) { __deprecated_from_caller('ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($array, get_class($this)); } $this->__storage = (array)$array; $this->__flags = self::__cfl($flags); if (strcasecmp($__ic, 'ArrayIterator') !== 0) { $this->__ic = (new ReflectionClass($__ic))->getName(); } }
+    public function getIterator() {
+        if ($this->__ic === 'ArrayIterator') { return new ArrayIterator($this->__storage); }
+        $it = (new ReflectionClass($this->__ic))->newInstanceWithoutConstructor(); // Zend does not run the constructor either
+        $it->__unserialize([0, $this->__storage, [], null]);
+        return $it;
+    }
     // (S-195 lot 72) the sort family, the flags, exchangeArray() and the iterator class: they were "Call to undefined method".
     private $__flags = 0;
     private static function __n($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("ArrayObject::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
@@ -723,6 +728,10 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     public function natcasesort(...$a) { $a = self::__n('natcasesort', $a, 0, 0); $r = natcasesort($this->__storage); return $r; }
     public function getFlags() { return $this->__flags; }
     public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
+    private $__ic = 'ArrayIterator';
+    private static function __itc($fn, $c) { $s = (is_scalar($c) || $c instanceof Stringable) ? (string) $c : null; if ($s === null || !is_a($s, 'ArrayIterator', true)) { throw new TypeError("ArrayObject::$fn(): Argument #1 (\$iteratorClass) must be a class name derived from ArrayIterator, " . ($s ?? get_debug_type($c)) . ' given'); } return strcasecmp($s, 'ArrayIterator') === 0 ? 'ArrayIterator' : (new ReflectionClass($s))->getName(); }
+    public function getIteratorClass() { return $this->__ic; }
+    public function setIteratorClass(...$a) { $a = self::__n('setIteratorClass', $a, 1, 1); $this->__ic = self::__itc('setIteratorClass', $a[0]); }
     public function exchangeArray(...$a) {
         $a = self::__n('exchangeArray', $a, 1, 1);
         $n = $a[0];
