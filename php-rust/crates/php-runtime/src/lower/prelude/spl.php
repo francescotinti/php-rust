@@ -624,6 +624,42 @@ class RecursiveIteratorIterator implements OuterIterator {
         return $in->$name(...$args);
     }
 }
+// `RecursiveTreeIterator`: the recursive iterator over a RecursiveCachingIterator (its hasNext() draws the tree).
+class RecursiveTreeIterator extends RecursiveIteratorIterator {
+    const BYPASS_CURRENT = 4; const BYPASS_KEY = 8;
+    const PREFIX_LEFT = 0; const PREFIX_MID_HAS_NEXT = 1; const PREFIX_MID_LAST = 2; const PREFIX_END_HAS_NEXT = 3; const PREFIX_END_LAST = 4; const PREFIX_RIGHT = 5;
+    private $__tfl = 8; private $__pre = ['', '| ', '  ', '|-', '\\-', '']; private $__post = '';
+    public function __construct($iterator, int $flags = self::BYPASS_KEY, int $cachingIteratorFlags = CachingIterator::CATCH_GET_CHILD, int $mode = self::SELF_FIRST) {
+        if ($iterator instanceof IteratorAggregate) {
+            $c = get_class($iterator); $iterator = $iterator->getIterator();
+            if (!($iterator instanceof Traversable)) { throw new LogicException($c . '::getIterator() must return an object that implements Traversable'); }
+        }
+        $this->__tfl = $flags;
+        $this->__riiInit(new RecursiveCachingIterator($iterator, $cachingIteratorFlags), $mode, $flags, 'RecursiveTreeIterator');
+    }
+    public function getPrefix() {
+        $n = $this->getDepth(); $p = $this->__pre; $s = $p[0];
+        for ($l = 0; $l < $n; $l++) { $s .= $this->__riiIt($l)->hasNext() ? $p[1] : $p[2]; }
+        return $s . ($this->__riiIt($n)->hasNext() ? $p[3] : $p[4]) . $p[5];
+    }
+    public function getEntry() { $d = $this->__riiIt()->current(); return is_array($d) ? 'Array' : (string) $d; }
+    public function getPostfix() { $this->__riiIt(); return $this->__post; }
+    public function current(): mixed {
+        if ($this->__tfl & 4) { return $this->__riiIt()->current(); }
+        $e = $this->getEntry();
+        return $this->getPrefix() . $e . $this->__post;
+    }
+    public function key(): mixed {
+        $k = $this->__riiIt()->key();
+        if ($this->__tfl & 8) { return $k; }
+        return $this->getPrefix() . $k . $this->__post;
+    }
+    public function setPrefixPart(int $part, string $value) {
+        if ($part < 0 || $part > 5) { throw new ValueError('RecursiveTreeIterator::setPrefixPart(): Argument #1 ($part) must be a RecursiveTreeIterator::PREFIX_* constant'); }
+        $this->__pre[$part] = $value;
+    }
+    public function setPostfix(string $postfix) { $this->__post = $postfix; }
+}
 // SplDoublyLinkedList family (Composer's dependency solver: SplQueue work
 // queues, RuleWatchChain extends the list and removes mid-iteration). Backed by
 // a plain array kept dense via array_splice; the iteration cursor is a plain
@@ -1723,7 +1759,7 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
 }
 class RecursiveCachingIterator extends CachingIterator implements RecursiveIterator {
     private $__kids = null;
-    public function __construct(Iterator $iterator, int $flags = self::CALL_TOSTRING) { parent::__construct($iterator, $flags); }
+    public function __construct(RecursiveIterator $iterator, int $flags = self::CALL_TOSTRING) { parent::__construct($iterator, $flags); }
     protected function __more() {
         $it = $this->getInnerIterator();
         $this->__kids = $it->hasChildren() ? new RecursiveCachingIterator($it->getChildren(), $this->getFlags()) : null;
