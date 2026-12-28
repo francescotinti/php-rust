@@ -404,9 +404,9 @@ impl<'f> Lowerer<'f> {
                 // runtime ConstFetch whose global FALLBACK consults the
                 // engine table (vm/run.rs).
                 let bare = bare_last_segment(&ca.name);
-                let reserved = bare.eq_ignore_ascii_case(b"true")
-                    || bare.eq_ignore_ascii_case(b"false")
-                    || bare.eq_ignore_ascii_case(b"null");
+                // (lot 70) only the plain word or `\true`: `namespace\true`, `A\null` are ordinary constants.
+                let reserved = (bare.eq_ignore_ascii_case(b"true") || bare.eq_ignore_ascii_case(b"false") || bare.eq_ignore_ascii_case(b"null"))
+                    && !strip_leading_backslash(ca.name.value()).contains(&b'\\');
                 let foldable = reserved
                     || match &ca.name {
                         Identifier::FullyQualified(f) => {
