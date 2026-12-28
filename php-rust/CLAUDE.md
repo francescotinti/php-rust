@@ -192,6 +192,21 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   esiti pass/skip/FAIL, atteso 0 FAIL) dice in un minuto resa e regressi, prima dei cancelli veloci.
 - File sorgente NUOVO in un lotto: `git add` PRIMA di `lot-heavy.sh` (il pin si costruisce dall'albero tracciato; alla
   chiusura lo script di commit deve stampare `TREE-EQUALS-PIN`).
+- Script di lotto derivati per sostituzione (`lot<N>-*.sh`, `gates19x.sh`): mai un numero nudo (`68→69` ha corrotto il
+  percorso dello scratchpad, `192→193` romperebbe `s192`); solo token interi (`lot71`, `G194`, `gates194`) e `diff` di verifica.
+- `sdq.sh` (cancello sonde di prova) va ripuntato al pin precedente a OGNI lotto, prima della prima corsa.
+- Delta di corpus: prima il `.done` e la riga `total:` (5305 Zend, 787 `ext/spl`); un'uscita assente o vuota dà una
+  lista «curati» enorme e falsa.
+- Corpus `ext/spl/tests`: i test falliti lasciano residui nell'albero dell'oracle (`test_link`, `*.tmp`, `._*`) e la corsa
+  dopo esce con «error reading»: dopo ogni corsa togliere i file non `.phpt` nuovi (`find … -mmin -120 -not -name '*.phpt'`).
+- Morso su `r172_lot20_pc_prio_a.php` = un processo dell'utente a nice <0 (updater di Claude.app `ShipIt`) contro la cache
+  del cancello: `ps -o nice,pid,comm -U $(id -u) | awk '$1<0'`, provare che oracle e pin precedente danno lo stesso valore,
+  attendere che finisca; non toccare cancello né cache.
+- Prelude: `@fn()` chiama comunque il gestore d'errore utente (Zend internamente no) ⇒ controllare prima (`file_exists`,
+  `is_link`) invece di sopprimere; un metodo variadico `(...$a)` riceve chiavi stringa dagli argomenti nominati ⇒ `array_values($a)`.
+- Ritaglio dei commit quando due cure stanno nello stesso hunk: versioni intermedie del file nello scratchpad, poi
+  `git hash-object -w <v>` + `git update-index --cacheinfo 100644,<blob>,<percorso>` per commit (l'albero di lavoro non si
+  tocca, `TREE-EQUALS-PIN` resta la prova).
 - macOS svuota i file di `/private/tmp` non toccati da 3 giorni (anche senza riavvio): ripristino con
   `cp -n "/Volumes/Extreme Pro/Claude/s195-attrezzi/scratch/"*.{sh,py} <scratchpad>/`; `fin85` deve mostrare conti di file non nulli.
 ### Processi, finestre, commit
