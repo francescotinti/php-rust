@@ -161,7 +161,7 @@ class ReflectionClass implements Reflector {
     const SKIP_DESTRUCTOR = 16;
     const IS_IMPLICIT_ABSTRACT = 16; const IS_EXPLICIT_ABSTRACT = 64; const IS_FINAL = 32; const IS_READONLY = 65536;
     public $name;
-    public function __construct($objectOrClass) {
+    public function __construct(object|string $objectOrClass) {
         $this->name = is_object($objectOrClass) ? get_class($objectOrClass) : $objectOrClass;
         // An *object* argument is always reflectable (engine values like a
         // Closure included); only a class-name string is checked for existence.
@@ -294,7 +294,7 @@ class ReflectionClass implements Reflector {
         return ReflectionAttribute::__filter(__reflect_class_attributes($this->name, $hostName), $name, $flags, 'ReflectionClass');
     }
     public function newInstance(...$args) { $this->__checkCtorPublic(); return new $this->name(...$args); }
-    public function newInstanceArgs($args = []) { $this->__checkCtorPublic(); return new $this->name(...$args); }
+    public function newInstanceArgs(array $args = []) { $this->__checkCtorPublic(); return new $this->name(...$args); }
     private function __checkCtorPublic() {
         // Zend: reflection_class_new_instance refuses a non-public constructor
         // with ReflectionException (the `new` below would otherwise raise the
@@ -381,13 +381,13 @@ class ReflectionClass implements Reflector {
     public function isIterable() { return $this->isIterateable(); }
     // Static properties as a `name => value` map (own + inherited), values current.
     public function getStaticProperties() { return __reflect_static_props($this->name); }
-    public function getStaticPropertyValue($name, $default = null) {
+    public function getStaticPropertyValue(string $name, $default = null) {
         $props = $this->getStaticProperties();
         if (array_key_exists($name, $props)) { return $props[$name]; }
         if (func_num_args() >= 2) { return $default; }
         throw new ReflectionException(sprintf('Property %s::$%s does not exist', $this->name, $name));
     }
-    public function setStaticPropertyValue($name, $value) {
+    public function setStaticPropertyValue(string $name, $value) {
         if (!__reflect_static_prop_set($this->name, $name, $value)) {
             throw new ReflectionException(sprintf('Class %s does not have a property named %s', $this->name, $name));
         }
@@ -409,7 +409,7 @@ class ReflectionClass implements Reflector {
         }
         return true;
     }
-    public function getProperty($name) { return new ReflectionProperty($this->name, $name); }
+    public function getProperty(string $name) { return new ReflectionProperty($this->name, $name); }
     public function getProperties($filter = null) {
         $out = [];
         // The host lists [declaring class, name] in Zend's order (own declarations first, static ones
@@ -447,11 +447,11 @@ class ReflectionClass implements Reflector {
         }
         return $out;
     }
-    public function implementsInterface($interface) {
+    public function implementsInterface(ReflectionClass|string $interface) {
         if (strcasecmp(ltrim($interface, '\\'), $this->name) === 0 && interface_exists($this->name, false)) { return true; } // (an interface implements itself)
         return in_array($interface, class_implements($this->name), true);
     }
-    public function isSubclassOf($class) {
+    public function isSubclassOf(ReflectionClass|string $class) {
         return in_array($class, class_parents($this->name), true)
             || in_array($class, class_implements($this->name), true);
     }
@@ -478,7 +478,7 @@ class ReflectionClass implements Reflector {
         return $p === false ? '' : substr($this->name, 0, $p);
     }
     public function inNamespace() { return strpos($this->name, '\\') !== false; }
-    public function getMethod($name) { return new ReflectionMethod($this->name, $name); }
+    public function getMethod(string $name) { return new ReflectionMethod($this->name, $name); }
     public function getConstructor() {
         return method_exists($this->name, '__construct')
             ? new ReflectionMethod($this->name, '__construct') : null;
@@ -788,7 +788,7 @@ final class ReflectionFiber {
 }
 class ReflectionConstant {
     public $name;
-    public function __construct($name) {
+    public function __construct(string $name) {
         if (!defined($name)) {
             throw new ReflectionException(sprintf('Constant "%s" does not exist', $name));
         }
@@ -829,7 +829,7 @@ class ReflectionClassConstant implements Reflector {
     public $name;
     public $class;
     public $__info;
-    public function __construct($class, $constant) {
+    public function __construct(object|string $class, string $constant) {
         $cls = is_object($class) ? get_class($class) : $class;
         $info = __reflect_class_const_info($cls, $constant);
         if ($info === false) {
@@ -1547,7 +1547,7 @@ class ReflectionProperty implements Reflector {
 }
 class ReflectionExtension implements Reflector {
     public $name;
-    public function __construct($name) {
+    public function __construct(string $name) {
         if (!extension_loaded($name)) {
             throw new ReflectionException(sprintf('Extension "%s" does not exist', $name));
         }

@@ -150,7 +150,15 @@ impl<'m> Vm<'m> {
     /// not admit it is deprecated and converted, not refused (Zend's zpp).
     pub(in crate::vm) fn internal_null_arg(&mut self, func: &Func, i: usize, hint: &TypeHint, val: Zval) -> Zval {
         if !matches!(val, Zval::Null) || hint.nullable || func.file.as_ref() != b"prelude" { return val; }
-        let HintKind::Scalar(st) = &hint.kind else { return val };
+        let st = match &hint.kind {
+            HintKind::Scalar(st) => st.clone(),
+            // (lot 77) a union converts to its first scalar member, in the order zpp prefers them
+            HintKind::Union(ms) => match [ScalarType::Int, ScalarType::Float, ScalarType::String, ScalarType::Bool].into_iter().find(|w| ms.iter().any(|m| matches!(m, HintKind::Scalar(s) if s == w))) {
+                Some(w) => w,
+                None => return val,
+            },
+            _ => return val,
+        };
         let name = func.param_names.get(i).map(|n| format!(" (${})", String::from_utf8_lossy(n))).unwrap_or_default();
         self.diags.push(Diag::Deprecated(format!("{}(): Passing null to parameter #{}{name} of type {} is deprecated", self.qualified_callee_name(func), i + 1, hint.display_name())));
         match st {
