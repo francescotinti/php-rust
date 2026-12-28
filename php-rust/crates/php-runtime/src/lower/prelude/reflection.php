@@ -97,6 +97,25 @@ class ReflectionAttribute {
     public $__repeated = false;
     public function getName() { return $this->name; }
     public function isRepeated() { return $this->__repeated; }
+    // A value as the engine prints a constant expression: `[1, 'k' => 2]`, `NULL`, `new \C()`.
+    public static function __exp($v) {
+        if (is_array($v)) {
+            $p = []; $list = array_is_list($v);
+            foreach ($v as $k => $x) { $p[] = ($list ? '' : var_export($k, true) . ' => ') . self::__exp($x); }
+            return '[' . implode(', ', $p) . ']';
+        }
+        if (is_object($v)) { return 'new \\' . get_class($v) . '()'; }
+        return $v === null ? 'NULL' : var_export($v, true);
+    }
+    public function __toString(): string {
+        $args = $this->getArguments();
+        if (!$args) { return 'Attribute [ ' . $this->name . " ]\n"; }
+        $s = 'Attribute [ ' . $this->name . " ] {\n  - Arguments [" . count($args) . "] {\n"; $i = 0;
+        foreach ($args as $k => $v) {
+            $s .= '    Argument #' . $i++ . ' [ ' . (is_string($k) ? $k . ' = ' : '') . self::__exp($v) . " ]\n";
+        }
+        return $s . "  }\n}\n";
+    }
     // Attribute::TARGET_* of what the attribute decorates, from the handle the host filled.
     public function getTarget() {
         if (isset($this->__paramfunc)) { return 32; }
@@ -888,14 +907,29 @@ class ReflectionClassConstant implements Reflector {
     }
 }
 class ReflectionEnumUnitCase extends ReflectionClassConstant {
+    public function __construct(object|string $class, string $constant) {
+        parent::__construct($class, $constant);
+        $v = $this->getValue();
+        if (!($v instanceof UnitEnum) || $v->name !== $constant || strcasecmp(get_class($v), $this->class) !== 0) {
+            throw new ReflectionException(sprintf('Constant %s::%s is not a case', $this->class, $constant));
+        }
+        if (static::class !== 'ReflectionEnumUnitCase' && $this instanceof ReflectionEnumBackedCase && !($v instanceof BackedEnum)) {
+            throw new ReflectionException(sprintf('Enum case %s::%s is not a backed case', $this->class, $constant));
+        }
+    }
     // getValue() is inherited: __reflect_class_const_info returns the case
     // singleton as the constant's value.
     public function getEnum() { return new ReflectionEnum($this->class); }
 }
 class ReflectionEnumBackedCase extends ReflectionEnumUnitCase {
+    public function __construct(object|string $class, string $constant) { parent::__construct($class, $constant); }
     public function getBackingValue() { return $this->getValue()->value; }
 }
 class ReflectionEnum extends ReflectionClass {
+    public function __construct(object|string $objectOrClass) {
+        parent::__construct($objectOrClass);
+        if (!enum_exists($this->name, false)) { throw new ReflectionException(sprintf('Class "%s" is not an enum', $this->name)); }
+    }
     public function isBacked() { return in_array('BackedEnum', class_implements($this->name)); }
     public function getBackingType() { return ReflectionNamedType::__fromInfo(__reflect_enum_backing($this->name)); }
     public function hasCase($name) {
