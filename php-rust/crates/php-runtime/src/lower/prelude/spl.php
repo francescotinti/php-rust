@@ -492,6 +492,22 @@ class RecursiveIteratorIterator implements OuterIterator {
 // a plain array kept dense via array_splice; the iteration cursor is a plain
 // index that runs bottom-up (FIFO) or top-down (LIFO). Offsets index from the
 // iteration head: $stack[0] is the most recently pushed element (oracle).
+// zend_parse_arg_long for the prelude classes (S-195 lot 74): the int a parameter declared int receives. $d is the
+// Deprecated the METHOD must raise itself (__deprecated_from_caller reports at the caller of the function that calls it).
+function __spl_int($fn, $n, $name, $v, &$d, $type = 'int') {
+    $d = null;
+    if (is_int($v)) { return $v; }
+    if ($v === null) { $d = "$fn(): Passing null to parameter #$n (\$$name) of type int is deprecated"; return 0; }
+    if (is_bool($v)) { return (int) $v; }
+    $s = is_string($v);
+    $f = $s && is_numeric($v) ? $v + 0 : $v;
+    if (is_int($f)) { return $f; }
+    if (is_float($f) && is_finite($f) && $f >= -9.2233720368547758E18 && $f < 9.2233720368547758E18) {
+        if ($f != (int) $f) { $d = 'Implicit conversion from float' . ($s ? '-string "' . $v . '"' : ' ' . var_export($f, true)) . ' to int loses precision'; }
+        return (int) $f;
+    }
+    throw new TypeError("$fn(): Argument #$n (\$$name) must be of type $type, " . get_debug_type($v) . ' given');
+}
 class SplDoublyLinkedList implements Iterator, Countable, ArrayAccess {
     const IT_MODE_LIFO = 2;
     const IT_MODE_FIFO = 0;
@@ -971,18 +987,34 @@ class AppendIterator implements OuterIterator {
 }
 // `SplFixedArray`: a fixed-size, integer-indexed array. Backed by `$__storage`
 // filled with nulls to `$__size`; out-of-range offsets throw RuntimeException.
-class SplFixedArray implements ArrayAccess, Countable, Iterator {
+class SplFixedArray implements IteratorAggregate, ArrayAccess, Countable, JsonSerializable {
     private $__storage = [];
     private $__size = 0;
-    private $__pos = 0;
     public function __construct($size = 0) {
-        $this->__size = $size;
-        for ($i = 0; $i < $size; $i++) { $this->__storage[$i] = null; }
+        $size = __spl_int('SplFixedArray::__construct', 1, 'size', $size, $d); if ($d) { __deprecated_from_caller($d); }
+        if ($size < 0) { throw new ValueError('SplFixedArray::__construct(): Argument #1 ($size) must be greater than or equal to 0'); }
+        if ($this->__size) { return; }
+        $this->__size = $size; $this->__storage = $size ? array_fill(0, $size, null) : [];
+    }
+    // spl_offset_convert_to_long: an int, a bool, a float, or the canonical decimal string of an int.
+    private function __fxI($i, &$d) {
+        $d = null;
+        if (is_int($i)) { return $i; }
+        if (is_bool($i)) { return (int) $i; }
+        if (is_float($i)) {
+            if ($i != (int) $i) { $d = 'Implicit conversion from float ' . var_export($i, true) . ' to int loses precision'; }
+            return (int) $i;
+        }
+        if (is_string($i) && (string) (int) $i === $i) { return (int) $i; }
+        if (is_resource($i)) { $d = 'Resource ID#' . (int) $i . ' used as offset, casting to integer (' . (int) $i . ')'; return (int) $i; }
+        throw new TypeError('Cannot access offset of type ' . get_debug_type($i) . ' on SplFixedArray');
     }
     public function getSize() { return $this->__size; }
     public function setSize($size) {
+        $size = __spl_int('SplFixedArray::setSize', 1, 'size', $size, $d); if ($d) { __deprecated_from_caller($d); }
+        if ($size < 0) { throw new ValueError('SplFixedArray::setSize(): Argument #1 ($size) must be greater than or equal to 0'); }
         if ($size < $this->__size) {
-            for ($i = $size; $i < $this->__size; $i++) { unset($this->__storage[$i]); }
+            $this->__storage = array_slice($this->__storage, 0, $size);
         } else {
             for ($i = $this->__size; $i < $size; $i++) { $this->__storage[$i] = null; }
         }
@@ -991,28 +1023,52 @@ class SplFixedArray implements ArrayAccess, Countable, Iterator {
     }
     public function count() { return $this->__size; }
     public function toArray() { return $this->__storage; }
-    public function offsetExists($i) { return $i >= 0 && $i < $this->__size; }
-    public function offsetGet($i) {
-        if ($i < 0 || $i >= $this->__size) { throw new RuntimeException("Index invalid or out of range"); }
+    public function offsetExists($index) {
+        $i = $this->__fxI($index, $d); if ($d) { $d[0] === 'R' ? __warning_from_caller($d) : __deprecated_from_caller($d); }
+        return $i >= 0 && $i < $this->__size && $this->__storage[$i] !== null;
+    }
+    public function offsetGet($index) {
+        $i = $this->__fxI($index, $d); if ($d) { $d[0] === 'R' ? __warning_from_caller($d) : __deprecated_from_caller($d); }
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException('Index invalid or out of range'); }
         return $this->__storage[$i];
     }
-    public function offsetSet($i, $v) {
-        if ($i === null) { throw new Error("[] operator not supported for SplFixedArray"); }
-        if ($i < 0 || $i >= $this->__size) { throw new RuntimeException("Index invalid or out of range"); }
-        $this->__storage[$i] = $v;
+    public function offsetSet($index, $value) {
+        if ($index === null) { throw new Error('[] operator not supported for SplFixedArray'); }
+        $i = $this->__fxI($index, $d); if ($d) { $d[0] === 'R' ? __warning_from_caller($d) : __deprecated_from_caller($d); }
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException('Index invalid or out of range'); }
+        $this->__storage[$i] = $value;
     }
-    public function offsetUnset($i) {
-        if ($i >= 0 && $i < $this->__size) { $this->__storage[$i] = null; }
+    public function offsetUnset($index) {
+        $i = $this->__fxI($index, $d); if ($d) { $d[0] === 'R' ? __warning_from_caller($d) : __deprecated_from_caller($d); }
+        if ($i < 0 || $i >= $this->__size) { throw new OutOfBoundsException('Index invalid or out of range'); }
+        $this->__storage[$i] = null;
     }
-    public function rewind() { $this->__pos = 0; }
-    public function valid() { return $this->__pos < $this->__size; }
-    public function current() { return $this->__storage[$this->__pos]; }
-    public function key() { return $this->__pos; }
-    public function next() { $this->__pos++; }
-    public static function fromArray($array) {
-        $a = new SplFixedArray(count($array));
-        $i = 0;
-        foreach ($array as $v) { $a[$i] = $v; $i++; }
+    public function getIterator(): Iterator { for ($i = 0; $i < $this->__size; $i++) { yield $i => $this->__storage[$i]; } }
+    public function jsonSerialize(): array { return $this->__storage; }
+    // spl_fixedarray.c: the elements under their index, then the members (as var_dump shows them too).
+    public function __serialize() { $r = $this->__storage; foreach (__spl_members($this) as $k => $v) { $r[$k] = $v; } return $r; }
+    public function __unserialize(array $data) {
+        if ($this->__size) { return; }
+        $e = []; $m = [];
+        foreach ($data as $k => $v) { if (is_int($k)) { $e[] = $v; } else { $m[$k] = $v; } }
+        $this->__storage = $e; $this->__size = count($e);
+        foreach (__spl_members($this, $m) as $k => $v) { $this->$k = $v; }
+    }
+    public function __debugInfo() { return $this->__serialize(); }
+    public static function fromArray($array, $preserveKeys = true) {
+        $a = new SplFixedArray();
+        if ($preserveKeys && $array) {
+            $max = 0;
+            foreach ($array as $k => $v) {
+                if (!is_int($k) || $k < 0) { throw new InvalidArgumentException('array must contain only positive integer keys'); }
+                if ($k > $max) { $max = $k; }
+            }
+            if ($max === PHP_INT_MAX) { throw new InvalidArgumentException('integer overflow detected'); }
+            $a->__size = $max + 1; $a->__storage = array_fill(0, $max + 1, null);
+            foreach ($array as $k => $v) { $a->__storage[$k] = $v; }
+        } else {
+            $a->__storage = array_values($array); $a->__size = count($array);
+        }
         return $a;
     }
 }

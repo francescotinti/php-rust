@@ -3,6 +3,12 @@
 
 use super::*;
 
+/// A private field of a prelude SPL class (`\0Class\0__name`): the state Zend keeps outside the property table.
+fn spl_private(key: &[u8]) -> bool {
+    const OWNERS: [&[u8]; 7] = [b"ArrayObject", b"ArrayIterator", b"SplFixedArray", b"SplDoublyLinkedList", b"SplObjectStorage", b"SplHeap", b"SplPriorityQueue"];
+    key.strip_prefix(b"\0").is_some_and(|k| OWNERS.iter().any(|o| k.strip_prefix(*o).is_some_and(|r| r.starts_with(b"\0__"))))
+}
+
 impl<'m> Vm<'m> {
     /// `__spl_members($object)`: the object's own properties keyed as Zend keys them (a private as
     /// `\0Class\0name`, a protected as `\0*\0name`), without the private storage of the prelude classes.
@@ -27,7 +33,7 @@ impl<'m> Vm<'m> {
         } else if let Some(Zval::Object(o)) = args.first().map(|v| v.deref_clone()) {
             let ob = o.borrow();
             for (key, val) in ob.props.iter() {
-                if matches!(val, Zval::Undef) || key.starts_with(b"\0ArrayObject\0__") || key.starts_with(b"\0ArrayIterator\0__") {
+                if matches!(val, Zval::Undef) || spl_private(key) {
                     continue;
                 }
                 let (disp, vis) = php_types::unmangle_prop_key(key, &ob.info);
