@@ -497,46 +497,132 @@ class RecursiveDirectoryIterator extends FilesystemIterator implements Recursive
 }
 class RecursiveIteratorIterator implements OuterIterator {
     const LEAVES_ONLY = 0; const SELF_FIRST = 1; const CHILD_FIRST = 2; const CATCH_GET_CHILD = 16;
-    private $__it;
-    private $__mode;
-    private $__list = [];  // [[key, subpathname, current, depth], ...] in emit order
-    private $__pos = 0;
-    private $__maxDepth = -1; // -1 = unlimited (setMaxDepth(-1), the default)
-    public function __construct($iterator, $mode = 0, $flags = 0) {
-        $this->__it = $iterator;
-        $this->__mode = $mode;
-    }
-    public function setMaxDepth($maxDepth = -1) {
-        if ($maxDepth < -1) { throw new InvalidArgumentException('Parameter maxDepth must be >= -1'); }
-        $this->__maxDepth = $maxDepth;
-    }
-    public function getMaxDepth() { return $this->__maxDepth === -1 ? false : $this->__maxDepth; }
-    private function __collect($it, $depth) {
-        for ($it->rewind(); $it->valid(); $it->next()) {
-            $descend = method_exists($it, 'hasChildren') && $it->hasChildren()
-                && ($this->__maxDepth === -1 || $depth < $this->__maxDepth);
-            $entry = [$it->key(), method_exists($it, 'getSubPathname') ? $it->getSubPathname() : $it->key(), $it->current(), $depth];
-            if ($descend) {
-                if ($this->__mode === self::SELF_FIRST) { $this->__list[] = $entry; }
-                $this->__collect($it->getChildren(), $depth + 1);
-                if ($this->__mode === self::CHILD_FIRST) { $this->__list[] = $entry; }
-            } else {
-                $this->__list[] = $entry;
+    // Zend's recursive iterator (spl_recursive_it): a stack of sub-iterators and one state per level, moved one element at a time.
+    // States: 0 = next, 1 = test, 2 = self, 3 = child, 4 = start.
+    private $__its = null; private $__sts = []; private $__lv = 0;
+    private $__mode = 0; private $__rfl = 0; private $__maxDepth = -1; private $__in = false;
+    private $__hk = 0;                  // the hooks a subclass redefines: only those are called
+    private static $__hks = [];
+    public function __construct($iterator, $mode = self::LEAVES_ONLY, $flags = 0) { $this->__riiInit($iterator, $mode, $flags, 'RecursiveIteratorIterator'); }
+    public function __riiInit($iterator, $mode, $flags, $base) {
+        if (!is_object($iterator)) { throw new TypeError($base . '::__construct(): Argument #1 ($iterator) must be of type object, ' . get_debug_type($iterator) . ' given'); }
+        if ($iterator instanceof IteratorAggregate) {
+            $c = get_class($iterator); $iterator = $iterator->getIterator();
+            if (!($iterator instanceof Traversable)) { throw new LogicException($c . '::getIterator() must return an object that implements Traversable'); }
+        }
+        if (!($iterator instanceof RecursiveIterator)) { throw new InvalidArgumentException('An instance of RecursiveIterator or IteratorAggregate creating it is required'); }
+        $this->__its = [$iterator]; $this->__sts = [4]; $this->__lv = 0; $this->__mode = (int) $mode; $this->__rfl = (int) $flags; $this->__in = false;
+        $c = static::class;
+        if (!isset(self::$__hks[$c])) {
+            $m = 0;
+            foreach (['beginIteration', 'endIteration', 'callHasChildren', 'callGetChildren', 'beginChildren', 'endChildren', 'nextElement'] as $i => $n) {
+                if ((new ReflectionMethod($c, $n))->class !== 'RecursiveIteratorIterator') { $m |= 1 << $i; }
             }
+            self::$__hks[$c] = $m;
+        }
+        $this->__hk = self::$__hks[$c];
+    }
+    // Zend refuses every method call on an object whose constructor never ran (spl_recursive_it_get_method).
+    public function __riiBad() { throw new Error('The ' . static::class . " instance wasn't initialized properly"); }
+    public function __riiIt($l = null) {
+        if ($this->__its === null) { $this->__riiBad(); }
+        return $this->__its[$l ?? $this->__lv];
+    }
+    // spl_recursive_it_move_forward_ex
+    public function __riiFwd() {
+        $catch = $this->__rfl & 16; $hk = $this->__hk; $mode = $this->__mode;
+        while (true) {
+            $lv = $this->__lv; $it = $this->__its[$lv]; $st = $this->__sts[$lv]; $more = true;
+            if ($st === 0) {
+                if ($catch) { try { $it->next(); } catch (Throwable $e) {} } else { $it->next(); }
+                $st = 4;
+            }
+            if ($st === 4) {
+                if ($it->valid()) { $st = 1; $this->__sts[$lv] = 1; } else { $more = false; }
+            }
+            if ($more && $st === 1) {
+                try { $has = ($hk & 4) ? $this->callHasChildren() : $it->hasChildren(); }
+                catch (Throwable $e) { if (!$catch) { $this->__sts[$lv] = 0; throw $e; } $has = false; }
+                if ($has) {
+                    if ($this->__maxDepth === -1 || $this->__maxDepth > $lv) { $this->__sts[$lv] = $mode === 1 ? 2 : 3; continue; }
+                    if ($mode === 0) { $this->__sts[$lv] = 0; continue; } // not a leaf and not entered: skipped
+                }
+                $this->__sts[$lv] = 0;
+                if ($hk & 64) { if ($catch) { try { $this->nextElement(); } catch (Throwable $e) {} } else { $this->nextElement(); } }
+                return;
+            }
+            if ($more && $st === 2) {
+                if (($hk & 64) && $mode !== 0) { $this->nextElement(); }
+                $this->__sts[$lv] = $mode === 1 ? 3 : 0;
+                return;
+            }
+            if ($more && $st === 3) {
+                try { $child = ($hk & 8) ? $this->callGetChildren() : $it->getChildren(); }
+                catch (Throwable $e) { if (!$catch) { throw $e; } $this->__sts[$lv] = 0; continue; }
+                if (!($child instanceof RecursiveIterator)) { throw new UnexpectedValueException('Objects returned by RecursiveIterator::getChildren() must implement RecursiveIterator'); }
+                $this->__sts[$lv] = $mode === 2 ? 2 : 0;
+                $lv++; $this->__its[$lv] = $child; $this->__sts[$lv] = 4; $this->__lv = $lv;
+                $child->rewind();
+                if ($hk & 16) { if ($catch) { try { $this->beginChildren(); } catch (Throwable $e) {} } else { $this->beginChildren(); } }
+                continue;
+            }
+            // this level has no more elements
+            if ($lv === 0) { return; }
+            if ($hk & 32) { if ($catch) { try { $this->endChildren(); } catch (Throwable $e) {} } else { $this->endChildren(); } }
+            if ($this->__lv > 0) { $l = $this->__lv; unset($this->__its[$l], $this->__sts[$l]); $this->__lv = $l - 1; }
         }
     }
     public function rewind(): void {
-        $this->__list = [];
-        $this->__pos = 0;
-        $this->__collect($this->__it, 0);
+        if ($this->__its === null) { throw new Error('Object is not initialized'); }
+        while ($this->__lv > 0) {
+            $l = $this->__lv; unset($this->__its[$l], $this->__sts[$l]); $this->__lv = $l - 1;
+            if ($this->__hk & 32) { $this->endChildren(); }
+        }
+        $this->__sts = [4];
+        $this->__its[0]->rewind();
+        if (($this->__hk & 1) && !$this->__in) { $this->beginIteration(); }
+        $this->__in = true;
+        $this->__riiFwd();
     }
-    public function valid(): bool { return $this->__pos < count($this->__list); }
-    public function next(): void { $this->__pos++; }
-    public function key(): mixed { return $this->__list[$this->__pos][0]; }
-    public function current(): mixed { return $this->__list[$this->__pos][2]; }
-    public function getSubPathname() { return $this->__list[$this->__pos][1]; }
-    public function getDepth() { return $this->__list[$this->__pos][3]; }
-    public function getInnerIterator() { return $this->__it; }
+    public function valid(): bool {
+        if ($this->__its === null) { $this->__riiBad(); }
+        for ($l = $this->__lv; $l >= 0; $l--) { if ($this->__its[$l]->valid()) { return true; } }
+        if (($this->__hk & 2) && $this->__in) { $this->endIteration(); }
+        $this->__in = false;
+        return false;
+    }
+    public function next(): void { $this->__riiIt(); $this->__riiFwd(); }
+    public function key(): mixed { return $this->__riiIt()->key(); }
+    public function current(): mixed { return $this->__riiIt()->current(); }
+    public function getDepth() { if ($this->__its === null) { $this->__riiBad(); } return $this->__lv; }
+    public function getSubIterator($level = null) {
+        if ($level === null) { $level = $this->__lv; } elseif ($level < 0 || $level > $this->__lv) { return null; }
+        return $this->__riiIt($level);
+    }
+    public function getInnerIterator() { return $this->__riiIt(); }
+    public function beginIteration() {}
+    public function endIteration() {}
+    public function callHasChildren() { return $this->__riiIt()->hasChildren(); }
+    public function callGetChildren() { return $this->__riiIt()->getChildren(); }
+    public function beginChildren() {}
+    public function endChildren() {}
+    public function nextElement() {}
+    public function setMaxDepth($maxDepth = -1) {
+        if ($maxDepth < -1) { throw new ValueError('RecursiveIteratorIterator::setMaxDepth(): Argument #1 ($maxDepth) must be greater than or equal to -1'); }
+        $this->__maxDepth = (int) $maxDepth;
+    }
+    public function getMaxDepth() { if ($this->__its === null) { $this->__riiBad(); } return $this->__maxDepth === -1 ? false : $this->__maxDepth; }
+    // An unknown method goes to the sub-iterator of the current level (spl_recursive_it_get_method).
+    public function __call($name, $args) {
+        $in = $this->__riiIt();
+        if (!method_exists($in, $name) && !is_callable([$in, $name])) {
+            $e = new Error('Call to undefined method ' . static::class . '::' . $name . '()');
+            $ls = explode("\n", $e->getTraceAsString()); array_shift($ls);
+            foreach ($ls as $i => $l) { $ls[$i] = '#' . $i . substr($l, strpos($l, ' ')); }
+            __spl_ht($e, "\0Error\0trace", array_slice($e->getTrace(), 1)); __spl_ht($e, "\0Error\0traceString", implode("\n", $ls)); throw $e;
+        }
+        return $in->$name(...$args);
+    }
 }
 // SplDoublyLinkedList family (Composer's dependency solver: SplQueue work
 // queues, RuleWatchChain extends the list and removes mid-iteration). Backed by
