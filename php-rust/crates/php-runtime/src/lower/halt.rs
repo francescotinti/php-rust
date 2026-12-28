@@ -24,10 +24,13 @@ pub(in crate::lower) fn offset(src: &[u8]) -> Option<u32> {
     while src.get(i).is_some_and(|b| b.is_ascii_whitespace()) {
         i += 1;
     }
+    // (lot 70) the offset counts the `#!` line taken off the source, and `?>` swallows the newline after it.
+    let skipped = crate::HALT_SKIPPED.load(std::sync::atomic::Ordering::Relaxed);
     if src.get(i) == Some(&b';') {
-        Some(i as u32 + 1)
+        Some((i + 1 + skipped) as u32)
     } else if src.get(i..i + 2) == Some(b"?>") {
-        Some(i as u32 + 2)
+        let nl = if src.get(i + 2..i + 4) == Some(b"\r\n") { 2 } else { usize::from(src.get(i + 2) == Some(&b'\n')) };
+        Some((i + 2 + nl + skipped) as u32)
     } else {
         None
     }

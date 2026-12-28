@@ -44,6 +44,8 @@ pub use builtin::{Builtin, BuiltinFn, BuiltinRefFn, Ctx, Registry};
 pub static ZEND_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// `zend.multibyte` as the run was started: what compiling `declare(encoding=...)` says hangs on it (S-195 lot 47).
 pub static ZEND_MULTIBYTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// (S-195 lot 70) Bytes of the `#!` line taken off the source being lowered: `__COMPILER_HALT_OFFSET__` counts them.
+pub static HALT_SKIPPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// A-PE-100-2 (Concilio WP-100): sigillo EAGER del modo register-lowering a
 /// un confine NOMINATO — il primo atto dei due main (CLI e server), mai lazy

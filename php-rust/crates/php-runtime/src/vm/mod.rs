@@ -7369,10 +7369,9 @@ impl<'m> Vm<'m> {
         // (oracle-verified on 8.5: `include` of a shebang script outputs no
         // shebang) — Composer's vendor/bin proxies include the real tool
         // binary, shebang and all.
-        if content.starts_with(b"#!") {
-            let end = content.iter().position(|&b| b == b'\n').map_or(content.len(), |p| p + 1);
-            content.drain(..end);
-        }
+        let end = if content.starts_with(b"#!") { content.iter().position(|&b| b == b'\n').map_or(content.len(), |p| p + 1) } else { 0 };
+        content.drain(..end);
+        crate::HALT_SKIPPED.store(end, std::sync::atomic::Ordering::Relaxed);
         // Mark loaded before running, so a `_once` re-entry during the file's own
         // execution (mutual includes) sees it and short-circuits.
         self.included_files.insert(key.clone());

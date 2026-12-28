@@ -183,6 +183,7 @@ fn main() -> ExitCode {
     if source.starts_with(b"#!") {
         let end = source.iter().position(|&b| b == b'\n').map_or(source.len(), |p| p + 1);
         source.drain(..end);
+        php_runtime::HALT_SKIPPED.store(end, std::sync::atomic::Ordering::Relaxed);
     }
 
     // PHP resolves the script's `__FILE__` (and getFile()/trace paths) to its
