@@ -30,6 +30,7 @@ enum PropertyHookType: string { case Get = 'get'; case Set = 'set'; }
 // bare name it is constructed with: enough for `new ReflectionZendExtension($n)`
 // and its accessors to exist.
 class ReflectionZendExtension implements Reflector {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public $name;
     public function __construct($name) { $this->name = $name; }
     public function __toString() { return ''; }
@@ -95,6 +96,7 @@ class ReflectionAttribute {
     public $__parampos;
     public $__closure_val;
     public $__repeated = false;
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function getName() { return $this->name; }
     public function isRepeated() { return $this->__repeated; }
     // A value as the engine prints a constant expression: `[1, 'k' => 2]`, `NULL`, `new \C()`.
@@ -180,6 +182,7 @@ class ReflectionClass implements Reflector {
     const SKIP_DESTRUCTOR = 16;
     const IS_IMPLICIT_ABSTRACT = 16; const IS_EXPLICIT_ABSTRACT = 64; const IS_FINAL = 32; const IS_READONLY = 65536;
     public $name;
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function __construct(object|string $objectOrClass) {
         $this->name = is_object($objectOrClass) ? get_class($objectOrClass) : $objectOrClass;
         // An *object* argument is always reflectable (engine values like a
@@ -522,6 +525,7 @@ class ReflectionClass implements Reflector {
     public function hasMethod($name) { return method_exists($this->name, $name) || ReflectionMethod::__engineInfo(null, $this->name, $name) !== false || (strcasecmp($this->name, 'Closure') === 0 && strcasecmp($name, '__invoke') === 0); }
 }
 abstract class ReflectionType {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     abstract public function allowsNull(): bool;
     abstract public function __toString(): string;
 }
@@ -584,6 +588,7 @@ class ReflectionNamedType extends ReflectionType {
     }
 }
 class ReflectionParameter implements Reflector {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public $name;
     public $__pos; public $__optional; public $__variadic; public $__byref;
     public $__type; public $__hasDefault; public $__default;
@@ -757,6 +762,7 @@ class ReflectionObject extends ReflectionClass {
 // elements aliasing the same reference (Symfony var-exporter / deepclone rely on
 // this to preserve shared references across a clone).
 final class ReflectionReference {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     private $id;
     private function __construct() {}
     public static function fromArrayElement(array $array, int|string $key): ?ReflectionReference {
@@ -774,6 +780,7 @@ final class ReflectionReference {
 // Reflects a suspended Generator: its current execution point, bound $this and
 // the underlying function. Backed by the host, which reads the parked frame.
 final class ReflectionGenerator {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     private $__gen;
     public function __construct(Generator $generator) { $this->__gen = $generator; }
     public function getExecutingLine(): int { return __reflect_gen_info($this->__gen)[0]; }
@@ -796,6 +803,7 @@ final class ReflectionGenerator {
 // Reflects a suspended Fiber: its current execution point and the callable it
 // runs. Backed by the host, which reads the fiber's parked frame.
 final class ReflectionFiber {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     private $__fiber;
     public function __construct(Fiber $fiber) { $this->__fiber = $fiber; }
     public function getFiber(): Fiber { return $this->__fiber; }
@@ -807,6 +815,7 @@ final class ReflectionFiber {
 }
 class ReflectionConstant {
     public $name;
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function __construct(string $name) {
         if (!defined($name)) {
             throw new ReflectionException(sprintf('Constant "%s" does not exist', $name));
@@ -848,6 +857,7 @@ class ReflectionClassConstant implements Reflector {
     public $name;
     public $class;
     public $__info;
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function __construct(object|string $class, string $constant) {
         $cls = is_object($class) ? get_class($class) : $class;
         $info = __reflect_class_const_info($cls, $constant);
@@ -958,6 +968,7 @@ class ReflectionEnum extends ReflectionClass {
     }
 }
 abstract class ReflectionFunctionAbstract implements Reflector {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     // A closure's whole synthetic name is its short name, whatever it contains.
     public function getShortName() {
         $p = strncmp($this->name, '{closure', 8) === 0 ? false : strrpos($this->name, '\\');
@@ -1364,6 +1375,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     }
 }
 class ReflectionProperty implements Reflector {
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function getDocComment() { return $this->__info['doc'] ?? false; }
     // `private(set)` on a wider property makes it final (8.4).
     public function isFinal() { return ($this->__info['final'] ?? false) || (($this->__info['setVis'] ?? '') === 'private' && $this->__info['visibility'] !== 'private'); }
@@ -1581,6 +1593,7 @@ class ReflectionProperty implements Reflector {
 }
 class ReflectionExtension implements Reflector {
     public $name;
+    public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function __construct(string $name) {
         if (!extension_loaded($name)) {
             throw new ReflectionException(sprintf('Extension "%s" does not exist', $name));
