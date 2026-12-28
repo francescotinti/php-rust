@@ -201,18 +201,40 @@ impl<'m> Vm<'m> {
             chain.push(up);
         }
         let mut arr = PhpArray::new();
+        if chain.last() == Some(&0) {
+            // (lot 70) the global scope opens with what the SAPI put there, in Zend's order, named by the script or not.
+            let sg = |n: &[u8]| crate::bytecode::superglobal_index(n).map(|i| self.superglobals[i as usize].deref_clone());
+            let server = sg(b"_SERVER");
+            for n in [&b"argv"[..], b"argc"] {
+                if let Some(Zval::Array(s)) = &server {
+                    if let Some(v) = s.get(&Key::from_bytes(n)) {
+                        arr.insert(Key::from_bytes(n), v.deref_clone());
+                    }
+                }
+            }
+            for n in [&b"_GET"[..], b"_POST", b"_COOKIE", b"_FILES", b"_SERVER"] {
+                if let Some(v) = sg(n).filter(|v| !matches!(v, Zval::Undef)) {
+                    arr.insert(Key::from_bytes(n), v);
+                }
+            }
+        }
+        let mut sapi: Vec<&[u8]> = if arr.is_empty() { Vec::new() } else { vec![b"argv", b"argc"] }; // the script's own value replaces them, in place
         for &f in chain.iter().rev() {
             let fr = &self.frames[f];
             for i in 0..unit_slot_count(fr.func) {
                 let (Some(name), Some(v)) = (unit_slot_name(&self.seed_globals, fr.func, i), fr.slots.get(i)) else { continue };
                 let (key, v) = (Key::from_bytes(name), v.deref_clone());
-                if !matches!(v, Zval::Undef) && !arr.contains_key(&key) {
+                let own = sapi.iter().position(|n| *n == &name[..]);
+                if !matches!(v, Zval::Undef) && (own.is_some() || !arr.contains_key(&key)) {
+                    own.map(|p| sapi.remove(p));
                     arr.insert(key, v);
                 }
             }
             for (k, v) in fr.dyn_vars.as_deref().into_iter().flatten() {
                 let (key, v) = (Key::from_bytes(k), v.deref_clone());
-                if !matches!(v, Zval::Undef) && !arr.contains_key(&key) {
+                let own = sapi.iter().position(|n| *n == &k[..]);
+                if !matches!(v, Zval::Undef) && (own.is_some() || !arr.contains_key(&key)) {
+                    own.map(|p| sapi.remove(p));
                     arr.insert(key, v);
                 }
             }
