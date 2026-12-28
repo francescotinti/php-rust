@@ -208,3 +208,15 @@ fn inter_members(lo: &Lowerer, hint: &Hint, out: &mut Vec<Box<[u8]>>) -> bool {
         _ => false,
     }
 }
+
+/// The prologue statement of a promoted constructor parameter: `$this->p = $p`, and for a by-reference parameter
+/// `$this->p =& $p` (lot 69+1: the property and the caller's variable are one storage, as in Zend).
+pub(in crate::lower) fn promo_bind(name: Box<[u8]>, slot: crate::hir::Slot, by_ref: bool, line: u32) -> crate::hir::ExprKind {
+    use crate::hir::{Expr, ExprKind, Place, PlaceBase, PlaceStep};
+    let target = Place { base: PlaceBase::This, steps: vec![PlaceStep::Prop(name)] };
+    if by_ref {
+        ExprKind::AssignRef { target, source: Place { base: PlaceBase::Local(slot), steps: Vec::new() }, read: None }
+    } else {
+        ExprKind::AssignPlace(target, Box::new(Expr { line, kind: ExprKind::Var(slot) }))
+    }
+}

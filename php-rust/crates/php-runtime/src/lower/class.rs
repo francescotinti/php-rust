@@ -1645,13 +1645,7 @@ impl<'f> Lowerer<'f> {
                         line,
                         kind: StmtKind::Expr(Expr {
                             line,
-                            kind: ExprKind::AssignPlace(
-                                Place {
-                                    base: PlaceBase::This,
-                                    steps: vec![PlaceStep::Prop(p.name.clone())],
-                                },
-                                Box::new(Expr { line, kind: ExprKind::Var(p.slot) }),
-                            ),
+                            kind: php85::promo_bind(p.name.clone(), p.slot, params.iter().any(|q| q.slot == p.slot && q.by_ref), line),
                         }),
                     });
                 }
