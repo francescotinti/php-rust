@@ -1,0 +1,2 @@
+<?php
+foreach (['php://temp', 'php://memory', 'php://temp/maxmemory:64'] as $u) { foreach (["x\n", "x\ny\n", "x\ny", "x"] as $s) { foreach (['fgets', 'fgetc'] as $fn) { $h = fopen($u, 'w+'); fwrite($h, $s); rewind($h); $r = []; for ($i = 0; $i < 4; $i++) { $l = $fn($h); $r[] = json_encode($l) . ':' . (feof($h) ? 'E' : '-'); } echo $u, ' ', json_encode($s), ' ', $fn, ' ', implode(' ', $r), "\n"; } } } $t = new SplTempFileObject(); $t->fwrite("x\ny\n"); $t->rewind(); echo json_encode(iterator_to_array($t)), "\n";
