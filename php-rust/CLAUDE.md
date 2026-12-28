@@ -158,6 +158,14 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Gamba ORM in ogni cura (i cancelli sonde+corpus non vedono i regressi su ORM): `ormleg.sh <binario> <tag>` (phpunit intero su
   untar fresco, ~1 min) e `comm -13 ormleg-s192.names ormleg-<tag>.names` deve restare vuoto; `gates1NN.sh` lo fa in coda.
   Attrezzi in `/Volumes/Extreme Pro/Claude/s195-attrezzi/scratch/`.
+- Prelude = funzioni interne: un parametro TIPIZZATO di un metodo del prelude ha già la semantica di zpp (TypeError col testo di
+  Zend, `null` su scalare o unione con membro scalare deprecato e convertito) ⇒ per quegli errori basta dichiarare il tipo dello
+  stub; `#[\Deprecated(message:, since:)]` funziona sui metodi del prelude; gli argomenti MANCANTI hanno il testo interno
+  (`internal_arity`), quelli IN PIÙ sono ancora ignorati.
+- Dati per estensione (classi, dipendenze, voci ini): `vm/extension_meta.tsv` accanto a `extension_funcs.tsv`, presi dall'oracle,
+  letti dalla host nascosta `__reflect_ext`.
+- Un aiutante condiviso fra moduli dichiarati dentro `vm/php85.rs` (privati) si scrive come funzione associata `Vm::nome`: il
+  percorso `super::modulo::` da fuori non compila.
 - Classi SPL (`ArrayObject`, `ArrayIterator`, …) = PHP nel prelude (`lower/prelude/*.php`). Una closure dentro una FUNZIONE del
   prelude non regge («closure from a trait used across files»): ciò che serve lo scope di un'altra classe va in una host nascosta.
 - `serialize`: gli oggetti sintetici di `prepare_serialize` (formato `C:`) hanno un NUL nel nome di classe come le classi anonime ⇒
@@ -169,6 +177,7 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Matrici: `${"x"}` con nome costante è per Zend una variabile COMPILATA (sta fra le CV): per provare i nomi a run-time usare
   `$n = "x"; $$n`. In cima, `get_defined_vars()` dell'oracle elenca anche `_GET`…`_SERVER`.
 - L'hook blocca `grep` anche sui `Cargo.toml` sotto `crates/`: leggerli col tool Read (o `file().text()`), non da shell.
+  Vale per OGNI file sotto `crates/` (`head`/`cat` di un `.tsv` compresi).
 - WordPress intero è cancello di OGNI lotto (dev prima dei pesanti, pin alla chiusura): `cd wp194-harness && perl …/daemonize.pl <log>
   python3 s194-wp-istruzioni.py <etichetta>=<binario senza spazi>` (~15 min, rc in `out/wp-istruzioni.rc`, riga sana «Tests: 30472, …
   Failures: 2»); poi `git checkout -- wp194-harness/s194-wp-istruzioni.out`.
@@ -197,6 +206,7 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - `sdq.sh` (cancello sonde di prova) va ripuntato al pin precedente a OGNI lotto, prima della prima corsa.
 - Delta di corpus: prima il `.done` e la riga `total:` (5305 Zend, 787 `ext/spl`); un'uscita assente o vuota dà una
   lista «curati» enorme e falsa.
+- Corpus `ext/reflection/tests` (`total: 493`): stesso runner e stessa disciplina di `ext/spl`; non lascia residui.
 - Corpus `ext/spl/tests`: i test falliti lasciano residui nell'albero dell'oracle (`test_link`, `*.tmp`, `._*`) e la corsa
   dopo esce con «error reading»: dopo ogni corsa togliere i file non `.phpt` nuovi (`find … -mmin -120 -not -name '*.phpt'`).
 - Morso su `r172_lot20_pc_prio_a.php` = un processo dell'utente a nice <0 (updater di Claude.app `ShipIt`) contro la cache
@@ -265,6 +275,10 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Lotti (decisione 17/12): più correzioni SCOLLEGATE per pin, cancelli veloci nel lotto (`lot-fast.sh`), pesanti una volta
   (`lot-heavy.sh`); alla chiusura UN commit per correzione ritagliato a posteriori (solo la punta è compilata e provata: dirlo
   nel messaggio). Costo fisso ~2 h a lotto ⇒ lotti grandi, ordinati per classe di rischio (testo → errore nuovo → forma compilata).
+- Prima di cambiare il protocollo degli argomenti dei metodi interni: confronto meccanico delle firme con l'oracle (script che
+  elenca `classe::metodo`, parametri, obbligatori, variadico da entrambi; S-195 lotto 77: 7 firme più strette su 1.070).
+- Una cura che aggiunge un RIFIUTO (clone, serializzazione) può smascherare un difetto vecchio in un test saltato: lo skip→fail
+  si spiega riproducendo la forma minima su oracle e pin precedente prima di dichiararlo.
 - Prima di un lotto: per ogni test coperto, `diff` dell'uscita INTERA oracle↔pin (sezione `--FILE--` in un file, solo stdout,
   `diff -a`): il runner registra solo la prima divergenza e una seconda radice nascosta toglie il test dalla resa.
 - Nomi dei falliti da `corpus-*.out`: righe `--- …/Zend/tests/<nome>.phpt ---` (regex `^--- .*Zend/tests/(\S+?\.phpt) ---$`,
