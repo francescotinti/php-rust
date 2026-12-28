@@ -147,7 +147,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     protected $__fh;
     // (S-195 lot 73) the line-iterator state of spl_directory.c: current line, current CSV row, line number.
     private $__line = null; private $__row = null; private $__ln = 0; private $__sfl = 0; private $__max = 0;
-    private $__over = null;
+    private $__csv = [',', '"', '\\']; private $__escDef = true; private $__over = null;
     public function __construct($filename, $mode = 'r') {
         if ($this->__fh !== null) { throw new Error('Cannot call constructor twice'); }
         parent::__construct($filename);
@@ -164,6 +164,8 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     public function getFilename() { return strpos($this->__path, '://') !== false ? $this->__path : parent::getFilename(); }
     private static function __sfoN($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("SplFileObject::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
     private static function __sfoInt($fn, $name, $v) { if (is_int($v)) { return $v; } if (is_bool($v) || is_float($v) || (is_string($v) && is_numeric($v))) { return (int) $v; } throw new TypeError("SplFileObject::$fn(): Argument #1 (\$$name) must be of type int, " . get_debug_type($v) . ' given'); }
+    private static function __sfoCh($fn, $n, $name, $v) { if (strlen($v) !== 1) { throw new ValueError("SplFileObject::$fn(): Argument #$n (\$$name) must be a single character"); } return $v; }
+    private static function __sfoEsc($fn, $n, $v) { if (strlen($v) > 1) { throw new ValueError("SplFileObject::$fn(): Argument #$n (\$escape) must be empty or a single character"); } return $v; }
     private function __sfoFree() { $this->__line = null; $this->__row = null; }
     private function __sfoReadEx($silent, $add, $csv) {
         $this->__sfoFree();
@@ -178,7 +180,19 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         return true;
     }
     private function __sfoEmpty() { $l = $this->__line; return $l === '' || (($this->__sfl & 9) === 9 && ($l === "\n" || $l === "\r\n")); }
+    private function __sfoCsv($d, $e, $esc, $silent) {
+        do {
+            $pos = ftell($this->__fh);
+            if (!$this->__sfoReadEx($silent, $this->__line !== null ? 1 : 0, true)) { return false; }
+        } while ($this->__sfoEmpty() && ($this->__sfl & 4));
+        // Zend hands the line to php_fgetcsv, which reads on while an enclosure is open: read the row again from the line start.
+        $row = false;
+        if ($this->__line !== '') { $row = ($pos !== false && fseek($this->__fh, $pos) === 0) ? fgetcsv($this->__fh, null, $d, $e, $esc) : str_getcsv($this->__line, $d, $e, $esc); }
+        $this->__row = $row === false ? [null] : $row;
+        return $this->__row;
+    }
     private function __sfoLineEx($silent) {
+        if ($this->__sfl & 8) { return $this->__sfoCsv($this->__csv[0], $this->__csv[1], $this->__csv[2], $silent) !== false; }
         if ($this->__over === null) { $this->__over = (new ReflectionMethod($this, 'getCurrentLine'))->getDeclaringClass()->getName() !== 'SplFileObject'; }
         if (!$this->__over) { return $this->__sfoReadEx($silent, $this->__line !== null ? 1 : 0, false); }
         $this->__sfoFree();
@@ -225,6 +239,28 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     public function setFlags(...$a) { $a = self::__sfoN('setFlags', $a, 1, 1); $this->__sfl = self::__sfoInt('setFlags', 'flags', $a[0]); }
     public function getMaxLineLen() { return $this->__max; }
     public function setMaxLineLen(...$a) { $a = self::__sfoN('setMaxLineLen', $a, 1, 1); $n = self::__sfoInt('setMaxLineLen', 'maxLength', $a[0]); if ($n < 0) { throw new ValueError('SplFileObject::setMaxLineLen(): Argument #1 ($maxLength) must be greater than or equal to 0'); } $this->__max = $n; }
+    public function getCsvControl() { return $this->__csv; }
+    public function setCsvControl($separator = ',', $enclosure = '"', $escape = null) {
+        $d = self::__sfoCh('setCsvControl', 1, 'separator', $separator); $e = self::__sfoCh('setCsvControl', 2, 'enclosure', $enclosure);
+        if ($escape === null) { __deprecated_from_caller('SplFileObject::setCsvControl(): the $escape parameter must be provided as its default value will change'); $esc = '\\'; }
+        else { $esc = self::__sfoEsc('setCsvControl', 3, $escape); $this->__escDef = false; }
+        $this->__csv = [$d, $e, $esc];
+    }
+    public function fgetcsv($separator = null, $enclosure = null, $escape = null) {
+        $d = $separator === null ? $this->__csv[0] : self::__sfoCh('fgetcsv', 1, 'separator', $separator);
+        $e = $enclosure === null ? $this->__csv[1] : self::__sfoCh('fgetcsv', 2, 'enclosure', $enclosure);
+        if ($escape === null) { if ($this->__escDef) { __deprecated_from_caller('SplFileObject::fgetcsv(): the $escape parameter must be provided, as its default value will change, either explicitly or via SplFileObject::setCsvControl()'); } $esc = $this->__csv[2]; }
+        else { $esc = self::__sfoEsc('fgetcsv', 3, $escape); }
+        return $this->__sfoCsv($d, $e, $esc, true);
+    }
+    public function fputcsv(...$a) {
+        $a = self::__sfoN('fputcsv', $a, 1, 5);
+        $d = ($a[1] ?? null) === null ? $this->__csv[0] : self::__sfoCh('fputcsv', 2, 'separator', $a[1]);
+        $e = ($a[2] ?? null) === null ? $this->__csv[1] : self::__sfoCh('fputcsv', 3, 'enclosure', $a[2]);
+        if (($a[3] ?? null) === null) { if ($this->__escDef) { __deprecated_from_caller('SplFileObject::fputcsv(): the $escape parameter must be provided, as its default value will change, either explicitly or via SplFileObject::setCsvControl()'); } $esc = $this->__csv[2]; }
+        else { $esc = self::__sfoEsc('fputcsv', 4, $a[3]); }
+        return fputcsv($this->__fh, $a[0], $d, $e, $esc, $a[4] ?? "\n");
+    }
     public function fread($length) { if ($length <= 0) { throw new ValueError('SplFileObject::fread(): Argument #1 ($length) must be greater than 0'); } return fread($this->__fh, $length); }
     public function fwrite($data, $length = null) { return $length === null ? fwrite($this->__fh, $data) : fwrite($this->__fh, $data, $length); }
     public function fgetc() { $this->__sfoFree(); $c = fgetc($this->__fh); if ($c === "\n") { $this->__ln++; } return $c; }
