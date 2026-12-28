@@ -370,9 +370,18 @@ class ReflectionClass implements Reflector {
     public function getLazyInitializer($object) { return __lazy_get_initializer($object); }
     public function initializeLazyObject($object) { return __lazy_initialize($object); }
     public function markLazyObjectAsInitialized($object) { return __lazy_mark_initialized($object); }
-    public function isInstantiable() { return class_exists($this->name); }
+    public function isInstantiable() {
+        if (!class_exists($this->name, false) || $this->isAbstract() || $this->isEnum()) { return false; }
+        if ($this->name === 'Closure') { return false; }
+        // the constructor in force, a private one of a parent included
+        for ($c = $this->name; $c !== false; $c = get_parent_class($c)) {
+            $i = __reflect_method_info($c, '__construct');
+            if ($i !== false) { return $i['visibility'] === 'public'; }
+        }
+        return true;
+    }
     public function isCloneable() {
-        if ($this->isInterface() || $this->isAbstract() || $this->isEnum()) { return false; }
+        if ($this->isInterface() || $this->isTrait() || $this->isAbstract() || $this->isEnum()) { return false; }
         if ($this->hasMethod('__clone')) {
             return $this->getMethod('__clone')->isPublic();
         }
