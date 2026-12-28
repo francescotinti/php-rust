@@ -798,7 +798,7 @@ pub fn vm_new<'m>(
         gc_buf_head: 0, cb_log: (0, Vec::new()),
         gc_probe_mark: 0,
         dtor_floors: Vec::new(),
-        host_weak: false, cb_refs: false, lit_static: false, ce_name: None, zpp_off: false,
+        host_weak: false, cb_refs: false, lit_static: false, ce_name: None, zpp_off: false, ns_sites: Default::default(),
         magic_memo: Default::default(),
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
@@ -3348,7 +3348,7 @@ pub struct Vm<'m> {
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
     dtor_floors: Vec<(usize, usize)>, // (lot 56) live destructor frames: frame index, first buffer slot noted since the launch (`vm/dtor_nest`)
-    zpp_off: bool, host_weak: bool, cb_refs: bool, lit_static: bool, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
+    zpp_off: bool, host_weak: bool, cb_refs: bool, lit_static: bool, ns_sites: std::collections::HashMap<(usize, usize), bool>, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
     /// `gc_collect_cycles`): a candidate the sweep popped that was not
@@ -14998,7 +14998,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args), b"__trait_dep" => vm.ho_trait_dep(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__hook_dep" => vm.ho_hook_dep(), b"__no_this" => Ok(vm.ho_no_this()), b"__lit_static" => { vm.lit_static = true; Ok(Zval::Null) }, b"__sweep_now" => vm.ho_sweep_now(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__ret_typed" => vm.ho_ret_typed(args), b"__tmp_args" => vm.ho_tmp_args(&args), b"__class_val" => vm.ho_class_val(&args), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => vm.ho_ce_name(args), b"__ce_hold" => Ok(vm.ho_ce_hold(args)),
+    b"__e_strict" => vm.ho_e_strict(), b"__hook_dep" => vm.ho_hook_dep(), b"__no_this" => Ok(vm.ho_no_this()), b"__lit_static" => { vm.lit_static = true; Ok(Zval::Null) }, b"__ns_fn" => Ok(vm.ho_ns_fn(&args)), b"__sweep_now" => vm.ho_sweep_now(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__ret_typed" => vm.ho_ret_typed(args), b"__tmp_args" => vm.ho_tmp_args(&args), b"__class_val" => vm.ho_class_val(&args), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => vm.ho_ce_name(args), b"__ce_hold" => Ok(vm.ho_ce_hold(args)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args), b"__fiber_cb" => vm.ho_fiber_cb(args),

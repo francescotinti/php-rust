@@ -979,7 +979,7 @@ impl<'a> super::FnCompiler<'a> {
         let user_idx = hoisted(name).or_else(|| fallback.and_then(hoisted));
         // Builtins are always global, so resolve them — and the run-time dynamic
         // dispatch below — against the global-fallback name when present.
-        let bname: &[u8] = fallback.unwrap_or(name);
+        let bname: &[u8] = fallback.unwrap_or(name); if user_idx.is_none() && self.ns_ref_call(name, fallback, args, named)? { return Ok(()); }
         if let Some(idx) = user_idx {
             // Named arguments are resolved to parameter slots at compile time
             // (the callee is known), PAR.
@@ -1122,7 +1122,8 @@ impl<'a> super::FnCompiler<'a> {
             }
             self.push_value_args(args)?; // rejects spread (out of slice here)
             let weak = fallback.is_some() && canon.starts_with(b"call_user_func"); // S-195: unqualified in a namespace it is a real internal call, weak whatever the file declares
-            self.emit(Op::CallHostBuiltin { name: if weak { [b"\\", canon].concat().into() } else { canon.into() }, argc: args.len() as u32 });
+            let host = Op::CallHostBuiltin { name: if weak { [b"\\", canon].concat().into() } else { canon.into() }, argc: args.len() as u32 };
+            if fallback.is_some() { self.ns_host_call(name, host, args.len()); } else { self.emit(host); }
             return Ok(());
         }
         // `array_multisort`: all arguments are by-reference (arrays sorted in

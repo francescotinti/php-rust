@@ -99,9 +99,23 @@ impl<'m> Vm<'m> {
         Some(target)
     }
 
+    /// (lot 69) The hidden `__ns_fn(name)` of an unqualified call to a host builtin inside a namespace: does the
+    /// namespaced function exist? Decided at the FIRST execution of the site and kept, as Zend's run-time cache does
+    /// (a double declared after the site has run once is not seen by it).
+    pub(super) fn ho_ns_fn(&mut self, args: &[php_types::Zval]) -> php_types::Zval {
+        let top = self.frames.len() - 1;
+        let key = (self.frames[top].func as *const crate::bytecode::Func as usize, self.frames[top].ip as usize);
+        if let Some(&known) = self.ns_sites.get(&key) {
+            return php_types::Zval::Bool(known);
+        }
+        let known = matches!(args.first(), Some(php_types::Zval::Str(s)) if self.user_fn(s.as_bytes()).is_some());
+        self.ns_sites.insert(key, known);
+        php_types::Zval::Bool(known)
+    }
+
     /// A user function by name, in the order `invoke_named` resolves it: the
     /// main module's hoisted functions, then the linked units'.
-    fn user_fn(&self, name: &[u8]) -> Option<(&'m Module, usize)> {
+    pub(super) fn user_fn(&self, name: &[u8]) -> Option<(&'m Module, usize)> {
         let name = name.strip_prefix(b"\\").unwrap_or(name);
         if let Some(idx) = self.module.find_fn_ci(name) {
             return Some((self.module, idx));

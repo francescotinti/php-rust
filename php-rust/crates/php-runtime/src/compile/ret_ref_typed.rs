@@ -47,6 +47,48 @@ impl super::FnCompiler<'_> {
             .then(|| Expr { line: a.line, kind: ExprKind::Binary(op, Box::new(b.clone()), Box::new(a.clone())) })
     }
 
+    /// (lot 69) An unqualified call inside a namespace whose bare name is a host builtin: PHP looks for the NAMESPACED
+    /// function first, at run time (a test double declared by `eval` or inside a function: `Foo\class_exists()`). The
+    /// arguments are on the stack; the hidden `__ns_fn` says whether that function exists, and the call goes there or
+    /// to the builtin. It used to call the builtin, whatever had been declared.
+    pub(in crate::compile) fn ns_host_call(&mut self, name: &[u8], host: Op, argc: usize) {
+        let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+        self.emit(Op::PushConst(k));
+        self.emit(Op::CallHostBuiltin { name: b"__ns_fn"[..].into(), argc: 1 });
+        let to_host = self.emit(Op::JumpIfFalse(0));
+        self.emit(crate::vm::call_bind::by_name_op(name, None, argc));
+        let to_end = self.emit(Op::Jump(0));
+        let at = self.here();
+        self.patch_target(to_host, at);
+        self.emit(host);
+        let at = self.here();
+        self.patch_target(to_end, at);
+    }
+
+    /// (lot 69) The same for the builtins that take a reference (`sort`, `preg_match`, `is_callable`…): their
+    /// arguments are compiled as places, so the question comes first and each answer compiles its own arguments.
+    pub(in crate::compile) fn ns_ref_call(&mut self, name: &[u8], fallback: Option<&[u8]>, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<bool> {
+        let Some(fb) = fallback else { return Ok(false) };
+        let by_ref = crate::vm::host_builtin_out_param(fb).is_some() || crate::vm::host_builtin_scanf(fb).is_some() || crate::vm::host_builtin_ref_first(fb).is_some()
+            || fb.eq_ignore_ascii_case(b"array_multisort") || matches!(self.ctx.registry.get(fb), Some(Builtin::RefFirst(_)));
+        if !by_ref || !named.is_empty() || args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) {
+            return Ok(false);
+        }
+        let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+        self.emit(Op::PushConst(k));
+        self.emit(Op::CallHostBuiltin { name: b"__ns_fn"[..].into(), argc: 1 });
+        let to_host = self.emit(Op::JumpIfFalse(0));
+        self.push_dyn_args(args)?;
+        self.emit(crate::vm::call_bind::by_name_op(name, None, args.len()));
+        let to_end = self.emit(Op::Jump(0));
+        let at = self.here();
+        self.patch_target(to_host, at);
+        self.call(fb, None, args, named)?;
+        let at = self.here();
+        self.patch_target(to_end, at);
+        Ok(true)
+    }
+
     /// (lot 68) `$v |> f(...)` sends a value: a callee that takes it by reference refuses it (bit 62: judge a
     /// first-class callable too).
     pub(in crate::compile) fn pipe_arg(&mut self) {
