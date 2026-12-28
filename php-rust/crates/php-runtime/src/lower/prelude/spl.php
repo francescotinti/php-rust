@@ -1050,6 +1050,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         else { $d = null; $k = __spl_key($key, 'ArrayIterator', 0, $d); if ($d !== null) { __deprecated_from_caller($d); } }
         $t = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
         if (array_key_exists($k, $t)) { return $t[$k]; }
+        __warning_from_caller('Undefined array key ' . (is_int(array_key_first([$k => 0])) ? $k : '"' . $k . '"'));
         return null;
     }
     public function &__offsetRef($key) { if (!is_int($key) && !is_string($key) && $key !== null) { $d = null; $key = __spl_key($key, 'ArrayIterator', 0, $d); } if ($this->__w) { $this->__aiW(); $v = $key === null ? null : (__spl_ht_of($this->__o)[$key] ?? null); return $v; } if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
@@ -1152,6 +1153,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         else { $d = null; $k = __spl_key($key, 'ArrayObject', 0, $d); if ($d !== null) { __deprecated_from_caller($d); } }
         $t = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
         if (array_key_exists($k, $t)) { return $t[$k]; }
+        __warning_from_caller('Undefined array key ' . (is_int(array_key_first([$k => 0])) ? $k : '"' . $k . '"'));
         return null;
     }
     public function &__offsetRef($key) { if (!is_int($key) && !is_string($key) && $key !== null) { $d = null; $key = __spl_key($key, 'ArrayObject', 0, $d); } if ($this->__w) { $this->__aoW(); $v = $key === null ? null : (__spl_ht_of($this->__o)[$key] ?? null); return $v; } if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
