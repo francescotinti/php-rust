@@ -1,0 +1,2 @@
+<?php
+function t($f) { try { $r = $f(); echo is_array($r) ? json_encode($r) : var_export($r, true), "\n"; } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } } $i = new SplFileInfo('/nonexistent-lot75/zz'); foreach (['getSize', 'getPerms', 'getMTime', 'getATime', 'getCTime', 'getInode', 'getOwner', 'getGroup', 'getType', 'getLinkTarget'] as $m) { t(fn() => $i->$m()); } t(fn() => [$i->isFile(), $i->isDir(), $i->isLink(), $i->isReadable(), $i->isWritable(), $i->isExecutable(), $i->getRealPath()]);
