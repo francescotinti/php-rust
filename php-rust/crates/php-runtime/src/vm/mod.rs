@@ -10858,6 +10858,7 @@ impl<'m> Vm<'m> {
     /// named slots, then the dynamic side-table. An undefined name raises the
     /// PHP 8 "Undefined variable" warning and reads NULL, like `LoadVar`.
     fn var_dyn_read(&mut self, top: usize, name: &[u8]) -> Zval {
+        if name == b"this" { if let Some(t) = self.frames[top].this.clone() { return t; } } // (lot 69) `$n = "this"; $$n`
         if let Some(idx) = crate::bytecode::superglobal_index(name) {
             return read_slot(&self.superglobals[idx as usize]);
         }
