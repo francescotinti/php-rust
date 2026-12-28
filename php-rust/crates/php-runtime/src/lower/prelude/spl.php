@@ -714,44 +714,58 @@ class SplPriorityQueue implements Iterator, Countable {
     public function next(): void { if ($this->__h) { $this->__deleteTop(); } }
 }
 class SplObjectStorage implements Countable, Iterator, ArrayAccess {
-    private $__objs = [];  // spl_object_id => object (strong ref, as ext/spl)
-    private $__data = [];  // spl_object_id => attached info
+    private $__objs = [];  // key => object (strong ref, as ext/spl); the key is spl_object_id, or getHash() when a subclass overrides it
+    private $__data = [];  // key => attached info
     private $__pos = 0;
-    private $__ids = [];   // iteration snapshot (rewind)
+    private $__ids = null; // iteration snapshot (rewind); null: never rewound, the position is the first element
+    private $__gh = null;  // false: getHash() is the built-in one (spl_object_storage: fptr_get_hash)
+    private static $__ghc = [];
+    private function __sosK($object) {
+        if ($this->__gh === null) {
+            $c = get_class($this);
+            $this->__gh = self::$__ghc[$c] ??= ($c !== 'SplObjectStorage' && (new ReflectionMethod($this, 'getHash'))->getDeclaringClass()->name !== 'SplObjectStorage');
+        }
+        if (!$this->__gh) { return spl_object_id($object); }
+        $h = $this->getHash($object);
+        if (!is_string($h)) { throw new TypeError(get_class($this) . '::getHash(): Return value must be of type string, ' . get_debug_type($h) . ' returned'); }
+        return $h;
+    }
     private function __attach($object, $info) {
-        $id = spl_object_id($object);
-        $this->__objs[$id] = $object;
+        if ($this->__gh === false) { $id = spl_object_id($object); $this->__objs[$id] = $object; $this->__data[$id] = $info; return; }
+        $id = $this->__sosK($object);
+        if (!isset($this->__objs[$id])) { $this->__objs[$id] = $object; }
         $this->__data[$id] = $info;
     }
     public function attach($object, $info = null) {
         __deprecated_from_caller('Method SplObjectStorage::attach() is deprecated since 8.5, use method SplObjectStorage::offsetSet() instead');
+        if (!is_object($object)) { throw new TypeError('SplObjectStorage::attach(): Argument #1 ($object) must be of type object, ' . get_debug_type($object) . ' given'); }
         $this->__attach($object, $info);
     }
     public function detach($object) {
         __deprecated_from_caller('Method SplObjectStorage::detach() is deprecated since 8.5, use method SplObjectStorage::offsetUnset() instead');
-        $id = spl_object_id($object);
+        if (!is_object($object)) { throw new TypeError('SplObjectStorage::detach(): Argument #1 ($object) must be of type object, ' . get_debug_type($object) . ' given'); }
+        $id = $this->__gh === false ? spl_object_id($object) : $this->__sosK($object);
         unset($this->__objs[$id], $this->__data[$id]);
     }
     public function contains($object) {
         __deprecated_from_caller('Method SplObjectStorage::contains() is deprecated since 8.5, use method SplObjectStorage::offsetExists() instead');
-        return isset($this->__objs[spl_object_id($object)]);
+        if (!is_object($object)) { throw new TypeError('SplObjectStorage::contains(): Argument #1 ($object) must be of type object, ' . get_debug_type($object) . ' given'); }
+        return isset($this->__objs[$this->__gh === false ? spl_object_id($object) : $this->__sosK($object)]);
     }
     public function addAll($storage) {
-        foreach ($storage->__objs as $id => $obj) {
-            $this->__objs[$id] = $obj;
-            $this->__data[$id] = $storage->__data[$id];
-        }
+        foreach ($storage->__objs as $id => $obj) { $this->__attach($obj, $storage->__data[$id]); }
         return $this->count();
     }
     public function removeAll($storage) {
-        foreach ($storage->__objs as $id => $obj) {
+        foreach ($storage->__objs as $obj) {
+            $id = $this->__gh === false ? spl_object_id($obj) : $this->__sosK($obj);
             unset($this->__objs[$id], $this->__data[$id]);
         }
         return $this->count();
     }
     public function removeAllExcept($storage) {
         foreach ($this->__objs as $id => $obj) {
-            if (!isset($storage->__objs[$id])) {
+            if (!isset($storage->__objs[$storage->__gh === false ? spl_object_id($obj) : $storage->__sosK($obj)])) {
                 unset($this->__objs[$id], $this->__data[$id]);
             }
         }
@@ -760,10 +774,20 @@ class SplObjectStorage implements Countable, Iterator, ArrayAccess {
     public function getHash($object) { return spl_object_hash($object); }
     public function count($mode = COUNT_NORMAL) { return count($this->__objs); }
     public function rewind() { $this->__ids = array_keys($this->__objs); $this->__pos = 0; }
-    public function valid() { return isset($this->__ids[$this->__pos]) && isset($this->__objs[$this->__ids[$this->__pos]]); }
+    private function __sosR() { $this->__ids = array_keys($this->__objs); return isset($this->__ids[$this->__pos]); }
+    public function valid() { return (isset($this->__ids[$this->__pos]) && isset($this->__objs[$this->__ids[$this->__pos]])) || ($this->__ids === null && $this->__sosR()); }
     public function key() { return $this->__pos; }
-    public function current() { return $this->__objs[$this->__ids[$this->__pos]]; }
+    public function current() {
+        if (isset($this->__ids[$this->__pos]) && isset($this->__objs[$this->__ids[$this->__pos]])) { return $this->__objs[$this->__ids[$this->__pos]]; }
+        if ($this->__ids === null && $this->__sosR()) { return $this->__objs[$this->__ids[$this->__pos]]; }
+        throw new RuntimeException('Called current() on invalid iterator');
+    }
     public function next() { $this->__pos++; }
+    public function seek($offset) {
+        $o = __spl_int('SplObjectStorage::seek', 1, 'offset', $offset, $d); if ($d) { __deprecated_from_caller($d); }
+        if ($o < 0 || $o >= count($this->__objs)) { throw new OutOfBoundsException("Seek position $o is out of range"); }
+        $this->__ids = array_keys($this->__objs); $this->__pos = $o;
+    }
     public function getInfo() {
         if (!$this->valid()) { return null; }
         return $this->__data[$this->__ids[$this->__pos]];
@@ -771,18 +795,81 @@ class SplObjectStorage implements Countable, Iterator, ArrayAccess {
     public function setInfo($info) {
         if ($this->valid()) { $this->__data[$this->__ids[$this->__pos]] = $info; }
     }
-    public function offsetExists($object) { return isset($this->__objs[spl_object_id($object)]); }
-    public function offsetSet($object, $info = null) { $this->__attach($object, $info); }
-    public function offsetUnset($object) {
-        $id = spl_object_id($object);
+    public function offsetExists(object $object) {
+        return isset($this->__objs[$this->__gh === false ? spl_object_id($object) : $this->__sosK($object)]);
+    }
+    public function offsetSet(object $object, $info = null) {
+        $this->__attach($object, $info);
+    }
+    public function offsetUnset(object $object) {
+        $id = $this->__gh === false ? spl_object_id($object) : $this->__sosK($object);
         unset($this->__objs[$id], $this->__data[$id]);
     }
-    public function offsetGet($object) {
-        $id = spl_object_id($object);
+    public function offsetGet(object $object) {
+        $id = $this->__gh === false ? spl_object_id($object) : $this->__sosK($object);
         if (!isset($this->__objs[$id])) {
             throw new UnexpectedValueException('Object not found');
         }
         return $this->__data[$id];
+    }
+    // spl_observer.c: "x:i:<n>;" then "<object>,<info>;" per element, then "m:<members>"; __serialize is [[object, info, ...], members].
+    public function serialize() {
+        $objs = $this->__objs; $inf = $this->__data;
+        $s = 'x:i:' . count($objs) . ';';
+        foreach ($objs as $id => $obj) { $s .= serialize($obj) . ',' . serialize($inf[$id]) . ';'; }
+        return $s . 'm:' . serialize(__spl_members($this));
+    }
+    private static function __sosE($p, $n) { throw new UnexpectedValueException("Error at offset $p of $n bytes"); }
+    public function unserialize($data) {
+        $data = (string) $data; $n = strlen($data); if ($n === 0) { return; }
+        if (substr($data, 0, 2) !== 'x:') { self::__sosE($data[0] === 'x' ? 1 : 0, $n); }
+        $r = __unser_at($data, 2);
+        if ($r === null || !is_int($r[0]) || $r[0] < 0) { self::__sosE(2, $n); }
+        $c = $r[0]; $p = $r[1] - 1;
+        while ($c-- > 0) {
+            if (($data[$p] ?? '') !== ';') { self::__sosE($p, $n); }
+            $p++;
+            $t = $data[$p] ?? '';
+            if ($t !== 'O' && $t !== 'C' && $t !== 'r') { self::__sosE($p, $n); }
+            $r = __unser_at($data, $p);
+            if ($r === null) { self::__sosE($p, $n); }
+            $obj = $r[0]; $p = $r[1]; $inf = null;
+            if (($data[$p] ?? '') === ',') {
+                $r = __unser_at($data, $p + 1);
+                if ($r === null) { self::__sosE($p + 1, $n); }
+                $inf = $r[0]; $p = $r[1];
+            }
+            if (!is_object($obj)) { self::__sosE($p, $n); }
+            $this->__attach($obj, $inf);
+        }
+        if (($data[$p] ?? '') !== ';') { self::__sosE($p, $n); }
+        $p++;
+        if (substr($data, $p, 2) !== 'm:') { self::__sosE($p + ((($data[$p] ?? '') === 'm') ? 1 : 0), $n); }
+        $r = __unser_at($data, $p + 2);
+        if ($r === null || !is_array($r[0])) { self::__sosE($r === null ? $p + 2 : $r[1], $n); }
+        foreach (__spl_members($this, $r[0]) as $k => $v) { $this->$k = $v; }
+    }
+    public function __serialize() {
+        $l = [];
+        foreach ($this->__objs as $id => $obj) { $l[] = $obj; $l[] = $this->__data[$id]; }
+        return [$l, __spl_members($this)];
+    }
+    public function __unserialize(array $data) {
+        $s = $data[0] ?? null; $m = $data[1] ?? null;
+        if (count($data) !== 2 || !is_array($s) || !is_array($m)) { throw new UnexpectedValueException('Incomplete or ill-typed serialization data'); }
+        if (count($s) % 2 !== 0) { throw new UnexpectedValueException('Odd number of elements'); }
+        $s = array_values($s);
+        for ($i = 0, $n = count($s); $i < $n; $i += 2) {
+            if (!is_object($s[$i])) { throw new UnexpectedValueException('Non-object key'); }
+            $this->__attach($s[$i], $s[$i + 1]);
+        }
+        foreach (__spl_members($this, $m) as $k => $v) { $this->$k = $v; }
+    }
+    public function __debugInfo() {
+        $r = __spl_members($this); $l = [];
+        foreach ($this->__objs as $id => $obj) { $l[] = ['obj' => $obj, 'inf' => $this->__data[$id]]; }
+        $r["\0SplObjectStorage\0storage"] = $l;
+        return $r;
     }
 }
 // An object given as the backing array of ArrayObject/ArrayIterator (spl_array_set_array): the classes with their own
