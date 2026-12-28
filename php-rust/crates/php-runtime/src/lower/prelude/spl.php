@@ -705,7 +705,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
 // `IteratorIterator` wraps any Traversable as a concrete `Iterator`, resolving an
 // `IteratorAggregate` to its inner iterator once at construction; protocol calls
 // delegate to the inner. `getInnerIterator()` returns the wrapped iterator.
-class IteratorIterator implements Iterator {
+class IteratorIterator implements OuterIterator {
     private $__it;
     public function __construct($iterator) {
         if ($iterator instanceof IteratorAggregate) { $iterator = $iterator->getIterator(); }
