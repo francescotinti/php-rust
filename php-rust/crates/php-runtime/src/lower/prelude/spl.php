@@ -648,8 +648,21 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
     public function __construct($array = [], $flags = 0) {
         if (is_object($array)) { __deprecated_from_caller('ArrayIterator::__construct(): Using an object as a backing array for ArrayIterator is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($array, get_class($this)); }
         $this->__storage = (array)$array;
-        $this->__keys = array_keys($this->__storage);
+        $this->__keys = array_keys($this->__storage); $this->__flags = self::__cfl($flags);
     }
+    // (S-195 lot 72) the sort family, the flags: they were "Call to undefined method".
+    private $__flags = 0;
+    private static function __n($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("ArrayIterator::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
+    private static function __cfl($f) { $o = $f; if (is_string($f)) { $f = $f + 0; } if (is_float($f) && (!is_finite($f) || $f >= 9.2233720368547758E18 || $f < -9.2233720368547758E18)) { throw new TypeError('ArrayIterator::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($o) . ' given'); } return (int) $f; }
+    private static function __fl($fn, $a) { $f = $a[0] ?? SORT_REGULAR; if (is_int($f)) { return $f; } if (is_bool($f) || is_float($f) || (is_string($f) && is_numeric($f))) { return (int) $f; } throw new TypeError("ArrayIterator::$fn(): Argument #1 (\$flags) must be of type int, " . get_debug_type($f) . ' given'); }
+    public function asort(...$a) { $a = self::__n('asort', $a, 0, 1); $r = asort($this->__storage, self::__fl('asort', $a)); $this->__keys = array_keys($this->__storage); return $r; }
+    public function ksort(...$a) { $a = self::__n('ksort', $a, 0, 1); $r = ksort($this->__storage, self::__fl('ksort', $a)); $this->__keys = array_keys($this->__storage); return $r; }
+    public function uasort(...$a) { $a = self::__n('uasort', $a, 1, 1); $r = uasort($this->__storage, $a[0]); $this->__keys = array_keys($this->__storage); return $r; }
+    public function uksort(...$a) { $a = self::__n('uksort', $a, 1, 1); $r = uksort($this->__storage, $a[0]); $this->__keys = array_keys($this->__storage); return $r; }
+    public function natsort(...$a) { $a = self::__n('natsort', $a, 0, 0); $r = natsort($this->__storage); $this->__keys = array_keys($this->__storage); return $r; }
+    public function natcasesort(...$a) { $a = self::__n('natcasesort', $a, 0, 0); $r = natcasesort($this->__storage); $this->__keys = array_keys($this->__storage); return $r; }
+    public function getFlags() { return $this->__flags; }
+    public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
     public function rewind() { $this->__keys = array_keys($this->__storage); $this->__pos = 0; }
     public function valid() { return $this->__pos < count($this->__keys); }
     public function current() { return $this->__storage[$this->__keys[$this->__pos]]; }
