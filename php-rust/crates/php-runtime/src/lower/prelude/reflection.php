@@ -460,7 +460,13 @@ class ReflectionClass implements Reflector {
     }
     // A trait's constants cannot be read as `T::C` (Zend refuses): Reflection reads its table.
     public function hasConstant($name) { return defined($this->name . '::' . $name) || ($this->isTrait() && array_key_exists($name, __reflect_class_constants($this->name))); }
-    public function getConstant($name) { return $this->isTrait() ? (__reflect_class_constants($this->name)[$name] ?? false) : constant($this->name . '::' . $name); }
+    public function getConstant(string $name) {
+        if (!$this->hasConstant($name)) {
+            __deprecated_from_caller('ReflectionClass::getConstant() for a non-existent constant is deprecated, use ReflectionClass::hasConstant() to check if the constant exists');
+            return false;
+        }
+        return $this->isTrait() ? __reflect_class_constants($this->name)[$name] : constant($this->name . '::' . $name);
+    }
     public function getConstants($filter = null) {
         return $filter === null
             ? __reflect_class_constants($this->name)
@@ -672,6 +678,7 @@ class ReflectionParameter implements Reflector {
     }
     // Deprecated (pre-8.0): the ReflectionClass of a class-typed parameter, else
     // null. `self`/`parent`/`static` resolve against the declaring class.
+    #[\Deprecated(message: "use ReflectionParameter::getType() instead", since: "8.0")]
     public function getClass() {
         $t = $this->__type;
         if ($t === false || isset($t['kind']) || $t['builtin']) { return null; }
@@ -1256,6 +1263,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         // class).
         if (is_string($objectOrClass)) { class_exists(strpos($objectOrClass, '::') !== false ? explode('::', $objectOrClass, 2)[0] : $objectOrClass); }
         if ($method === null && is_string($objectOrClass) && strpos($objectOrClass, '::') !== false) {
+            if (func_num_args() === 1) { __deprecated_from_caller('Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead'); }
             $parts = explode('::', $objectOrClass, 2);
             $objectOrClass = $parts[0]; $method = $parts[1];
         }
@@ -1340,7 +1348,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isPublic() { return $this->__info['visibility'] === 'public'; }
     public function isProtected() { return $this->__info['visibility'] === 'protected'; }
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
-    public function setAccessible($accessible) {}
+    #[\Deprecated(message: "as it has no effect since PHP 8.1", since: "8.5")]
+    public function setAccessible(bool $accessible) {}
     public function invoke($object, ...$args) {
         $this->__receiver($object);
         if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
@@ -1421,7 +1430,8 @@ class ReflectionProperty implements Reflector {
     }
     // Without asymmetric visibility modelled, the settable type equals the type.
     public function getSettableType() { return $this->getType(); }
-    public function setAccessible($accessible) {}
+    #[\Deprecated(message: "as it has no effect since PHP 8.1", since: "8.5")]
+    public function setAccessible(bool $accessible) {}
     public function isLazy($object = null) {
         return $object !== null && __lazy_prop_is_lazy($object, $this->class, $this->name);
     }
@@ -1497,6 +1507,8 @@ class ReflectionProperty implements Reflector {
             if (func_num_args() === 1) {
                 __deprecated_from_caller('Calling ReflectionProperty::setValue() with a single argument is deprecated');
                 $value = $object;
+            } elseif ($object !== null && !is_object($object)) {
+                __deprecated_from_caller('Calling ReflectionProperty::setValue() with a 1st argument which is not null or an object is deprecated');
             }
             __reflect_static_prop_set($this->class, $this->name, $value);
             return;
