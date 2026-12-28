@@ -2,17 +2,17 @@
 
 Generato con assistenza AI (Claude Fable 5.2).
 
-Fonte: uscita del runner sul corpus Zend (5305 test: 4809 pass, 339 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
+Fonte: uscita del runner sul corpus Zend (5305 test: 4811 pass, 337 fail, 157 skip). Rigenerabile: `wp195-harness/s195-famiglie.py <uscita del runner> [etichette]`.
 La famiglia è MECCANICA (prima riga attesa `-` / nostra `+`); dentro ogni famiglia i test sono raggruppati per firma
 normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La colonna «causa» viene dal file di etichette:
 è DEDOTTA dalla firma (ipotesi, non ancora verificata leggendo i test); vuota = non ancora analizzato.
 
-## Famiglie (339 falliti)
+## Famiglie (337 falliti)
 
 | Famiglia | Test | Firme distinte | Firme con ≥2 test | Test in firme singole |
 |---|---:|---:|---:|---:|
 | valore/ordine diverso | 113 | 70 | 11 | 59 |
-| nostro Fatal/errore dove Zend prosegue | 52 | 40 | 7 | 33 |
+| nostro Fatal/errore dove Zend prosegue | 50 | 40 | 7 | 33 |
 | uscita mancante o troncata | 39 | 22 | 3 | 19 |
 | nostro diagnostico in più | 22 | 19 | 2 | 17 |
 | errore a run-time atteso, non lanciato | 19 | 18 | 1 | 17 |
@@ -44,11 +44,11 @@ normalizzata (percorsi, numeri, nomi di variabile e stringhe mascherati). La col
 
 Firme singole (59): assert/disable_assert_function.phpt · asymmetric_visibility/static_props.phpt · attributes/017_closure_scope.phpt · backtrace/debug_backtrace_with_include_and_this.phpt · binary.phpt · bug42767.phpt · bug71336.phpt · bug74084.phpt · clone/clone_with_010.phpt · closures/closure_const_expr/static_variable.phpt · coalesce/assign_coalesce_002.phpt · coalesce/assign_coalesce_003.phpt · constants/halt_compiler/bug48930.phpt · enum/backed-duplicate-int.phpt · enum/backed-duplicate-string.phpt · enum/backed-mismatch.phpt · enum/spl-object-storage.phpt · errmsg/errmsg_020.phpt · exceptions/bug47771.phpt · exceptions/bug73350.phpt · falsetoarray_002.phpt · fibers/destructors_005.phpt · fibers/destructors_006.phpt · fibers/fatal-error-with-multiple-fibers.phpt · foreach/foreach_reference.phpt · generators/bug71980.phpt · generators/generator_method_by_ref.phpt · generators/gh14387.phpt · generators/gh15275-006.phpt · generators/gh9750-008.phpt · generators/mutli_yield_from_with_exception.phpt · generators/yield_from_throw_with_throwing_exception.phpt · get_class_methods/bug64239_1.phpt · get_mangled_object_vars.phpt · gh13178_4.phpt · inheritance/bug43200.phpt · lazy_objects/gh15999_001.phpt · lazy_objects/skipLazyInitialization.phpt · magic_methods/bug29368_3.phpt · match/028.phpt · methods-on-non-objects-usort.phpt · multibyte/multibyte_encoding_002.phpt · multibyte/multibyte_encoding_003.phpt · new_oom.phpt · offsets/reference_containers_appended.phpt · operator_unsupported_types.phpt · property_hooks/cache.phpt · property_hooks/dump.phpt · property_hooks/gh18000.phpt · property_hooks/gh20270.phpt · property_hooks/parent_wrong_property_info.phpt · property_hooks/private_override.phpt · str_offset_006.phpt · temporary_cleaning/temporary_cleaning_013.phpt · try/catch_novar_2.phpt · type_declarations/typed_properties_064.phpt · type_declarations/typed_properties_073.phpt · type_declarations/typed_properties_083.phpt · type_declarations/typed_properties_108.phpt
 
-## nostro Fatal/errore dove Zend prosegue (52)
+## nostro Fatal/errore dove Zend prosegue (50)
 
 | Test | Firma | Causa | Esempi |
 |---:|---|---|---|
-| 6 | `Fatal error: Uncaught Error: Class "…" not found in /Volumes/Extreme ProF` | classe non trovata dove Zend la risolve (autoload/ordine di dichiarazione) — gruppo eterogeneo, da leggere | bug21478.phpt · bug41026.phpt · bug72767.phpt · bug78406.phpt |
+| 4 | `Fatal error: Uncaught Error: Class "…" not found in /Volumes/Extreme ProF` | classe non trovata dove Zend la risolve (autoload/ordine di dichiarazione) — gruppo eterogeneo, da leggere | bug21478.phpt · bug41026.phpt · bug78406.phpt · include_fail_during_read.phpt |
 | 3 | `Fatal error: Uncaught Error: Undefined constant "…" in /Volumes/Extreme ProF` | costante non definita dove Zend la risolve — da leggere | assert/gh16293_001.phpt · assert/gh16293_002.phpt · constants/bug46304.phpt |
 | 2 | `Fatal error: Cannot use [] for reading in /Volumes/Extreme ProF` | `$a[]` in lettura dentro un argomento: rifiuto in compilazione dove Zend decide a run-time | ArrayAccess/ArrayAccess_indirect_append.phpt · func_arg_fetch_optimization.phpt |
 | 2 | `Fatal error: The "…" expression can only be used inside a function in /Volumes/Extreme ProF` | `yield` dentro un hook di proprietà rifiutato | property_hooks/generator_hook.phpt · property_hooks/generator_hook_002.phpt |

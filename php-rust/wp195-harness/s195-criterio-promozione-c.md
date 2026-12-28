@@ -5706,3 +5706,42 @@ sondata sull'oracle. Un commit per correzione, ritagliato a posteriori: solo la 
   `unset` resta elencato col valore della SAPI; `__halt_compiler` è ancora cercato come testo (una stringa che contiene
   la parola prima dell'istruzione sposta l'offset); `HALT_SKIPPED` è di processo (nel server uno script d'ingresso senza
   `#!` dopo un include con `#!` erediterebbe il conto).
+
+## Lotto 71 — le classi SPL che mancavano (28/12, pin G194 `723702d5a2aff872`)
+
+Lotto in autonomia notturna; è la voce «estensioni» della roadmap, emersa dalle sonde del lotto 70. Piano con cause,
+effetti e impatti nel turno prima del primo edit. Le classi sono state scritte e provate prima come PHP di prova nello
+scratchpad (matrice di 85 righe contro l'oracle), poi portate nel prelude. Un commit per correzione, ritagliato a
+posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `cc07a9f2`, albero `53aad428`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `b56ebf0f` | undici classi SPL erano «Class not found»: `LimitIterator`, `NoRewindIterator`, `InfiniteIterator`, `ParentIterator`, `RecursiveCallbackFilterIterator`, `CachingIterator`, `RecursiveCachingIterator`, `SplHeap`, `SplMinHeap`, `SplMaxHeap`, `MultipleIterator`. Sono PHP nel prelude come il resto di SPL: lo heap setaccia nell'ordine di `spl_heap.c` (gli elementi uguali escono come in Zend; un `compare()` che lancia corrompe lo heap fino a `recoverFromCorruption()`), messaggi e classi d'eccezione di Zend | **classi nuove** (nulla di ciò che girava cambia), commit a sé |
+| `c1b27b95` | `ArrayIterator` non era `SeekableIterator` e non aveva `seek()` («Seek position N is out of range») | **valore** (`instanceof`, `class_implements`), commit a sé |
+| `5173c9ac` | `IteratorIterator` (e quindi `FilterIterator`, `CallbackFilterIterator`, i nuovi) dichiarava solo `Iterator`: ora è `OuterIterator` | **valore**, commit a sé |
+| `cc07a9f2` | 6 denti `php-cli/tests/lot71_roots.rs` + 6 sonde `r192_lot71_*` | test |
+
+- **Misura nuova, il corpus `ext/spl/tests`** (787 test, runner dev, `--isolate`): **237 → 288 pass** (+51), 486 fail,
+  13 skip, **zero pass→fail**. Mappa dei 486 in `s195-attrezzi/scratch/spl-mappa-L71.txt`: 141 cadono alla prima riga
+  per un metodo, una costante o una classe assente (71 voci: `SplFileObject::seek` 13, `RecursiveTreeIterator` 8,
+  `SplFileObject::setCsvControl`/`READ_CSV` 12, `ArrayObject::uasort`/`exchangeArray`/`setIteratorClass` 11,
+  `RecursiveIteratorIterator::getSubIterator` 4, …); il resto è forma dei `var_dump` e semantica di `ArrayObject`.
+- **Errore mio di attrezzi, riparato**: la corsa di base su `ext/spl` ha lasciato nell'albero dell'oracle
+  (`php-8.5.7/ext/spl/tests`) un symlink pendente `test_link` e 8 file `fputcsv_variation*.tmp` (test falliti che non
+  arrivano alla loro pulizia), e il symlink faceva uscire il runner alla corsa dopo. Tolti uno per uno (solo file creati
+  da me, più i loro `._*`), e ritolti dopo ogni corsa: l'albero è tornato com'era. **Chi rilancia quel corpus deve
+  ripulire dopo** (`find … -mmin -120 -not -name '*.phpt'`).
+- **Nessun test esistente emendato**; batteria rc 0 al primo giro.
+- **Cancelli** (tutti sulla punta): matrice `p71/mx.php` uguale all'oracle salvo due divergenze vecchie (numerazione
+  degli id d'oggetto, ordine di `class_implements`); sonde di prova G193→dev 0 morsi; corpus Zend `total: 5305`,
+  **4.811 pass** (+2: `bug72767`, `generators/generator_in_multipleiterator`), 337 fail, 157 skip, **zero pass→fail**;
+  denti 6/6 (rossi su G193); dente LOC verde; sonde G193→G194 0 morsi (6.925 sonde); fin85 contro s192 rc 0; ORM dev e pin
+  «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», nessun nome nuovo; WordPress dev e pin «Tests: 30472,
+  Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G194 3936,578 G contro G193 3934,093 G = **+0,06 %** (dev71 4118,406 G contro dev70 4119,766 G =
+  −0,03 %): è il prelude più lungo di ~230 righe, letto a ogni avvio di processo. Da recuperare in fase 2 col prelude
+  già compilato.
+- **Residui**: `RecursiveTreeIterator` e `GlobIterator` ancora assenti (il `RecursiveIteratorIterator` del prelude
+  raccoglie tutto in anticipo: va riscritto pigro, e serve `getSubIterator`); `serialize` degli heap;
+  `CachingIterator::offsetGet` di una chiave assente avvisa come `E_USER_WARNING`; `ReflectionClass` mostra le tre
+  proprietà private di `SplHeap` (in Zend non sono proprietà).
