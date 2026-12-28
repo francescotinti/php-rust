@@ -5745,3 +5745,39 @@ posteriori: solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `cc07a9f2
   raccoglie tutto in anticipo: va riscritto pigro, e serve `getSubIterator`); `serialize` degli heap;
   `CachingIterator::offsetGet` di una chiave assente avvisa come `E_USER_WARNING`; `ReflectionClass` mostra le tre
   proprietà private di `SplHeap` (in Zend non sono proprietà).
+
+## Lotto 72 — i metodi SPL che mancavano (28/12, pin G195 `57017dd2fa1ffa0f`)
+
+Lotto in autonomia notturna, dalla mappa `spl-mappa-L71.txt`. **Errore di processo mio**: il piano con cause e impatti
+l'ho scritto nel turno DOPO i primi edit del prelude (prima dei cancelli, non prima del codice). Un commit per
+correzione, ritagliato a posteriori da versioni intermedie del file: solo la punta è compilata e provata
+(`TREE-EQUALS-PIN` su `1c4d592c`, albero `c47c50c6`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `d3384515` | `SplFileInfo`: `getInode`, `getGroup`, `getOwner`, `getATime`, `getCTime`, `getType`, `isExecutable`, `getLinkTarget`, `setFileClass`, `setInfoClass`, `getFileInfo`, `getPathInfo`, `openFile` erano «Call to undefined method» | metodi nuovi |
+| `3a9305f4` | `ArrayIterator`: `asort`, `ksort`, `uasort`, `uksort`, `natsort`, `natcasesort`, `getFlags`, `setFlags`. Il costruttore ora conserva i flag e **rifiuta un float non rappresentabile** col `TypeError` di Zend (prima lo ignorava) | metodi nuovi + **errore nuovo** |
+| `0fabdbbf` | `ArrayObject`: la stessa famiglia + `exchangeArray()` (rende il vecchio array; oggetto come deposito = stessa deprecazione del costruttore) | metodi nuovi + **errore nuovo** (come sopra) |
+| `b26a47cb` | `ArrayObject` controllava `$iteratorClass` e poi lo ignorava: `getIterator()` rendeva sempre `ArrayIterator`. Ora costruisce la classe dichiarata senza chiamarne il costruttore, come Zend; `getIteratorClass`/`setIteratorClass` | **valore**, commit a sé |
+| `1c4d592c` | 5 denti `php-cli/tests/lot72_roots.rs` + 5 sonde `r192_lot72_*` | test |
+
+- **Allargamenti rispetto al piano, emersi dal cancello di prova** (3 morsi, curati nello stesso pin): conservando i
+  flag, `(int)$flags` avvisava sui float enormi dove Zend lancia `TypeError` → `__cfl`; gli argomenti nominati che
+  arrivano da `call_user_func_array` ai metodi variadici del prelude vanno riallineati (`array_values`).
+- **Morso d'ambiente, non del lotto**: `r172_lot20_pc_prio_a.php:5` (`pcntl_getpriority(…, PRIO_USER)`) ha morso due
+  volte nel cancello di prova perché l'updater di Claude.app (`ShipIt`, nice −1, non mio e non toccato) è partito a metà:
+  oracle, G194 e dev davano tutti `int(-1)` rilanciati a mano. Finito l'updater, il cancello pesante G194→G195 è a 0
+  morsi senza toccare né cancello né cache. I cancelli veloci sono partiti con quel morso aperto: scelta mia, dichiarata.
+- **`ext/spl/tests`**: 288 → **325 pass** (+37), 449 fail, 13 skip, zero pass→fail (albero dell'oracle ripulito dopo la
+  corsa). **Corpus Zend invariato**: `total: 5305`, 4.811/337/157, zero pass→fail (famiglie non rigenerate: stessi nomi).
+- **Nessun test esistente emendato**; batteria rc 0.
+- **Cancelli**: matrice `p72/mx.php` (83 righe) uguale all'oracle salvo i tre residui sotto; denti 5/5 (rossi su G194);
+  dente LOC verde; sonde G194→G195 0 morsi (6.930); fin85 contro s192 rc 0; ORM dev e pin «Tests: 3484, Assertions:
+  11992, Errors: 3, Failures: 9», nessun nome nuovo; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G195 3935,290 G contro G194 3936,578 G = −0,03 %; dev72 4118,387 G contro dev71 4118,406 G = −0,00 %.
+- **Residui** (vecchi, visti dalla matrice): `uasort($a, 'nope')` dà `Error` invece del `TypeError` «must be a valid
+  callback»; l'iteratore di `ArrayObject` è una copia (un sort dentro il `foreach` non si vede; in `ArrayIterator` sì);
+  `@fopen` nel costruttore di `SplFileObject` chiama il gestore d'errore utente; `openFile()` ignora
+  `$useIncludePath`/`$context`; `ARRAY_AS_PROPS` resta non modellato. Mappa residua `ext/spl`: `SplFileObject::seek`
+  e CSV (≈30 test), `RecursiveTreeIterator` (8), `RecursiveIteratorIterator::getSubIterator` (4), `GlobIterator` (3).
+- **Disco**: tolti i pin `/private/tmp/phpr-s195X-G186, G189–G192` (creati da me; copie in `s195-attrezzi/pin/`).
