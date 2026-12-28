@@ -5824,3 +5824,56 @@ del prelude): solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `aa875d
   riposizionabili ripiega su `str_getcsv` della riga; `$useIncludePath`/`$context` del costruttore; `var_dump` di
   `SplFileObject` mostra le proprietà interne del prelude; `HALT_SKIPPED` resta di processo.
 - **Disco**: tolto il pin `/private/tmp/phpr-s195X-G193` (copia in `s195-attrezzi/pin/`); interno a 3,3 GB.
+
+## Lotto 74 — contenitori SPL: forma di dump e `serialize`, giudizio degli argomenti, blocchi di scrittura (28/12, pin G197 `698863ca47a8b158`)
+
+Lotto approvato dall'utente il 28/12 («d'accordo, approvo») sulla mappa delle radici dei 381 falliti di `ext/spl`: A (forma
+di dump/serialize dei contenitori) + D (giudizio degli argomenti) + F (funzioni) + H (blocchi di scrittura). Piano con cause,
+effetti e impatti nel turno prima del primo edit. Un commit per correzione, ritagliato a posteriori (versioni intermedie di
+prelude, `vm/mod.rs`, `vm/spl_members.rs`): solo la punta è compilata e provata (`TREE-EQUALS-PIN` su `4dac47b1`).
+
+| Commit | Cura | Natura |
+|---|---|---|
+| `40a8f96f` | **Motore**: `serialize()` rimetteva in testa le proprietà dichiarate invece di tenere l'ordine dell'array reso da `__serialize()` (l'oggetto portante era una copia dell'istanza). Difetto vecchio: stessa uscita su s192 | **valore**, fuori piano, commit a sé |
+| `e133ead2` | `SplFixedArray` secondo `spl_fixedarray.c`: `IteratorAggregate` + `JsonSerializable`, elementi mostrati e serializzati sotto l'indice, `fromArray` rispetta le chiavi, misure e indici giudicati. `__spl_members` nasconde lo stato privato dei contenitori del prelude | classe riscritta + **comportamenti cambiati** |
+| `0973d5df` | `SplDoublyLinkedList`/`SplQueue`/`SplStack`: `serialize`/`unserialize`, `__serialize`/`__unserialize`, `__debugInfo`, flag con la direzione congelata (4 e 6), indici letti come parametri `int`. Host nascosta `__unser_at` | **forma di serialize cambiata** |
+| `f6c64ee5` | `SplObjectStorage`: `serialize`/`unserialize`, `__serialize`/`__unserialize`, `__debugInfo`, `seek`, `getHash()` ridefinito fa da chiave, `TypeError` sugli argomenti non oggetto, `current()` su posizione non valida lancia | **forma di serialize cambiata** |
+| `f0200b4e` | `SplHeap`/`SplPriorityQueue`: `__serialize`/`__unserialize`/`__debugInfo`, blocco di scrittura durante un riordino, corruzione anche per la coda a priorità | **forma di serialize cambiata** |
+| `55cf906f` | `class_implements`/`class_parents`/`class_uses`: `TypeError` su argomento né oggetto né stringa (prima `false`), `$autoload = false` rispettato; `iterator_count`/`iterator_to_array`/`iterator_apply` giudicano gli argomenti | **errori nuovi** |
+| `4dac47b1` | 6 denti `php-cli/tests/lot74_roots.rs` (rossi su G196) + 6 sonde `r192_lot74_*` | test |
+
+- **Comportamenti cambiati** (nota del side-agent ripresa per intero): `SplFixedArray` non ha più
+  `current/key/next/rewind/valid` (come in PHP 8: chi li chiama riceve «Call to undefined method»); fuori intervallo
+  lancia `OutOfBoundsException` (resta una `RuntimeException`); la forma di `serialize()` di `SplFixedArray`,
+  `SplObjectStorage`, `SplDoublyLinkedList`/`SplQueue`/`SplStack`, `SplHeap`, `SplPriorityQueue` è ora quella di Zend:
+  **dati serializzati da un phpr precedente nella forma vecchia non si rileggono uguali** (non c'è lettore della forma
+  vecchia). Ogni cura è in un commit a sé, ritirabile.
+- **ORM e WordPress per nome**: ORM dev e pin «Tests: 3484, Assertions: 11992, Errors: 3, Failures: 9», `comm -13` contro
+  `ormleg-s192.names` vuoto; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2» (gli stessi due).
+- **Costo WordPress**: G197 3958,033 G contro G196 3938,103 G = **+0,51 %** (dev74 4138,313 G contro dev73 4120,927 G =
+  +0,42 %): ~250 righe di prelude in più lette a ogni avvio e `SplObjectStorage` più caro. Microbanco sulle sole
+  operazioni di `SplObjectStorage` (500.000 giri di set/isset/get/unset): +17 %; dopo una prima versione a +29 % ho tolto
+  l'aiutante di giudizio (parametro tipizzato `object`) e la presa d'istantanea a ogni `valid()`. Da recuperare in fase 2.
+- **Allargamenti rispetto al piano**: la radice del motore `40a8f96f` (scoperta dalla forma di `__serialize` dei
+  contenitori); la rimozione di `class_arg_or_warn` (resa orfana da `class_arg_judged`).
+- **Morso del cancello di prova durante il lotto**: l'ottimizzazione col parametro `object` su `attach/detach/contains`
+  anticipava il `TypeError` rispetto alla deprecazione del metodo (sonda `r15y_splobjectstorage_00`, 3 morsi): quei tre
+  metodi sono tornati al giudizio dopo la deprecazione; cancello a 0 morsi. Nessuna sonda toccata.
+- **Nessun test esistente emendato**; batteria rc 0.
+- **`ext/spl/tests`**: 393 → **485 pass** (+92), 289 fail, 13 skip, `total: 787`, zero pass→fail. **Corpus Zend**:
+  `total: 5305`, **4.813 pass** (+1 `enum/spl-object-storage`), 335 fail, 157 skip, zero pass→fail.
+- **Cancelli**: matrici `p74/m1..m3` (m3 uguale all'oracle; residui di m1/m2 sotto); sonde di prova 0 morsi (6.942); denti
+  6/6; dente LOC verde (`vm/mod.rs` 26.014/26.082, `vm/host.rs` 7.695/7.697); sonde G196→G197 0 morsi; fin85 contro s192
+  rc 0.
+- **Residui**: `SplFixedArray` — `(array)` e `var_export` mostrano ancora lo stato interno, `getIterator()` è un
+  `Generator` (Zend: `InternalIterator`), `__debugInfo` visibile a `method_exists`, `$a[null] = …` dà l'errore di `[]`,
+  doppia deprecazione su `empty($a[2.5])`, test col distruttore durante `setSize`, `bug64106`. Lista doppia — `foreach`
+  annidati condividono la posizione, `toArray()` esiste (Zend non l'ha), semantica dei nodi dopo `unset` in iterazione.
+  `SplObjectStorage` — riferimenti `r:`/`R:` fra elementi in `unserialize()` (`bug70168/70169/70365/70366`),
+  `COUNT_RECURSIVE` (`bug53071`), `var_export` (`bug65967`), deprecazione del tipo di ritorno provvisorio di `getHash()`.
+  Motore — `foreach` per riferimento sugli iteratori (5 test). `spl_autoload_*`, test `*_disabled`.
+- **Macchina**: la sparsebundle della target di sviluppo era smontata a inizio lotto (cargo «Operation not permitted»):
+  montata con `wp182-harness/phpr-target-bundle.sh mount`. Tolti i pin `/private/tmp/phpr-s195X-G194` e `G195` (copie in
+  `s195-attrezzi/pin/`).
+- **Prossimi lotti approvati**: 75 = `ArrayObject` su un oggetto + ordine delle chiamate + file e directory; 76 =
+  `RecursiveIteratorIterator` pigro e `RecursiveTreeIterator`, da solo.
