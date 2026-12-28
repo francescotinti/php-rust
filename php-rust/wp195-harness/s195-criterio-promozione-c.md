@@ -5976,3 +5976,56 @@ Generato con assistenza AI (Claude Fable 5.2).
   sotto-percorsi con i punti), `bug65006`, `bug73423`, `iterator_035`, `spl_iterator_recursive_getiterator_error`
   (`foreach` per riferimento).
 - **Prossimo**: attributi e reflection (piano prima degli edit), poi vita degli oggetti.
+
+## Lotto 77 — reflection: testi, errori e metodi mancanti (28/12, pin G200 `e0c85c30e8ecd85e`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Mappa di partenza** (prima corsa del runner su `ext/reflection/tests`): 493 test, 249 pass, 239 fail, 5 skip; in
+  `Zend/tests` 21 falliti legati ad attributi e reflection. Piano in tre lotti approvato il 28/12 (77 testi ed errori,
+  78 valori, 79 forme); R3 (metodi assenti) per primo, su indicazione dell'utente, perché toglie il Fatal che nascondeva
+  le radici dietro.
+- **Commit** (solo la punta è compilata e provata): `ef73bf7e` R3 estensioni (`ReflectionExtension::getFunctions/
+  getClassNames/getClasses/getINIEntries/getDependencies`, `getExtension()`/`getExtensionName()` su classe, funzione e
+  costante, `ReflectionConstant::getNamespaceName/getShortName`, `isDisabled`; dati dell'oracle in
+  `vm/extension_meta.tsv`, host nascosta `__reflect_ext`); `e2126e1b` R1 testo degli argomenti mancanti nei metodi
+  interni (tutto il prelude); `0c3d9198` R2 tipi degli argomenti + `null` su unione con membro scalare (commit a sé:
+  errori e deprecazioni nuove); `f033b44d` R6/R7 errori di enum e `ReflectionAttribute::__toString`; `44daf618` R8 clone
+  e serializzazione vietati (commit a sé: errori nuovi); `d745dbae` `isInstantiable`/`isCloneable` (commit a sé:
+  valori); `2f5df5ca` R4 deprecazioni (commit a sé: diagnostiche nuove); `26c33104` 7 denti + 7 sonde.
+- **Nota del side-agent (28/12) presa**: la cura «argomenti in più → `ArgumentCountError`» tocca il legatore degli
+  argomenti di ogni chiamata ed è **uscita dal lotto**. Controllo meccanico delle firme fatto prima di ogni edit
+  (`p77/sig.php`: 1.070 metodi di classi interne presenti in oracle e phpr): 7 firme più strette di PHP
+  (`DOMDocument::save`, `DateTime::diff`, `DateTime::setTime`, `DateTimeImmutable::diff`,
+  `IteratorIterator::__construct`, `SplFileObject::__construct`, `SplFileObject::flock`), nessuna con più parametri
+  obbligatori. Va in testa al lotto 78 come cura a sé: prima le 7 firme, poi la cura, poi conto in istruzioni.
+- **Valori e comportamenti cambiati**: `getConstant('assente')` dà Deprecated + `false` (prima `Error`);
+  `setAccessible()` e `ReflectionParameter::getClass()` deprecano; `new ReflectionMethod('C::m')` depreca;
+  `clone`, `serialize()`, `unserialize()` di un oggetto reflection lanciano; `isInstantiable()` è `false` per astratte,
+  enum, costruttore non pubblico (anche ereditato) e `Closure`; `isCloneable()` è `false` per i trait; un argomento di
+  tipo sbagliato a costruttori e ricerche di `ReflectionClass` è `TypeError`; `ReflectionEnum` su una classe non enum
+  lancia.
+- **ORM e WordPress per nome**: ORM dev e pin «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8»: nessun nome nuovo
+  contro `ormleg-s192.names` e contro il dev76, **un fallito in meno**
+  (`NewOperatorTest::testClassCantBeInstantiatedException`, da `isInstantiable`); WordPress dev e pin «Tests: 30472,
+  Assertions: 4558029, Failures: 2» (gli stessi due).
+- **Costo WordPress**: G200 3960,991 G contro G199 3970,796 G = **−0,25 %** (dev77 4148,561 G contro dev76 4144,934 G =
+  +0,09 %): i due segni opposti dicono che il lotto sta dentro l'oscillazione fra build.
+- **Nessun test esistente emendato**; batteria rc 0; nessun morso.
+- **`ext/reflection/tests`** (runner dev): 249 → **286 pass** (+37), 202 fail, 5 skip, `total: 493`, zero pass→fail.
+  **`ext/spl/tests`**: 599 → **603** (+4 dal testo degli argomenti), zero pass→fail. **Corpus Zend**: `total: 5305`,
+  4.814 pass, 335 fail, 156 skip, zero pass→fail; **uno skip→fail dichiarato**: `lazy_objects/gh20905` — difetto vecchio
+  e distinto del parser, `clone (new K)->m()` clona `K` e poi chiama `m` (PHP chiama `m` e clona il risultato); prima
+  restava nascosto, il divieto di clonare `ReflectionClass` lo mostra. Radice in fila.
+- **Cancelli**: i test dell'oracle come matrice (diff intero oracle↔dev di ognuno dei 239 in `p77`), più `p77/a1.php`
+  (argomenti mancanti su reflection, SPL, date); sonde di prova G199→dev 0 morsi (6.952); denti 7/7; dente LOC verde;
+  sonde G199→G200 0 morsi (6.959); fin85 contro s192 rc 0.
+- **Residui del lotto** (restano nel piano): argomenti in più (12 test, vedi sopra); la deprecazione del `null` esce
+  prima del conto degli argomenti (`setStaticPropertyValue(null)`); `getDocComment` (`/*** … */`, costanti di classe,
+  closure, liste di proprietà: è nel lowering, ~8 test); `ReflectionAttribute`: argomenti che sono espressioni costanti
+  stampano il valore e non il sorgente, costruttore diretto, bersaglio sbagliato (`gh8982`); `getINIEntries` rende solo
+  le voci che phpr modella; `ReflectionExtension::info()` vuoto; `StreamBucket` e `php_user_filter` assenti;
+  `ReflectionConstant::getFileName`; il rifiuto di serializzazione non scende alle classi che estendono una classe
+  reflection (`BUG(port)` in `serialize_refusal.rs`); tipi di `invoke`/`invokeArgs`, `ReflectionProperty` e
+  `ReflectionFunction`.
+- **Prossimo**: lotto 78 = cura «argomenti in più» da sola in testa, poi valori (V1–V8 del piano); lotto 79 forme.
