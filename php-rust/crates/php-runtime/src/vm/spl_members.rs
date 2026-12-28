@@ -53,6 +53,22 @@ impl<'m> Vm<'m> {
         Zval::Array(Rc::new(arr))
     }
 
+    /// (S-195 lot 75) `__spl_ht($object, $key[, $value])`: write (three arguments) or drop (two) an entry of the
+    /// object's property table past the property handlers, as an ArrayObject built on that object does.
+    pub(in crate::vm) fn ho_spl_ht(&mut self, args: &[Zval]) -> Zval {
+        if let (Some(Zval::Object(o)), Some(Zval::Str(k))) = (args.first().map(|v| v.deref_clone()), args.get(1).map(|v| v.deref_clone())) {
+            let key = k.as_bytes();
+            let stored = key.strip_prefix(b"\0*\0").unwrap_or(key);
+            let mut ob = o.borrow_mut();
+            // The value that leaves the table goes back to the caller: it is released there, where a destructor can run.
+            return match args.get(2) {
+                Some(v) => ob.props.replace(stored, v.deref_clone()).unwrap_or(Zval::Null),
+                None => ob.props.remove(stored).unwrap_or(Zval::Null),
+            };
+        }
+        Zval::Null
+    }
+
     /// `__unser_at($string, $offset)`: `[value, offset after it]` for the value serialized at `$offset`, or null. The
     /// payload of the legacy `Serializable` records of SplDoublyLinkedList / SplObjectStorage is a run of values.
     pub(in crate::vm) fn ho_unser_at(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {

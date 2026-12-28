@@ -8117,8 +8117,8 @@ impl<'m> Vm<'m> {
                     // exposing them (monolog wraps __PHP_Incomplete_Class this
                     // way and expects only the public marker to survive).
                     let storage = deref_object(&v)
-                        .and_then(|o| o.borrow().props.get(b"\0ArrayObject\0__storage").cloned())
-                        .map(|s| s.deref_clone());
+                        .and_then(|o| { let ob = o.borrow(); ob.props.get(b"\0ArrayObject\0__o").filter(|v| matches!(v.deref_clone(), Zval::Object(_))).or_else(|| ob.props.get(b"\0ArrayObject\0__storage")).cloned() })
+                        .map(|s| match s.deref_clone() { o @ Zval::Object(_) => apply_cast(CastKind::Array, &o, &mut self.diags), s => s }); // (lot 75) built on an object: its property table
                     visiting.push(addr);
                     let mut entries: Vec<(Vec<u8>, Zval)> = Vec::new();
                     if let Some(Zval::Array(sa)) = storage {
@@ -14970,7 +14970,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args), b"__trait_dep" => vm.ho_trait_dep(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__hook_dep" => vm.ho_hook_dep(), b"__no_this" => Ok(vm.ho_no_this()), b"__lit_static" => { vm.lit_static = true; Ok(Zval::Null) }, b"__ns_fn" => Ok(vm.ho_ns_fn(&args)), b"__sweep_now" => vm.ho_sweep_now(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__ret_typed" => vm.ho_ret_typed(args), b"__tmp_args" => vm.ho_tmp_args(&args), b"__class_val" => vm.ho_class_val(&args), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => vm.ho_ce_name(args), b"__ce_hold" => Ok(vm.ho_ce_hold(args)),
+    b"__e_strict" => vm.ho_e_strict(), b"__hook_dep" => vm.ho_hook_dep(), b"__no_this" => Ok(vm.ho_no_this()), b"__lit_static" => { vm.lit_static = true; Ok(Zval::Null) }, b"__ns_fn" => Ok(vm.ho_ns_fn(&args)), b"__sweep_now" => vm.ho_sweep_now(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__ret_typed" => vm.ho_ret_typed(args), b"__tmp_args" => vm.ho_tmp_args(&args), b"__class_val" => vm.ho_class_val(&args), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__spl_ht" => Ok(vm.ho_spl_ht(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => vm.ho_ce_name(args), b"__ce_hold" => Ok(vm.ho_ce_hold(args)),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args), b"__fiber_cb" => vm.ho_fiber_cb(args),
@@ -18716,6 +18716,7 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
             Zval::Object(o) => {
                 let ob = o.borrow();
                 // S-195 p.74: ArrayObject / ArrayIterator cast to the array they wrap, not to their properties.
+                if let Some(inner @ Zval::Object(_)) = ob.props.get(b"\0ArrayObject\0__o").or_else(|| ob.props.get(b"\0ArrayIterator\0__o")).map(|v| v.deref_clone()) { drop(ob); return apply_cast(kind, &inner, d); } // (lot 75) built on an object
                 if let Some(Zval::Array(s)) = ob.props.get(b"\0ArrayObject\0__storage").or_else(|| ob.props.get(b"\0ArrayIterator\0__storage")).map(|v| v.deref_clone()) {
                     return Zval::Array(s);
                 }
