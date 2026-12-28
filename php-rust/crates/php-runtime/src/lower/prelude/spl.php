@@ -1301,3 +1301,33 @@ class MultipleIterator implements Iterator {
     public function current(): mixed { return $this->__row('current'); }
     public function key(): mixed { return $this->__row('key'); }
 }
+// (S-195 lot 73) GlobIterator: a FilesystemIterator over glob() instead of a directory.
+class GlobIterator extends FilesystemIterator implements Countable {
+    private $__gpaths = [];
+    private $__gpos = 0;
+    private $__gflags;
+    public function __construct(...$a) {
+        if (count($a) < 1) { throw new ArgumentCountError('GlobIterator::__construct() expects at least 1 argument, 0 given'); }
+        $a = array_values($a);
+        $this->__gflags = $a[1] ?? 0;
+        $g = glob($a[0]);
+        $this->__gpaths = $g === false ? [] : $g;
+        $this->__gsync();
+    }
+    private function __gsync() { if ($this->__gpos < count($this->__gpaths)) { $this->__path = $this->__gpaths[$this->__gpos]; } }
+    public function count(): int { return count($this->__gpaths); }
+    public function rewind(): void { $this->__gpos = 0; $this->__gsync(); }
+    public function valid(): bool { return $this->__gpos < count($this->__gpaths); }
+    public function next(): void { $this->__gpos++; $this->__gsync(); }
+    public function seek($offset): void { $this->__gpos = $offset; $this->__gsync(); }
+    public function key(): mixed { $p = $this->__gpaths[$this->__gpos]; return ($this->__gflags & self::KEY_AS_FILENAME) === self::KEY_AS_FILENAME ? basename($p) : $p; }
+    public function current(): mixed {
+        $p = $this->__gpaths[$this->__gpos];
+        if (($this->__gflags & self::CURRENT_AS_PATHNAME) === self::CURRENT_AS_PATHNAME) { return $p; }
+        if (($this->__gflags & self::CURRENT_AS_SELF) === self::CURRENT_AS_SELF) { return $this; }
+        return new SplFileInfo($p);
+    }
+    public function isDot(): bool { return false; }
+    public function getFlags() { return $this->__gflags; }
+    public function setFlags($flags) { $this->__gflags = $flags; }
+}
