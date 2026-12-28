@@ -640,33 +640,48 @@ class SplPriorityQueue implements Iterator, Countable {
     const EXTR_BOTH = 3;
     private $__h = [];  // binary heap of [data, priority]
     private $__flags = self::EXTR_DATA;
+    private $__bad = false;   // spl_heap.c SPL_HEAP_CORRUPTED: a compare() threw in the middle of a sift
+    private $__lock = false;  // SPL_HEAP_WRITE_LOCKED: a sift is running
+    private function __pqOk($w) {
+        if ($this->__bad) { throw new RuntimeException('Heap is corrupted, heap properties are no longer ensured.'); }
+        if ($w && $this->__lock) { throw new RuntimeException('Heap cannot be changed when it is already being modified.'); }
+    }
     public function compare($priority1, $priority2) {
         return $priority1 <=> $priority2;
     }
     // spl_ptr_heap_insert: sift up while the parent compares strictly smaller.
     public function insert($value, $priority) {
+        $this->__pqOk(true);
         $node = [$value, $priority];
         $i = count($this->__h);
-        $this->__h[] = $node;
-        while ($i > 0) {
-            $p = ($i - 1) >> 1;
-            if ($this->compare($this->__h[$p][1], $priority) < 0) {
-                $this->__h[$i] = $this->__h[$p];
-                $i = $p;
-            } else {
-                break;
+        $this->__lock = true;
+        try {
+            while ($i > 0) {
+                $p = ($i - 1) >> 1;
+                if ($this->compare($this->__h[$p][1], $priority) < 0) {
+                    $this->__h[$i] = $this->__h[$p];
+                    $i = $p;
+                } else {
+                    break;
+                }
             }
+        } catch (Throwable $e) {
+            $this->__h[$i] = $node; $this->__bad = true; $this->__lock = false;
+            throw $e;
         }
+        $this->__lock = false;
         $this->__h[$i] = $node;
         return true;
     }
     public function extract() {
+        $this->__pqOk(true);
         if (!$this->__h) { throw new RuntimeException("Can't extract from an empty heap"); }
         $top = $this->__shape($this->__h[0]);
         $this->__deleteTop();
         return $top;
     }
     public function top() {
+        $this->__pqOk(false);
         if (!$this->__h) { throw new RuntimeException("Can't peek at an empty heap"); }
         return $this->__shape($this->__h[0]);
     }
@@ -677,14 +692,21 @@ class SplPriorityQueue implements Iterator, Countable {
         $n = count($this->__h);
         if ($n === 0) { return; }
         $i = 0;
-        while (true) {
-            $j = 2 * $i + 1;
-            if ($j >= $n) { break; }
-            if ($j + 1 < $n && $this->compare($this->__h[$j + 1][1], $this->__h[$j][1]) > 0) { $j += 1; }
-            if ($this->compare($last[1], $this->__h[$j][1]) >= 0) { break; }
-            $this->__h[$i] = $this->__h[$j];
-            $i = $j;
+        $this->__lock = true;
+        try {
+            while (true) {
+                $j = 2 * $i + 1;
+                if ($j >= $n) { break; }
+                if ($j + 1 < $n && $this->compare($this->__h[$j + 1][1], $this->__h[$j][1]) > 0) { $j += 1; }
+                if ($this->compare($last[1], $this->__h[$j][1]) >= 0) { break; }
+                $this->__h[$i] = $this->__h[$j];
+                $i = $j;
+            }
+        } catch (Throwable $e) {
+            $this->__h[$i] = $last; $this->__bad = true; $this->__lock = false;
+            throw $e;
         }
+        $this->__lock = false;
         $this->__h[$i] = $last;
     }
     private function __shape($node) {
@@ -702,16 +724,39 @@ class SplPriorityQueue implements Iterator, Countable {
     public function getExtractFlags() { return $this->__flags; }
     public function count(): int { return count($this->__h); }
     public function isEmpty() { return !$this->__h; }
-    public function isCorrupted() { return false; }
-    public function recoverFromCorruption() { return true; }
-    // Destructive iteration: `next()` drops the current top; `key()` is the
+    public function isCorrupted() { return $this->__bad; }
+    public function recoverFromCorruption() { $this->__bad = false; return true; }
+    // Destructive iteration: next() drops the current top; key() is the
     // remaining count - 1 (counts down to 0); a drained queue reports
     // current() NULL / key() -1 with no error (oracle-pinned).
     public function rewind(): void {}
     public function valid(): bool { return (bool) $this->__h; }
     public function current() { return $this->__h ? $this->__shape($this->__h[0]) : null; }
     public function key() { return count($this->__h) - 1; }
-    public function next(): void { if ($this->__h) { $this->__deleteTop(); } }
+    public function next(): void { $this->__pqOk(true); if ($this->__h) { $this->__deleteTop(); } }
+    private function __pqEl() { $r = []; foreach ($this->__h as $n) { $r[] = ['data' => $n[0], 'priority' => $n[1]]; } return $r; }
+    // spl_heap.c: [members, ['flags' => extract flags, 'heap_elements' => [['data' =>, 'priority' =>], ...]]]
+    public function __serialize() {
+        if ($this->__lock) { throw new RuntimeException('Cannot serialize heap while it is being modified.'); }
+        $this->__pqOk(false);
+        return [__spl_members($this), ['flags' => $this->__flags, 'heap_elements' => $this->__pqEl()]];
+    }
+    public function __unserialize(array $data) {
+        if ($this->__lock) { throw new RuntimeException('Heap cannot be changed when it is already being modified.'); }
+        $m = $data[0] ?? null; $s = $data[1] ?? null;
+        $f = is_array($s) ? ($s['flags'] ?? null) : null; $e = is_array($s) ? ($s['heap_elements'] ?? null) : null;
+        $ok = count($data) === 2 && is_array($m) && is_int($f) && is_array($e) && ($f & 3) !== 0;
+        if ($ok) { foreach ($e as $n) { if (!is_array($n) || !array_key_exists('data', $n) || !array_key_exists('priority', $n)) { $ok = false; break; } } }
+        if (!$ok) { throw new Exception('Invalid serialization data for ' . get_class($this) . ' object'); }
+        foreach (__spl_members($this, $m) as $k => $v) { $this->$k = $v; }
+        $this->__flags = $f & 3;
+        foreach ($e as $n) { $this->insert($n['data'], $n['priority']); }
+    }
+    public function __debugInfo() {
+        $r = __spl_members($this);
+        $r["\0SplPriorityQueue\0flags"] = $this->__flags; $r["\0SplPriorityQueue\0isCorrupted"] = $this->__bad; $r["\0SplPriorityQueue\0heap"] = $this->__pqEl();
+        return $r;
+    }
 }
 class SplObjectStorage implements Countable, Iterator, ArrayAccess {
     private $__objs = [];  // key => object (strong ref, as ext/spl); the key is spl_object_id, or getHash() when a subclass overrides it
@@ -1352,14 +1397,16 @@ class RecursiveCachingIterator extends CachingIterator implements RecursiveItera
 // `SplHeap`: the binary heap of spl_heap.c (same sift order, so equal elements leave in Zend's order).
 abstract class SplHeap implements Iterator, Countable {
     private $flags = 0; private $isCorrupted = false; private $heap = [];
+    private $__lock = false;  // spl_heap.c SPL_HEAP_WRITE_LOCKED: a sift is running
     abstract protected function compare(mixed $value1, mixed $value2): int;
-    private function __sound() {
+    private function __sound($w = false) {
         if ($this->isCorrupted) { throw new RuntimeException('Heap is corrupted, heap properties are no longer ensured.'); }
+        if ($w && $this->__lock) { throw new RuntimeException('Heap cannot be changed when it is already being modified.'); }
     }
     public function insert(mixed $value) {
-        $this->__sound();
+        $this->__sound(true);
         $i = count($this->heap);
-        $this->heap[] = $value;
+        $this->__lock = true;
         try {
             while ($i > 0) {
                 $p = ($i - 1) >> 1;
@@ -1368,9 +1415,10 @@ abstract class SplHeap implements Iterator, Countable {
                 $i = $p;
             }
         } catch (Throwable $e) {
-            $this->heap[$i] = $value; $this->isCorrupted = true;
+            $this->heap[$i] = $value; $this->isCorrupted = true; $this->__lock = false;
             throw $e;
         }
+        $this->__lock = false;
         $this->heap[$i] = $value;
         return true;
     }
@@ -1379,6 +1427,7 @@ abstract class SplHeap implements Iterator, Countable {
         $n = count($this->heap);
         if ($n === 0) { return; }
         $i = 0;
+        $this->__lock = true;
         try {
             while (true) {
                 $j = 2 * $i + 1;
@@ -1389,13 +1438,14 @@ abstract class SplHeap implements Iterator, Countable {
                 $i = $j;
             }
         } catch (Throwable $e) {
-            $this->heap[$i] = $last; $this->isCorrupted = true;
+            $this->heap[$i] = $last; $this->isCorrupted = true; $this->__lock = false;
             throw $e;
         }
+        $this->__lock = false;
         $this->heap[$i] = $last;
     }
     public function extract() {
-        $this->__sound();
+        $this->__sound(true);
         if (!$this->heap) { throw new RuntimeException("Can't extract from an empty heap"); }
         $top = $this->heap[0];
         $this->__deleteTop();
@@ -1414,7 +1464,28 @@ abstract class SplHeap implements Iterator, Countable {
     public function valid(): bool { return (bool) $this->heap; }
     public function current(): mixed { return $this->heap ? $this->heap[0] : null; }
     public function key(): mixed { return count($this->heap) - 1; }
-    public function next(): void { if ($this->heap) { $this->__deleteTop(); } }
+    public function next(): void { $this->__sound(true); if ($this->heap) { $this->__deleteTop(); } }
+    private function __hpM() { $m = __spl_members($this); unset($m["\0SplHeap\0flags"], $m["\0SplHeap\0isCorrupted"], $m["\0SplHeap\0heap"]); return $m; }
+    // spl_heap.c: [members, ['flags' => 0, 'heap_elements' => [...]]]
+    public function __serialize() {
+        if ($this->__lock) { throw new RuntimeException('Cannot serialize heap while it is being modified.'); }
+        $this->__sound();
+        return [$this->__hpM(), ['flags' => $this->flags, 'heap_elements' => $this->heap]];
+    }
+    public function __unserialize(array $data) {
+        if ($this->__lock) { throw new RuntimeException('Heap cannot be changed when it is already being modified.'); }
+        $m = $data[0] ?? null; $s = $data[1] ?? null;
+        $f = is_array($s) ? ($s['flags'] ?? null) : null; $e = is_array($s) ? ($s['heap_elements'] ?? null) : null;
+        if (count($data) !== 2 || !is_array($m) || !is_int($f) || !is_array($e)) { throw new Exception('Invalid serialization data for ' . get_class($this) . ' object'); }
+        foreach (__spl_members($this, $m) as $k => $v) { $this->$k = $v; }
+        $this->flags = $f;
+        foreach ($e as $v) { $this->insert($v); }
+    }
+    public function __debugInfo() {
+        $r = $this->__hpM();
+        $r["\0SplHeap\0flags"] = $this->flags; $r["\0SplHeap\0isCorrupted"] = $this->isCorrupted; $r["\0SplHeap\0heap"] = $this->heap;
+        return $r;
+    }
 }
 class SplMinHeap extends SplHeap {
     protected function compare(mixed $value1, mixed $value2): int { return $value2 <=> $value1; }
