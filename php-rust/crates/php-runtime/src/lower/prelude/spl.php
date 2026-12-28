@@ -1079,6 +1079,36 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         if ($this->__o === null) { $this->__storage = $s; }
         return $r;
     }
+    public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
+    public function unserialize($data) {
+        $this->__aiW();
+        $data = (string) $data; $n = strlen($data);
+        if ($n === 0) { return; }
+        if ($data[0] !== 'x') { throw new UnexpectedValueException('Error at offset ' . (0) . " of $n bytes"); }
+        if (($data[1] ?? '') !== ':') { throw new UnexpectedValueException('Error at offset ' . (1) . " of $n bytes"); }
+        $f = __unser_at($data, 2);
+        if ($f === null || !is_int($f[0])) { throw new UnexpectedValueException('Error at offset ' . (2) . " of $n bytes"); }
+        $p = $f[1]; $flags = $f[0]; $st = [];
+        if (!($flags & 16777216)) {
+            $c = $data[$p] ?? '';
+            if ($c !== 'a' && $c !== 'O' && $c !== 'C' && $c !== 'r') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            $v = __unser_at($data, $p);
+            if ($v === null || (!is_array($v[0]) && !is_object($v[0]))) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            $st = $v[0]; $p = $v[1];
+            if (($data[$p] ?? '') !== ';') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            $p++;
+        }
+        if (($data[$p] ?? '') !== 'm') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+        if (($data[$p + 1] ?? '') !== ':') { throw new UnexpectedValueException('Error at offset ' . ($p + 1) . " of $n bytes"); }
+        $p += 2;
+        $m = __unser_at($data, $p);
+        if ($m === null) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+        if (!is_array($m[0])) { throw new UnexpectedValueException('Error at offset ' . ($m[1]) . " of $n bytes"); }
+        $this->__flags = $flags & 65535;
+        if (is_object($st)) { __spl_array_backing($st, 'ArrayIterator'); __deprecated_from_caller('ArrayIterator::unserialize(): Using an object as a backing array for ArrayIterator is deprecated, as it allows violating class constraints and invariants'); $this->__o = $st; $this->__storage = []; $this->__w = true; }
+        else { $this->__o = null; $this->__storage = $st; $this->__w = false; }
+        foreach (__spl_members($this, $m[0]) as $__k => $__v) { $this->$__k = $__v; }
+    }
     public function __serialize() { return [$this->__flags & 65535, $this->__o ?? $this->__storage, __spl_members($this), null]; }
     public function __unserialize(array $data) {
         $__m = $data[2] ?? null; $__ic = $data[3] ?? null;
@@ -1181,6 +1211,36 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         } finally { $this->__lock = false; $this->__w = $this->__o !== null; }
         if ($this->__o === null) { $this->__storage = $s; }
         return $r;
+    }
+    public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
+    public function unserialize($data) {
+        $this->__aoW();
+        $data = (string) $data; $n = strlen($data);
+        if ($n === 0) { return; }
+        if ($data[0] !== 'x') { throw new UnexpectedValueException('Error at offset ' . (0) . " of $n bytes"); }
+        if (($data[1] ?? '') !== ':') { throw new UnexpectedValueException('Error at offset ' . (1) . " of $n bytes"); }
+        $f = __unser_at($data, 2);
+        if ($f === null || !is_int($f[0])) { throw new UnexpectedValueException('Error at offset ' . (2) . " of $n bytes"); }
+        $p = $f[1]; $flags = $f[0]; $st = [];
+        if (!($flags & 16777216)) {
+            $c = $data[$p] ?? '';
+            if ($c !== 'a' && $c !== 'O' && $c !== 'C' && $c !== 'r') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            $v = __unser_at($data, $p);
+            if ($v === null || (!is_array($v[0]) && !is_object($v[0]))) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            $st = $v[0]; $p = $v[1];
+            if (($data[$p] ?? '') !== ';') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            $p++;
+        }
+        if (($data[$p] ?? '') !== 'm') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+        if (($data[$p + 1] ?? '') !== ':') { throw new UnexpectedValueException('Error at offset ' . ($p + 1) . " of $n bytes"); }
+        $p += 2;
+        $m = __unser_at($data, $p);
+        if ($m === null) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+        if (!is_array($m[0])) { throw new UnexpectedValueException('Error at offset ' . ($m[1]) . " of $n bytes"); }
+        $this->__flags = $flags & 65535;
+        if (is_object($st)) { __spl_array_backing($st, 'ArrayObject'); __deprecated_from_caller('ArrayObject::unserialize(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); $this->__o = $st; $this->__storage = []; $this->__w = true; }
+        else { $this->__o = null; $this->__storage = $st; $this->__w = false; }
+        foreach (__spl_members($this, $m[0]) as $__k => $__v) { $this->$__k = $__v; }
     }
     public function __serialize() { return [$this->__flags & 65535, $this->__o ?? $this->__storage, __spl_members($this), $this->__ic === 'ArrayIterator' ? null : $this->__ic]; }
     public function __unserialize(array $data) {
