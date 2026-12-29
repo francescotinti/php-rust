@@ -1925,7 +1925,7 @@ pub struct StaticVarDecl {
 /// (declaring class, name), and is created on first access.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledStaticProp {
-    pub name: Box<[u8]>, pub before: u32, // (instance properties declared before it: reflection order)
+    pub name: Box<[u8]>, pub before: u32, pub doc: Option<Box<[u8]>>, // (instance properties declared before it: reflection order; docblock)
     pub visibility: Visibility, pub set_visibility: Option<Visibility>, // (8.5 asymmetric write visibility: `Vm::ensure_static_w`)
     pub init: StaticInit, pub hint: Option<TypeHint>, pub uninit: bool, pub reflect_type: Option<crate::hir::ReflectType>, // declared type (`vm/static_typed`); typed without a default (`vm/static_uninit`)
 }

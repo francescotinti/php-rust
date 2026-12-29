@@ -327,7 +327,7 @@ pub struct StaticPropDecl {
     /// Name without the leading `$`.
     pub name: Box<[u8]>,
     /// How many instance properties the class declares before this one (`ReflectionClass::getProperties` order).
-    pub before: u32,
+    pub before: u32, pub doc: Option<Box<[u8]>>, // (lot 80) its docblock
     pub visibility: Visibility,
     /// Asymmetric write visibility (`public private(set) static`, PHP 8.5).
     pub set_visibility: Option<Visibility>,

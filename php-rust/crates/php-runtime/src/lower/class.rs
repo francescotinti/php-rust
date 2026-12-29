@@ -1316,7 +1316,7 @@ impl<'f> Lowerer<'f> {
         let is_static = plain.modifiers.iter().any(|m| m.is_static());
         let visibility = visibility_of(plain.modifiers.iter());
         let readonly = plain.modifiers.iter().any(|m| m.is_readonly());
-        for item in plain.items.iter() {
+        for (item_i, item) in plain.items.iter().enumerate() {
             let saved_mp = self.hook_prop.replace(strip_dollar(match item { PropertyItem::Abstract(a) => a.variable.name, PropertyItem::Concrete(c) => c.variable.name }).into()); let (var, default) = match item {
                 PropertyItem::Abstract(a) => (&a.variable, None),
                 PropertyItem::Concrete(c) => (&c.variable, Some(Self::float_default(plain.hint.as_ref(), self.lower_expr(c.value)?))),
@@ -1324,7 +1324,7 @@ impl<'f> Lowerer<'f> {
             let name: Box<[u8]> = strip_dollar(var.name).into(); self.hook_prop = saved_mp;
             if is_static {
                 static_out.push(crate::hir::StaticPropDecl {
-                    name, before: out.len() as u32,
+                    name, before: out.len() as u32, doc: if item_i == 0 { doc.clone() } else { self.doc_for(var.span().start.offset) },
                     visibility, set_visibility: set_visibility_of(plain.modifiers.iter()),
                     reflect_type: plain.hint.as_ref().and_then(|hh| lower_reflect_type(self, hh)), hint: self.lower_prop_hint(plain.hint.as_ref(), &default), default, is_final: plain.modifiers.iter().any(|m| m.is_final()), typed: plain.hint.is_some(), ty: self.prop_ty(plain.hint.as_ref()), attributes: self.lower_attributes(&plain.attribute_lists, line)?,
                 });
@@ -1335,7 +1335,7 @@ impl<'f> Lowerer<'f> {
                 // of a grouped `public $a, $b;` shares it.
                 let attributes = { let s = self.hook_prop.replace(strip_dollar(match plain.items.iter().next() { Some(PropertyItem::Concrete(c)) => c.variable.name, Some(PropertyItem::Abstract(a)) => a.variable.name, None => b"" }).into()); let a = self.lower_attributes(&plain.attribute_lists, line)?; self.hook_prop = s; a }; // (lot 52) `__PROPERTY__` in the list is the first item
                 out.push(PropDecl {
-                    doc: doc.clone(),
+                    doc: if item_i == 0 { doc.clone() } else { self.doc_for(var.span().start.offset) }, // (lot 80) the first item consumes the docblock
                     name,
                     visibility,
                     set_visibility: set_visibility_of(plain.modifiers.iter()),
@@ -1974,7 +1974,7 @@ impl<'f> Lowerer<'f> {
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let attributes = self.lower_attributes(&closure.attribute_lists, line)?;
         let fn_idx =
-            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
+            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line); self.closures[fn_idx].doc = self.doc_for(closure.span().start.offset); // (lot 80)
         Ok(ExprKind::Closure {
             fn_idx,
             captures,
@@ -2148,7 +2148,7 @@ impl<'f> Lowerer<'f> {
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let attributes = self.lower_attributes(&af.attribute_lists, line)?;
         let fn_idx =
-            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line);
+            self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line); self.closures[fn_idx].doc = self.doc_for(af.span().start.offset); // (lot 80)
         // S-195: a `static fn` does not bind `$this`, like a `static function`
         // (a callable naming the class made inside it must not find an object).
         Ok(ExprKind::Closure {

@@ -1039,7 +1039,7 @@ impl<'m> super::Vm<'m> {
                 put(&mut a, b"readonly", Zval::Bool(false));
                 put(&mut a, b"static", Zval::Bool(true));
                 put(&mut a, b"declaringClass", Zval::Str(PhpStr::new(decl)));
-                put(&mut a, b"hasDefault", Zval::Bool(!sp.uninit));
+                put(&mut a, b"hasDefault", Zval::Bool(!sp.uninit)); put(&mut a, b"doc", sp.doc.as_ref().map_or(Zval::Bool(false), |d| Zval::Str(PhpStr::new(d.to_vec()))));
                 put(&mut a, b"default", match &sp.init { StaticInit::Const(k) => k.to_zval(), StaticInit::Thunk(_) => Zval::Null });
                 return Ok(Zval::Array(Rc::new(a)));
             }

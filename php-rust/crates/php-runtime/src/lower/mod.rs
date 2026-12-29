@@ -275,7 +275,7 @@ fn lower_source_impl(
     low.docs = program
         .trivia
         .iter()
-        .filter(|t| t.kind.is_docblock())
+        .filter(|t| t.kind.is_docblock() && low.file.contents.as_ref().get(t.span.start.offset as usize + 3).is_some_and(|b: &u8| b.is_ascii_whitespace())) // (lot 80) Zend: `/**` + whitespace
         .map(|t| (t.span.start.offset, t.span.end.offset))
         .collect();
     // A misplaced `namespace` is a compile-time fatal in PHP; reject it here
