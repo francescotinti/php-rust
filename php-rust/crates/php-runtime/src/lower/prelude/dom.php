@@ -271,7 +271,7 @@ class DOMDocument extends DOMNode {
     public function normalizeDocument() {
         __dom_normalize($this->__d, $this->__n < 0 ? 0 : $this->__n);
     }
-    public function save($filename) {
+    public function save($filename, $options = 0) {
         return file_put_contents($filename, __dom_save_xml($this->__d, -1));
     }
     public function schemaValidate($filename, $flags = 0) {

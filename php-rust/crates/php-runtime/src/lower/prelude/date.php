@@ -215,9 +215,10 @@ class DateTime implements DateTimeInterface {
         $this->__ts = __tz_wall_ts($this->__tz, gmmktime((int)gmdate('G', $w), (int)gmdate('i', $w), (int)gmdate('s', $w), $month, $day, $year));
         return $this;
     }
-    public function setTime($hour, $minute, $second = 0) {
+    public function setTime($hour, $minute, $second = 0, $microsecond = 0) {
         $w = $this->__ts + $this->getOffset();
         $this->__ts = __tz_wall_ts($this->__tz, gmmktime($hour, $minute, $second, (int)gmdate('n', $w), (int)gmdate('j', $w), (int)gmdate('Y', $w)));
+        $this->__us = $microsecond;
         return $this;
     }
     public static function createFromFormat($format, $datetime, $timezone = null) {
@@ -262,7 +263,7 @@ class DateTime implements DateTimeInterface {
         }
         return $ts + $sign * ($iv->h * 3600 + $iv->i * 60 + $iv->s);
     }
-    public function diff($other) { return DateTime::__diff($this, $other); }
+    public function diff($other, $absolute = false) { $iv = DateTime::__diff($this, $other); if ($absolute) { $iv->invert = 0; } return $iv; }
     // Port of timelib_diff (ext/date/lib/interval.c). Same named zone →
     // timelib_diff_with_tzid: calendar diff of the two WALL times plus the
     // fall-back / spring-forward corrections around a transition. Anything
@@ -466,7 +467,7 @@ class DateTimeImmutable implements DateTimeInterface {
         }
         return $ts + $sign * ($iv->h * 3600 + $iv->i * 60 + $iv->s);
     }
-    public function diff($other) { return DateTime::__diff($this, $other); }
+    public function diff($other, $absolute = false) { $iv = DateTime::__diff($this, $other); if ($absolute) { $iv->invert = 0; } return $iv; }
 }
 
 // --- Procedural date API (step 35): thin global-function wrappers over the OOP
@@ -526,7 +527,7 @@ function date_add($object, $interval) { return $object->add($interval); }
 function date_sub($object, $interval) { return $object->sub($interval); }
 function date_modify($object, $modifier) { return $object->modify($modifier); }
 function date_date_set($object, $year, $month, $day) { return $object->setDate($year, $month, $day); }
-function date_time_set($object, $hour, $minute, $second = 0) { return $object->setTime($hour, $minute, $second); }
+function date_time_set($object, $hour, $minute, $second = 0, $microsecond = 0) { return $object->setTime($hour, $minute, $second, $microsecond); }
 function date_timestamp_set($object, $timestamp) { return $object->setTimestamp($timestamp); }
 function date_create_from_format($format, $datetime, $timezone = null) { return DateTime::createFromFormat($format, $datetime, $timezone); }
 function date_create_immutable_from_format($format, $datetime, $timezone = null) { return DateTimeImmutable::createFromFormat($format, $datetime, $timezone); }

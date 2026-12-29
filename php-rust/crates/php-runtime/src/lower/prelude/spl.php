@@ -168,7 +168,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     private $__mode = 'r';
     public function __debugInfo() { $r = parent::__debugInfo(); $r["\0SplFileObject\0openMode"] = $this->__mode; $r["\0SplFileObject\0delimiter"] = $this->__csv[0]; $r["\0SplFileObject\0enclosure"] = $this->__csv[1]; return $r; }
     public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
-    public function __construct($filename, $mode = 'r') {
+    public function __construct($filename, $mode = 'r', $useIncludePath = false, $context = null) {
         if ($this->__fh !== null) { throw new Error('Cannot call constructor twice'); }
         if (!is_string($mode)) { throw new TypeError('SplFileObject::__construct(): Argument #2 ($mode) must be of type string, ' . get_debug_type($mode) . ' given'); }
         if (is_string($filename) && strpos($filename, "\0") !== false) { throw new ValueError('SplFileObject::__construct(): Argument #1 ($filename) must not contain any null bytes'); }
@@ -298,7 +298,7 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
         foreach ($vars as $i => $_) { $vars[$i] = $r[$i] ?? null; if (isset($r[$i])) { $n++; } }
         return $n;
     }
-    public function flock($operation) { return flock($this->__fh, $operation); }
+    public function flock($operation, &$wouldBlock = null) { return flock($this->__fh, $operation, $wouldBlock); }
 }
 class SplTempFileObject extends SplFileObject {
     public function __construct($maxMemory = 2097152) {
@@ -1384,7 +1384,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
 class IteratorIterator implements OuterIterator {
     // Zend's dual iterator (spl_dual_it): the current element and key are fetched once, after rewind() and next(), and served from there.
     private $__it = null; private $__ok = false; private $__cur = null; private $__key = null;
-    public function __construct($iterator) { $this->__ditInit($iterator, 'IteratorIterator'); }
+    public function __construct($iterator, $class = null) { $this->__ditInit($iterator, 'IteratorIterator'); }
     public function __ditInit($it, $base) {
         if ($this->__it !== null) { throw new BadMethodCallException($base . '::getIterator() must be called exactly once per instance'); }
         if ($it instanceof IteratorAggregate) { $it = $it->getIterator(); }

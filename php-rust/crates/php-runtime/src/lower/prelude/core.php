@@ -13,7 +13,7 @@ final class HashContext {
     public $__buf = '';
     public $__key = null;
 }
-function hash_init($algo, $flags = 0, $key = '') {
+function hash_init($algo, $flags = 0, $key = '', $options = []) {
     try { hash($algo, ''); } catch (ValueError $e) {
         // hash_init()'s message has no trailing `, "x" given` (unlike hash()).
         throw new ValueError('hash_init(): Argument #1 ($algo) must be a valid hashing algorithm');
@@ -35,7 +35,7 @@ function hash_update_stream($context, $stream, $length = -1) {
     $context->__buf .= $data;
     return strlen($data);
 }
-function hash_update_file($context, $filename) {
+function hash_update_file($context, $filename, $stream_context = null) {
     $d = @file_get_contents($filename);
     if ($d === false) { return false; }
     $context->__buf .= $d;
@@ -51,7 +51,7 @@ function hash_copy($context) { return clone $context; }
 // PHP 8.5: `clone` is also a function (callable by name, first-class, named arguments). `clone` is not an
 // identifier to the parser: declared under a placeholder name, renamed when hoisted (lower/stmt.rs).
 function __clone_fn(object $object, array $withProperties = []) { return clone($object, $withProperties); }
-function hash_file($algo, $filename, $binary = false) {
+function hash_file($algo, $filename, $binary = false, $options = []) {
     $d = @file_get_contents($filename);
     if ($d === false) { return false; }
     return hash($algo, $d, $binary);
