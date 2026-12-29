@@ -548,9 +548,6 @@ impl<'m> Vm<'m> {
                 let left: Vec<_> = self.frames[top].iters.drain(at..).collect();
                 let ops = &self.frames[top].func.ops;
                 self.gc_note_unwound(std::mem::take(&mut partial), left, ops, faulting, None);
-                if freed > 0 {
-                    self.sweep_at_landing(partial, from);
-                }
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats
                 // the yield-from expression as having thrown. Stale state here
@@ -560,6 +557,7 @@ impl<'m> Vm<'m> {
                 // dropped delegation loses its references like any other
                 // holder — note them as possible roots.
                 let stale_yf = self.frames[top].ext_opt_mut().and_then(|e| e.yield_from.take());
+                let aborted = stale_yf.is_some();
                 match stale_yf {
                     Some(super::YieldFromState::Gen { rc, .. }) => {
                         self.gc_note(&Zval::Generator(rc));
@@ -567,10 +565,14 @@ impl<'m> Vm<'m> {
                     Some(super::YieldFromState::Array { entries, .. }) => {
                         for (k, v) in &entries {
                             self.gc_note(k);
-                            self.gc_note(v);
+                            self.yf_note(v);
                         }
                     }
                     None => {}
+                }
+                // (S-195 lot 83) What an aborted `yield from` held dies before the handler runs, like the loops above.
+                if freed > 0 || aborted {
+                    self.sweep_at_landing(partial, from);
                 }
                 if r.is_finally {
                     self.frames[top].ext_mut().parked.get_or_insert_default().throws.push((r.start, obj));
@@ -595,6 +597,19 @@ impl<'m> Vm<'m> {
                 // live — so `render_fatal` can show the real stack even though the
                 // frames are gone by then. Keep the deepest capture (store once); a
                 // later catch clears it. The floor frame is left for the caller.
+                // (S-195 lot 83) Out of a generator from inside a `yield from`: what the delegation held dies with the
+                // frame still standing, and what a destructor throws takes the exception in flight as `previous`.
+                if let Some(n) = self.yield_from_dies(top) {
+                    if let Zval::Object(o) = &obj {
+                        let o = Rc::clone(o);
+                        self.set_previous(&n, &o, obj);
+                    }
+                    if let PhpError::Thrown(v) = &e {
+                        self.gc_note(v);
+                    }
+                    self.uncaught_throwable = None;
+                    return self.unwind(PhpError::Thrown(Zval::Object(n)), floor);
+                }
                 let last = self.frames[top].stack.last().cloned();
                 self.ctor_failed(&self.frames[top].func.ops, faulting, last.as_ref());
                 drop(last);
@@ -658,6 +673,32 @@ impl<'m> Vm<'m> {
         let saved = self.landing_carry.replace(None);
         let func = self.frames[0].func;
         self.gc_note_unwound(stack, iters, &func.ops, faulting, Some(from));
+        self.sweep_at_landing(Vec::new(), from);
+        std::mem::replace(&mut self.landing_carry, saved).flatten()
+    }
+
+    /// (S-195 lot 83) The note of a value an aborted `yield from` held: put at the end of the buffer even when it
+    /// stood there already (noted at its birth), so that the sweep of this landing takes it as its own.
+    fn yf_note(&mut self, v: &Zval) {
+        if let Zval::Object(o) = v {
+            let o = Rc::clone(o);
+            self.gc_unbuffer(&o);
+        }
+        self.gc_note(v);
+    }
+
+    /// (S-195 lot 83) The `yield from` of the frame `top`, aborted by an exception that leaves it: its delegate loses
+    /// the frame's reference now. Returns the Throwable a destructor threw, if any.
+    #[cold]
+    #[inline(never)]
+    fn yield_from_dies(&mut self, top: usize) -> Option<Rc<RefCell<php_types::Object>>> {
+        let yf = self.frames[top].ext_opt_mut().and_then(|e| e.yield_from.take())?;
+        let from = self.gc_buf.len();
+        let saved = self.landing_carry.replace(None);
+        match yf {
+            super::YieldFromState::Gen { rc, .. } => self.gc_note(&Zval::Generator(rc)),
+            super::YieldFromState::Array { entries, .. } => entries.iter().for_each(|(k, v)| { self.gc_note(k); self.yf_note(v); }),
+        }
         self.sweep_at_landing(Vec::new(), from);
         std::mem::replace(&mut self.landing_carry, saved).flatten()
     }
