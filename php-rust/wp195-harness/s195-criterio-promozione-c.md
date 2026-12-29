@@ -6081,3 +6081,34 @@ Generato con assistenza AI (Claude Fable 5.2).
   e non col sorgente (`= FOO`, `= PHP_INT_MAX`); default non letterali di un TRAIT; ordine di `getProperties()`;
   `isInitialized` senza oggetto; tipo dichiarato delle statiche in `setStaticPropertyValue`; `Collator` assente.
 - **Prossimo**: lotto 79 = forme (F1–F5) e i residui di valore qui sopra; `property_exists`/`method_exists` come cura a sé.
+
+## Lotto 79 — reflection: costruttori, enum, statiche tipizzate (29/12, pin G202 `522f48262c5354ab`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit (sessione autonoma della notte 28→29/12): solo prelude, quattro radici dalla
+  matrice `p77/y1.php` contro l'oracle. Nessun file Rust toccato salvo il file dei denti.
+- **Commit** (solo la punta è compilata e provata): `bced7ce4` `ReflectionFunction::__construct(Closure|string)` (TypeError
+  su array e oggetti, numero letto come nome); `669a8a26` `ReflectionMethod::__construct` a un argomento (deprecazione sempre,
+  «must be a valid method name», `ValueError` oggetto + `null`, tipo `object|string`) e testo di `createFromMethodName`;
+  `6c8276b7` `getStaticPropertyValue()` di una statica tipizzata non inizializzata = `Error` del motore (era
+  `ReflectionException`); `122114c3` `getDeclaringClass()` rende un `ReflectionEnum` per un enum (metodi, costanti,
+  proprietà, parametri — **cambio di valore**, commit a sé, ritirabile); `130e671f` 4 denti + 4 sonde.
+- **Costo, e una correzione dentro il lotto**: la prima stesura (`ReflectionClass::__of()` + `enum_exists` a ogni chiamata,
+  controlli in testa al costruttore di `ReflectionMethod`) costava ~+8k istruzioni per `getDeclaringClass()` e ~+2k per
+  costruttore; PHPUnit li chiama a ogni test. Fermata la batteria appena partita (processo mio), il controllo è stato messo
+  in linea con memoria per classe (`static $enums`) e i controlli del costruttore dietro `$method === null`: ~+1,8k e ~+0,9k.
+- **WordPress**: G201 e G202 **nella stessa corsa** 3978,017 G → 3980,108 G = **+0,05 %**; «Tests: 30472, Assertions: 4558029,
+  Failures: 2» su dev e pin. La gamba singola dei pesanti aveva dato 4023,186 G (+1,22 %) e il dev 4172,518 contro 4166,520
+  (+0,14 %): a codice Rust identico (cambia solo il prelude) lo scarto fra le due letture è rumore di corsa ⇒ un conto
+  WordPress che sorprende si rifà con i due binari nella stessa corsa prima di giudicare.
+- **ORM**: dev e pin «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8», nessun nome nuovo contro s192 e contro il dev78.
+- **Nessun test esistente emendato.** Batteria rc 0; sonde G201→G202 0 morsi (6.968); fin85 contro s192 rc 0; denti 4/4 + LOC.
+- **`ext/reflection/tests`**: 338 → **342 pass** (`008`, `ReflectionFunction_construct.001`, `bug81457`, `gh12856`), 146 fail,
+  `total: 493`, zero pass→fail. **Corpus Zend**: `total: 5305`, 4.814 / 335 / 156, invariato (famiglie non rigenerate).
+- **Da sistemare al prossimo lotto** (solo forma, l'albero del pin non si tocca): in `reflection.php` un mio edit di ritiro ha
+  fuso su una riga `getStaticProperties()` e la firma di `getStaticPropertyValue()`.
+- **Residui**: `new ReflectionFunction(strlen(...))` (la first-class callable di un builtin non porta il nome: serve la host);
+  `getBackingType()` di un enum `: int` SENZA casi (il tipo è dedotto dai casi); `Closure::__invoke` chiesto alla classe;
+  più quelli del lotto 78 (`property_exists`/`method_exists` sui privati ereditati come cura a sé, `clone (new K)->m()`…).
+- **Prossimo**: forme F1–F5 della reflection e residui di valore; poi «vita degli oggetti».
