@@ -6147,6 +6147,12 @@ Generato con assistenza AI (Claude Fable 5.2).
   lotto 79. **WordPress**: dev80 4172,441 G contro dev79 4172,518 (−0,00 %); G203 3978,002 G (G202 nella corsa a due
   binari del lotto 79: 3980,108 → −0,05 %, dentro il rumore di gamba singola); «Tests: 30472, Assertions: 4558029,
   Failures: 2» su dev e pin.
+- **ORM in istruzioni** (nota del side-agent sui controlli di `getValue`/`setValue`, due binari in una corsa, REPS=2):
+  G202 268,856 G, G203 269,187 G = **+0,12 %** (dispersione 0,05–0,10 %), stessa riga di esiti.
+- **CI** `c8a417def5db`: corpus-FAIL atteso; in modo «on» extra 52 / mancanti 1094 come prima, in modo «off» extra **53**:
+  il nome in più è `runtime_compile_time_binary_operands.phpt` («isolated worker timed out»). Non è un regresso: lo script
+  dura ~10 s, al bordo del tempo del runner, e G203 non è più lento di G202 (10,2 s contro 10,7–11,6 s sullo stesso file);
+  nel corpus locale del lotto passava.
 - **Residui dichiarati**: doc fra una lista di attributi e `function`, doc consumato da una closure dentro un attributo
   (`gh20895`); `invokeArgs()` di un astratto con CONTO sbagliato (`ReflectionMethod_invokeArgs_error3`); default che
   sono espressioni costanti più larghe (`K + 1`, `new Foo()`: serve l'esportatore dell'AST coi nomi risolti),
