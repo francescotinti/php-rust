@@ -6243,3 +6243,45 @@ Generato con assistenza AI (Claude Fable 5.2).
   `preg_replace`/`str_replace`/`str_ireplace` con `count:` per primo); nomi sconosciuti o ripetuti su builtin variadiche o
   per riferimento (messaggio non di Zend); `sort(array: [1,2])`, `call_user_func('sort', array: $v)`,
   `$f = 'ksort'; $f(array: $z)`. Difetti posizionali vecchi visti: `array_diff` con un solo array, `current`/`key` su oggetti.
+
+## Lotto 83 — vita degli oggetti, primo lotto: `WeakMap` in scrittura, generatori che muoiono per un'eccezione (30/12, pin G206 `c2a5c7ccb1104938`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Mappa** (29/12, dal diff intero oracle↔dev di 43 falliti Zend): V1 conti del raccoglitore di cicli (7), V2 distruttori
+  nelle fiber (7), V3 distruttore che lancia (7), V4 momento della distruzione (~6), V5 `WeakMap` (3–4), V6 oggetti lazy
+  (9, per lo più altre radici), 4 fuori tema. **Piano** nel testo del turno prima del primo edit, approvato dall'utente:
+  R1 `WeakMap` in scrittura, R2 `=&` e `foreach` per riferimento su `WeakMap`, R3 generatore che muore e distruttore che
+  lancia, R4 `yield from` interrotto, R5 riga del frame di `bug53511`. **Fatti R1, R3, R4**; R2 e R5 non fatti (residui).
+- **V1 non si fa: misura senza commit** (nota del side-agent, fondata). La soglia di raccolta automatica di phpr è 50.000
+  e adattiva, quella di PHP 10.001: divergenza dichiarata, fatta per la suite di WordPress. Binario di prova con la soglia
+  a 10.000, stessa corsa: **WordPress +8,28 %** in istruzioni (4170,4 → 4515,7 G), **ORM +0,44 %**; e dei 7 test di V1
+  **nessuno passa** lo stesso (chiedono anche il conto di Zend dei valori liberati). Decisione di costo, lasciata all'utente.
+- **Commit** (solo la punta è compilata e provata): `4fa73988` **valore**: `$m[$o]++`, `$m[$o][] = 1`, `f($m[$o])` per
+  riferimento su una `WeakMap` non scrivevano (Notice e valore vecchio); ora la classe del prelude consegna l'elemento
+  (`&__offsetRef` privato, come `ArrayObject`); `unset($m[$o][0])` resta col Notice come in Zend (commit a sé,
+  ritirabile). `f6ab4d72` **catena nuova**: un generatore lasciato da un'eccezione porta ciò che lancia un distruttore
+  dei suoi locali, con la prima come `previous` (prima andava persa). `ae6acae6` **momento dei distruttori**: ciò che un
+  `yield from` interrotto da un'eccezione teneva muore subito (prima del gestore, o col frame del generatore ancora in
+  piedi), non dopo il `catch` o a fine script. `81a62165` 3 denti + 3 sonde.
+- **Fuori piano, dichiarato**: per R4 un oggetto già in lista d'attesa dalla nascita viene rimesso in coda (`yf_note`)
+  perché la raccolta sincrona lo prenda; `unset` annidato su `WeakMap` trattato a parte.
+- **Test esistenti toccati**: nessuno. Nessun morso del cancello di prova.
+- **Corpus Zend**: `total: 5305`, 4.815 → **4.819** / 330 / 156, zero pass→fail (+`generators/gh14387`,
+  `generators/gh15275-006`, `generators/yield_from_throw_with_throwing_exception`, `weakrefs/weakmap_basic_map_behavior`).
+  `ext/spl` (`total: 787`) e `ext/reflection` (`total: 493`): stessi nomi di falliti.
+- **Cancelli**: matrici `p77/y7` (16 forme su `WeakMap`) e `y8` (17 forme sui generatori, una per file); sonde di prova
+  G205→dev 0 morsi; denti 3/3 (rossi su G205) + LOC; batteria rc 0; sonde G205→G206 0 morsi (6.986 sonde, righe uguali
+  all'oracle 218.988 → 219.008); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192; istruzioni
+  nella stessa corsa G205 268,643 G → G206 268,622 G (**−0,01 %**). **WordPress**: dev83 4168,002 G (dev82 4170,415);
+  G206 3979,623 G (G205 3979,867, **−0,01 %**); «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Residui dichiarati** (visti nelle matrici, tutti vecchi): un generatore finito dovrebbe tenere l'ultimo valore reso
+  finché non è distrutto (phpr lo rilascia alla fine: `y8` forme 1, 3, 5, 9, 14, 15); il valore sostituito dal `yield`
+  successivo muore a fine istruzione, non dentro la ripresa (forma 2); un distruttore che lancia mentre un `foreach` su
+  un generatore è lasciato da un'eccezione presa nello stesso frame non è incatenato ed esce dal `try` (forma 8);
+  `$m[$o] =& $x` e `foreach ($m as &$v)` su `WeakMap` per valore (`gh20073`); `var_dump` non segna con `&` l'elemento
+  preso in scrittura; l'iterazione di una `WeakMap` consuma due id oggetto (PHP nessuno: `weakmap_iteration`,
+  `weakmap_weakness`); `get_class_methods('WeakMap')` elenca `__serialize`/`__clone` e in altro ordine; frame di
+  `headers_sent` nelle tracce (`gh17442_1/2`); riga del frame in `bug53511`; `phpr` manca l'errore «Cannot assign by
+  reference to an array dimension of an object» su un `ArrayAccess` utente.
