@@ -485,12 +485,17 @@ class ReflectionClass implements Reflector {
         return $out;
     }
     public function implementsInterface(ReflectionClass|string $interface) {
-        if (strcasecmp(ltrim($interface, '\\'), $this->name) === 0 && interface_exists($this->name, false)) { return true; } // (an interface implements itself)
-        return in_array($interface, class_implements($this->name), true);
+        $n = $interface instanceof ReflectionClass ? $interface->name : $interface;
+        if (!interface_exists($n)) {
+            if (!class_exists($n, false) && !trait_exists($n, false)) { throw new ReflectionException('Interface "' . $n . '" does not exist'); }
+            throw new ReflectionException((new ReflectionClass($n))->name . ' is not an interface');
+        }
+        return is_a($this->name, $n, true); // (an interface implements itself)
     }
     public function isSubclassOf(ReflectionClass|string $class) {
-        return in_array($class, class_parents($this->name), true)
-            || in_array($class, class_implements($this->name), true);
+        $n = $class instanceof ReflectionClass ? $class->name : $class;
+        if (!class_exists($n) && !interface_exists($n, false) && !trait_exists($n, false)) { throw new ReflectionException('Class "' . $n . '" does not exist'); }
+        return strcasecmp(ltrim($n, '\\'), $this->name) !== 0 && is_a($this->name, $n, true);
     }
     public function getParentClass() {
         $p = get_parent_class($this->name);
