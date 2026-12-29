@@ -109,7 +109,7 @@ pub(super) fn compile_body(
     // Default-parameter prologue (PAR): fill any omitted optional parameter with
     // its default before the body runs. Runs in the callee frame, so a default
     // may reference earlier parameters.
-    c.param_prologue(params)?;
+    c.param_prologue(params, file == b"prelude" && !is_main && !name.starts_with(b"{closure") && !params.iter().any(|p| p.variadic))?;
     if matches!(c.ops.first(), Some(Op::CheckArity { .. })) { c.lines[0] = def_line; } // S-194 C3a: an ArgumentCountError reports the declaration line, like PHP
     let nt = c.ops.len(); if no_this { c.emit(Op::CallHostBuiltin { name: b"__no_this"[..].into(), argc: 0 }); c.emit(Op::Pop); } // (S-195 lot 45) a static method has no $this
     if contains_try(body) {

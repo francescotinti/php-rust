@@ -721,6 +721,21 @@ pub(super) fn prelude_surplus(callee: &Func, display_name: &str, given: usize) -
 }
 
 impl<'m> Vm<'m> {
+    /// S-195 lot 78: more arguments than parameters reached a prelude callee, which stands for an internal function and
+    /// counts them: refused inside its frame as Zend does. `None`: a user function, or a variadic one.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn raise_surplus(&mut self, top: usize) -> Option<PhpError> {
+        let f = self.frames[top].func;
+        if f.variadic_slot.is_some() || f.file.as_ref() != b"prelude" { return None; }
+        let given = self.frames[top].argc as usize;
+        let name = match self.frames[top].class {
+            Some(cid) => format!("{}::{}", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&f.name)),
+            None => String::from_utf8_lossy(&f.name).into_owned(),
+        };
+        Some(prelude_surplus(f, &name, given))
+    }
+
     /// S-195: the named arguments of `Enum::from` / `tryFrom` (one parameter, `$value`, bound by the engine), bound
     /// and refused in argument order as [`build_named_frame`] would; a surplus positional is counted and refused.
     #[cold]

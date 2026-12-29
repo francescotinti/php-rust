@@ -1906,7 +1906,7 @@ impl<'m> super::Vm<'m> {
                         Err(given) => return Err(self.default_arg_error(top, *slot as usize, hint, given)) }
                 }
                 Op::CheckArity { required, exactly } => {
-                    let argc = self.frames[top].argc;
+                    let argc = self.frames[top].argc; if argc > self.frames[top].func.n_params as u32 { if let Some(e) = self.raise_surplus(top) { return Err(e); } } // (lot 78) a prelude callee counts its arguments
                     if argc < *required {
                         if self.frames[top].ext().is_some_and(|e| e.named_hole.is_some()) { return Err(self.raise_named_hole(top)); }
                         let func_name = self.frames[top].func.name.clone();

@@ -903,12 +903,12 @@ impl<'a> FnCompiler<'a> {
     /// default, `FillDefault` skips the default when the argument was supplied,
     /// else the default expression is evaluated and stored into the slot.
     /// Variadic / required parameters have no default and emit nothing.
-    fn param_prologue(&mut self, params: &[Param]) -> R<()> {
+    fn param_prologue(&mut self, params: &[Param], counted: bool) -> R<()> {
         // Arity guard (PAR): a required param is a non-variadic one with no
         // default. "exactly" when there are no optional/variadic params at all.
         // S-195: an optional parameter declared before a required one is required too (Zend's required_num_args).
         let required = params.iter().rposition(|p| p.default.is_none() && !p.variadic).map_or(0, |i| i + 1) as u32;
-        if required > 0 {
+        if required > 0 || counted { // `counted` (lot 78): a prelude function refuses a surplus argument there, like an internal one
             let exactly = required as usize == params.iter().filter(|p| !p.variadic).count(); // Zend counts the variadic out: "exactly" when every fixed parameter is required
             self.emit(Op::CheckArity { required, exactly });
         }
