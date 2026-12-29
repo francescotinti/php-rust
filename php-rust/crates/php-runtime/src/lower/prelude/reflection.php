@@ -1530,11 +1530,13 @@ class ReflectionProperty implements Reflector {
         }
     }
     public function getName() { return $this->name; }
-    public function getValue($object = null) {
+    public function getValue(?object $object = null) {
         if (isset($this->__info['enumType'])) { return $object->{$this->name}; }
         if (__reflect_prop_is_static($this->class, $this->name)) {
             return __reflect_static_prop_get($this->class, $this->name);
         }
+        if ($object === null) { throw new TypeError('ReflectionProperty::getValue(): Argument #1 ($object) must be provided for instance properties'); }
+        $c = $this->class; if (!($object instanceof $c)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
         // (lot 54) a hooked property is read through its `get` hook; only getRawValue() reaches the backing value
         if (is_object($object) && $this->hasHook('get')) { return __reflect_hook_invoke($object, get_class($object), $this->name, 'get'); }
         return __reflect_prop_get($this->class, $this->name, $object);
@@ -1555,6 +1557,8 @@ class ReflectionProperty implements Reflector {
         if (func_num_args() < 2) {
             throw new ArgumentCountError('ReflectionProperty::setValue() expects exactly 2 arguments, 1 given');
         }
+        if (!is_object($object)) { throw new TypeError('ReflectionProperty::setValue(): Argument #1 ($objectOrValue) must be of type object, ' . (is_bool($object) ? ($object ? 'true' : 'false') : get_debug_type($object)) . ' given'); }
+        if (isset($this->__info['enumType'])) { throw new Error('Cannot modify readonly property ' . $this->class . '::$' . $this->name); }
         // (lot 54) written through the `set` hook; a virtual property that has none is read-only
         if (is_object($object) && $this->hasHooks()) {
             if ($this->hasHook('set')) { __reflect_hook_invoke($object, get_class($object), $this->name, 'set', $value); return; }
@@ -1566,6 +1570,7 @@ class ReflectionProperty implements Reflector {
     public function getRawValue($object) {
         if ($this->isVirtual()) { throw new Error('Must not read from virtual property ' . $this->class . '::$' . $this->name); }
         if (__reflect_prop_is_static($this->class, $this->name)) { return __reflect_static_prop_get($this->class, $this->name); }
+        $c = $this->class; if (!($object instanceof $c)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
         return __reflect_prop_get($this->class, $this->name, $object);
     }
     public function setRawValue($object, $value) {
@@ -1647,7 +1652,12 @@ class ReflectionProperty implements Reflector {
         if ($hooks !== '') { $s .= ' { ' . $hooks . '}'; }
         return $s . " ]\n";
     }
-    public function isInitialized($object = null) { return $this->isVirtual() || __reflect_prop_initialized($this->class, $this->name, $object); } // (a static: `$object` is null)
+    public function isInitialized(?object $object = null) {
+        if (!$this->__info['static'] && !isset($this->__info['enumType'])) {
+            if ($object === null) { throw new TypeError('ReflectionProperty::isInitialized(): Argument #1 ($object) must be provided for instance properties'); }
+            $c = $this->class; if (!($object instanceof $c)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
+        } else { $object = null; }
+        return $this->isVirtual() || __reflect_prop_initialized($this->class, $this->name, $object); } // (a static: `$object` is null)
     public function skipLazyInitialization($object) {
         $msg = __lazy_skip_init($object, $this->class, $this->name);
         if ($msg !== null) { throw new ReflectionException($msg); }
