@@ -867,11 +867,16 @@ final class ReflectionFiber {
     private $__fiber;
     public function __construct(Fiber $fiber) { $this->__fiber = $fiber; }
     public function getFiber(): Fiber { return $this->__fiber; }
-    public function getExecutingLine(): int { return __reflect_fiber_info($this->__fiber)[0]; }
-    public function getExecutingFile() { return __reflect_fiber_info($this->__fiber)[1]; }
-    public function getCallable(): callable { return __reflect_fiber_info($this->__fiber)[2]; }
+    // (lot 81) nothing to tell of a fiber that has not started or has ended
+    private function __live() { if (!$this->__fiber->isStarted() || $this->__fiber->isTerminated()) { throw new Error('Cannot fetch information from a fiber that has not been started or is terminated'); } return __reflect_fiber_info($this->__fiber); }
+    public function getExecutingLine(): int { return $this->__live()[0]; }
+    public function getExecutingFile() { return $this->__live()[1]; }
+    public function getCallable(): callable {
+        if ($this->__fiber->isTerminated()) { throw new Error('Cannot fetch the callable from a fiber that has terminated'); }
+        return __reflect_fiber_info($this->__fiber)[2];
+    }
     // The suspended call stack is not modelled (see ReflectionGenerator::getTrace).
-    public function getTrace($options = 1): array { return []; }
+    public function getTrace($options = 1): array { $this->__live(); return []; }
 }
 class ReflectionConstant {
     public $name;
