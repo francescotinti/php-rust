@@ -618,7 +618,7 @@ class ReflectionParameter implements Reflector {
     public $name;
     public $__pos; public $__optional; public $__variadic; public $__byref;
     public $__type; public $__hasDefault; public $__default;
-    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted;
+    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted; public $__raw;
     public function __construct($function = null, int|string $param = null) {
         if (func_num_args() === 0) { return; } // internal factory path (__fromInfo)
         if (func_num_args() === 1) { throw new ArgumentCountError('ReflectionParameter::__construct() expects exactly 2 arguments, 1 given'); }
@@ -656,6 +656,7 @@ class ReflectionParameter implements Reflector {
         $this->__defaultConst = $p['defaultConstant'] ?? false;
         $this->__defaultError = $p['defaultError'] ?? false;
         $this->__promoted = $p['promoted'] ?? false;
+        $this->__raw = $p['raw'] ?? null; // (lot 81) the default of an internal function, as text
     }
     public function isPromoted() { return $this->__promoted; }
     public function isDefaultValueConstant() {
@@ -675,8 +676,8 @@ class ReflectionParameter implements Reflector {
     public function getPosition() { return $this->__pos; }
     public function isOptional() { return $this->__optional; }
     public function isVariadic() { return $this->__variadic; }
-    public function isPassedByReference() { return $this->__byref; }
-    public function canBePassedByValue() { return !$this->__byref; }
+    public function isPassedByReference() { return (bool) $this->__byref; }
+    public function canBePassedByValue() { return $this->__byref !== true; } // (2: by reference when it can, as array_multisort())
     public function hasType() { return $this->__type !== false; }
     public function getType() { return ReflectionNamedType::__fromInfo($this->__type); }
     public function allowsNull() { return $this->__type === false ? true : $this->__type['nullable']; }
@@ -684,6 +685,9 @@ class ReflectionParameter implements Reflector {
     public function getDefaultValue() {
         if (!$this->__hasDefault) {
             throw new ReflectionException('Internal error: Failed to retrieve the default value');
+        }
+        if ($this->__raw !== null) { // (lot 81) internal: the constant by its name, else the value the table carries
+            return $this->__defaultConst !== false && defined($this->__defaultConst) ? constant($this->__defaultConst) : unserialize(base64_decode($this->__default));
         }
         // A default that could not be evaluated surfaces its error here (lazily),
         // never at ReflectionParameter construction (PHP evaluates on demand).
@@ -754,7 +758,8 @@ class ReflectionParameter implements Reflector {
         if ($hasDefault && !$this->isVariadic()) {
             $v = $this->__default; $k = $this->__defaultConst;
             // (lot 80) a default that is a constant shows its name as compiled; a class constant of a named class is fully qualified
-            if ($k !== false) { $c = strstr($k, '::', true); $d = ($c === false || strpos($c, '\\') === false) ? $k : '\\' . $k; } // (a namespaced class: fully qualified)
+            if ($this->__raw !== null) { $d = $this->__raw; }
+            elseif ($k !== false) { $c = strstr($k, '::', true); $d = ($c === false || strpos($c, '\\') === false) ? $k : '\\' . $k; } // (a namespaced class: fully qualified)
             elseif ($v === null) { $d = 'NULL'; }
             elseif (is_object($v)) {
                 $d = ($v instanceof UnitEnum) ? '\\' . get_class($v) . '::' . $v->name : 'new \\' . get_class($v) . '(...)';
@@ -762,7 +767,7 @@ class ReflectionParameter implements Reflector {
             elseif (is_array($v) || is_string($v)) { $d = ReflectionProperty::__val($v); }
             else { $d = var_export($v, true); }
             $s .= ' = ' . $d;
-        }
+        } elseif ($this->__defaultError === true) { $s .= ' = <default>'; } // (lot 81) Closure::__invoke: optional, value not retrievable
         return $s . ' ]';
     }
     public function getAttributes($name = null, $flags = 0) {
@@ -1123,7 +1128,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public function isGenerator() { return $this->__info['isGenerator'] ?? false; }
     public function returnsReference() { return $this->__info['byRef'] ?? false; }
     // Deprecated via the #[\Deprecated] attribute (8.4).
-    public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
+    public function isDeprecated() { return ($this->__info['deprecated'] ?? false) || count($this->getAttributes('Deprecated')) > 0; }
     public function invoke(...$args) { return call_user_func_array($this->__closure ?? $this->name, $args); }
     public function invokeArgs($args) { return call_user_func_array($this->__closure ?? $this->name, $args); }
     // The underlying closure (for a Closure-reflection) or the named function

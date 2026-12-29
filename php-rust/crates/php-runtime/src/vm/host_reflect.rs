@@ -368,7 +368,7 @@ impl<'m> super::Vm<'m> {
             }
             return match self.find_user_function(&nm) {
                 Some(func) => Ok(Zval::Array(Rc::new(self.build_func_descriptor(func, None)?))),
-                None => Ok(Zval::Bool(false)),
+                None => Ok(Self::internal_sig(&nm).map_or(Zval::Bool(false), |d| Zval::Array(Rc::new(d)))), // (lot 81) `strlen(...)`
             };
         }
         let m = self.modules[cl.module_id];
@@ -476,7 +476,17 @@ impl<'m> super::Vm<'m> {
     pub(super) fn ho_reflect_func_info(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let Some(first) = args.first() else { return Ok(Zval::Bool(false)) };
         let name = convert::to_zstr_cast(first, &mut self.diags).as_bytes().to_vec();
-        let Some(func) = self.find_user_function(&name) else { return Ok(Zval::Bool(false)) };
+        let Some(func) = self.find_user_function(&name) else {
+            // (lot 81) a builtin we do define: its signature as PHP 8.5.7 reflects it
+            let known = self.is_name_callable(name.strip_prefix(b"\\").unwrap_or(&name));
+            return Ok(known.then(|| Self::internal_sig(&name)).flatten().map_or(Zval::Bool(false), |d| Zval::Array(Rc::new(d))));
+        };
+        if func.file.as_ref() == b"prelude" {
+            // (lot 81) a builtin we wrote in PHP reflects as the internal function it stands for
+            if let Some(d) = Self::internal_sig(&name) {
+                return Ok(Zval::Array(Rc::new(d)));
+            }
+        }
         Ok(Zval::Array(Rc::new(self.build_func_descriptor(func, None)?)))
     }
     /// `__reflect_method_info($class, $method)`: the signature descriptor of a method

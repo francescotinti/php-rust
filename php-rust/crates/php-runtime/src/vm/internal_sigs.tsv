@@ -1,0 +1,2143 @@
+_		string	messagestring
+abs		int|float	numint|float
+acos		float	numfloat
+acosh		float	numfloat
+addcslashes		string	stringstring	charactersstring
+addslashes		string	stringstring
+array_all		bool	arrayarray	callbackcallable
+array_any		bool	arrayarray	callbackcallable
+array_change_key_case		array	arrayarray	oDccaseintCASE_LOWERaTowOw==
+array_chunk		array	arrayarray	lengthint	oDpreserve_keysboolfalseYjowOw==
+array_column		array	arrayarray	column_keystring|int|null	oDindex_keystring|int|nullnullTjs=
+array_combine		array	keysarray	valuesarray
+array_count_values		array	arrayarray
+array_diff		array	arrayarray	ovarraysarray
+array_diff_assoc		array	arrayarray	ovarraysarray
+array_diff_key		array	arrayarray	ovarraysarray
+array_diff_uassoc		array	arrayarray	ovrest
+array_diff_ukey		array	arrayarray	ovrest
+array_fill		array	start_indexint	countint	valuemixed
+array_fill_keys		array	keysarray	valuemixed
+array_filter		array	arrayarray	oDcallback?callablenullTjs=	oDmodeint0aTowOw==
+array_find		mixed	arrayarray	callbackcallable
+array_find_key		mixed	arrayarray	callbackcallable
+array_first		mixed	arrayarray
+array_flip		array	arrayarray
+array_intersect		array	arrayarray	ovarraysarray
+array_intersect_assoc		array	arrayarray	ovarraysarray
+array_intersect_key		array	arrayarray	ovarraysarray
+array_intersect_uassoc		array	arrayarray	ovrest
+array_intersect_ukey		array	arrayarray	ovrest
+array_is_list		bool	arrayarray
+array_key_exists		bool	key	arrayarray
+array_key_first		string|int|null	arrayarray
+array_key_last		string|int|null	arrayarray
+array_keys		array	arrayarray	ofilter_valuemixed	oDstrictboolfalseYjowOw==
+array_last		mixed	arrayarray
+array_map		array	callback?callable	arrayarray	ovarraysarray
+array_merge		array	ovarraysarray
+array_merge_recursive		array	ovarraysarray
+array_multisort		true	Rarray	oRvrest
+array_pad		array	arrayarray	lengthint	valuemixed
+array_pop		mixed	rarrayarray
+array_product		int|float	arrayarray
+array_push		int	rarrayarray	ovvaluesmixed
+array_rand		array|string|int	arrayarray	oDnumint1aToxOw==
+array_reduce		mixed	arrayarray	callbackcallable	oDinitialmixednullTjs=
+array_replace		array	arrayarray	ovreplacementsarray
+array_replace_recursive		array	arrayarray	ovreplacementsarray
+array_reverse		array	arrayarray	oDpreserve_keysboolfalseYjowOw==
+array_search		string|int|false	needlemixed	haystackarray	oDstrictboolfalseYjowOw==
+array_shift		mixed	rarrayarray
+array_slice		array	arrayarray	offsetint	oDlength?intnullTjs=	oDpreserve_keysboolfalseYjowOw==
+array_splice		array	rarrayarray	offsetint	oDlength?intnullTjs=	oDreplacementmixed[]YTowOnt9
+array_sum		int|float	arrayarray
+array_udiff		array	arrayarray	ovrest
+array_udiff_assoc		array	arrayarray	ovrest
+array_udiff_uassoc		array	arrayarray	ovrest
+array_uintersect		array	arrayarray	ovrest
+array_uintersect_assoc		array	arrayarray	ovrest
+array_uintersect_uassoc		array	arrayarray	ovrest
+array_unique		array	arrayarray	oDcflagsintSORT_STRINGaToyOw==
+array_unshift		int	rarrayarray	ovvaluesmixed
+array_values		array	arrayarray
+array_walk		true	rarrayobject|array	callbackcallable	oargmixed
+array_walk_recursive		true	rarrayobject|array	callbackcallable	oargmixed
+arsort		true	rarrayarray	oDcflagsintSORT_REGULARaTowOw==
+asin		float	numfloat
+asinh		float	numfloat
+asort		true	rarrayarray	oDcflagsintSORT_REGULARaTowOw==
+assert		bool	assertionmixed	oDdescriptionThrowable|string|nullnullTjs=
+assert_options	d	mixed	optionint	ovaluemixed
+atan		float	numfloat
+atan2		float	yfloat	xfloat
+atanh		float	numfloat
+base64_decode		string|false	stringstring	oDstrictboolfalseYjowOw==
+base64_encode		string	stringstring
+base_convert		string	numstring	from_baseint	to_baseint
+basename		string	pathstring	oDsuffixstring""czowOiIiOw==
+bcadd		string	num1string	num2string	oDscale?intnullTjs=
+bcceil		string	numstring
+bccomp		int	num1string	num2string	oDscale?intnullTjs=
+bcdiv		string	num1string	num2string	oDscale?intnullTjs=
+bcdivmod		array	num1string	num2string	oDscale?intnullTjs=
+bcfloor		string	numstring
+bcmod		string	num1string	num2string	oDscale?intnullTjs=
+bcmul		string	num1string	num2string	oDscale?intnullTjs=
+bcpow		string	numstring	exponentstring	oDscale?intnullTjs=
+bcpowmod		string	numstring	exponentstring	modulusstring	oDscale?intnullTjs=
+bcround		string	numstring	oDprecisionint0aTowOw==	oDcmodeRoundingModeRoundingMode::HalfAwayFromZeroRToyOToiUm91bmRpbmdNb2RlOkhhbGZBd2F5RnJvbVplcm8iOw==
+bcscale		int	oDscale?intnullTjs=
+bcsqrt		string	numstring	oDscale?intnullTjs=
+bcsub		string	num1string	num2string	oDscale?intnullTjs=
+bin2hex		string	stringstring
+bind_textdomain_codeset		string|false	domainstring	oDcodeset?stringnullTjs=
+bindec		int|float	binary_stringstring
+bindtextdomain		string|false	domainstring	oDdirectory?stringnullTjs=
+boolval		bool	valuemixed
+bzclose		bool	bz
+bzcompress		string|int	datastring	oDblock_sizeint4aTo0Ow==	oDwork_factorint0aTowOw==
+bzdecompress		string|int|false	datastring	oDuse_less_memoryboolfalseYjowOw==
+bzerrno		int	bz
+bzerror		array	bz
+bzerrstr		string	bz
+bzflush		bool	bz
+bzopen			file	modestring
+bzread		string|false	bz	oDlengthint1024aToxMDI0Ow==
+bzwrite		int|false	bz	datastring	oDlength?intnullTjs=
+cal_days_in_month		int	calendarint	monthint	yearint
+cal_from_jd		array	julian_dayint	calendarint
+cal_info		array	oDcalendarint-1aTotMTs=
+cal_to_jd		int	calendarint	monthint	dayint	yearint
+call_user_func		mixed	callbackcallable	ovargsmixed
+call_user_func_array		mixed	callbackcallable	argsarray
+ceil		float	numint|float
+chdir		bool	directorystring
+checkdate		bool	monthint	dayint	yearint
+checkdnsrr		bool	hostnamestring	oDtypestring"MX"czoyOiJNWCI7
+chgrp		bool	filenamestring	groupstring|int
+chmod		bool	filenamestring	permissionsint
+chop		string	stringstring	oDcharactersstring" \n\r\t\v\x00"czo2OiIgCg0JCwAiOw==
+chown		bool	filenamestring	userstring|int
+chr		string	codepointint
+chunk_split		string	stringstring	oDlengthint76aTo3Njs=	oDseparatorstring"\r\n"czoyOiINCiI7
+class_alias		bool	classstring	aliasstring	oDautoloadbooltrueYjoxOw==
+class_exists		bool	classstring	oDautoloadbooltrueYjoxOw==
+class_implements		array|false	object_or_class	oDautoloadbooltrueYjoxOw==
+class_parents		array|false	object_or_class	oDautoloadbooltrueYjoxOw==
+class_uses		array|false	object_or_class	oDautoloadbooltrueYjoxOw==
+clearstatcache		void	oDclear_realpath_cacheboolfalseYjowOw==	oDfilenamestring""czowOiIiOw==
+cli_get_process_title		?string
+cli_set_process_title		bool	titlestring
+clone		object	objectobject	oDwithPropertiesarray[]YTowOnt9
+closedir		void	oDdir_handlenullTjs=
+closelog		true
+collator_asort		bool	objectCollator	rarrayarray	oDcflagsintCollator::SORT_REGULARaTowOw==
+collator_compare		int|false	objectCollator	string1string	string2string
+collator_create		?Collator	localestring
+collator_get_attribute		int|false	objectCollator	attributeint
+collator_get_error_code		int|false	objectCollator
+collator_get_error_message		string|false	objectCollator
+collator_get_locale		string|false	objectCollator	typeint
+collator_get_sort_key		string|false	objectCollator	stringstring
+collator_get_strength		int	objectCollator
+collator_set_attribute		bool	objectCollator	attributeint	valueint
+collator_set_strength		true	objectCollator	strengthint
+collator_sort		bool	objectCollator	rarrayarray	oDcflagsintCollator::SORT_REGULARaTowOw==
+collator_sort_with_sort_keys		bool	objectCollator	rarrayarray
+compact		array	var_name	ovvar_names
+connection_aborted		int
+connection_status		int
+constant		mixed	namestring
+convert_uudecode		string|false	stringstring
+convert_uuencode		string	stringstring
+copy		bool	fromstring	tostring	oDcontextnullTjs=
+cos		float	numfloat
+cosh		float	numfloat
+count		int	valueCountable|array	oDcmodeintCOUNT_NORMALaTowOw==
+count_chars		array|string	stringstring	oDmodeint0aTowOw==
+crc32		int	stringstring
+crypt		string	stringstring	saltstring
+ctype_alnum		bool	textmixed
+ctype_alpha		bool	textmixed
+ctype_cntrl		bool	textmixed
+ctype_digit		bool	textmixed
+ctype_graph		bool	textmixed
+ctype_lower		bool	textmixed
+ctype_print		bool	textmixed
+ctype_punct		bool	textmixed
+ctype_space		bool	textmixed
+ctype_upper		bool	textmixed
+ctype_xdigit		bool	textmixed
+curl_close	d	void	handleCurlHandle
+curl_copy_handle		CurlHandle|false	handleCurlHandle
+curl_errno		int	handleCurlHandle
+curl_error		string	handleCurlHandle
+curl_escape		string|false	handleCurlHandle	stringstring
+curl_exec		string|bool	handleCurlHandle
+curl_file_create		CURLFile	filenamestring	oDmime_type?stringnullTjs=	oDposted_filename?stringnullTjs=
+curl_getinfo		mixed	handleCurlHandle	oDoption?intnullTjs=
+curl_init		CurlHandle|false	oDurl?stringnullTjs=
+curl_multi_add_handle		int	multi_handleCurlMultiHandle	handleCurlHandle
+curl_multi_close		void	multi_handleCurlMultiHandle
+curl_multi_errno		int	multi_handleCurlMultiHandle
+curl_multi_exec		int	multi_handleCurlMultiHandle	rstill_running
+curl_multi_get_handles		array	multi_handleCurlMultiHandle
+curl_multi_getcontent		?string	handleCurlHandle
+curl_multi_info_read		array|false	multi_handleCurlMultiHandle	orDqueued_messagesnullTjs=
+curl_multi_init		CurlMultiHandle
+curl_multi_remove_handle		int	multi_handleCurlMultiHandle	handleCurlHandle
+curl_multi_select		int	multi_handleCurlMultiHandle	oDtimeoutfloat1.0ZDoxOw==
+curl_multi_setopt		bool	multi_handleCurlMultiHandle	optionint	valuemixed
+curl_multi_strerror		?string	error_codeint
+curl_pause		int	handleCurlHandle	flagsint
+curl_reset		void	handleCurlHandle
+curl_setopt		bool	handleCurlHandle	optionint	valuemixed
+curl_setopt_array		bool	handleCurlHandle	optionsarray
+curl_share_close	d	void	share_handleCurlShareHandle
+curl_share_errno		int	share_handleCurlShareHandle
+curl_share_init		CurlShareHandle
+curl_share_init_persistent		CurlSharePersistentHandle	share_optionsarray
+curl_share_setopt		bool	share_handleCurlShareHandle	optionint	valuemixed
+curl_share_strerror		?string	error_codeint
+curl_strerror		?string	error_codeint
+curl_unescape		string|false	handleCurlHandle	stringstring
+curl_upkeep		bool	handleCurlHandle
+curl_version		array|false
+current		mixed	arrayobject|array
+date		string	formatstring	oDtimestamp?intnullTjs=
+date_add		DateTime	objectDateTime	intervalDateInterval
+date_create		DateTime|false	oDdatetimestring"now"czozOiJub3ciOw==	oDtimezone?DateTimeZonenullTjs=
+date_create_from_format		DateTime|false	formatstring	datetimestring	oDtimezone?DateTimeZonenullTjs=
+date_create_immutable		DateTimeImmutable|false	oDdatetimestring"now"czozOiJub3ciOw==	oDtimezone?DateTimeZonenullTjs=
+date_create_immutable_from_format		DateTimeImmutable|false	formatstring	datetimestring	oDtimezone?DateTimeZonenullTjs=
+date_date_set		DateTime	objectDateTime	yearint	monthint	dayint
+date_default_timezone_get		string
+date_default_timezone_set		bool	timezoneIdstring
+date_diff		DateInterval	baseObjectDateTimeInterface	targetObjectDateTimeInterface	oDabsoluteboolfalseYjowOw==
+date_format		string	objectDateTimeInterface	formatstring
+date_get_last_errors		array|false
+date_interval_create_from_date_string		DateInterval|false	datetimestring
+date_interval_format		string	objectDateInterval	formatstring
+date_isodate_set		DateTime	objectDateTime	yearint	weekint	oDdayOfWeekint1aToxOw==
+date_modify		DateTime|false	objectDateTime	modifierstring
+date_offset_get		int	objectDateTimeInterface
+date_parse		array	datetimestring
+date_parse_from_format		array	formatstring	datetimestring
+date_sub		DateTime	objectDateTime	intervalDateInterval
+date_sun_info		array	timestampint	latitudefloat	longitudefloat
+date_sunrise	d	string|int|float|false	timestampint	oDcreturnFormatintSUNFUNCS_RET_STRINGaToxOw==	oDlatitude?floatnullTjs=	oDlongitude?floatnullTjs=	oDzenith?floatnullTjs=	oDutcOffset?floatnullTjs=
+date_sunset	d	string|int|float|false	timestampint	oDcreturnFormatintSUNFUNCS_RET_STRINGaToxOw==	oDlatitude?floatnullTjs=	oDlongitude?floatnullTjs=	oDzenith?floatnullTjs=	oDutcOffset?floatnullTjs=
+date_time_set		DateTime	objectDateTime	hourint	minuteint	oDsecondint0aTowOw==	oDmicrosecondint0aTowOw==
+date_timestamp_get		int	objectDateTimeInterface
+date_timestamp_set		DateTime	objectDateTime	timestampint
+date_timezone_get		DateTimeZone|false	objectDateTimeInterface
+date_timezone_set		DateTime	objectDateTime	timezoneDateTimeZone
+datefmt_create		?IntlDateFormatter	locale?string	oDcdateTypeintIntlDateFormatter::FULLaTowOw==	oDctimeTypeintIntlDateFormatter::FULLaTowOw==	oDtimezoneIntlTimeZone|DateTimeZone|string|nullnullTjs=	oDcalendarIntlCalendar|int|nullnullTjs=	oDpattern?stringnullTjs=
+datefmt_format		string|false	formatterIntlDateFormatter	datetime
+datefmt_format_object		string|false	datetime	oDformatnullTjs=	oDlocale?stringnullTjs=
+datefmt_get_calendar		int|false	formatterIntlDateFormatter
+datefmt_get_calendar_object		IntlCalendar|false|null	formatterIntlDateFormatter
+datefmt_get_datetype		int|false	formatterIntlDateFormatter
+datefmt_get_error_code		int	formatterIntlDateFormatter
+datefmt_get_error_message		string	formatterIntlDateFormatter
+datefmt_get_locale		string|false	formatterIntlDateFormatter	oDctypeintULOC_ACTUAL_LOCALEaTowOw==
+datefmt_get_pattern		string|false	formatterIntlDateFormatter
+datefmt_get_timetype		int|false	formatterIntlDateFormatter
+datefmt_get_timezone		IntlTimeZone|false	formatterIntlDateFormatter
+datefmt_get_timezone_id		string|false	formatterIntlDateFormatter
+datefmt_is_lenient		bool	formatterIntlDateFormatter
+datefmt_localtime		array|false	formatterIntlDateFormatter	stringstring	orDoffsetnullTjs=
+datefmt_parse		int|float|false	formatterIntlDateFormatter	stringstring	orDoffsetnullTjs=
+datefmt_set_calendar		bool	formatterIntlDateFormatter	calendarIntlCalendar|int|null
+datefmt_set_lenient		void	formatterIntlDateFormatter	lenientbool
+datefmt_set_pattern		bool	formatterIntlDateFormatter	patternstring
+datefmt_set_timezone		bool	formatterIntlDateFormatter	timezoneIntlTimeZone|DateTimeZone|string|null
+dba_close		void	dbaDba\Connection
+dba_delete		bool	keyarray|string	dbaDba\Connection
+dba_exists		bool	keyarray|string	dbaDba\Connection
+dba_fetch		string|false	keyarray|string	dba	oDskip0aTowOw==
+dba_firstkey		string|false	dbaDba\Connection
+dba_handlers		array	oDfull_infoboolfalseYjowOw==
+dba_insert		bool	keyarray|string	valuestring	dbaDba\Connection
+dba_key_split		array|false	keystring|false|null
+dba_list		array
+dba_nextkey		string|false	dbaDba\Connection
+dba_open		Dba\Connection|false	pathstring	modestring	oDhandler?stringnullTjs=	oDpermissionint0644aTo0MjA7	oDmap_sizeint0aTowOw==	oDflags?intnullTjs=
+dba_optimize		bool	dbaDba\Connection
+dba_popen		Dba\Connection|false	pathstring	modestring	oDhandler?stringnullTjs=	oDpermissionint0644aTo0MjA7	oDmap_sizeint0aTowOw==	oDflags?intnullTjs=
+dba_replace		bool	keyarray|string	valuestring	dbaDba\Connection
+dba_sync		bool	dbaDba\Connection
+dcgettext		string	domainstring	messagestring	categoryint
+dcngettext		string	domainstring	singularstring	pluralstring	countint	categoryint
+debug_backtrace		array	oDcoptionsintDEBUG_BACKTRACE_PROVIDE_OBJECTaToxOw==	oDlimitint0aTowOw==
+debug_print_backtrace		void	oDoptionsint0aTowOw==	oDlimitint0aTowOw==
+debug_zval_dump		void	valuemixed	ovvaluesmixed
+decbin		string	numint
+dechex		string	numint
+decoct		string	numint
+define		bool	constant_namestring	valuemixed	oDcase_insensitiveboolfalseYjowOw==
+defined		bool	constant_namestring
+deflate_add		string|false	contextDeflateContext	datastring	oDcflush_modeintZLIB_SYNC_FLUSHaToyOw==
+deflate_init		DeflateContext|false	encodingint	oDoptionsobject|array[]YTowOnt9
+deg2rad		float	numfloat
+dgettext		string	domainstring	messagestring
+die		never	oDstatusstring|int0aTowOw==
+dir		Directory|false	directorystring	oDcontextnullTjs=
+dirname		string	pathstring	oDlevelsint1aToxOw==
+disk_free_space		float|false	directorystring
+disk_total_space		float|false	directorystring
+diskfreespace		float|false	directorystring
+dl		bool	extension_filenamestring
+dngettext		string	domainstring	singularstring	pluralstring	countint
+dns_check_record		bool	hostnamestring	oDtypestring"MX"czoyOiJNWCI7
+dns_get_mx		bool	hostnamestring	rhosts	orDweightsnullTjs=
+dns_get_record		array|false	hostnamestring	oDctypeintDNS_ANYaToyNjg0MzU0NTY7	orDauthoritative_name_serversnullTjs=	orDadditional_recordsnullTjs=	oDrawboolfalseYjowOw==
+Dom\import_simplexml		Dom\Attr|Dom\Element	nodeobject
+dom_import_simplexml		DOMAttr|DOMElement	nodeobject
+doubleval		float	valuemixed
+easter_date		int	oDyear?intnullTjs=	oDcmodeintCAL_EASTER_DEFAULTaTowOw==
+easter_days		int	oDyear?intnullTjs=	oDcmodeintCAL_EASTER_DEFAULTaTowOw==
+end		mixed	rarrayobject|array
+enum_exists		bool	enumstring	oDautoloadbooltrueYjoxOw==
+error_clear_last		void
+error_get_last		?array
+error_log		bool	messagestring	oDmessage_typeint0aTowOw==	oDdestination?stringnullTjs=	oDadditional_headers?stringnullTjs=
+error_reporting		int	oDerror_level?intnullTjs=
+escapeshellarg		string	argstring
+escapeshellcmd		string	commandstring
+exec		string|false	commandstring	orDoutputnullTjs=	orDresult_codenullTjs=
+exif_imagetype		int|false	filenamestring
+exif_read_data		array|false	file	oDrequired_sections?stringnullTjs=	oDas_arraysboolfalseYjowOw==	oDread_thumbnailboolfalseYjowOw==
+exif_tagname		string|false	indexint
+exif_thumbnail		string|false	file	orDwidthnullTjs=	orDheightnullTjs=	orDimage_typenullTjs=
+exit		never	oDstatusstring|int0aTowOw==
+exp		float	numfloat
+explode		array	separatorstring	stringstring	oDclimitintPHP_INT_MAXaTo5MjIzMzcyMDM2ODU0Nzc1ODA3Ow==
+expm1		float	numfloat
+extension_loaded		bool	extensionstring
+extract		int	Rarrayarray	oDcflagsintEXTR_OVERWRITEaTowOw==	oDprefixstring""czowOiIiOw==
+fclose		bool	stream
+fdatasync		bool	stream
+fdiv		float	num1float	num2float
+feof		bool	stream
+fflush		bool	stream
+fgetc		string|false	stream
+fgetcsv		array|false	stream	oDlength?intnullTjs=	oDseparatorstring","czoxOiIsIjs=	oDenclosurestring"\""czoxOiIiIjs=	oDescapestring"\\"czoxOiJcIjs=
+fgets		string|false	stream	oDlength?intnullTjs=
+file		array|false	filenamestring	oDflagsint0aTowOw==	oDcontextnullTjs=
+file_exists		bool	filenamestring
+file_get_contents		string|false	filenamestring	oDuse_include_pathboolfalseYjowOw==	oDcontextnullTjs=	oDoffsetint0aTowOw==	oDlength?intnullTjs=
+file_put_contents		int|false	filenamestring	datamixed	oDflagsint0aTowOw==	oDcontextnullTjs=
+fileatime		int|false	filenamestring
+filectime		int|false	filenamestring
+filegroup		int|false	filenamestring
+fileinode		int|false	filenamestring
+filemtime		int|false	filenamestring
+fileowner		int|false	filenamestring
+fileperms		int|false	filenamestring
+filesize		int|false	filenamestring
+filetype		string|false	filenamestring
+filter_has_var		bool	input_typeint	var_namestring
+filter_id		int|false	namestring
+filter_input		mixed	typeint	var_namestring	oDcfilterintFILTER_DEFAULTaTo1MTY7	oDoptionsarray|int0aTowOw==
+filter_input_array		array|false|null	typeint	oDcoptionsarray|intFILTER_DEFAULTaTo1MTY7	oDadd_emptybooltrueYjoxOw==
+filter_list		array
+filter_var		mixed	valuemixed	oDcfilterintFILTER_DEFAULTaTo1MTY7	oDoptionsarray|int0aTowOw==
+filter_var_array		array|false|null	arrayarray	oDcoptionsarray|intFILTER_DEFAULTaTo1MTY7	oDadd_emptybooltrueYjoxOw==
+finfo_buffer		string|false	finfofinfo	stringstring	oDcflagsintFILEINFO_NONEaTowOw==	oDcontextnullTjs=
+finfo_close	d	true	finfofinfo
+finfo_file		string|false	finfofinfo	filenamestring	oDcflagsintFILEINFO_NONEaTowOw==	oDcontextnullTjs=
+finfo_open		finfo|false	oDcflagsintFILEINFO_NONEaTowOw==	oDmagic_database?stringnullTjs=
+finfo_set_flags		true	finfofinfo	flagsint
+floatval		float	valuemixed
+flock		bool	stream	operationint	orDwould_blocknullTjs=
+floor		float	numint|float
+flush		void
+fmod		float	num1float	num2float
+fnmatch		bool	patternstring	filenamestring	oDflagsint0aTowOw==
+fopen			filenamestring	modestring	oDuse_include_pathboolfalseYjowOw==	oDcontextnullTjs=
+forward_static_call		mixed	callbackcallable	ovargsmixed
+forward_static_call_array		mixed	callbackcallable	argsarray
+fpassthru		int	stream
+fpow		float	numfloat	exponentfloat
+fprintf		int	stream	formatstring	ovvaluesmixed
+fputcsv		int|false	stream	fieldsarray	oDseparatorstring","czoxOiIsIjs=	oDenclosurestring"\""czoxOiIiIjs=	oDescapestring"\\"czoxOiJcIjs=	oDeolstring"\n"czoxOiIKIjs=
+fputs		int|false	stream	datastring	oDlength?intnullTjs=
+fread		string|false	stream	lengthint
+frenchtojd		int	monthint	dayint	yearint
+fscanf		array|int|false|null	stream	formatstring	orvvarsmixed
+fseek		int	stream	offsetint	oDcwhenceintSEEK_SETaTowOw==
+fsockopen			hostnamestring	oDportint-1aTotMTs=	orDerror_codenullTjs=	orDerror_messagenullTjs=	oDtimeout?floatnullTjs=
+fstat		array|false	stream
+fsync		bool	stream
+ftell		int|false	stream
+ftok		int	filenamestring	project_idstring
+ftp_alloc		bool	ftpFTP\Connection	sizeint	orDresponsenullTjs=
+ftp_append		bool	ftpFTP\Connection	remote_filenamestring	local_filenamestring	oDcmodeintFTP_BINARYaToyOw==
+ftp_cdup		bool	ftpFTP\Connection
+ftp_chdir		bool	ftpFTP\Connection	directorystring
+ftp_chmod		int|false	ftpFTP\Connection	permissionsint	filenamestring
+ftp_close		bool	ftpFTP\Connection
+ftp_connect		FTP\Connection|false	hostnamestring	oDportint21aToyMTs=	oDtimeoutint90aTo5MDs=
+ftp_delete		bool	ftpFTP\Connection	filenamestring
+ftp_exec		bool	ftpFTP\Connection	commandstring
+ftp_fget		bool	ftpFTP\Connection	stream	remote_filenamestring	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_fput		bool	ftpFTP\Connection	remote_filenamestring	stream	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_get		bool	ftpFTP\Connection	local_filenamestring	remote_filenamestring	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_get_option		int|bool	ftpFTP\Connection	optionint
+ftp_login		bool	ftpFTP\Connection	usernamestring	passwordstring
+ftp_mdtm		int	ftpFTP\Connection	filenamestring
+ftp_mkdir		string|false	ftpFTP\Connection	directorystring
+ftp_mlsd		array|false	ftpFTP\Connection	directorystring
+ftp_nb_continue		int	ftpFTP\Connection
+ftp_nb_fget		int	ftpFTP\Connection	stream	remote_filenamestring	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_nb_fput		int	ftpFTP\Connection	remote_filenamestring	stream	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_nb_get		int|false	ftpFTP\Connection	local_filenamestring	remote_filenamestring	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_nb_put		int|false	ftpFTP\Connection	remote_filenamestring	local_filenamestring	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_nlist		array|false	ftpFTP\Connection	directorystring
+ftp_pasv		bool	ftpFTP\Connection	enablebool
+ftp_put		bool	ftpFTP\Connection	remote_filenamestring	local_filenamestring	oDcmodeintFTP_BINARYaToyOw==	oDoffsetint0aTowOw==
+ftp_pwd		string|false	ftpFTP\Connection
+ftp_quit		bool	ftpFTP\Connection
+ftp_raw		?array	ftpFTP\Connection	commandstring
+ftp_rawlist		array|false	ftpFTP\Connection	directorystring	oDrecursiveboolfalseYjowOw==
+ftp_rename		bool	ftpFTP\Connection	fromstring	tostring
+ftp_rmdir		bool	ftpFTP\Connection	directorystring
+ftp_set_option		true	ftpFTP\Connection	optionint	value
+ftp_site		bool	ftpFTP\Connection	commandstring
+ftp_size		int	ftpFTP\Connection	filenamestring
+ftp_ssl_connect		FTP\Connection|false	hostnamestring	oDportint21aToyMTs=	oDtimeoutint90aTo5MDs=
+ftp_systype		string|false	ftpFTP\Connection
+ftruncate		bool	stream	sizeint
+func_get_arg		mixed	positionint
+func_get_args		array
+func_num_args		int
+function_exists		bool	functionstring
+fwrite		int|false	stream	datastring	oDlength?intnullTjs=
+gc_collect_cycles		int
+gc_disable		void
+gc_enable		void
+gc_enabled		bool
+gc_mem_caches		int
+gc_status		array
+gd_info		array
+get_browser		object|array|false	oDuser_agent?stringnullTjs=	oDreturn_arrayboolfalseYjowOw==
+get_called_class		string
+get_cfg_var		array|string|false	optionstring
+get_class		string	oobjectobject
+get_class_methods		array	object_or_classobject|string
+get_class_vars		array	classstring
+get_current_user		string
+get_debug_type		string	valuemixed
+get_declared_classes		array
+get_declared_interfaces		array
+get_declared_traits		array
+get_defined_constants		array	oDcategorizeboolfalseYjowOw==
+get_defined_functions		array	oDexclude_disabledbooltrueYjoxOw==
+get_defined_vars		array
+get_error_handler		?callable
+get_exception_handler		?callable
+get_extension_funcs		array|false	extensionstring
+get_headers		array|false	urlstring	oDassociativeboolfalseYjowOw==	oDcontextnullTjs=
+get_html_translation_table		array	oDctableintHTML_SPECIALCHARSaTowOw==	oDflagsintENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401aToxMTs=	oDencodingstring"UTF-8"czo1OiJVVEYtOCI7
+get_include_path		string|false
+get_included_files		array
+get_loaded_extensions		array	oDzend_extensionsboolfalseYjowOw==
+get_mangled_object_vars		array	objectobject
+get_meta_tags		array|false	filenamestring	oDuse_include_pathboolfalseYjowOw==
+get_object_vars		array	objectobject
+get_parent_class		string|false	oobject_or_classobject|string
+get_required_files		array
+get_resource_id		int	resource
+get_resource_type		string	resource
+get_resources		array	oDtype?stringnullTjs=
+getcwd		string|false
+getdate		array	oDtimestamp?intnullTjs=
+getenv		array|string|false	oDname?stringnullTjs=	oDlocal_onlyboolfalseYjowOw==
+gethostbyaddr		string|false	ipstring
+gethostbyname		string	hostnamestring
+gethostbynamel		array|false	hostnamestring
+gethostname		string|false
+getimagesize		array|false	filenamestring	orDimage_infonullTjs=
+getimagesizefromstring		array|false	stringstring	orDimage_infonullTjs=
+getlastmod		int|false
+getmxrr		bool	hostnamestring	rhosts	orDweightsnullTjs=
+getmygid		int|false
+getmyinode		int|false
+getmypid		int|false
+getmyuid		int|false
+getopt		array|false	short_optionsstring	oDlong_optionsarray[]YTowOnt9	orDrest_indexnullTjs=
+getprotobyname		int|false	protocolstring
+getprotobynumber		string|false	protocolint
+getrandmax		int
+getrusage		array|false	oDmodeint0aTowOw==
+getservbyname		int|false	servicestring	protocolstring
+getservbyport		string|false	portint	protocolstring
+gettext		string	messagestring
+gettimeofday		array|float	oDas_floatboolfalseYjowOw==
+gettype		string	valuemixed
+glob		array|false	patternstring	oDflagsint0aTowOw==
+gmdate		string	formatstring	oDtimestamp?intnullTjs=
+gmmktime		int|false	hourint	oDminute?intnullTjs=	oDsecond?intnullTjs=	oDmonth?intnullTjs=	oDday?intnullTjs=	oDyear?intnullTjs=
+gmp_abs		GMP	numGMP|string|int
+gmp_add		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_and		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_binomial		GMP	nGMP|string|int	kint
+gmp_clrbit		void	numGMP	indexint
+gmp_cmp		int	num1GMP|string|int	num2GMP|string|int
+gmp_com		GMP	numGMP|string|int
+gmp_div		GMP	num1GMP|string|int	num2GMP|string|int	oDcrounding_modeintGMP_ROUND_ZEROaTowOw==
+gmp_div_q		GMP	num1GMP|string|int	num2GMP|string|int	oDcrounding_modeintGMP_ROUND_ZEROaTowOw==
+gmp_div_qr		array	num1GMP|string|int	num2GMP|string|int	oDcrounding_modeintGMP_ROUND_ZEROaTowOw==
+gmp_div_r		GMP	num1GMP|string|int	num2GMP|string|int	oDcrounding_modeintGMP_ROUND_ZEROaTowOw==
+gmp_divexact		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_export		string	numGMP|string|int	oDword_sizeint1aToxOw==	oDflagsintGMP_MSW_FIRST | GMP_NATIVE_ENDIANaToxNzs=
+gmp_fact		GMP	numGMP|string|int
+gmp_gcd		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_gcdext		array	num1GMP|string|int	num2GMP|string|int
+gmp_hamdist		int	num1GMP|string|int	num2GMP|string|int
+gmp_import		GMP	datastring	oDword_sizeint1aToxOw==	oDflagsintGMP_MSW_FIRST | GMP_NATIVE_ENDIANaToxNzs=
+gmp_init		GMP	numstring|int	oDbaseint0aTowOw==
+gmp_intval		int	numGMP|string|int
+gmp_invert		GMP|false	num1GMP|string|int	num2GMP|string|int
+gmp_jacobi		int	num1GMP|string|int	num2GMP|string|int
+gmp_kronecker		int	num1GMP|string|int	num2GMP|string|int
+gmp_lcm		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_legendre		int	num1GMP|string|int	num2GMP|string|int
+gmp_mod		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_mul		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_neg		GMP	numGMP|string|int
+gmp_nextprime		GMP	numGMP|string|int
+gmp_or		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_perfect_power		bool	numGMP|string|int
+gmp_perfect_square		bool	numGMP|string|int
+gmp_popcount		int	numGMP|string|int
+gmp_pow		GMP	numGMP|string|int	exponentint
+gmp_powm		GMP	numGMP|string|int	exponentGMP|string|int	modulusGMP|string|int
+gmp_prob_prime		int	numGMP|string|int	oDrepetitionsint10aToxMDs=
+gmp_random_bits		GMP	bitsint
+gmp_random_range		GMP	minGMP|string|int	maxGMP|string|int
+gmp_random_seed		void	seedGMP|string|int
+gmp_root		GMP	numGMP|string|int	nthint
+gmp_rootrem		array	numGMP|string|int	nthint
+gmp_scan0		int	num1GMP|string|int	startint
+gmp_scan1		int	num1GMP|string|int	startint
+gmp_setbit		void	numGMP	indexint	oDvaluebooltrueYjoxOw==
+gmp_sign		int	numGMP|string|int
+gmp_sqrt		GMP	numGMP|string|int
+gmp_sqrtrem		array	numGMP|string|int
+gmp_strval		string	numGMP|string|int	oDbaseint10aToxMDs=
+gmp_sub		GMP	num1GMP|string|int	num2GMP|string|int
+gmp_testbit		bool	numGMP|string|int	indexint
+gmp_xor		GMP	num1GMP|string|int	num2GMP|string|int
+gmstrftime	d	string|false	formatstring	oDtimestamp?intnullTjs=
+grapheme_extract		string|false	haystackstring	sizeint	oDctypeintGRAPHEME_EXTR_COUNTaTowOw==	oDoffsetint0aTowOw==	orDnextnullTjs=
+grapheme_levenshtein		int|false	string1string	string2string	oDinsertion_costint1aToxOw==	oDreplacement_costint1aToxOw==	oDdeletion_costint1aToxOw==	oDlocalestring""czowOiIiOw==
+grapheme_str_split		array|false	stringstring	oDlengthint1aToxOw==
+grapheme_stripos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDlocalestring""czowOiIiOw==
+grapheme_stristr		string|false	haystackstring	needlestring	oDbeforeNeedleboolfalseYjowOw==	oDlocalestring""czowOiIiOw==
+grapheme_strlen		int|false|null	stringstring
+grapheme_strpos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDlocalestring""czowOiIiOw==
+grapheme_strripos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDlocalestring""czowOiIiOw==
+grapheme_strrpos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDlocalestring""czowOiIiOw==
+grapheme_strstr		string|false	haystackstring	needlestring	oDbeforeNeedleboolfalseYjowOw==	oDlocalestring""czowOiIiOw==
+grapheme_substr		string|false	stringstring	offsetint	oDlength?intnullTjs=	oDlocalestring""czowOiIiOw==
+gregoriantojd		int	monthint	dayint	yearint
+gzclose		bool	stream
+gzcompress		string|false	datastring	oDlevelint-1aTotMTs=	oDcencodingintZLIB_ENCODING_DEFLATEaToxNTs=
+gzdecode		string|false	datastring	oDmax_lengthint0aTowOw==
+gzdeflate		string|false	datastring	oDlevelint-1aTotMTs=	oDcencodingintZLIB_ENCODING_RAWaTotMTU7
+gzencode		string|false	datastring	oDlevelint-1aTotMTs=	oDcencodingintZLIB_ENCODING_GZIPaTozMTs=
+gzeof		bool	stream
+gzfile		array|false	filenamestring	oDuse_include_pathboolfalseYjowOw==
+gzgetc		string|false	stream
+gzgets		string|false	stream	oDlength?intnullTjs=
+gzinflate		string|false	datastring	oDmax_lengthint0aTowOw==
+gzopen			filenamestring	modestring	oDuse_include_pathboolfalseYjowOw==
+gzpassthru		int	stream
+gzputs		int|false	stream	datastring	oDlength?intnullTjs=
+gzread		string|false	stream	lengthint
+gzrewind		bool	stream
+gzseek		int	stream	offsetint	oDcwhenceintSEEK_SETaTowOw==
+gztell		int|false	stream
+gzuncompress		string|false	datastring	oDmax_lengthint0aTowOw==
+gzwrite		int|false	stream	datastring	oDlength?intnullTjs=
+hash		string	algostring	datastring	oDbinaryboolfalseYjowOw==	oDoptionsarray[]YTowOnt9
+hash_algos		array
+hash_copy		HashContext	contextHashContext
+hash_equals		bool	known_stringstring	user_stringstring
+hash_file		string|false	algostring	filenamestring	oDbinaryboolfalseYjowOw==	oDoptionsarray[]YTowOnt9
+hash_final		string	contextHashContext	oDbinaryboolfalseYjowOw==
+hash_hkdf		string	algostring	keystring	oDlengthint0aTowOw==	oDinfostring""czowOiIiOw==	oDsaltstring""czowOiIiOw==
+hash_hmac		string	algostring	datastring	keystring	oDbinaryboolfalseYjowOw==
+hash_hmac_algos		array
+hash_hmac_file		string|false	algostring	filenamestring	keystring	oDbinaryboolfalseYjowOw==
+hash_init		HashContext	algostring	oDflagsint0aTowOw==	oDkeystring""czowOiIiOw==	oDoptionsarray[]YTowOnt9
+hash_pbkdf2		string	algostring	passwordstring	saltstring	iterationsint	oDlengthint0aTowOw==	oDbinaryboolfalseYjowOw==	oDoptionsarray[]YTowOnt9
+hash_update		true	contextHashContext	datastring
+hash_update_file		bool	contextHashContext	filenamestring	oDstream_contextnullTjs=
+hash_update_stream		int	contextHashContext	stream	oDlengthint-1aTotMTs=
+header		void	headerstring	oDreplacebooltrueYjoxOw==	oDresponse_codeint0aTowOw==
+header_register_callback		bool	callbackcallable
+header_remove		void	oDname?stringnullTjs=
+headers_list		array
+headers_sent		bool	orDfilenamenullTjs=	orDlinenullTjs=
+hebrev		string	stringstring	oDmax_chars_per_lineint0aTowOw==
+hex2bin		string|false	stringstring
+hexdec		int|float	hex_stringstring
+highlight_file		string|bool	filenamestring	oDreturnboolfalseYjowOw==
+highlight_string		string|true	stringstring	oDreturnboolfalseYjowOw==
+hrtime		array|int|float|false	oDas_numberboolfalseYjowOw==
+html_entity_decode		string	stringstring	oDflagsintENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401aToxMTs=	oDencoding?stringnullTjs=
+htmlentities		string	stringstring	oDflagsintENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401aToxMTs=	oDencoding?stringnullTjs=	oDdouble_encodebooltrueYjoxOw==
+htmlspecialchars		string	stringstring	oDflagsintENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401aToxMTs=	oDencoding?stringnullTjs=	oDdouble_encodebooltrueYjoxOw==
+htmlspecialchars_decode		string	stringstring	oDflagsintENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401aToxMTs=
+http_build_query		string	dataobject|array	oDnumeric_prefixstring""czowOiIiOw==	oDarg_separator?stringnullTjs=	oDcencoding_typeintPHP_QUERY_RFC1738aToxOw==
+http_clear_last_response_headers		void
+http_get_last_response_headers		?array
+http_response_code		int|bool	oDresponse_codeint0aTowOw==
+hypot		float	xfloat	yfloat
+iconv		string|false	from_encodingstring	to_encodingstring	stringstring
+iconv_get_encoding		array|string|false	oDtypestring"all"czozOiJhbGwiOw==
+iconv_mime_decode		string|false	stringstring	oDmodeint0aTowOw==	oDencoding?stringnullTjs=
+iconv_mime_decode_headers		array|false	headersstring	oDmodeint0aTowOw==	oDencoding?stringnullTjs=
+iconv_mime_encode		string|false	field_namestring	field_valuestring	oDoptionsarray[]YTowOnt9
+iconv_set_encoding		bool	typestring	encodingstring
+iconv_strlen		int|false	stringstring	oDencoding?stringnullTjs=
+iconv_strpos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDencoding?stringnullTjs=
+iconv_strrpos		int|false	haystackstring	needlestring	oDencoding?stringnullTjs=
+iconv_substr		string|false	stringstring	offsetint	oDlength?intnullTjs=	oDencoding?stringnullTjs=
+idate		int|false	formatstring	oDtimestamp?intnullTjs=
+idn_to_ascii		string|false	domainstring	oDcflagsintIDNA_DEFAULTaTo0ODs=	oDcvariantintINTL_IDNA_VARIANT_UTS46aToxOw==	orDidna_infonullTjs=
+idn_to_utf8		string|false	domainstring	oDcflagsintIDNA_DEFAULTaTo0ODs=	oDcvariantintINTL_IDNA_VARIANT_UTS46aToxOw==	orDidna_infonullTjs=
+ignore_user_abort		int	oDenable?boolnullTjs=
+image_type_to_extension		string|false	image_typeint	oDinclude_dotbooltrueYjoxOw==
+image_type_to_mime_type		string	image_typeint
+imageaffine		GdImage|false	imageGdImage	affinearray	oDclip?arraynullTjs=
+imageaffinematrixconcat		array|false	matrix1array	matrix2array
+imageaffinematrixget		array|false	typeint	options
+imagealphablending		true	imageGdImage	enablebool
+imageantialias		true	imageGdImage	enablebool
+imagearc		true	imageGdImage	center_xint	center_yint	widthint	heightint	start_angleint	end_angleint	colorint
+imageavif		bool	imageGdImage	oDfilenullTjs=	oDqualityint-1aTotMTs=	oDspeedint-1aTotMTs=
+imagebmp		bool	imageGdImage	oDfilenullTjs=	oDcompressedbooltrueYjoxOw==
+imagechar		true	imageGdImage	fontGdFont|int	xint	yint	charstring	colorint
+imagecharup		true	imageGdImage	fontGdFont|int	xint	yint	charstring	colorint
+imagecolorallocate		int|false	imageGdImage	redint	greenint	blueint
+imagecolorallocatealpha		int|false	imageGdImage	redint	greenint	blueint	alphaint
+imagecolorat		int|false	imageGdImage	xint	yint
+imagecolorclosest		int	imageGdImage	redint	greenint	blueint
+imagecolorclosestalpha		int	imageGdImage	redint	greenint	blueint	alphaint
+imagecolorclosesthwb		int	imageGdImage	redint	greenint	blueint
+imagecolordeallocate		true	imageGdImage	colorint
+imagecolorexact		int	imageGdImage	redint	greenint	blueint
+imagecolorexactalpha		int	imageGdImage	redint	greenint	blueint	alphaint
+imagecolormatch		true	image1GdImage	image2GdImage
+imagecolorresolve		int	imageGdImage	redint	greenint	blueint
+imagecolorresolvealpha		int	imageGdImage	redint	greenint	blueint	alphaint
+imagecolorset		?false	imageGdImage	colorint	redint	greenint	blueint	oDalphaint0aTowOw==
+imagecolorsforindex		array	imageGdImage	colorint
+imagecolorstotal		int	imageGdImage
+imagecolortransparent		int	imageGdImage	oDcolor?intnullTjs=
+imageconvolution		bool	imageGdImage	matrixarray	divisorfloat	offsetfloat
+imagecopy		true	dst_imageGdImage	src_imageGdImage	dst_xint	dst_yint	src_xint	src_yint	src_widthint	src_heightint
+imagecopymerge		true	dst_imageGdImage	src_imageGdImage	dst_xint	dst_yint	src_xint	src_yint	src_widthint	src_heightint	pctint
+imagecopymergegray		true	dst_imageGdImage	src_imageGdImage	dst_xint	dst_yint	src_xint	src_yint	src_widthint	src_heightint	pctint
+imagecopyresampled		true	dst_imageGdImage	src_imageGdImage	dst_xint	dst_yint	src_xint	src_yint	dst_widthint	dst_heightint	src_widthint	src_heightint
+imagecopyresized		true	dst_imageGdImage	src_imageGdImage	dst_xint	dst_yint	src_xint	src_yint	dst_widthint	dst_heightint	src_widthint	src_heightint
+imagecreate		GdImage|false	widthint	heightint
+imagecreatefromavif		GdImage|false	filenamestring
+imagecreatefrombmp		GdImage|false	filenamestring
+imagecreatefromgd		GdImage|false	filenamestring
+imagecreatefromgd2		GdImage|false	filenamestring
+imagecreatefromgd2part		GdImage|false	filenamestring	xint	yint	widthint	heightint
+imagecreatefromgif		GdImage|false	filenamestring
+imagecreatefromjpeg		GdImage|false	filenamestring
+imagecreatefrompng		GdImage|false	filenamestring
+imagecreatefromstring		GdImage|false	datastring
+imagecreatefromtga		GdImage|false	filenamestring
+imagecreatefromwbmp		GdImage|false	filenamestring
+imagecreatefromwebp		GdImage|false	filenamestring
+imagecreatefromxbm		GdImage|false	filenamestring
+imagecreatetruecolor		GdImage|false	widthint	heightint
+imagecrop		GdImage|false	imageGdImage	rectanglearray
+imagecropauto		GdImage|false	imageGdImage	oDcmodeintIMG_CROP_DEFAULTaTowOw==	oDthresholdfloat0.5ZDowLjU7	oDcolorint-1aTotMTs=
+imagedashedline		true	imageGdImage	x1int	y1int	x2int	y2int	colorint
+imagedestroy	d	true	imageGdImage
+imageellipse		true	imageGdImage	center_xint	center_yint	widthint	heightint	colorint
+imagefill		true	imageGdImage	xint	yint	colorint
+imagefilledarc		true	imageGdImage	center_xint	center_yint	widthint	heightint	start_angleint	end_angleint	colorint	styleint
+imagefilledellipse		true	imageGdImage	center_xint	center_yint	widthint	heightint	colorint
+imagefilledpolygon		bool	imageGdImage	pointsarray	num_points_or_colorint	oDcolor?intnullTjs=
+imagefilledrectangle		true	imageGdImage	x1int	y1int	x2int	y2int	colorint
+imagefilltoborder		true	imageGdImage	xint	yint	border_colorint	colorint
+imagefilter		bool	imageGdImage	filterint	ovargs
+imageflip		true	imageGdImage	modeint
+imagefontheight		int	fontGdFont|int
+imagefontwidth		int	fontGdFont|int
+imageftbbox		array|false	sizefloat	anglefloat	font_filenamestring	stringstring	oDoptionsarray[]YTowOnt9
+imagefttext		array|false	imageGdImage	sizefloat	anglefloat	xint	yint	colorint	font_filenamestring	textstring	oDoptionsarray[]YTowOnt9
+imagegammacorrect		true	imageGdImage	input_gammafloat	output_gammafloat
+imagegd		bool	imageGdImage	oDfile?stringnullTjs=
+imagegd2		bool	imageGdImage	oDfile?stringnullTjs=	oDchunk_sizeint128aToxMjg7	oDcmodeintIMG_GD2_RAWaToxOw==
+imagegetclip		array	imageGdImage
+imagegetinterpolation		int	imageGdImage
+imagegif		bool	imageGdImage	oDfilenullTjs=
+imageinterlace		bool	imageGdImage	oDenable?boolnullTjs=
+imageistruecolor		bool	imageGdImage
+imagejpeg		bool	imageGdImage	oDfilenullTjs=	oDqualityint-1aTotMTs=
+imagelayereffect		true	imageGdImage	effectint
+imageline		true	imageGdImage	x1int	y1int	x2int	y2int	colorint
+imageloadfont		GdFont|false	filenamestring
+imageopenpolygon		bool	imageGdImage	pointsarray	num_points_or_colorint	oDcolor?intnullTjs=
+imagepalettecopy		void	dstGdImage	srcGdImage
+imagepalettetotruecolor		bool	imageGdImage
+imagepng		bool	imageGdImage	oDfilenullTjs=	oDqualityint-1aTotMTs=	oDfiltersint-1aTotMTs=
+imagepolygon		bool	imageGdImage	pointsarray	num_points_or_colorint	oDcolor?intnullTjs=
+imagerectangle		true	imageGdImage	x1int	y1int	x2int	y2int	colorint
+imageresolution		array|true	imageGdImage	oDresolution_x?intnullTjs=	oDresolution_y?intnullTjs=
+imagerotate		GdImage|false	imageGdImage	anglefloat	background_colorint
+imagesavealpha		true	imageGdImage	enablebool
+imagescale		GdImage|false	imageGdImage	widthint	oDheightint-1aTotMTs=	oDcmodeintIMG_BILINEAR_FIXEDaTozOw==
+imagesetbrush		true	imageGdImage	brushGdImage
+imagesetclip		true	imageGdImage	x1int	y1int	x2int	y2int
+imagesetinterpolation		bool	imageGdImage	oDcmethodintIMG_BILINEAR_FIXEDaTozOw==
+imagesetpixel		true	imageGdImage	xint	yint	colorint
+imagesetstyle		bool	imageGdImage	stylearray
+imagesetthickness		true	imageGdImage	thicknessint
+imagesettile		true	imageGdImage	tileGdImage
+imagestring		true	imageGdImage	fontGdFont|int	xint	yint	stringstring	colorint
+imagestringup		true	imageGdImage	fontGdFont|int	xint	yint	stringstring	colorint
+imagesx		int	imageGdImage
+imagesy		int	imageGdImage
+imagetruecolortopalette		bool	imageGdImage	ditherbool	num_colorsint
+imagettfbbox		array|false	sizefloat	anglefloat	font_filenamestring	stringstring	oDoptionsarray[]YTowOnt9
+imagettftext		array|false	imageGdImage	sizefloat	anglefloat	xint	yint	colorint	font_filenamestring	textstring	oDoptionsarray[]YTowOnt9
+imagetypes		int
+imagewbmp		bool	imageGdImage	oDfilenullTjs=	oDforeground_color?intnullTjs=
+imagewebp		bool	imageGdImage	oDfilenullTjs=	oDqualityint-1aTotMTs=
+imagexbm		bool	imageGdImage	filename?string	oDforeground_color?intnullTjs=
+implode		string	separatorarray|string	oDarray?arraynullTjs=
+in_array		bool	needlemixed	haystackarray	oDstrictboolfalseYjowOw==
+inet_ntop		string|false	ipstring
+inet_pton		string|false	ipstring
+inflate_add		string|false	contextInflateContext	datastring	oDcflush_modeintZLIB_SYNC_FLUSHaToyOw==
+inflate_get_read_len		int	contextInflateContext
+inflate_get_status		int	contextInflateContext
+inflate_init		InflateContext|false	encodingint	oDoptionsobject|array[]YTowOnt9
+ini_alter		string|false	optionstring	valuestring|int|float|bool|null
+ini_get		string|false	optionstring
+ini_get_all		array|false	oDextension?stringnullTjs=	oDdetailsbooltrueYjoxOw==
+ini_parse_quantity		int	shorthandstring
+ini_restore		void	optionstring
+ini_set		string|false	optionstring	valuestring|int|float|bool|null
+intdiv		int	num1int	num2int
+interface_exists		bool	interfacestring	oDautoloadbooltrueYjoxOw==
+intl_error_name		string	errorCodeint
+intl_get_error_code		int
+intl_get_error_message		string
+intl_is_failure		bool	errorCodeint
+intlcal_add		bool	calendarIntlCalendar	fieldint	valueint
+intlcal_after		bool	calendarIntlCalendar	otherIntlCalendar
+intlcal_before		bool	calendarIntlCalendar	otherIntlCalendar
+intlcal_clear		true	calendarIntlCalendar	oDfield?intnullTjs=
+intlcal_create_instance		?IntlCalendar	oDtimezoneIntlTimeZone|DateTimeZone|string|nullnullTjs=	oDlocale?stringnullTjs=
+intlcal_equals		bool	calendarIntlCalendar	otherIntlCalendar
+intlcal_field_difference		int|false	calendarIntlCalendar	timestampfloat	fieldint
+intlcal_from_date_time		?IntlCalendar	datetimeDateTime|string	oDlocale?stringnullTjs=
+intlcal_get		int|false	calendarIntlCalendar	fieldint
+intlcal_get_actual_maximum		int|false	calendarIntlCalendar	fieldint
+intlcal_get_actual_minimum		int|false	calendarIntlCalendar	fieldint
+intlcal_get_available_locales		array
+intlcal_get_day_of_week_type		int|false	calendarIntlCalendar	dayOfWeekint
+intlcal_get_error_code		int|false	calendarIntlCalendar
+intlcal_get_error_message		string|false	calendarIntlCalendar
+intlcal_get_first_day_of_week		int|false	calendarIntlCalendar
+intlcal_get_greatest_minimum		int|false	calendarIntlCalendar	fieldint
+intlcal_get_keyword_values_for_locale		IntlIterator|false	keywordstring	localestring	onlyCommonbool
+intlcal_get_least_maximum		int|false	calendarIntlCalendar	fieldint
+intlcal_get_locale		string|false	calendarIntlCalendar	typeint
+intlcal_get_maximum		int|false	calendarIntlCalendar	fieldint
+intlcal_get_minimal_days_in_first_week		int|false	calendarIntlCalendar
+intlcal_get_minimum		int|false	calendarIntlCalendar	fieldint
+intlcal_get_now		float
+intlcal_get_repeated_wall_time_option		int	calendarIntlCalendar
+intlcal_get_skipped_wall_time_option		int	calendarIntlCalendar
+intlcal_get_time		float|false	calendarIntlCalendar
+intlcal_get_time_zone		IntlTimeZone|false	calendarIntlCalendar
+intlcal_get_type		string	calendarIntlCalendar
+intlcal_get_weekend_transition		int|false	calendarIntlCalendar	dayOfWeekint
+intlcal_in_daylight_time		bool	calendarIntlCalendar
+intlcal_is_equivalent_to		bool	calendarIntlCalendar	otherIntlCalendar
+intlcal_is_lenient		bool	calendarIntlCalendar
+intlcal_is_set		bool	calendarIntlCalendar	fieldint
+intlcal_is_weekend		bool	calendarIntlCalendar	oDtimestamp?floatnullTjs=
+intlcal_roll		bool	calendarIntlCalendar	fieldint	value
+intlcal_set	d	true	calendarIntlCalendar	yearint	monthint	odayOfMonthint	ohourint	ominuteint	osecondint
+intlcal_set_first_day_of_week		true	calendarIntlCalendar	dayOfWeekint
+intlcal_set_lenient		true	calendarIntlCalendar	lenientbool
+intlcal_set_minimal_days_in_first_week		true	calendarIntlCalendar	daysint
+intlcal_set_repeated_wall_time_option		true	calendarIntlCalendar	optionint
+intlcal_set_skipped_wall_time_option		true	calendarIntlCalendar	optionint
+intlcal_set_time		bool	calendarIntlCalendar	timestampfloat
+intlcal_set_time_zone		bool	calendarIntlCalendar	timezoneIntlTimeZone|DateTimeZone|string|null
+intlcal_to_date_time		DateTime|false	calendarIntlCalendar
+intlgregcal_create_instance	d	?IntlGregorianCalendar	otimezoneOrYear	olocaleOrMonth	oday	ohour	ominute	osecond
+intlgregcal_get_gregorian_change		float	calendarIntlGregorianCalendar
+intlgregcal_is_leap_year		bool	calendarIntlGregorianCalendar	yearint
+intlgregcal_set_gregorian_change		bool	calendarIntlGregorianCalendar	timestampfloat
+intltz_count_equivalent_ids		int|false	timezoneIdstring
+intltz_create_default		IntlTimeZone
+intltz_create_enumeration		IntlIterator|false	oDcountryOrRawOffsetstring|int|nullnullTjs=
+intltz_create_time_zone		?IntlTimeZone	timezoneIdstring
+intltz_create_time_zone_id_enumeration		IntlIterator|false	typeint	oDregion?stringnullTjs=	oDrawOffset?intnullTjs=
+intltz_from_date_time_zone		?IntlTimeZone	timezoneDateTimeZone
+intltz_get_canonical_id		string|false	timezoneIdstring	orDisSystemIdnullTjs=
+intltz_get_display_name		string|false	timezoneIntlTimeZone	oDdstboolfalseYjowOw==	oDcstyleintIntlTimeZone::DISPLAY_LONGaToyOw==	oDlocale?stringnullTjs=
+intltz_get_dst_savings		int	timezoneIntlTimeZone
+intltz_get_equivalent_id		string|false	timezoneIdstring	offsetint
+intltz_get_error_code		int|false	timezoneIntlTimeZone
+intltz_get_error_message		string|false	timezoneIntlTimeZone
+intltz_get_gmt		IntlTimeZone
+intltz_get_iana_id		string|false	timezoneIdstring
+intltz_get_id		string|false	timezoneIntlTimeZone
+intltz_get_id_for_windows_id		string|false	timezoneIdstring	oDregion?stringnullTjs=
+intltz_get_offset		bool	timezoneIntlTimeZone	timestampfloat	localbool	rrawOffset	rdstOffset
+intltz_get_raw_offset		int	timezoneIntlTimeZone
+intltz_get_region		string|false	timezoneIdstring
+intltz_get_tz_data_version		string|false
+intltz_get_unknown		IntlTimeZone
+intltz_get_windows_id		string|false	timezoneIdstring
+intltz_has_same_rules		bool	timezoneIntlTimeZone	otherIntlTimeZone
+intltz_to_date_time_zone		DateTimeZone|false	timezoneIntlTimeZone
+intltz_use_daylight_time		bool	timezoneIntlTimeZone
+intval		int	valuemixed	oDbaseint10aToxMDs=
+ip2long		int|false	ipstring
+iptcembed		string|bool	iptc_datastring	filenamestring	oDspoolint0aTowOw==
+iptcparse		array|false	iptc_blockstring
+is_a		bool	object_or_classmixed	classstring	oDallow_stringboolfalseYjowOw==
+is_array		bool	valuemixed
+is_bool		bool	valuemixed
+is_callable		bool	valuemixed	oDsyntax_onlyboolfalseYjowOw==	orDcallable_namenullTjs=
+is_countable		bool	valuemixed
+is_dir		bool	filenamestring
+is_double		bool	valuemixed
+is_executable		bool	filenamestring
+is_file		bool	filenamestring
+is_finite		bool	numfloat
+is_float		bool	valuemixed
+is_infinite		bool	numfloat
+is_int		bool	valuemixed
+is_integer		bool	valuemixed
+is_iterable		bool	valuemixed
+is_link		bool	filenamestring
+is_long		bool	valuemixed
+is_nan		bool	numfloat
+is_null		bool	valuemixed
+is_numeric		bool	valuemixed
+is_object		bool	valuemixed
+is_readable		bool	filenamestring
+is_resource		bool	valuemixed
+is_scalar		bool	valuemixed
+is_soap_fault		bool	objectmixed
+is_string		bool	valuemixed
+is_subclass_of		bool	object_or_classmixed	classstring	oDallow_stringbooltrueYjoxOw==
+is_uploaded_file		bool	filenamestring
+is_writable		bool	filenamestring
+is_writeable		bool	filenamestring
+iterator_apply		int	iteratorTraversable	callbackcallable	oDargs?arraynullTjs=
+iterator_count		int	iteratorTraversable|array
+iterator_to_array		array	iteratorTraversable|array	oDpreserve_keysbooltrueYjoxOw==
+jddayofweek		string|int	julian_dayint	oDcmodeintCAL_DOW_DAYNOaTowOw==
+jdmonthname		string	julian_dayint	modeint
+jdtofrench		string	julian_dayint
+jdtogregorian		string	julian_dayint
+jdtojewish		string	julian_dayint	oDhebrewboolfalseYjowOw==	oDflagsint0aTowOw==
+jdtojulian		string	julian_dayint
+jdtounix		int	julian_dayint
+jewishtojd		int	monthint	dayint	yearint
+join		string	separatorarray|string	oDarray?arraynullTjs=
+json_decode		mixed	jsonstring	oDassociative?boolnullTjs=	oDdepthint512aTo1MTI7	oDflagsint0aTowOw==
+json_encode		string|false	valuemixed	oDflagsint0aTowOw==	oDdepthint512aTo1MTI7
+json_last_error		int
+json_last_error_msg		string
+json_validate		bool	jsonstring	oDdepthint512aTo1MTI7	oDflagsint0aTowOw==
+juliantojd		int	monthint	dayint	yearint
+key		string|int|null	arrayobject|array
+key_exists		bool	key	arrayarray
+krsort		true	rarrayarray	oDcflagsintSORT_REGULARaTowOw==
+ksort		true	rarrayarray	oDcflagsintSORT_REGULARaTowOw==
+lcfirst		string	stringstring
+lcg_value	d	float
+lchgrp		bool	filenamestring	groupstring|int
+lchown		bool	filenamestring	userstring|int
+ldap_add		bool	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_add_ext		LDAP\Result|false	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_bind		bool	ldapLDAP\Connection	oDdn?stringnullTjs=	oDpassword?stringnullTjs=
+ldap_bind_ext		LDAP\Result|false	ldapLDAP\Connection	oDdn?stringnullTjs=	oDpassword?stringnullTjs=	oDcontrols?arraynullTjs=
+ldap_close		bool	ldapLDAP\Connection
+ldap_compare		int|bool	ldapLDAP\Connection	dnstring	attributestring	valuestring	oDcontrols?arraynullTjs=
+ldap_connect		LDAP\Connection|false	oDuri?stringnullTjs=	oDportint389aTozODk7
+ldap_count_entries		int	ldapLDAP\Connection	resultLDAP\Result
+ldap_count_references		int	ldapLDAP\Connection	resultLDAP\Result
+ldap_delete		bool	ldapLDAP\Connection	dnstring	oDcontrols?arraynullTjs=
+ldap_delete_ext		LDAP\Result|false	ldapLDAP\Connection	dnstring	oDcontrols?arraynullTjs=
+ldap_dn2ufn		string|false	dnstring
+ldap_err2str		string	errnoint
+ldap_errno		int	ldapLDAP\Connection
+ldap_error		string	ldapLDAP\Connection
+ldap_escape		string	valuestring	oDignorestring""czowOiIiOw==	oDflagsint0aTowOw==
+ldap_exop		LDAP\Result|bool	ldapLDAP\Connection	request_oidstring	oDrequest_data?stringnullTjs=	oDcontrols?arraynullTjs=	orresponse_data	orDresponse_oidnullTjs=
+ldap_exop_passwd		string|bool	ldapLDAP\Connection	oDuserstring""czowOiIiOw==	oDold_passwordstring""czowOiIiOw==	oDnew_passwordstring""czowOiIiOw==	orDcontrolsnullTjs=
+ldap_exop_sync		LDAP\Result|bool	ldapLDAP\Connection	request_oidstring	oDrequest_data?stringnullTjs=	oDcontrols?arraynullTjs=	orDresponse_datanullTjs=	orDresponse_oidnullTjs=
+ldap_exop_whoami		string|false	ldapLDAP\Connection
+ldap_explode_dn		array|false	dnstring	with_attribint
+ldap_first_attribute		string|false	ldapLDAP\Connection	entryLDAP\ResultEntry
+ldap_first_entry		LDAP\ResultEntry|false	ldapLDAP\Connection	resultLDAP\Result
+ldap_first_reference		LDAP\ResultEntry|false	ldapLDAP\Connection	resultLDAP\Result
+ldap_free_result		bool	resultLDAP\Result
+ldap_get_attributes		array	ldapLDAP\Connection	entryLDAP\ResultEntry
+ldap_get_dn		string|false	ldapLDAP\Connection	entryLDAP\ResultEntry
+ldap_get_entries		array|false	ldapLDAP\Connection	resultLDAP\Result
+ldap_get_option		bool	ldap?LDAP\Connection	optionint	orDvaluenullTjs=
+ldap_get_values		array|false	ldapLDAP\Connection	entryLDAP\ResultEntry	attributestring
+ldap_get_values_len		array|false	ldapLDAP\Connection	entryLDAP\ResultEntry	attributestring
+ldap_list		LDAP\Result|array|false	ldap	basearray|string	filterarray|string	oDattributesarray[]YTowOnt9	oDattributes_onlyint0aTowOw==	oDsizelimitint-1aTotMTs=	oDtimelimitint-1aTotMTs=	oDcderefintLDAP_DEREF_NEVERaTowOw==	oDcontrols?arraynullTjs=
+ldap_mod_add		bool	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_mod_add_ext		LDAP\Result|false	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_mod_del		bool	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_mod_del_ext		LDAP\Result|false	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_mod_replace		bool	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_mod_replace_ext		LDAP\Result|false	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_modify		bool	ldapLDAP\Connection	dnstring	entryarray	oDcontrols?arraynullTjs=
+ldap_modify_batch		bool	ldapLDAP\Connection	dnstring	modifications_infoarray	oDcontrols?arraynullTjs=
+ldap_next_attribute		string|false	ldapLDAP\Connection	entryLDAP\ResultEntry
+ldap_next_entry		LDAP\ResultEntry|false	ldapLDAP\Connection	entryLDAP\ResultEntry
+ldap_next_reference		LDAP\ResultEntry|false	ldapLDAP\Connection	entryLDAP\ResultEntry
+ldap_parse_exop		bool	ldapLDAP\Connection	resultLDAP\Result	orDresponse_datanullTjs=	orDresponse_oidnullTjs=
+ldap_parse_reference		bool	ldapLDAP\Connection	entryLDAP\ResultEntry	rreferrals
+ldap_parse_result		bool	ldapLDAP\Connection	resultLDAP\Result	rerror_code	orDmatched_dnnullTjs=	orDerror_messagenullTjs=	orDreferralsnullTjs=	orDcontrolsnullTjs=
+ldap_read		LDAP\Result|array|false	ldap	basearray|string	filterarray|string	oDattributesarray[]YTowOnt9	oDattributes_onlyint0aTowOw==	oDsizelimitint-1aTotMTs=	oDtimelimitint-1aTotMTs=	oDcderefintLDAP_DEREF_NEVERaTowOw==	oDcontrols?arraynullTjs=
+ldap_rename		bool	ldapLDAP\Connection	dnstring	new_rdnstring	new_parentstring	delete_old_rdnbool	oDcontrols?arraynullTjs=
+ldap_rename_ext		LDAP\Result|false	ldapLDAP\Connection	dnstring	new_rdnstring	new_parentstring	delete_old_rdnbool	oDcontrols?arraynullTjs=
+ldap_sasl_bind		bool	ldapLDAP\Connection	oDdn?stringnullTjs=	oDpassword?stringnullTjs=	oDmech?stringnullTjs=	oDrealm?stringnullTjs=	oDauthc_id?stringnullTjs=	oDauthz_id?stringnullTjs=	oDprops?stringnullTjs=
+ldap_search		LDAP\Result|array|false	ldap	basearray|string	filterarray|string	oDattributesarray[]YTowOnt9	oDattributes_onlyint0aTowOw==	oDsizelimitint-1aTotMTs=	oDtimelimitint-1aTotMTs=	oDcderefintLDAP_DEREF_NEVERaTowOw==	oDcontrols?arraynullTjs=
+ldap_set_option		bool	ldap?LDAP\Connection	optionint	value
+ldap_set_rebind_proc		bool	ldapLDAP\Connection	callback?callable
+ldap_start_tls		bool	ldapLDAP\Connection
+ldap_unbind		bool	ldapLDAP\Connection
+levenshtein		int	string1string	string2string	oDinsertion_costint1aToxOw==	oDreplacement_costint1aToxOw==	oDdeletion_costint1aToxOw==
+libxml_clear_errors		void
+libxml_disable_entity_loader	d	bool	oDdisablebooltrueYjoxOw==
+libxml_get_errors		array
+libxml_get_external_entity_loader		?callable
+libxml_get_last_error		LibXMLError|false
+libxml_set_external_entity_loader		true	resolver_function?callable
+libxml_set_streams_context		void	context
+libxml_use_internal_errors		bool	oDuse_errors?boolnullTjs=
+link		bool	targetstring	linkstring
+linkinfo		int|false	pathstring
+locale_accept_from_http		string|false	headerstring
+locale_add_likely_subtags		string|false	localestring
+locale_canonicalize		?string	localestring
+locale_compose		string|false	subtagsarray
+locale_filter_matches		?bool	languageTagstring	localestring	oDcanonicalizeboolfalseYjowOw==
+locale_get_all_variants		?array	localestring
+locale_get_default		string
+locale_get_display_language		string|false	localestring	oDdisplayLocale?stringnullTjs=
+locale_get_display_name		string|false	localestring	oDdisplayLocale?stringnullTjs=
+locale_get_display_region		string|false	localestring	oDdisplayLocale?stringnullTjs=
+locale_get_display_script		string|false	localestring	oDdisplayLocale?stringnullTjs=
+locale_get_display_variant		string|false	localestring	oDdisplayLocale?stringnullTjs=
+locale_get_keywords		array|false|null	localestring
+locale_get_primary_language		?string	localestring
+locale_get_region		?string	localestring
+locale_get_script		?string	localestring
+locale_is_right_to_left		bool	localestring
+locale_lookup		?string	languageTagarray	localestring	oDcanonicalizeboolfalseYjowOw==	oDdefaultLocale?stringnullTjs=
+locale_minimize_subtags		string|false	localestring
+locale_parse		?array	localestring
+locale_set_default		true	localestring
+localeconv		array
+localtime		array	oDtimestamp?intnullTjs=	oDassociativeboolfalseYjowOw==
+log		float	numfloat	oDcbasefloatM_EZDoyLjcxODI4MTgyODQ1OTA0NTs=
+log10		float	numfloat
+log1p		float	numfloat
+long2ip		string	ipint
+lstat		array|false	filenamestring
+ltrim		string	stringstring	oDcharactersstring" \n\r\t\v\x00"czo2OiIgCg0JCwAiOw==
+mail		bool	tostring	subjectstring	messagestring	oDadditional_headersarray|string[]YTowOnt9	oDadditional_paramsstring""czowOiIiOw==
+max		mixed	valuemixed	ovvaluesmixed
+mb_check_encoding		bool	oDvaluearray|string|nullnullTjs=	oDencoding?stringnullTjs=
+mb_chr		string|false	codepointint	oDencoding?stringnullTjs=
+mb_convert_case		string	stringstring	modeint	oDencoding?stringnullTjs=
+mb_convert_encoding		array|string|false	stringarray|string	to_encodingstring	oDfrom_encodingarray|string|nullnullTjs=
+mb_convert_kana		string	stringstring	oDmodestring"KV"czoyOiJLViI7	oDencoding?stringnullTjs=
+mb_convert_variables		string|false	to_encodingstring	from_encodingarray|string	rvarmixed	orvvarsmixed
+mb_decode_mimeheader		string	stringstring
+mb_decode_numericentity		string	stringstring	maparray	oDencoding?stringnullTjs=
+mb_detect_encoding		string|false	stringstring	oDencodingsarray|string|nullnullTjs=	oDstrictboolfalseYjowOw==
+mb_detect_order		array|bool	oDencodingarray|string|nullnullTjs=
+mb_encode_mimeheader		string	stringstring	oDcharset?stringnullTjs=	oDtransfer_encoding?stringnullTjs=	oDnewlinestring"\r\n"czoyOiINCiI7	oDindentint0aTowOw==
+mb_encode_numericentity		string	stringstring	maparray	oDencoding?stringnullTjs=	oDhexboolfalseYjowOw==
+mb_encoding_aliases		array	encodingstring
+mb_ereg		bool	patternstring	stringstring	orDmatchesnullTjs=
+mb_ereg_match		bool	patternstring	stringstring	oDoptions?stringnullTjs=
+mb_ereg_replace		string|false|null	patternstring	replacementstring	stringstring	oDoptions?stringnullTjs=
+mb_ereg_replace_callback		string|false|null	patternstring	callbackcallable	stringstring	oDoptions?stringnullTjs=
+mb_ereg_search		bool	oDpattern?stringnullTjs=	oDoptions?stringnullTjs=
+mb_ereg_search_getpos		int
+mb_ereg_search_getregs		array|false
+mb_ereg_search_init		bool	stringstring	oDpattern?stringnullTjs=	oDoptions?stringnullTjs=
+mb_ereg_search_pos		array|false	oDpattern?stringnullTjs=	oDoptions?stringnullTjs=
+mb_ereg_search_regs		array|false	oDpattern?stringnullTjs=	oDoptions?stringnullTjs=
+mb_ereg_search_setpos		bool	offsetint
+mb_eregi		bool	patternstring	stringstring	orDmatchesnullTjs=
+mb_eregi_replace		string|false|null	patternstring	replacementstring	stringstring	oDoptions?stringnullTjs=
+mb_get_info		array|string|int|false|null	oDtypestring"all"czozOiJhbGwiOw==
+mb_http_input		array|string|false	oDtype?stringnullTjs=
+mb_http_output		string|bool	oDencoding?stringnullTjs=
+mb_internal_encoding		string|bool	oDencoding?stringnullTjs=
+mb_language		string|bool	oDlanguage?stringnullTjs=
+mb_lcfirst		string	stringstring	oDencoding?stringnullTjs=
+mb_list_encodings		array
+mb_ltrim		string	stringstring	oDcharacters?stringnullTjs=	oDencoding?stringnullTjs=
+mb_ord		int|false	stringstring	oDencoding?stringnullTjs=
+mb_output_handler		string	stringstring	statusint
+mb_parse_str		bool	stringstring	rresult
+mb_preferred_mime_name		string|false	encodingstring
+mb_regex_encoding		string|bool	oDencoding?stringnullTjs=
+mb_regex_set_options		string	oDoptions?stringnullTjs=
+mb_rtrim		string	stringstring	oDcharacters?stringnullTjs=	oDencoding?stringnullTjs=
+mb_scrub		string	stringstring	oDencoding?stringnullTjs=
+mb_send_mail		bool	tostring	subjectstring	messagestring	oDadditional_headersarray|string[]YTowOnt9	oDadditional_params?stringnullTjs=
+mb_split		array|false	patternstring	stringstring	oDlimitint-1aTotMTs=
+mb_str_pad		string	stringstring	lengthint	oDpad_stringstring" "czoxOiIgIjs=	oDcpad_typeintSTR_PAD_RIGHTaToxOw==	oDencoding?stringnullTjs=
+mb_str_split		array	stringstring	oDlengthint1aToxOw==	oDencoding?stringnullTjs=
+mb_strcut		string	stringstring	startint	oDlength?intnullTjs=	oDencoding?stringnullTjs=
+mb_strimwidth		string	stringstring	startint	widthint	oDtrim_markerstring""czowOiIiOw==	oDencoding?stringnullTjs=
+mb_stripos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDencoding?stringnullTjs=
+mb_stristr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==	oDencoding?stringnullTjs=
+mb_strlen		int	stringstring	oDencoding?stringnullTjs=
+mb_strpos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDencoding?stringnullTjs=
+mb_strrchr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==	oDencoding?stringnullTjs=
+mb_strrichr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==	oDencoding?stringnullTjs=
+mb_strripos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDencoding?stringnullTjs=
+mb_strrpos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==	oDencoding?stringnullTjs=
+mb_strstr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==	oDencoding?stringnullTjs=
+mb_strtolower		string	stringstring	oDencoding?stringnullTjs=
+mb_strtoupper		string	stringstring	oDencoding?stringnullTjs=
+mb_strwidth		int	stringstring	oDencoding?stringnullTjs=
+mb_substitute_character		string|int|bool	oDsubstitute_characterstring|int|nullnullTjs=
+mb_substr		string	stringstring	startint	oDlength?intnullTjs=	oDencoding?stringnullTjs=
+mb_substr_count		int	haystackstring	needlestring	oDencoding?stringnullTjs=
+mb_trim		string	stringstring	oDcharacters?stringnullTjs=	oDencoding?stringnullTjs=
+mb_ucfirst		string	stringstring	oDencoding?stringnullTjs=
+md5		string	stringstring	oDbinaryboolfalseYjowOw==
+md5_file		string|false	filenamestring	oDbinaryboolfalseYjowOw==
+memory_get_peak_usage		int	oDreal_usageboolfalseYjowOw==
+memory_get_usage		int	oDreal_usageboolfalseYjowOw==
+memory_reset_peak_usage		void
+metaphone		string	stringstring	oDmax_phonemesint0aTowOw==
+method_exists		bool	object_or_class	methodstring
+mhash	d	string|false	algoint	datastring	oDkey?stringnullTjs=
+mhash_count	d	int
+mhash_get_block_size	d	int|false	algoint
+mhash_get_hash_name	d	string|false	algoint
+mhash_keygen_s2k	d	string|false	algoint	passwordstring	saltstring	lengthint
+microtime		string|float	oDas_floatboolfalseYjowOw==
+mime_content_type		string|false	filename
+min		mixed	valuemixed	ovvaluesmixed
+mkdir		bool	directorystring	oDpermissionsint0777aTo1MTE7	oDrecursiveboolfalseYjowOw==	oDcontextnullTjs=
+mktime		int|false	hourint	oDminute?intnullTjs=	oDsecond?intnullTjs=	oDmonth?intnullTjs=	oDday?intnullTjs=	oDyear?intnullTjs=
+move_uploaded_file		bool	fromstring	tostring
+msg_get_queue		SysvMessageQueue|false	keyint	oDpermissionsint0666aTo0Mzg7
+msg_queue_exists		bool	keyint
+msg_receive		bool	queueSysvMessageQueue	desired_message_typeint	rreceived_message_type	max_message_sizeint	rmessagemixed	oDunserializebooltrueYjoxOw==	oDflagsint0aTowOw==	orDerror_codenullTjs=
+msg_remove_queue		bool	queueSysvMessageQueue
+msg_send		bool	queueSysvMessageQueue	message_typeint	message	oDserializebooltrueYjoxOw==	oDblockingbooltrueYjoxOw==	orDerror_codenullTjs=
+msg_set_queue		bool	queueSysvMessageQueue	dataarray
+msg_stat_queue		array|false	queueSysvMessageQueue
+msgfmt_create		?MessageFormatter	localestring	patternstring
+msgfmt_format		string|false	formatterMessageFormatter	valuesarray
+msgfmt_format_message		string|false	localestring	patternstring	valuesarray
+msgfmt_get_error_code		int	formatterMessageFormatter
+msgfmt_get_error_message		string	formatterMessageFormatter
+msgfmt_get_locale		string	formatterMessageFormatter
+msgfmt_get_pattern		string|false	formatterMessageFormatter
+msgfmt_parse		array|false	formatterMessageFormatter	stringstring
+msgfmt_parse_message		array|false	localestring	patternstring	messagestring
+msgfmt_set_pattern		bool	formatterMessageFormatter	patternstring
+mt_getrandmax		int
+mt_rand		int	ominint	omaxint
+mt_srand		void	oDseed?intnullTjs=	oDcmodeintMT_RAND_MT19937aTowOw==
+mysqli_affected_rows		string|int	mysqlmysqli
+mysqli_autocommit		bool	mysqlmysqli	enablebool
+mysqli_begin_transaction		bool	mysqlmysqli	oDflagsint0aTowOw==	oDname?stringnullTjs=
+mysqli_change_user		bool	mysqlmysqli	usernamestring	passwordstring	database?string
+mysqli_character_set_name		string	mysqlmysqli
+mysqli_close		true	mysqlmysqli
+mysqli_commit		bool	mysqlmysqli	oDflagsint0aTowOw==	oDname?stringnullTjs=
+mysqli_connect		mysqli|false	oDhostname?stringnullTjs=	oDusername?stringnullTjs=	oDpassword?stringnullTjs=	oDdatabase?stringnullTjs=	oDport?intnullTjs=	oDsocket?stringnullTjs=
+mysqli_connect_errno		int
+mysqli_connect_error		?string
+mysqli_data_seek		bool	resultmysqli_result	offsetint
+mysqli_debug		true	optionsstring
+mysqli_dump_debug_info		bool	mysqlmysqli
+mysqli_errno		int	mysqlmysqli
+mysqli_error		string	mysqlmysqli
+mysqli_error_list		array	mysqlmysqli
+mysqli_escape_string		string	mysqlmysqli	stringstring
+mysqli_execute	d	bool	statementmysqli_stmt	oDparams?arraynullTjs=
+mysqli_execute_query		mysqli_result|bool	mysqlmysqli	querystring	oDparams?arraynullTjs=
+mysqli_fetch_all		array	resultmysqli_result	oDcmodeintMYSQLI_NUMaToyOw==
+mysqli_fetch_array		array|false|null	resultmysqli_result	oDcmodeintMYSQLI_BOTHaTozOw==
+mysqli_fetch_assoc		array|false|null	resultmysqli_result
+mysqli_fetch_column		string|int|float|false|null	resultmysqli_result	oDcolumnint0aTowOw==
+mysqli_fetch_field		object|false	resultmysqli_result
+mysqli_fetch_field_direct		object|false	resultmysqli_result	indexint
+mysqli_fetch_fields		array	resultmysqli_result
+mysqli_fetch_lengths		array|false	resultmysqli_result
+mysqli_fetch_object		object|false|null	resultmysqli_result	oDclassstring"stdClass"czo4OiJzdGRDbGFzcyI7	oDconstructor_argsarray[]YTowOnt9
+mysqli_fetch_row		array|false|null	resultmysqli_result
+mysqli_field_count		int	mysqlmysqli
+mysqli_field_seek		true	resultmysqli_result	indexint
+mysqli_field_tell		int	resultmysqli_result
+mysqli_free_result		void	resultmysqli_result
+mysqli_get_charset		?object	mysqlmysqli
+mysqli_get_client_info		string	oDmysql?mysqlinullTjs=
+mysqli_get_client_stats		array
+mysqli_get_client_version		int
+mysqli_get_connection_stats		array	mysqlmysqli
+mysqli_get_host_info		string	mysqlmysqli
+mysqli_get_links_stats		array
+mysqli_get_proto_info		int	mysqlmysqli
+mysqli_get_server_info		string	mysqlmysqli
+mysqli_get_server_version		int	mysqlmysqli
+mysqli_get_warnings		mysqli_warning|false	mysqlmysqli
+mysqli_info		?string	mysqlmysqli
+mysqli_init		mysqli|false
+mysqli_insert_id		string|int	mysqlmysqli
+mysqli_kill	d	bool	mysqlmysqli	process_idint
+mysqli_more_results		bool	mysqlmysqli
+mysqli_multi_query		bool	mysqlmysqli	querystring
+mysqli_next_result		bool	mysqlmysqli
+mysqli_num_fields		int	resultmysqli_result
+mysqli_num_rows		string|int	resultmysqli_result
+mysqli_options		bool	mysqlmysqli	optionint	value
+mysqli_ping	d	bool	mysqlmysqli
+mysqli_poll		int|false	rread?array	rerror?array	rrejectarray	secondsint	oDmicrosecondsint0aTowOw==
+mysqli_prepare		mysqli_stmt|false	mysqlmysqli	querystring
+mysqli_query		mysqli_result|bool	mysqlmysqli	querystring	oDcresult_modeintMYSQLI_STORE_RESULTaTowOw==
+mysqli_real_connect		bool	mysqlmysqli	oDhostname?stringnullTjs=	oDusername?stringnullTjs=	oDpassword?stringnullTjs=	oDdatabase?stringnullTjs=	oDport?intnullTjs=	oDsocket?stringnullTjs=	oDflagsint0aTowOw==
+mysqli_real_escape_string		string	mysqlmysqli	stringstring
+mysqli_real_query		bool	mysqlmysqli	querystring
+mysqli_reap_async_query		mysqli_result|bool	mysqlmysqli
+mysqli_refresh	d	bool	mysqlmysqli	flagsint
+mysqli_release_savepoint		bool	mysqlmysqli	namestring
+mysqli_report		true	flagsint
+mysqli_rollback		bool	mysqlmysqli	oDflagsint0aTowOw==	oDname?stringnullTjs=
+mysqli_savepoint		bool	mysqlmysqli	namestring
+mysqli_select_db		bool	mysqlmysqli	databasestring
+mysqli_set_charset		bool	mysqlmysqli	charsetstring
+mysqli_set_opt		bool	mysqlmysqli	optionint	value
+mysqli_sqlstate		string	mysqlmysqli
+mysqli_ssl_set		true	mysqlmysqli	key?string	certificate?string	ca_certificate?string	ca_path?string	cipher_algos?string
+mysqli_stat		string|false	mysqlmysqli
+mysqli_stmt_affected_rows		string|int	statementmysqli_stmt
+mysqli_stmt_attr_get		int	statementmysqli_stmt	attributeint
+mysqli_stmt_attr_set		bool	statementmysqli_stmt	attributeint	valueint
+mysqli_stmt_bind_param		bool	statementmysqli_stmt	typesstring	orvvarsmixed
+mysqli_stmt_bind_result		bool	statementmysqli_stmt	orvvarsmixed
+mysqli_stmt_close		true	statementmysqli_stmt
+mysqli_stmt_data_seek		void	statementmysqli_stmt	offsetint
+mysqli_stmt_errno		int	statementmysqli_stmt
+mysqli_stmt_error		string	statementmysqli_stmt
+mysqli_stmt_error_list		array	statementmysqli_stmt
+mysqli_stmt_execute		bool	statementmysqli_stmt	oDparams?arraynullTjs=
+mysqli_stmt_fetch		?bool	statementmysqli_stmt
+mysqli_stmt_field_count		int	statementmysqli_stmt
+mysqli_stmt_free_result		void	statementmysqli_stmt
+mysqli_stmt_get_result		mysqli_result|false	statementmysqli_stmt
+mysqli_stmt_get_warnings		mysqli_warning|false	statementmysqli_stmt
+mysqli_stmt_init		mysqli_stmt|false	mysqlmysqli
+mysqli_stmt_insert_id		string|int	statementmysqli_stmt
+mysqli_stmt_more_results		bool	statementmysqli_stmt
+mysqli_stmt_next_result		bool	statementmysqli_stmt
+mysqli_stmt_num_rows		string|int	statementmysqli_stmt
+mysqli_stmt_param_count		int	statementmysqli_stmt
+mysqli_stmt_prepare		bool	statementmysqli_stmt	querystring
+mysqli_stmt_reset		bool	statementmysqli_stmt
+mysqli_stmt_result_metadata		mysqli_result|false	statementmysqli_stmt
+mysqli_stmt_send_long_data		bool	statementmysqli_stmt	param_numint	datastring
+mysqli_stmt_sqlstate		string	statementmysqli_stmt
+mysqli_stmt_store_result		bool	statementmysqli_stmt
+mysqli_store_result		mysqli_result|false	mysqlmysqli	oDmodeint0aTowOw==
+mysqli_thread_id		int	mysqlmysqli
+mysqli_thread_safe		bool
+mysqli_use_result		mysqli_result|false	mysqlmysqli
+mysqli_warning_count		int	mysqlmysqli
+natcasesort		true	rarrayarray
+natsort		true	rarrayarray
+net_get_interfaces		array|false
+next		mixed	rarrayobject|array
+ngettext		string	singularstring	pluralstring	countint
+nl2br		string	stringstring	oDuse_xhtmlbooltrueYjoxOw==
+nl_langinfo		string|false	itemint
+normalizer_get_raw_decomposition		?string	stringstring	oDcformintNormalizer::FORM_CaToxNjs=
+normalizer_is_normalized		bool	stringstring	oDcformintNormalizer::FORM_CaToxNjs=
+normalizer_normalize		string|false	stringstring	oDcformintNormalizer::FORM_CaToxNjs=
+number_format		string	numfloat	oDdecimalsint0aTowOw==	oDdecimal_separator?string"."czoxOiIuIjs=	oDthousands_separator?string","czoxOiIsIjs=
+numfmt_create		?NumberFormatter	localestring	styleint	oDpattern?stringnullTjs=
+numfmt_format		string|false	formatterNumberFormatter	numint|float	oDctypeintNumberFormatter::TYPE_DEFAULTaTowOw==
+numfmt_format_currency		string|false	formatterNumberFormatter	amountfloat	currencystring
+numfmt_get_attribute		int|float|false	formatterNumberFormatter	attributeint
+numfmt_get_error_code		int	formatterNumberFormatter
+numfmt_get_error_message		string	formatterNumberFormatter
+numfmt_get_locale		string|false	formatterNumberFormatter	oDctypeintULOC_ACTUAL_LOCALEaTowOw==
+numfmt_get_pattern		string|false	formatterNumberFormatter
+numfmt_get_symbol		string|false	formatterNumberFormatter	symbolint
+numfmt_get_text_attribute		string|false	formatterNumberFormatter	attributeint
+numfmt_parse		int|float|false	formatterNumberFormatter	stringstring	oDctypeintNumberFormatter::TYPE_DOUBLEaTozOw==	orDoffsetnullTjs=
+numfmt_parse_currency		float|false	formatterNumberFormatter	stringstring	rcurrency	orDoffsetnullTjs=
+numfmt_set_attribute		bool	formatterNumberFormatter	attributeint	valueint|float
+numfmt_set_pattern		bool	formatterNumberFormatter	patternstring
+numfmt_set_symbol		bool	formatterNumberFormatter	symbolint	valuestring
+numfmt_set_text_attribute		bool	formatterNumberFormatter	attributeint	valuestring
+ob_clean		bool
+ob_end_clean		bool
+ob_end_flush		bool
+ob_flush		bool
+ob_get_clean		string|false
+ob_get_contents		string|false
+ob_get_flush		string|false
+ob_get_length		int|false
+ob_get_level		int
+ob_get_status		array	oDfull_statusboolfalseYjowOw==
+ob_gzhandler		string|false	datastring	flagsint
+ob_implicit_flush		void	oDenablebooltrueYjoxOw==
+ob_list_handlers		array
+ob_start		bool	oDcallbacknullTjs=	oDchunk_sizeint0aTowOw==	oDcflagsintPHP_OUTPUT_HANDLER_STDFLAGSaToxMTI7
+octdec		int|float	octal_stringstring
+odbc_autocommit		int|bool	odbcOdbc\Connection	oDenable?boolnullTjs=
+odbc_binmode		true	statementOdbc\Result	modeint
+odbc_close		void	odbcOdbc\Connection
+odbc_close_all		void
+odbc_columnprivileges		Odbc\Result|false	odbcOdbc\Connection	catalog?string	schemastring	tablestring	columnstring
+odbc_columns		Odbc\Result|false	odbcOdbc\Connection	oDcatalog?stringnullTjs=	oDschema?stringnullTjs=	oDtable?stringnullTjs=	oDcolumn?stringnullTjs=
+odbc_commit		bool	odbcOdbc\Connection
+odbc_connect		Odbc\Connection|false	dsnstring	oDuser?stringnullTjs=	oDpassword?stringnullTjs=	oDccursor_optionintSQL_CUR_USE_DRIVERaToyOw==
+odbc_connection_string_is_quoted		bool	strstring
+odbc_connection_string_quote		string	strstring
+odbc_connection_string_should_quote		bool	strstring
+odbc_cursor		string|false	statementOdbc\Result
+odbc_data_source		array|false|null	odbcOdbc\Connection	fetch_typeint
+odbc_do		Odbc\Result|false	odbcOdbc\Connection	querystring
+odbc_error		string	oDodbc?Odbc\ConnectionnullTjs=
+odbc_errormsg		string	oDodbc?Odbc\ConnectionnullTjs=
+odbc_exec		Odbc\Result|false	odbcOdbc\Connection	querystring
+odbc_execute		bool	statementOdbc\Result	oDparamsarray[]YTowOnt9
+odbc_fetch_array		array|false	statementOdbc\Result	oDrow?intnullTjs=
+odbc_fetch_into		int|false	statementOdbc\Result	rarray	oDrow?intnullTjs=
+odbc_fetch_object		stdClass|false	statementOdbc\Result	oDrow?intnullTjs=
+odbc_fetch_row		bool	statementOdbc\Result	oDrow?intnullTjs=
+odbc_field_len		int|false	statementOdbc\Result	fieldint
+odbc_field_name		string|false	statementOdbc\Result	fieldint
+odbc_field_num		int|false	statementOdbc\Result	fieldstring
+odbc_field_precision		int|false	statementOdbc\Result	fieldint
+odbc_field_scale		int|false	statementOdbc\Result	fieldint
+odbc_field_type		string|false	statementOdbc\Result	fieldint
+odbc_foreignkeys		Odbc\Result|false	odbcOdbc\Connection	pk_catalog?string	pk_schemastring	pk_tablestring	fk_catalogstring	fk_schemastring	fk_tablestring
+odbc_free_result		true	statementOdbc\Result
+odbc_gettypeinfo		Odbc\Result|false	odbcOdbc\Connection	oDdata_typeint0aTowOw==
+odbc_longreadlen		true	statementOdbc\Result	lengthint
+odbc_next_result		bool	statementOdbc\Result
+odbc_num_fields		int	statementOdbc\Result
+odbc_num_rows		int	statementOdbc\Result
+odbc_pconnect		Odbc\Connection|false	dsnstring	oDuser?stringnullTjs=	oDpassword?stringnullTjs=	oDccursor_optionintSQL_CUR_USE_DRIVERaToyOw==
+odbc_prepare		Odbc\Result|false	odbcOdbc\Connection	querystring
+odbc_primarykeys		Odbc\Result|false	odbcOdbc\Connection	catalog?string	schemastring	tablestring
+odbc_procedurecolumns		Odbc\Result|false	odbcOdbc\Connection	oDcatalog?stringnullTjs=	oDschema?stringnullTjs=	oDprocedure?stringnullTjs=	oDcolumn?stringnullTjs=
+odbc_procedures		Odbc\Result|false	odbcOdbc\Connection	oDcatalog?stringnullTjs=	oDschema?stringnullTjs=	oDprocedure?stringnullTjs=
+odbc_result		string|bool|null	statementOdbc\Result	fieldstring|int
+odbc_result_all	d	int|false	statementOdbc\Result	oDformatstring""czowOiIiOw==
+odbc_rollback		bool	odbcOdbc\Connection
+odbc_setoption		bool	odbcOdbc\Connection|Odbc\Result	whichint	optionint	valueint
+odbc_specialcolumns		Odbc\Result|false	odbcOdbc\Connection	typeint	catalog?string	schemastring	tablestring	scopeint	nullableint
+odbc_statistics		Odbc\Result|false	odbcOdbc\Connection	catalog?string	schemastring	tablestring	uniqueint	accuracyint
+odbc_tableprivileges		Odbc\Result|false	odbcOdbc\Connection	catalog?string	schemastring	tablestring
+odbc_tables		Odbc\Result|false	odbcOdbc\Connection	oDcatalog?stringnullTjs=	oDschema?stringnullTjs=	oDtable?stringnullTjs=	oDtypes?stringnullTjs=
+opcache_compile_file		bool	filenamestring
+opcache_get_configuration		array|false
+opcache_get_status		array|false	oDinclude_scriptsbooltrueYjoxOw==
+opcache_invalidate		bool	filenamestring	oDforceboolfalseYjowOw==
+opcache_is_script_cached		bool	filenamestring
+opcache_is_script_cached_in_file_cache		bool	filenamestring
+opcache_jit_blacklist		void	closureClosure
+opcache_reset		bool
+opendir			directorystring	oDcontextnullTjs=
+openlog		true	prefixstring	flagsint	facilityint
+openssl_cipher_iv_length		int|false	cipher_algostring
+openssl_cipher_key_length		int|false	cipher_algostring
+openssl_cms_decrypt		bool	input_filenamestring	output_filenamestring	certificate	oDprivate_keynullTjs=	oDcencodingintOPENSSL_ENCODING_SMIMEaToxOw==
+openssl_cms_encrypt		bool	input_filenamestring	output_filenamestring	certificate	headers?array	oDflagsint0aTowOw==	oDcencodingintOPENSSL_ENCODING_SMIMEaToxOw==	oDccipher_algostring|intOPENSSL_CIPHER_AES_128_CBCaTo1Ow==
+openssl_cms_read		bool	input_filenamestring	rcertificates
+openssl_cms_sign		bool	input_filenamestring	output_filenamestring	certificateOpenSSLCertificate|string	private_key	headers?array	oDflagsint0aTowOw==	oDcencodingintOPENSSL_ENCODING_SMIMEaToxOw==	oDuntrusted_certificates_filename?stringnullTjs=
+openssl_cms_verify		bool	input_filenamestring	oDflagsint0aTowOw==	oDcertificates?stringnullTjs=	oDca_infoarray[]YTowOnt9	oDuntrusted_certificates_filename?stringnullTjs=	oDcontent?stringnullTjs=	oDpk7?stringnullTjs=	oDsigfile?stringnullTjs=	oDcencodingintOPENSSL_ENCODING_SMIMEaToxOw==
+openssl_csr_export		bool	csrOpenSSLCertificateSigningRequest|string	routput	oDno_textbooltrueYjoxOw==
+openssl_csr_export_to_file		bool	csrOpenSSLCertificateSigningRequest|string	output_filenamestring	oDno_textbooltrueYjoxOw==
+openssl_csr_get_public_key		OpenSSLAsymmetricKey|false	csrOpenSSLCertificateSigningRequest|string	oDshort_namesbooltrueYjoxOw==
+openssl_csr_get_subject		array|false	csrOpenSSLCertificateSigningRequest|string	oDshort_namesbooltrueYjoxOw==
+openssl_csr_new		OpenSSLCertificateSigningRequest|bool	distinguished_namesarray	rprivate_key	oDoptions?arraynullTjs=	oDextra_attributes?arraynullTjs=
+openssl_csr_sign		OpenSSLCertificate|false	csrOpenSSLCertificateSigningRequest|string	ca_certificateOpenSSLCertificate|string|null	private_key	daysint	oDoptions?arraynullTjs=	oDserialint0aTowOw==	oDserial_hex?stringnullTjs=
+openssl_decrypt		string|false	datastring	cipher_algostring	passphrasestring	oDoptionsint0aTowOw==	oDivstring""czowOiIiOw==	oDtag?stringnullTjs=	oDaadstring""czowOiIiOw==
+openssl_dh_compute_key		string|false	public_keystring	private_keyOpenSSLAsymmetricKey
+openssl_digest		string|false	datastring	digest_algostring	oDbinaryboolfalseYjowOw==
+openssl_encrypt		string|false	datastring	cipher_algostring	passphrasestring	oDoptionsint0aTowOw==	oDivstring""czowOiIiOw==	orDtagnullTjs=	oDaadstring""czowOiIiOw==	oDtag_lengthint16aToxNjs=
+openssl_error_string		string|false
+openssl_free_key	d	void	keyOpenSSLAsymmetricKey
+openssl_get_cert_locations		array
+openssl_get_cipher_methods		array	oDaliasesboolfalseYjowOw==
+openssl_get_curve_names		array|false
+openssl_get_md_methods		array	oDaliasesboolfalseYjowOw==
+openssl_get_privatekey		OpenSSLAsymmetricKey|false	private_key	oDpassphrase?stringnullTjs=
+openssl_get_publickey		OpenSSLAsymmetricKey|false	public_key
+openssl_open		bool	datastring	routput	encrypted_keystring	private_key	cipher_algostring	oDiv?stringnullTjs=
+openssl_pbkdf2		string|false	passwordstring	saltstring	key_lengthint	iterationsint	oDdigest_algostring"sha1"czo0OiJzaGExIjs=
+openssl_pkcs12_export		bool	certificateOpenSSLCertificate|string	routput	private_key	passphrasestring	oDoptionsarray[]YTowOnt9
+openssl_pkcs12_export_to_file		bool	certificateOpenSSLCertificate|string	output_filenamestring	private_key	passphrasestring	oDoptionsarray[]YTowOnt9
+openssl_pkcs12_read		bool	pkcs12string	rcertificates	passphrasestring
+openssl_pkcs7_decrypt		bool	input_filenamestring	output_filenamestring	certificate	oDprivate_keynullTjs=
+openssl_pkcs7_encrypt		bool	input_filenamestring	output_filenamestring	certificate	headers?array	oDflagsint0aTowOw==	oDccipher_algointOPENSSL_CIPHER_AES_128_CBCaTo1Ow==
+openssl_pkcs7_read		bool	datastring	rcertificates
+openssl_pkcs7_sign		bool	input_filenamestring	output_filenamestring	certificateOpenSSLCertificate|string	private_key	headers?array	oDcflagsintPKCS7_DETACHEDaTo2NDs=	oDuntrusted_certificates_filename?stringnullTjs=
+openssl_pkcs7_verify		int|bool	input_filenamestring	flagsint	oDsigners_certificates_filename?stringnullTjs=	oDca_infoarray[]YTowOnt9	oDuntrusted_certificates_filename?stringnullTjs=	oDcontent?stringnullTjs=	oDoutput_filename?stringnullTjs=
+openssl_pkey_derive		string|false	public_key	private_key	oDkey_lengthint0aTowOw==
+openssl_pkey_export		bool	key	routput	oDpassphrase?stringnullTjs=	oDoptions?arraynullTjs=
+openssl_pkey_export_to_file		bool	key	output_filenamestring	oDpassphrase?stringnullTjs=	oDoptions?arraynullTjs=
+openssl_pkey_free	d	void	keyOpenSSLAsymmetricKey
+openssl_pkey_get_details		array|false	keyOpenSSLAsymmetricKey
+openssl_pkey_get_private		OpenSSLAsymmetricKey|false	private_key	oDpassphrase?stringnullTjs=
+openssl_pkey_get_public		OpenSSLAsymmetricKey|false	public_key
+openssl_pkey_new		OpenSSLAsymmetricKey|false	oDoptions?arraynullTjs=
+openssl_private_decrypt		bool	datastring	rdecrypted_data	private_key	oDcpaddingintOPENSSL_PKCS1_PADDINGaToxOw==	oDdigest_algo?stringnullTjs=
+openssl_private_encrypt		bool	datastring	rencrypted_data	private_key	oDcpaddingintOPENSSL_PKCS1_PADDINGaToxOw==
+openssl_public_decrypt		bool	datastring	rdecrypted_data	public_key	oDcpaddingintOPENSSL_PKCS1_PADDINGaToxOw==
+openssl_public_encrypt		bool	datastring	rencrypted_data	public_key	oDcpaddingintOPENSSL_PKCS1_PADDINGaToxOw==	oDdigest_algo?stringnullTjs=
+openssl_random_pseudo_bytes		string	lengthint	orDstrong_resultnullTjs=
+openssl_seal		int|false	datastring	rsealed_data	rencrypted_keys	public_keyarray	cipher_algostring	orDivnullTjs=
+openssl_sign		bool	datastring	rsignature	private_key	oDcalgorithmstring|intOPENSSL_ALGO_SHA1aToxOw==	oDpaddingint0aTowOw==
+openssl_spki_export		string|false	spkistring
+openssl_spki_export_challenge		string|false	spkistring
+openssl_spki_new		string|false	private_keyOpenSSLAsymmetricKey	challengestring	oDcdigest_algointOPENSSL_ALGO_MD5aToyOw==
+openssl_spki_verify		bool	spkistring
+openssl_verify		int|false	datastring	signaturestring	public_key	oDcalgorithmstring|intOPENSSL_ALGO_SHA1aToxOw==	oDpaddingint0aTowOw==
+openssl_x509_check_private_key		bool	certificateOpenSSLCertificate|string	private_key
+openssl_x509_checkpurpose		int|bool	certificateOpenSSLCertificate|string	purposeint	oDca_infoarray[]YTowOnt9	oDuntrusted_certificates_file?stringnullTjs=
+openssl_x509_export		bool	certificateOpenSSLCertificate|string	routput	oDno_textbooltrueYjoxOw==
+openssl_x509_export_to_file		bool	certificateOpenSSLCertificate|string	output_filenamestring	oDno_textbooltrueYjoxOw==
+openssl_x509_fingerprint		string|false	certificateOpenSSLCertificate|string	oDdigest_algostring"sha1"czo0OiJzaGExIjs=	oDbinaryboolfalseYjowOw==
+openssl_x509_free	d	void	certificateOpenSSLCertificate
+openssl_x509_parse		array|false	certificateOpenSSLCertificate|string	oDshort_namesbooltrueYjoxOw==
+openssl_x509_read		OpenSSLCertificate|false	certificateOpenSSLCertificate|string
+openssl_x509_verify		int	certificateOpenSSLCertificate|string	public_key
+ord		int	characterstring
+output_add_rewrite_var		bool	namestring	valuestring
+output_reset_rewrite_vars		bool
+pack		string	formatstring	ovvaluesmixed
+parse_ini_file		array|false	filenamestring	oDprocess_sectionsboolfalseYjowOw==	oDcscanner_modeintINI_SCANNER_NORMALaTowOw==
+parse_ini_string		array|false	ini_stringstring	oDprocess_sectionsboolfalseYjowOw==	oDcscanner_modeintINI_SCANNER_NORMALaTowOw==
+parse_str		void	stringstring	rresult
+parse_url		array|string|int|false|null	urlstring	oDcomponentint-1aTotMTs=
+passthru		?false	commandstring	orDresult_codenullTjs=
+password_algos		array
+password_get_info		array	hashstring
+password_hash		string	passwordstring	algostring|int|null	oDoptionsarray[]YTowOnt9
+password_needs_rehash		bool	hashstring	algostring|int|null	oDoptionsarray[]YTowOnt9
+password_verify		bool	passwordstring	hashstring
+pathinfo		array|string	pathstring	oDcflagsintPATHINFO_ALLaToxNTs=
+pclose		int	handle
+pcntl_alarm		int	secondsint
+pcntl_async_signals		bool	oDenable?boolnullTjs=
+pcntl_errno		int
+pcntl_exec		false	pathstring	oDargsarray[]YTowOnt9	oDenv_varsarray[]YTowOnt9
+pcntl_fork		int
+pcntl_get_last_error		int
+pcntl_getpriority		int|false	oDprocess_id?intnullTjs=	oDcmodeintPRIO_PROCESSaTowOw==
+pcntl_getqos_class		Pcntl\QosClass
+pcntl_setpriority		bool	priorityint	oDprocess_id?intnullTjs=	oDcmodeintPRIO_PROCESSaTowOw==
+pcntl_setqos_class		void	oDcqos_classPcntl\QosClassPcntl\QosClass::DefaultRToyMjoiUGNudGxcUW9zQ2xhc3M6RGVmYXVsdCI7
+pcntl_signal		bool	signalint	handler	oDrestart_syscallsbooltrueYjoxOw==
+pcntl_signal_dispatch		bool
+pcntl_signal_get_handler			signalint
+pcntl_sigprocmask		bool	modeint	signalsarray	orDold_signalsnullTjs=
+pcntl_strerror		string	error_codeint
+pcntl_wait		int	rstatus	oDflagsint0aTowOw==	orDresource_usage[]YTowOnt9
+pcntl_waitid		bool	oDcidtypeintP_ALLaTowOw==	oDid?intnullTjs=	orDinfo[]YTowOnt9	oDcflagsintWEXITEDaTo0Ow==	orDresource_usage[]YTowOnt9
+pcntl_waitpid		int	process_idint	rstatus	oDflagsint0aTowOw==	orDresource_usage[]YTowOnt9
+pcntl_wexitstatus		int|false	statusint
+pcntl_wifcontinued		bool	statusint
+pcntl_wifexited		bool	statusint
+pcntl_wifsignaled		bool	statusint
+pcntl_wifstopped		bool	statusint
+pcntl_wstopsig		int|false	statusint
+pcntl_wtermsig		int|false	statusint
+pdo_drivers		array
+pfsockopen			hostnamestring	oDportint-1aTotMTs=	orDerror_codenullTjs=	orDerror_messagenullTjs=	oDtimeout?floatnullTjs=
+pg_affected_rows		int	resultPgSql\Result
+pg_cancel_query		bool	connectionPgSql\Connection
+pg_change_password		bool	connectionPgSql\Connection	userstring	passwordstring
+pg_client_encoding		string	oDconnection?PgSql\ConnectionnullTjs=
+pg_clientencoding	d	string	oDconnection?PgSql\ConnectionnullTjs=
+pg_close		true	oDconnection?PgSql\ConnectionnullTjs=
+pg_close_stmt		PgSql\Result|false	connectionPgsql\Connection	statement_namestring
+pg_cmdtuples	d	int	resultPgSql\Result
+pg_connect		PgSql\Connection|false	connection_stringstring	oDflagsint0aTowOw==
+pg_connect_poll		int	connectionPgSql\Connection
+pg_connection_busy		bool	connectionPgSql\Connection
+pg_connection_reset		bool	connectionPgSql\Connection
+pg_connection_status		int	connectionPgSql\Connection
+pg_consume_input		bool	connectionPgSql\Connection
+pg_convert		array|false	connectionPgSql\Connection	table_namestring	valuesarray	oDflagsint0aTowOw==
+pg_copy_from		bool	connectionPgSql\Connection	table_namestring	rowsTraversable|array	oDseparatorstring"\t"czoxOiIJIjs=	oDnull_asstring"\\\\N"czozOiJcXE4iOw==
+pg_copy_to		array|false	connectionPgSql\Connection	table_namestring	oDseparatorstring"\t"czoxOiIJIjs=	oDnull_asstring"\\\\N"czozOiJcXE4iOw==
+pg_dbname		string	oDconnection?PgSql\ConnectionnullTjs=
+pg_delete		string|bool	connectionPgSql\Connection	table_namestring	conditionsarray	oDcflagsintPGSQL_DML_EXECaTo1MTI7
+pg_end_copy		bool	oDconnection?PgSql\ConnectionnullTjs=
+pg_errormessage	d	string	oDconnection?PgSql\ConnectionnullTjs=
+pg_escape_bytea		string	connection	ostringstring
+pg_escape_identifier		string|false	connection	ostringstring
+pg_escape_literal		string|false	connection	ostringstring
+pg_escape_string		string	connection	ostringstring
+pg_exec		PgSql\Result|false	connection	oquerystring
+pg_execute		PgSql\Result|false	connection	statement_name	oparamsarray
+pg_fetch_all		array	resultPgSql\Result	oDcmodeintPGSQL_ASSOCaToxOw==
+pg_fetch_all_columns		array	resultPgSql\Result	oDfieldint0aTowOw==
+pg_fetch_array		array|false	resultPgSql\Result	oDrow?intnullTjs=	oDcmodeintPGSQL_BOTHaTozOw==
+pg_fetch_assoc		array|false	resultPgSql\Result	oDrow?intnullTjs=
+pg_fetch_object		object|false	resultPgSql\Result	oDrow?intnullTjs=	oDclassstring"stdClass"czo4OiJzdGRDbGFzcyI7	oDconstructor_argsarray[]YTowOnt9
+pg_fetch_result		string|false|null	resultPgSql\Result	row	ofieldstring|int
+pg_fetch_row		array|false	resultPgSql\Result	oDrow?intnullTjs=	oDcmodeintPGSQL_NUMaToyOw==
+pg_field_is_null		int|false	resultPgSql\Result	row	ofieldstring|int
+pg_field_name		string	resultPgSql\Result	fieldint
+pg_field_num		int	resultPgSql\Result	fieldstring
+pg_field_prtlen		int|false	resultPgSql\Result	row	ofieldstring|int
+pg_field_size		int	resultPgSql\Result	fieldint
+pg_field_table		string|int|false	resultPgSql\Result	fieldint	oDoid_onlyboolfalseYjowOw==
+pg_field_type		string	resultPgSql\Result	fieldint
+pg_field_type_oid		string|int	resultPgSql\Result	fieldint
+pg_fieldisnull	d	int|false	resultPgSql\Result	row	ofieldstring|int
+pg_fieldname	d	string	resultPgSql\Result	fieldint
+pg_fieldnum	d	int	resultPgSql\Result	fieldstring
+pg_fieldprtlen	d	int|false	resultPgSql\Result	row	ofieldstring|int
+pg_fieldsize	d	int	resultPgSql\Result	fieldint
+pg_fieldtype	d	string	resultPgSql\Result	fieldint
+pg_flush		int|bool	connectionPgSql\Connection
+pg_free_result		bool	resultPgSql\Result
+pg_freeresult	d	bool	resultPgSql\Result
+pg_get_notify		array|false	connectionPgSql\Connection	oDcmodeintPGSQL_ASSOCaToxOw==
+pg_get_pid		int	connectionPgSql\Connection
+pg_get_result		PgSql\Result|false	connectionPgSql\Connection
+pg_getlastoid	d	string|int|false	resultPgSql\Result
+pg_host		string	oDconnection?PgSql\ConnectionnullTjs=
+pg_insert		PgSql\Result|string|bool	connectionPgSql\Connection	table_namestring	valuesarray	oDcflagsintPGSQL_DML_EXECaTo1MTI7
+pg_jit		array	oDconnection?PgSql\ConnectionnullTjs=
+pg_last_error		string	oDconnection?PgSql\ConnectionnullTjs=
+pg_last_notice		array|string|bool	connectionPgSql\Connection	oDcmodeintPGSQL_NOTICE_LASTaToxOw==
+pg_last_oid		string|int|false	resultPgSql\Result
+pg_lo_close		bool	lobPgSql\Lob
+pg_lo_create		string|int|false	oconnection	ooid
+pg_lo_export		bool	connection	ooid	ofilename
+pg_lo_import		string|int|false	connection	ofilename	ooid
+pg_lo_open		PgSql\Lob|false	connection	ooid	omodestring
+pg_lo_read		string|false	lobPgSql\Lob	oDlengthint8192aTo4MTkyOw==
+pg_lo_read_all		int	lobPgSql\Lob
+pg_lo_seek		bool	lobPgSql\Lob	offsetint	oDcwhenceintSEEK_CURaToxOw==
+pg_lo_tell		int	lobPgSql\Lob
+pg_lo_truncate		bool	lobPgSql\Lob	sizeint
+pg_lo_unlink		bool	connection	ooid
+pg_lo_write		int|false	lobPgSql\Lob	datastring	oDlength?intnullTjs=
+pg_loclose	d	bool	lobPgSql\Lob
+pg_locreate	d	string|int|false	oconnection	ooid
+pg_loexport	d	bool	connection	ooid	ofilename
+pg_loimport	d	string|int|false	connection	ofilename	ooid
+pg_loopen	d	PgSql\Lob|false	connection	ooid	omodestring
+pg_loread	d	string|false	lobPgSql\Lob	oDlengthint8192aTo4MTkyOw==
+pg_loreadall	d	int	lobPgSql\Lob
+pg_lounlink	d	bool	connection	ooid
+pg_lowrite	d	int|false	lobPgSql\Lob	datastring	oDlength?intnullTjs=
+pg_meta_data		array|false	connectionPgSql\Connection	table_namestring	oDextendedboolfalseYjowOw==
+pg_num_fields		int	resultPgSql\Result
+pg_num_rows		int	resultPgSql\Result
+pg_numfields	d	int	resultPgSql\Result
+pg_numrows	d	int	resultPgSql\Result
+pg_options		string	oDconnection?PgSql\ConnectionnullTjs=
+pg_parameter_status		string|false	connection	onamestring
+pg_pconnect		PgSql\Connection|false	connection_stringstring	oDflagsint0aTowOw==
+pg_ping		bool	oDconnection?PgSql\ConnectionnullTjs=
+pg_port		string	oDconnection?PgSql\ConnectionnullTjs=
+pg_prepare		PgSql\Result|false	connection	statement_namestring	oquerystring
+pg_put_copy_data		int	connectionPgSql\Connection	cmdstring
+pg_put_copy_end		int	connectionPgSql\Connection	oDerror?stringnullTjs=
+pg_put_line		bool	connection	oquerystring
+pg_query		PgSql\Result|false	connection	oquerystring
+pg_query_params		PgSql\Result|false	connection	query	oparamsarray
+pg_result	d	string|false|null	resultPgSql\Result	row	ofieldstring|int
+pg_result_error		string|false	resultPgSql\Result
+pg_result_error_field		string|false|null	resultPgSql\Result	field_codeint
+pg_result_memory_size		int	resultPgSql\Result
+pg_result_seek		bool	resultPgSql\Result	rowint
+pg_result_status		string|int	resultPgSql\Result	oDcmodeintPGSQL_STATUS_LONGaToxOw==
+pg_select		array|string|false	connectionPgSql\Connection	table_namestring	oDconditionsarray[]YTowOnt9	oDcflagsintPGSQL_DML_EXECaTo1MTI7	oDcmodeintPGSQL_ASSOCaToxOw==
+pg_send_execute		int|bool	connectionPgSql\Connection	statement_namestring	paramsarray
+pg_send_prepare		int|bool	connectionPgSql\Connection	statement_namestring	querystring
+pg_send_query		int|bool	connectionPgSql\Connection	querystring
+pg_send_query_params		int|bool	connectionPgSql\Connection	querystring	paramsarray
+pg_set_chunked_rows_size		bool	connectionPgSql\Connection	sizeint
+pg_set_client_encoding		int	connection	oencodingstring
+pg_set_error_context_visibility		int	connectionPgSql\Connection	visibilityint
+pg_set_error_verbosity		int|false	connection	overbosityint
+pg_setclientencoding	d	int	connection	oencodingstring
+pg_socket			connectionPgSql\Connection
+pg_socket_poll		int	socket	readint	writeint	oDtimeoutint-1aTotMTs=
+pg_trace		bool	filenamestring	oDmodestring"w"czoxOiJ3Ijs=	oDconnection?PgSql\ConnectionnullTjs=	oDtrace_modeint0aTowOw==
+pg_transaction_status		int	connectionPgSql\Connection
+pg_tty		string	oDconnection?PgSql\ConnectionnullTjs=
+pg_unescape_bytea		string	stringstring
+pg_untrace		true	oDconnection?PgSql\ConnectionnullTjs=
+pg_update		string|bool	connectionPgSql\Connection	table_namestring	valuesarray	conditionsarray	oDcflagsintPGSQL_DML_EXECaTo1MTI7
+pg_version		array	oDconnection?PgSql\ConnectionnullTjs=
+php_ini_loaded_file		string|false
+php_ini_scanned_files		string|false
+php_sapi_name		string|false
+php_strip_whitespace		string	filenamestring
+php_uname		string	oDmodestring"a"czoxOiJhIjs=
+phpcredits		true	oDcflagsintCREDITS_ALLaTo0Mjk0OTY3Mjk1Ow==
+phpinfo		true	oDcflagsintINFO_ALLaTo0Mjk0OTY3Mjk1Ow==
+phpversion		string|false	oDextension?stringnullTjs=
+pi		float
+popen			commandstring	modestring
+pos		mixed	arrayobject|array
+posix_access		bool	filenamestring	oDflagsint0aTowOw==
+posix_ctermid		string|false
+posix_errno		int
+posix_fpathconf		int|false	file_descriptor	nameint
+posix_get_last_error		int
+posix_getcwd		string|false
+posix_getegid		int
+posix_geteuid		int
+posix_getgid		int
+posix_getgrgid		array|false	group_idint
+posix_getgrnam		array|false	namestring
+posix_getgroups		array|false
+posix_getlogin		string|false
+posix_getpgid		int|false	process_idint
+posix_getpgrp		int
+posix_getpid		int
+posix_getppid		int
+posix_getpwnam		array|false	usernamestring
+posix_getpwuid		array|false	user_idint
+posix_getrlimit		array|false	oDresource?intnullTjs=
+posix_getsid		int|false	process_idint
+posix_getuid		int
+posix_initgroups		bool	usernamestring	group_idint
+posix_isatty		bool	file_descriptor
+posix_kill		bool	process_idint	signalint
+posix_mkfifo		bool	filenamestring	permissionsint
+posix_mknod		bool	filenamestring	flagsint	oDmajorint0aTowOw==	oDminorint0aTowOw==
+posix_pathconf		int|false	pathstring	nameint
+posix_setegid		bool	group_idint
+posix_seteuid		bool	user_idint
+posix_setgid		bool	group_idint
+posix_setpgid		bool	process_idint	process_group_idint
+posix_setrlimit		bool	resourceint	soft_limitint	hard_limitint
+posix_setsid		int
+posix_setuid		bool	user_idint
+posix_strerror		string	error_codeint
+posix_sysconf		int	conf_idint
+posix_times		array|false
+posix_ttyname		string|false	file_descriptor
+posix_uname		array|false
+pow		object|int|float	nummixed	exponentmixed
+preg_filter		array|string|null	patternarray|string	replacementarray|string	subjectarray|string	oDlimitint-1aTotMTs=	orDcountnullTjs=
+preg_grep		array|false	patternstring	arrayarray	oDflagsint0aTowOw==
+preg_last_error		int
+preg_last_error_msg		string
+preg_match		int|false	patternstring	subjectstring	orDmatchesnullTjs=	oDflagsint0aTowOw==	oDoffsetint0aTowOw==
+preg_match_all		int|false	patternstring	subjectstring	orDmatchesnullTjs=	oDflagsint0aTowOw==	oDoffsetint0aTowOw==
+preg_quote		string	strstring	oDdelimiter?stringnullTjs=
+preg_replace		array|string|null	patternarray|string	replacementarray|string	subjectarray|string	oDlimitint-1aTotMTs=	orDcountnullTjs=
+preg_replace_callback		array|string|null	patternarray|string	callbackcallable	subjectarray|string	oDlimitint-1aTotMTs=	orDcountnullTjs=	oDflagsint0aTowOw==
+preg_replace_callback_array		array|string|null	patternarray	subjectarray|string	oDlimitint-1aTotMTs=	orDcountnullTjs=	oDflagsint0aTowOw==
+preg_split		array|false	patternstring	subjectstring	oDlimitint-1aTotMTs=	oDflagsint0aTowOw==
+prev		mixed	rarrayobject|array
+print_r		string|true	valuemixed	oDreturnboolfalseYjowOw==
+printf		int	formatstring	ovvaluesmixed
+proc_close		int	process
+proc_get_status		array	process
+proc_nice		bool	priorityint
+proc_open			commandarray|string	descriptor_specarray	rpipes	oDcwd?stringnullTjs=	oDenv_vars?arraynullTjs=	oDoptions?arraynullTjs=
+proc_terminate		bool	process	oDsignalint15aToxNTs=
+property_exists		bool	object_or_class	propertystring
+putenv		bool	assignmentstring
+quoted_printable_decode		string	stringstring
+quoted_printable_encode		string	stringstring
+quotemeta		string	stringstring
+rad2deg		float	numfloat
+rand		int	ominint	omaxint
+random_bytes		string	lengthint
+random_int		int	minint	maxint
+range		array	startstring|int|float	endstring|int|float	oDstepint|float1aToxOw==
+rawurldecode		string	stringstring
+rawurlencode		string	stringstring
+readdir		string|false	oDdir_handlenullTjs=
+readfile		int|false	filenamestring	oDuse_include_pathboolfalseYjowOw==	oDcontextnullTjs=
+readgzfile		int|false	filenamestring	oDuse_include_pathboolfalseYjowOw==
+readline		string|false	oDprompt?stringnullTjs=
+readline_add_history		true	promptstring
+readline_callback_handler_install		true	promptstring	callbackcallable
+readline_callback_handler_remove		bool
+readline_callback_read_char		void
+readline_clear_history		true
+readline_completion_function		bool	callbackcallable
+readline_info		mixed	oDvar_name?stringnullTjs=	oDvaluenullTjs=
+readline_on_new_line		void
+readline_read_history		bool	oDfilename?stringnullTjs=
+readline_redisplay		void
+readline_write_history		bool	oDfilename?stringnullTjs=
+readlink		string|false	pathstring
+realpath		string|false	pathstring
+realpath_cache_get		array
+realpath_cache_size		int
+register_shutdown_function		void	callbackcallable	ovargsmixed
+register_tick_function		bool	callbackcallable	ovargsmixed
+rename		bool	fromstring	tostring	oDcontextnullTjs=
+request_parse_body		array	oDoptions?arraynullTjs=
+reset		mixed	rarrayobject|array
+resourcebundle_count		int	bundleResourceBundle
+resourcebundle_create		?ResourceBundle	locale?string	bundle?string	oDfallbackbooltrueYjoxOw==
+resourcebundle_get		ResourceBundle|array|string|int|null	bundleResourceBundle	indexstring|int	oDfallbackbooltrueYjoxOw==
+resourcebundle_get_error_code		int	bundleResourceBundle
+resourcebundle_get_error_message		string	bundleResourceBundle
+resourcebundle_locales		array|false	bundlestring
+restore_error_handler		true
+restore_exception_handler		true
+rewind		bool	stream
+rewinddir		void	oDdir_handlenullTjs=
+rmdir		bool	directorystring	oDcontextnullTjs=
+round		float	numint|float	oDprecisionint0aTowOw==	oDcmodeRoundingMode|intRoundingMode::HalfAwayFromZeroRToyOToiUm91bmRpbmdNb2RlOkhhbGZBd2F5RnJvbVplcm8iOw==
+rsort		true	rarrayarray	oDcflagsintSORT_REGULARaTowOw==
+rtrim		string	stringstring	oDcharactersstring" \n\r\t\v\x00"czo2OiIgCg0JCwAiOw==
+scandir		array|false	directorystring	oDcsorting_orderintSCANDIR_SORT_ASCENDINGaTowOw==	oDcontextnullTjs=
+sem_acquire		bool	semaphoreSysvSemaphore	oDnon_blockingboolfalseYjowOw==
+sem_get		SysvSemaphore|false	keyint	oDmax_acquireint1aToxOw==	oDpermissionsint0666aTo0Mzg7	oDauto_releasebooltrueYjoxOw==
+sem_release		bool	semaphoreSysvSemaphore
+sem_remove		bool	semaphoreSysvSemaphore
+serialize		string	valuemixed
+session_abort		bool
+session_cache_expire		int|false	oDvalue?intnullTjs=
+session_cache_limiter		string|false	oDvalue?stringnullTjs=
+session_commit		bool
+session_create_id		string|false	oDprefixstring""czowOiIiOw==
+session_decode		bool	datastring
+session_destroy		bool
+session_encode		string|false
+session_gc		int|false
+session_get_cookie_params		array
+session_id		string|false	oDid?stringnullTjs=
+session_module_name		string|false	oDmodule?stringnullTjs=
+session_name		string|false	oDname?stringnullTjs=
+session_regenerate_id		bool	oDdelete_old_sessionboolfalseYjowOw==
+session_register_shutdown		void
+session_reset		bool
+session_save_path		string|false	oDpath?stringnullTjs=
+session_set_cookie_params		bool	lifetime_or_optionsarray|int	oDpath?stringnullTjs=	oDdomain?stringnullTjs=	oDsecure?boolnullTjs=	oDhttponly?boolnullTjs=
+session_set_save_handler		bool	open	oclose	oreadcallable	owritecallable	odestroycallable	ogccallable	oDcreate_sid?callablenullTjs=	oDvalidate_sid?callablenullTjs=	oDupdate_timestamp?callablenullTjs=
+session_start		bool	oDoptionsarray[]YTowOnt9
+session_status		int
+session_unset		bool
+session_write_close		bool
+set_error_handler			callback?callable	oDcerror_levelsintE_ALLaTozMDcxOTs=
+set_exception_handler			callback?callable
+set_file_buffer		int	stream	sizeint
+set_include_path		string|false	include_pathstring
+set_time_limit		bool	secondsint
+setcookie		bool	namestring	oDvaluestring""czowOiIiOw==	oDexpires_or_optionsarray|int0aTowOw==	oDpathstring""czowOiIiOw==	oDdomainstring""czowOiIiOw==	oDsecureboolfalseYjowOw==	oDhttponlyboolfalseYjowOw==
+setlocale		string|false	categoryint	locales	ovrest
+setrawcookie		bool	namestring	oDvaluestring""czowOiIiOw==	oDexpires_or_optionsarray|int0aTowOw==	oDpathstring""czowOiIiOw==	oDdomainstring""czowOiIiOw==	oDsecureboolfalseYjowOw==	oDhttponlyboolfalseYjowOw==
+settype		bool	rvarmixed	typestring
+sha1		string	stringstring	oDbinaryboolfalseYjowOw==
+sha1_file		string|false	filenamestring	oDbinaryboolfalseYjowOw==
+shell_exec		string|false|null	commandstring
+shm_attach		SysvSharedMemory|false	keyint	oDsize?intnullTjs=	oDpermissionsint0666aTo0Mzg7
+shm_detach		true	shmSysvSharedMemory
+shm_get_var		mixed	shmSysvSharedMemory	keyint
+shm_has_var		bool	shmSysvSharedMemory	keyint
+shm_put_var		bool	shmSysvSharedMemory	keyint	valuemixed
+shm_remove		bool	shmSysvSharedMemory
+shm_remove_var		bool	shmSysvSharedMemory	keyint
+shmop_close	d	void	shmopShmop
+shmop_delete		bool	shmopShmop
+shmop_open		Shmop|false	keyint	modestring	permissionsint	sizeint
+shmop_read		string	shmopShmop	offsetint	sizeint
+shmop_size		int	shmopShmop
+shmop_write		int	shmopShmop	datastring	offsetint
+show_source		string|bool	filenamestring	oDreturnboolfalseYjowOw==
+shuffle		true	rarrayarray
+similar_text		int	string1string	string2string	orDpercentnullTjs=
+simplexml_import_dom		?SimpleXMLElement	nodeobject	oDclass_name?stringSimpleXMLElement::classczoxNjoiU2ltcGxlWE1MRWxlbWVudCI7
+simplexml_load_file		SimpleXMLElement|false	filenamestring	oDclass_name?stringSimpleXMLElement::classczoxNjoiU2ltcGxlWE1MRWxlbWVudCI7	oDoptionsint0aTowOw==	oDnamespace_or_prefixstring""czowOiIiOw==	oDis_prefixboolfalseYjowOw==
+simplexml_load_string		SimpleXMLElement|false	datastring	oDclass_name?stringSimpleXMLElement::classczoxNjoiU2ltcGxlWE1MRWxlbWVudCI7	oDoptionsint0aTowOw==	oDnamespace_or_prefixstring""czowOiIiOw==	oDis_prefixboolfalseYjowOw==
+sin		float	numfloat
+sinh		float	numfloat
+sizeof		int	valueCountable|array	oDcmodeintCOUNT_NORMALaTowOw==
+sleep		int	secondsint
+snmp2_get		mixed	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp2_getnext		mixed	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp2_real_walk		array|false	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp2_set		bool	hostnamestring	communitystring	object_idarray|string	typearray|string	valuearray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp2_walk		array|false	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp3_get		mixed	hostnamestring	security_namestring	security_levelstring	auth_protocolstring	auth_passphrasestring	privacy_protocolstring	privacy_passphrasestring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp3_getnext		mixed	hostnamestring	security_namestring	security_levelstring	auth_protocolstring	auth_passphrasestring	privacy_protocolstring	privacy_passphrasestring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp3_real_walk		array|false	hostnamestring	security_namestring	security_levelstring	auth_protocolstring	auth_passphrasestring	privacy_protocolstring	privacy_passphrasestring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp3_set		bool	hostnamestring	security_namestring	security_levelstring	auth_protocolstring	auth_passphrasestring	privacy_protocolstring	privacy_passphrasestring	object_idarray|string	typearray|string	valuearray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp3_walk		array|false	hostnamestring	security_namestring	security_levelstring	auth_protocolstring	auth_passphrasestring	privacy_protocolstring	privacy_passphrasestring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmp_get_quick_print		bool
+snmp_get_valueretrieval		int
+snmp_read_mib		bool	filenamestring
+snmp_set_enum_print		true	enablebool
+snmp_set_oid_numeric_print		true	formatint
+snmp_set_oid_output_format		true	formatint
+snmp_set_quick_print		true	enablebool
+snmp_set_valueretrieval		true	methodint
+snmpget		mixed	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmpgetnext		mixed	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmprealwalk		array|false	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmpset		bool	hostnamestring	communitystring	object_idarray|string	typearray|string	valuearray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmpwalk		array|false	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+snmpwalkoid		array|false	hostnamestring	communitystring	object_idarray|string	oDtimeoutint-1aTotMTs=	oDretriesint-1aTotMTs=
+socket_accept		Socket|false	socketSocket
+socket_addrinfo_bind		Socket|false	addressAddressInfo
+socket_addrinfo_connect		Socket|false	addressAddressInfo
+socket_addrinfo_explain		array	addressAddressInfo
+socket_addrinfo_lookup		array|false	hoststring	oDservice?stringnullTjs=	oDhintsarray[]YTowOnt9
+socket_atmark		bool	socketSocket
+socket_bind		bool	socketSocket	addressstring	oDportint0aTowOw==
+socket_clear_error		void	oDsocket?SocketnullTjs=
+socket_close		void	socketSocket
+socket_cmsg_space		?int	levelint	typeint	oDnumint0aTowOw==
+socket_connect		bool	socketSocket	addressstring	oDport?intnullTjs=
+socket_create		Socket|false	domainint	typeint	protocolint
+socket_create_listen		Socket|false	portint	oDcbacklogintSOMAXCONNaToxMjg7
+socket_create_pair		bool	domainint	typeint	protocolint	rpair
+socket_export_stream			socketSocket
+socket_get_option		array|int|false	socketSocket	levelint	optionint
+socket_get_status		array	stream
+socket_getopt		array|int|false	socketSocket	levelint	optionint
+socket_getpeername		bool	socketSocket	raddress	orDportnullTjs=
+socket_getsockname		bool	socketSocket	raddress	orDportnullTjs=
+socket_import_stream		Socket|false	stream
+socket_last_error		int	oDsocket?SocketnullTjs=
+socket_listen		bool	socketSocket	oDbacklogint0aTowOw==
+socket_read		string|false	socketSocket	lengthint	oDcmodeintPHP_BINARY_READaToyOw==
+socket_recv		int|false	socketSocket	rdata	lengthint	flagsint
+socket_recvfrom		int|false	socketSocket	rdata	lengthint	flagsint	raddress	orDportnullTjs=
+socket_recvmsg		int|false	socketSocket	rmessagearray	oDflagsint0aTowOw==
+socket_select		int|false	rread?array	rwrite?array	rexcept?array	seconds?int	oDmicrosecondsint0aTowOw==
+socket_send		int|false	socketSocket	datastring	lengthint	flagsint
+socket_sendmsg		int|false	socketSocket	messagearray	oDflagsint0aTowOw==
+socket_sendto		int|false	socketSocket	datastring	lengthint	flagsint	addressstring	oDport?intnullTjs=
+socket_set_block		bool	socketSocket
+socket_set_blocking		bool	stream	enablebool
+socket_set_nonblock		bool	socketSocket
+socket_set_option		bool	socketSocket	levelint	optionint	value
+socket_set_timeout	d	bool	stream	secondsint	oDmicrosecondsint0aTowOw==
+socket_setopt		bool	socketSocket	levelint	optionint	value
+socket_shutdown		bool	socketSocket	oDmodeint2aToyOw==
+socket_strerror		string	error_codeint
+socket_write		int|false	socketSocket	datastring	oDlength?intnullTjs=
+sodium_add		void	rstring1string	string2string
+sodium_base642bin		string	stringstring	idint	oDignorestring""czowOiIiOw==
+sodium_bin2base64		string	stringstring	idint
+sodium_bin2hex		string	stringstring
+sodium_compare		int	string1string	string2string
+sodium_crypto_aead_aegis128l_decrypt		string|false	ciphertextstring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_aegis128l_encrypt		string	messagestring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_aegis128l_keygen		string
+sodium_crypto_aead_aegis256_decrypt		string|false	ciphertextstring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_aegis256_encrypt		string	messagestring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_aegis256_keygen		string
+sodium_crypto_aead_aes256gcm_decrypt		string|false	ciphertextstring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_aes256gcm_encrypt		string	messagestring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_aes256gcm_is_available		bool
+sodium_crypto_aead_aes256gcm_keygen		string
+sodium_crypto_aead_chacha20poly1305_decrypt		string|false	ciphertextstring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_chacha20poly1305_encrypt		string	messagestring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_chacha20poly1305_ietf_decrypt		string|false	ciphertextstring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_chacha20poly1305_ietf_encrypt		string	messagestring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_chacha20poly1305_ietf_keygen		string
+sodium_crypto_aead_chacha20poly1305_keygen		string
+sodium_crypto_aead_xchacha20poly1305_ietf_decrypt		string|false	ciphertextstring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_xchacha20poly1305_ietf_encrypt		string	messagestring	additional_datastring	noncestring	keystring
+sodium_crypto_aead_xchacha20poly1305_ietf_keygen		string
+sodium_crypto_auth		string	messagestring	keystring
+sodium_crypto_auth_keygen		string
+sodium_crypto_auth_verify		bool	macstring	messagestring	keystring
+sodium_crypto_box		string	messagestring	noncestring	key_pairstring
+sodium_crypto_box_keypair		string
+sodium_crypto_box_keypair_from_secretkey_and_publickey		string	secret_keystring	public_keystring
+sodium_crypto_box_open		string|false	ciphertextstring	noncestring	key_pairstring
+sodium_crypto_box_publickey		string	key_pairstring
+sodium_crypto_box_publickey_from_secretkey		string	secret_keystring
+sodium_crypto_box_seal		string	messagestring	public_keystring
+sodium_crypto_box_seal_open		string|false	ciphertextstring	key_pairstring
+sodium_crypto_box_secretkey		string	key_pairstring
+sodium_crypto_box_seed_keypair		string	seedstring
+sodium_crypto_core_ristretto255_add		string	pstring	qstring
+sodium_crypto_core_ristretto255_from_hash		string	sstring
+sodium_crypto_core_ristretto255_is_valid_point		bool	sstring
+sodium_crypto_core_ristretto255_random		string
+sodium_crypto_core_ristretto255_scalar_add		string	xstring	ystring
+sodium_crypto_core_ristretto255_scalar_complement		string	sstring
+sodium_crypto_core_ristretto255_scalar_invert		string	sstring
+sodium_crypto_core_ristretto255_scalar_mul		string	xstring	ystring
+sodium_crypto_core_ristretto255_scalar_negate		string	sstring
+sodium_crypto_core_ristretto255_scalar_random		string
+sodium_crypto_core_ristretto255_scalar_reduce		string	sstring
+sodium_crypto_core_ristretto255_scalar_sub		string	xstring	ystring
+sodium_crypto_core_ristretto255_sub		string	pstring	qstring
+sodium_crypto_generichash		string	messagestring	oDkeystring""czowOiIiOw==	oDclengthintSODIUM_CRYPTO_GENERICHASH_BYTESaTozMjs=
+sodium_crypto_generichash_final		string	rstatestring	oDclengthintSODIUM_CRYPTO_GENERICHASH_BYTESaTozMjs=
+sodium_crypto_generichash_init		string	oDkeystring""czowOiIiOw==	oDclengthintSODIUM_CRYPTO_GENERICHASH_BYTESaTozMjs=
+sodium_crypto_generichash_keygen		string
+sodium_crypto_generichash_update		true	rstatestring	messagestring
+sodium_crypto_kdf_derive_from_key		string	subkey_lengthint	subkey_idint	contextstring	keystring
+sodium_crypto_kdf_keygen		string
+sodium_crypto_kx_client_session_keys		array	client_key_pairstring	server_keystring
+sodium_crypto_kx_keypair		string
+sodium_crypto_kx_publickey		string	key_pairstring
+sodium_crypto_kx_secretkey		string	key_pairstring
+sodium_crypto_kx_seed_keypair		string	seedstring
+sodium_crypto_kx_server_session_keys		array	server_key_pairstring	client_keystring
+sodium_crypto_pwhash		string	lengthint	passwordstring	saltstring	opslimitint	memlimitint	oDcalgointSODIUM_CRYPTO_PWHASH_ALG_DEFAULTaToyOw==
+sodium_crypto_pwhash_scryptsalsa208sha256		string	lengthint	passwordstring	saltstring	opslimitint	memlimitint
+sodium_crypto_pwhash_scryptsalsa208sha256_str		string	passwordstring	opslimitint	memlimitint
+sodium_crypto_pwhash_scryptsalsa208sha256_str_verify		bool	hashstring	passwordstring
+sodium_crypto_pwhash_str		string	passwordstring	opslimitint	memlimitint
+sodium_crypto_pwhash_str_needs_rehash		bool	passwordstring	opslimitint	memlimitint
+sodium_crypto_pwhash_str_verify		bool	hashstring	passwordstring
+sodium_crypto_scalarmult		string	nstring	pstring
+sodium_crypto_scalarmult_base		string	secret_keystring
+sodium_crypto_scalarmult_ristretto255		string	nstring	pstring
+sodium_crypto_scalarmult_ristretto255_base		string	nstring
+sodium_crypto_secretbox		string	messagestring	noncestring	keystring
+sodium_crypto_secretbox_keygen		string
+sodium_crypto_secretbox_open		string|false	ciphertextstring	noncestring	keystring
+sodium_crypto_secretstream_xchacha20poly1305_init_pull		string	headerstring	keystring
+sodium_crypto_secretstream_xchacha20poly1305_init_push		array	keystring
+sodium_crypto_secretstream_xchacha20poly1305_keygen		string
+sodium_crypto_secretstream_xchacha20poly1305_pull		array|false	rstatestring	ciphertextstring	oDadditional_datastring""czowOiIiOw==
+sodium_crypto_secretstream_xchacha20poly1305_push		string	rstatestring	messagestring	oDadditional_datastring""czowOiIiOw==	oDctagintSODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGEaTowOw==
+sodium_crypto_secretstream_xchacha20poly1305_rekey		void	rstatestring
+sodium_crypto_shorthash		string	messagestring	keystring
+sodium_crypto_shorthash_keygen		string
+sodium_crypto_sign		string	messagestring	secret_keystring
+sodium_crypto_sign_detached		string	messagestring	secret_keystring
+sodium_crypto_sign_ed25519_pk_to_curve25519		string	public_keystring
+sodium_crypto_sign_ed25519_sk_to_curve25519		string	secret_keystring
+sodium_crypto_sign_keypair		string
+sodium_crypto_sign_keypair_from_secretkey_and_publickey		string	secret_keystring	public_keystring
+sodium_crypto_sign_open		string|false	signed_messagestring	public_keystring
+sodium_crypto_sign_publickey		string	key_pairstring
+sodium_crypto_sign_publickey_from_secretkey		string	secret_keystring
+sodium_crypto_sign_secretkey		string	key_pairstring
+sodium_crypto_sign_seed_keypair		string	seedstring
+sodium_crypto_sign_verify_detached		bool	signaturestring	messagestring	public_keystring
+sodium_crypto_stream		string	lengthint	noncestring	keystring
+sodium_crypto_stream_keygen		string
+sodium_crypto_stream_xchacha20		string	lengthint	noncestring	keystring
+sodium_crypto_stream_xchacha20_keygen		string
+sodium_crypto_stream_xchacha20_xor		string	messagestring	noncestring	keystring
+sodium_crypto_stream_xchacha20_xor_ic		string	messagestring	noncestring	counterint	keystring
+sodium_crypto_stream_xor		string	messagestring	noncestring	keystring
+sodium_hex2bin		string	stringstring	oDignorestring""czowOiIiOw==
+sodium_increment		void	rstringstring
+sodium_memcmp		int	string1string	string2string
+sodium_memzero		void	rstringstring
+sodium_pad		string	stringstring	block_sizeint
+sodium_unpad		string	stringstring	block_sizeint
+sort		true	rarrayarray	oDcflagsintSORT_REGULARaTowOw==
+soundex		string	stringstring
+spl_autoload		void	classstring	oDfile_extensions?stringnullTjs=
+spl_autoload_call		void	classstring
+spl_autoload_extensions		string	oDfile_extensions?stringnullTjs=
+spl_autoload_functions		array
+spl_autoload_register		bool	oDcallback?callablenullTjs=	oDthrowbooltrueYjoxOw==	oDprependboolfalseYjowOw==
+spl_autoload_unregister		bool	callbackcallable
+spl_classes		array
+spl_object_hash		string	objectobject
+spl_object_id		int	objectobject
+sprintf		string	formatstring	ovvaluesmixed
+sqrt		float	numfloat
+srand		void	oDseed?intnullTjs=	oDcmodeintMT_RAND_MT19937aTowOw==
+sscanf		array|int|null	stringstring	formatstring	orvvarsmixed
+stat		array|false	filenamestring
+str_contains		bool	haystackstring	needlestring
+str_decrement		string	stringstring
+str_ends_with		bool	haystackstring	needlestring
+str_getcsv		array	stringstring	oDseparatorstring","czoxOiIsIjs=	oDenclosurestring"\""czoxOiIiIjs=	oDescapestring"\\"czoxOiJcIjs=
+str_increment		string	stringstring
+str_ireplace		array|string	searcharray|string	replacearray|string	subjectarray|string	orDcountnullTjs=
+str_pad		string	stringstring	lengthint	oDpad_stringstring" "czoxOiIgIjs=	oDcpad_typeintSTR_PAD_RIGHTaToxOw==
+str_repeat		string	stringstring	timesint
+str_replace		array|string	searcharray|string	replacearray|string	subjectarray|string	orDcountnullTjs=
+str_rot13		string	stringstring
+str_shuffle		string	stringstring
+str_split		array	stringstring	oDlengthint1aToxOw==
+str_starts_with		bool	haystackstring	needlestring
+str_word_count		array|int	stringstring	oDformatint0aTowOw==	oDcharacters?stringnullTjs=
+strcasecmp		int	string1string	string2string
+strchr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==
+strcmp		int	string1string	string2string
+strcoll		int	string1string	string2string
+strcspn		int	stringstring	charactersstring	oDoffsetint0aTowOw==	oDlength?intnullTjs=
+stream_bucket_append		void	brigade	bucketStreamBucket
+stream_bucket_make_writeable		?StreamBucket	brigade
+stream_bucket_new		StreamBucket	stream	bufferstring
+stream_bucket_prepend		void	brigade	bucketStreamBucket
+stream_context_create			oDoptions?arraynullTjs=	oDparams?arraynullTjs=
+stream_context_get_default			oDoptions?arraynullTjs=
+stream_context_get_options		array	stream_or_context
+stream_context_get_params		array	context
+stream_context_set_default			optionsarray
+stream_context_set_option		true	context	wrapper_or_optionsarray|string	oDoption_name?stringnullTjs=	ovaluemixed
+stream_context_set_options		true	context	optionsarray
+stream_context_set_params		true	context	paramsarray
+stream_copy_to_stream		int|false	from	to	oDlength?intnullTjs=	oDoffsetint0aTowOw==
+stream_filter_append			stream	filter_namestring	oDmodeint0aTowOw==	oparamsmixed
+stream_filter_prepend			stream	filter_namestring	oDmodeint0aTowOw==	oparamsmixed
+stream_filter_register		bool	filter_namestring	classstring
+stream_filter_remove		bool	stream_filter
+stream_get_contents		string|false	stream	oDlength?intnullTjs=	oDoffsetint-1aTotMTs=
+stream_get_filters		array
+stream_get_line		string|false	stream	lengthint	oDendingstring""czowOiIiOw==
+stream_get_meta_data		array	stream
+stream_get_transports		array
+stream_get_wrappers		array
+stream_is_local		bool	stream
+stream_isatty		bool	stream
+stream_register_wrapper		bool	protocolstring	classstring	oDflagsint0aTowOw==
+stream_resolve_include_path		string|false	filenamestring
+stream_select		int|false	rread?array	rwrite?array	rexcept?array	seconds?int	oDmicroseconds?intnullTjs=
+stream_set_blocking		bool	stream	enablebool
+stream_set_chunk_size		int	stream	sizeint
+stream_set_read_buffer		int	stream	sizeint
+stream_set_timeout		bool	stream	secondsint	oDmicrosecondsint0aTowOw==
+stream_set_write_buffer		int	stream	sizeint
+stream_socket_accept			socket	oDtimeout?floatnullTjs=	orDpeer_namenullTjs=
+stream_socket_client			addressstring	orDerror_codenullTjs=	orDerror_messagenullTjs=	oDtimeout?floatnullTjs=	oDcflagsintSTREAM_CLIENT_CONNECTaTo0Ow==	oDcontextnullTjs=
+stream_socket_enable_crypto		int|bool	stream	enablebool	oDcrypto_method?intnullTjs=	oDsession_streamnullTjs=
+stream_socket_get_name		string|false	socket	remotebool
+stream_socket_pair		array|false	domainint	typeint	protocolint
+stream_socket_recvfrom		string|false	socket	lengthint	oDflagsint0aTowOw==	orDaddressnullTjs=
+stream_socket_sendto		int|false	socket	datastring	oDflagsint0aTowOw==	oDaddressstring""czowOiIiOw==
+stream_socket_server			addressstring	orDerror_codenullTjs=	orDerror_messagenullTjs=	oDflagsintSTREAM_SERVER_BIND | STREAM_SERVER_LISTENaToxMjs=	oDcontextnullTjs=
+stream_socket_shutdown		bool	stream	modeint
+stream_supports_lock		bool	stream
+stream_wrapper_register		bool	protocolstring	classstring	oDflagsint0aTowOw==
+stream_wrapper_restore		bool	protocolstring
+stream_wrapper_unregister		bool	protocolstring
+strftime	d	string|false	formatstring	oDtimestamp?intnullTjs=
+strip_tags		string	stringstring	oDallowed_tagsarray|string|nullnullTjs=
+stripcslashes		string	stringstring
+stripos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==
+stripslashes		string	stringstring
+stristr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==
+strlen		int	stringstring
+strnatcasecmp		int	string1string	string2string
+strnatcmp		int	string1string	string2string
+strncasecmp		int	string1string	string2string	lengthint
+strncmp		int	string1string	string2string	lengthint
+strpbrk		string|false	stringstring	charactersstring
+strpos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==
+strptime	d	array|false	timestampstring	formatstring
+strrchr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==
+strrev		string	stringstring
+strripos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==
+strrpos		int|false	haystackstring	needlestring	oDoffsetint0aTowOw==
+strspn		int	stringstring	charactersstring	oDoffsetint0aTowOw==	oDlength?intnullTjs=
+strstr		string|false	haystackstring	needlestring	oDbefore_needleboolfalseYjowOw==
+strtok		string|false	stringstring	oDtoken?stringnullTjs=
+strtolower		string	stringstring
+strtotime		int|false	datetimestring	oDbaseTimestamp?intnullTjs=
+strtoupper		string	stringstring
+strtr		string	stringstring	fromarray|string	oDto?stringnullTjs=
+strval		string	valuemixed
+substr		string	stringstring	offsetint	oDlength?intnullTjs=
+substr_compare		int	haystackstring	needlestring	offsetint	oDlength?intnullTjs=	oDcase_insensitiveboolfalseYjowOw==
+substr_count		int	haystackstring	needlestring	oDoffsetint0aTowOw==	oDlength?intnullTjs=
+substr_replace		array|string	stringarray|string	replacearray|string	offsetarray|int	oDlengtharray|int|nullnullTjs=
+symlink		bool	targetstring	linkstring
+sys_get_temp_dir		string
+sys_getloadavg		array|false
+syslog		true	priorityint	messagestring
+system		string|false	commandstring	orDresult_codenullTjs=
+tan		float	numfloat
+tanh		float	numfloat
+tempnam		string|false	directorystring	prefixstring
+textdomain		string	oDdomain?stringnullTjs=
+tidy_access_count		int	tidytidy
+tidy_clean_repair		bool	tidytidy
+tidy_config_count		int	tidytidy
+tidy_diagnose		bool	tidytidy
+tidy_error_count		int	tidytidy
+tidy_get_body		?tidyNode	tidytidy
+tidy_get_config		array	tidytidy
+tidy_get_error_buffer		string|false	tidytidy
+tidy_get_head		?tidyNode	tidytidy
+tidy_get_html		?tidyNode	tidytidy
+tidy_get_html_ver		int	tidytidy
+tidy_get_opt_doc		string|false	tidytidy	optionstring
+tidy_get_output		string	tidytidy
+tidy_get_release		string
+tidy_get_root		?tidyNode	tidytidy
+tidy_get_status		int	tidytidy
+tidy_getopt		string|int|bool	tidytidy	optionstring
+tidy_is_xhtml		bool	tidytidy
+tidy_is_xml		bool	tidytidy
+tidy_parse_file		tidy|false	filenamestring	oDconfigarray|string|nullnullTjs=	oDencoding?stringnullTjs=	oDuseIncludePathboolfalseYjowOw==
+tidy_parse_string		tidy|false	stringstring	oDconfigarray|string|nullnullTjs=	oDencoding?stringnullTjs=
+tidy_repair_file		string|false	filenamestring	oDconfigarray|string|nullnullTjs=	oDencoding?stringnullTjs=	oDuseIncludePathboolfalseYjowOw==
+tidy_repair_string		string|false	stringstring	oDconfigarray|string|nullnullTjs=	oDencoding?stringnullTjs=
+tidy_warning_count		int	tidytidy
+time		int
+time_nanosleep		array|bool	secondsint	nanosecondsint
+time_sleep_until		bool	timestampfloat
+timezone_abbreviations_list		array
+timezone_identifiers_list		array	oDctimezoneGroupintDateTimeZone::ALLaToyMDQ3Ow==	oDcountryCode?stringnullTjs=
+timezone_location_get		array|false	objectDateTimeZone
+timezone_name_from_abbr		string|false	abbrstring	oDutcOffsetint-1aTotMTs=	oDisDSTint-1aTotMTs=
+timezone_name_get		string	objectDateTimeZone
+timezone_offset_get		int	objectDateTimeZone	datetimeDateTimeInterface
+timezone_open		DateTimeZone|false	timezonestring
+timezone_transitions_get		array|false	objectDateTimeZone	oDctimestampBeginintPHP_INT_MINaTotOTIyMzM3MjAzNjg1NDc3NTgwODs=	oDtimestampEndint2147483647aToyMTQ3NDgzNjQ3Ow==
+timezone_version_get		string
+tmpfile		
+token_get_all		array	codestring	oDflagsint0aTowOw==
+token_name		string	idint
+touch		bool	filenamestring	oDmtime?intnullTjs=	oDatime?intnullTjs=
+trait_exists		bool	traitstring	oDautoloadbooltrueYjoxOw==
+transliterator_create		?Transliterator	idstring	oDcdirectionintTransliterator::FORWARDaTowOw==
+transliterator_create_from_rules		?Transliterator	rulesstring	oDcdirectionintTransliterator::FORWARDaTowOw==
+transliterator_create_inverse		?Transliterator	transliteratorTransliterator
+transliterator_get_error_code		int	transliteratorTransliterator
+transliterator_get_error_message		string	transliteratorTransliterator
+transliterator_list_ids		array|false
+transliterator_transliterate		string|false	transliteratorTransliterator|string	stringstring	oDstartint0aTowOw==	oDendint-1aTotMTs=
+trigger_error		true	messagestring	oDcerror_levelintE_USER_NOTICEaToxMDI0Ow==
+trim		string	stringstring	oDcharactersstring" \n\r\t\v\x00"czo2OiIgCg0JCwAiOw==
+uasort		true	rarrayarray	callbackcallable
+ucfirst		string	stringstring
+ucwords		string	stringstring	oDseparatorsstring" \t\r\n\f\v"czo2OiIgCQ0KDAsiOw==
+uksort		true	rarrayarray	callbackcallable
+umask		int	oDmask?intnullTjs=
+uniqid		string	oDprefixstring""czowOiIiOw==	oDmore_entropyboolfalseYjowOw==
+unixtojd		int|false	oDtimestamp?intnullTjs=
+unlink		bool	filenamestring	oDcontextnullTjs=
+unpack		array|false	formatstring	stringstring	oDoffsetint0aTowOw==
+unregister_tick_function		void	callbackcallable
+unserialize		mixed	datastring	oDoptionsarray[]YTowOnt9
+urldecode		string	stringstring
+urlencode		string	stringstring
+use_soap_error_handler		bool	oDenablebooltrueYjoxOw==
+user_error		true	messagestring	oDcerror_levelintE_USER_NOTICEaToxMDI0Ow==
+usleep		void	microsecondsint
+usort		true	rarrayarray	callbackcallable
+utf8_decode	d	string	stringstring
+utf8_encode	d	string	stringstring
+var_dump		void	valuemixed	ovvaluesmixed
+var_export		?string	valuemixed	oDreturnboolfalseYjowOw==
+version_compare		int|bool	version1string	version2string	oDoperator?stringnullTjs=
+vfprintf		int	stream	formatstring	valuesarray
+vprintf		int	formatstring	valuesarray
+vsprintf		string	formatstring	valuesarray
+wordwrap		string	stringstring	oDwidthint75aTo3NTs=	oDbreakstring"\n"czoxOiIKIjs=	oDcut_long_wordsboolfalseYjowOw==
+xml_error_string		?string	error_codeint
+xml_get_current_byte_index		int	parserXMLParser
+xml_get_current_column_number		int	parserXMLParser
+xml_get_current_line_number		int	parserXMLParser
+xml_get_error_code		int	parserXMLParser
+xml_parse		int	parserXMLParser	datastring	oDis_finalboolfalseYjowOw==
+xml_parse_into_struct		int|false	parserXMLParser	datastring	rvalues	orDindexnullTjs=
+xml_parser_create		XMLParser	oDencoding?stringnullTjs=
+xml_parser_create_ns		XMLParser	oDencoding?stringnullTjs=	oDseparatorstring":"czoxOiI6Ijs=
+xml_parser_free	d	bool	parserXMLParser
+xml_parser_get_option		string|int|bool	parserXMLParser	optionint
+xml_parser_set_option		bool	parserXMLParser	optionint	value
+xml_set_character_data_handler		true	parserXMLParser	handlercallable|string|null
+xml_set_default_handler		true	parserXMLParser	handlercallable|string|null
+xml_set_element_handler		true	parserXMLParser	start_handlercallable|string|null	end_handlercallable|string|null
+xml_set_end_namespace_decl_handler		true	parserXMLParser	handlercallable|string|null
+xml_set_external_entity_ref_handler		true	parserXMLParser	handlercallable|string|null
+xml_set_notation_decl_handler		true	parserXMLParser	handlercallable|string|null
+xml_set_object	d	true	parserXMLParser	objectobject
+xml_set_processing_instruction_handler		true	parserXMLParser	handlercallable|string|null
+xml_set_start_namespace_decl_handler		true	parserXMLParser	handlercallable|string|null
+xml_set_unparsed_entity_decl_handler		true	parserXMLParser	handlercallable|string|null
+xmlwriter_end_attribute		bool	writerXMLWriter
+xmlwriter_end_cdata		bool	writerXMLWriter
+xmlwriter_end_comment		bool	writerXMLWriter
+xmlwriter_end_document		bool	writerXMLWriter
+xmlwriter_end_dtd		bool	writerXMLWriter
+xmlwriter_end_dtd_attlist		bool	writerXMLWriter
+xmlwriter_end_dtd_element		bool	writerXMLWriter
+xmlwriter_end_dtd_entity		bool	writerXMLWriter
+xmlwriter_end_element		bool	writerXMLWriter
+xmlwriter_end_pi		bool	writerXMLWriter
+xmlwriter_flush		string|int	writerXMLWriter	oDemptybooltrueYjoxOw==
+xmlwriter_full_end_element		bool	writerXMLWriter
+xmlwriter_open_memory		XMLWriter|false
+xmlwriter_open_uri		XMLWriter|false	uristring
+xmlwriter_output_memory		string	writerXMLWriter	oDflushbooltrueYjoxOw==
+xmlwriter_set_indent		bool	writerXMLWriter	enablebool
+xmlwriter_set_indent_string		bool	writerXMLWriter	indentationstring
+xmlwriter_start_attribute		bool	writerXMLWriter	namestring
+xmlwriter_start_attribute_ns		bool	writerXMLWriter	prefix?string	namestring	namespace?string
+xmlwriter_start_cdata		bool	writerXMLWriter
+xmlwriter_start_comment		bool	writerXMLWriter
+xmlwriter_start_document		bool	writerXMLWriter	oDversion?string"1.0"czozOiIxLjAiOw==	oDencoding?stringnullTjs=	oDstandalone?stringnullTjs=
+xmlwriter_start_dtd		bool	writerXMLWriter	qualifiedNamestring	oDpublicId?stringnullTjs=	oDsystemId?stringnullTjs=
+xmlwriter_start_dtd_attlist		bool	writerXMLWriter	namestring
+xmlwriter_start_dtd_element		bool	writerXMLWriter	qualifiedNamestring
+xmlwriter_start_dtd_entity		bool	writerXMLWriter	namestring	isParambool
+xmlwriter_start_element		bool	writerXMLWriter	namestring
+xmlwriter_start_element_ns		bool	writerXMLWriter	prefix?string	namestring	namespace?string
+xmlwriter_start_pi		bool	writerXMLWriter	targetstring
+xmlwriter_text		bool	writerXMLWriter	contentstring
+xmlwriter_write_attribute		bool	writerXMLWriter	namestring	valuestring
+xmlwriter_write_attribute_ns		bool	writerXMLWriter	prefix?string	namestring	namespace?string	valuestring
+xmlwriter_write_cdata		bool	writerXMLWriter	contentstring
+xmlwriter_write_comment		bool	writerXMLWriter	contentstring
+xmlwriter_write_dtd		bool	writerXMLWriter	namestring	oDpublicId?stringnullTjs=	oDsystemId?stringnullTjs=	oDcontent?stringnullTjs=
+xmlwriter_write_dtd_attlist		bool	writerXMLWriter	namestring	contentstring
+xmlwriter_write_dtd_element		bool	writerXMLWriter	namestring	contentstring
+xmlwriter_write_dtd_entity		bool	writerXMLWriter	namestring	contentstring	oDisParamboolfalseYjowOw==	oDpublicId?stringnullTjs=	oDsystemId?stringnullTjs=	oDnotationData?stringnullTjs=
+xmlwriter_write_element		bool	writerXMLWriter	namestring	oDcontent?stringnullTjs=
+xmlwriter_write_element_ns		bool	writerXMLWriter	prefix?string	namestring	namespace?string	oDcontent?stringnullTjs=
+xmlwriter_write_pi		bool	writerXMLWriter	targetstring	contentstring
+xmlwriter_write_raw		bool	writerXMLWriter	contentstring
+zend_version		string
+zip_close	d	void	zip
+zip_entry_close	d	bool	zip_entry
+zip_entry_compressedsize	d	int|false	zip_entry
+zip_entry_compressionmethod	d	string|false	zip_entry
+zip_entry_filesize	d	int|false	zip_entry
+zip_entry_name	d	string|false	zip_entry
+zip_entry_open	d	bool	zip_dp	zip_entry	oDmodestring"rb"czoyOiJyYiI7
+zip_entry_read	d	string|false	zip_entry	oDlenint1024aToxMDI0Ow==
+zip_open	d		filenamestring
+zip_read	d		zip
+zlib_decode		string|false	datastring	oDmax_lengthint0aTowOw==
+zlib_encode		string|false	datastring	encodingint	oDlevelint-1aTotMTs=
+zlib_get_coding_type		string|false

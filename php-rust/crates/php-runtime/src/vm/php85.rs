@@ -77,6 +77,8 @@ mod trait_shadow;
 mod rel_callable;
 #[path = "const_ty.rs"]
 mod const_ty;
+#[path = "internal_sigs.rs"]
+mod internal_sigs;
 
 /// The object handle Zend's internal iterator occupies while the engine walks a Traversable (`foreach`, argument
 /// and array unpacking, `iterator_to_array`, `yield from`): taken from the handle space, given back when dropped
