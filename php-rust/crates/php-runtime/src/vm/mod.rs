@@ -20653,11 +20653,11 @@ mod tests {
 
     #[test]
     fn run_source_with_reports_vm_unsupported() {
-        // Named arguments on a (non-user) builtin call are still a compile-time gap,
+        // Named arguments a builtin call would have to reorder are still a compile-time gap,
         // surfaced as `VmRunError::Unsupported`, not a fatal. (An *unknown* function
         // name is no longer rejected — it defers to a run-time Error.)
         let reg = Registry::default();
-        let err = super::run_source_with(b"test.php", b"<?php array_map(callback: 'x', array: []);", &reg)
+        let err = super::run_source_with(b"test.php", b"<?php $c = 0; echo str_replace(count: $c, subject: ['a'], replace: ['b'], search: ['a'])[0];", &reg)
             .expect_err("vm should reject named-arg builtin call");
         assert!(matches!(err, super::VmRunError::Unsupported(_)));
     }
