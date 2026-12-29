@@ -1241,7 +1241,7 @@ impl<'f> Lowerer<'f> {
                 value: { let v = self.lower_expr(item.value)?; self.const_typed(konst.hint.as_ref(), item.name.value, Self::float_default(konst.hint.as_ref(), v)) },
                 visibility,
                 is_final,
-                attributes: attributes.clone(), typed: konst.hint.is_some(), ty: self.prop_ty(konst.hint.as_ref()), doc: self.doc_for(konst.span().start.offset).filter(|_| i == 0), rtype: (konst.hint.as_ref().and_then(|hh| lower_reflect_type(self, hh)), self.lower_prop_hint(konst.hint.as_ref(), &None)),
+                attributes: attributes.clone(), typed: konst.hint.is_some(), ty: self.prop_ty(konst.hint.as_ref()), doc: self.doc_for(konst.span().start.offset).filter(|_| i == 0).or_else(|| { let o = item.name.span.start.offset; self.doc_span_for(o).filter(|&(_, e)| self.file.contents.as_ref()[e as usize..o as usize].iter().all(u8::is_ascii_whitespace)).and_then(|_| self.doc_for(o)) }), rtype: (konst.hint.as_ref().and_then(|hh| lower_reflect_type(self, hh)), self.lower_prop_hint(konst.hint.as_ref(), &None)),
             });
         }
         Ok(())
