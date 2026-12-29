@@ -407,8 +407,8 @@ class ReflectionClass implements Reflector {
     // A class is iterable when it implements Traversable (via Iterator or
     // IteratorAggregate); class_implements includes inherited interfaces.
     public function isIterateable() {
-        return in_array('Traversable', class_implements($this->name), true)
-            || strcasecmp($this->name, 'Traversable') === 0;
+        if (!class_exists($this->name, false) || __reflect_class_modifiers($this->name)['abstract']) { return false; } // (an interface, a trait, an abstract class: nothing to iterate)
+        return in_array('Traversable', class_implements($this->name), true);
     }
     public function isIterable() { return $this->isIterateable(); }
     // Static properties as a `name => value` map (own + inherited), values current.
@@ -751,7 +751,7 @@ class ReflectionParameter implements Reflector {
             elseif (is_object($v)) {
                 $d = ($v instanceof UnitEnum) ? '\\' . get_class($v) . '::' . $v->name : 'new \\' . get_class($v) . '(...)';
             }
-            elseif (is_array($v)) { $d = str_replace("\n", '', var_export($v, true)); }
+            elseif (is_array($v) || is_string($v)) { $d = ReflectionProperty::__val($v); }
             else { $d = var_export($v, true); }
             $s .= ' = ' . $d;
         }
@@ -804,7 +804,7 @@ final class ReflectionReference {
     private function __construct() {}
     public static function fromArrayElement(array $array, int|string $key): ?ReflectionReference {
         if (!array_key_exists($key, $array)) {
-            throw new ReflectionException(sprintf('Key "%s" does not exist', $key));
+            throw new ReflectionException('Array key not found');
         }
         $id = __reflect_ref_id($array, $key);
         if ($id === false) { return null; }
@@ -943,7 +943,7 @@ class ReflectionClassConstant implements Reflector {
         $tmap = ['integer' => 'int', 'double' => 'float', 'boolean' => 'bool', 'NULL' => 'null'];
         $t = gettype($v);
         $type = $tmap[$t] ?? $t;
-        if (is_bool($v)) { $val = $v ? 'true' : 'false'; }
+        if (is_bool($v)) { $val = $v ? '1' : ''; } // (the engine prints the string value)
         elseif ($v === null) { $val = ''; }
         elseif (is_string($v)) { $val = $v; }
         elseif (is_object($v)) { $type = get_class($v); $val = 'Object'; } // (an enum case, or an object constant)
@@ -1290,6 +1290,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         }
         $this->class = is_object($objectOrClass) ? get_class($objectOrClass) : $objectOrClass;
         if (is_array($method)) { [$this->name, $this->__info, $this->__hook] = $method; return; }
+        if (is_string($objectOrClass) && !class_exists($objectOrClass, false) && !interface_exists($objectOrClass, false) && !trait_exists($objectOrClass, false)) { throw new ReflectionException('Class "' . $objectOrClass . '" does not exist'); }
         $this->name = $method;
         $this->__info = is_string($method) && ($method[0] ?? '') === '$' ? false : __reflect_method_info($this->class, $method);
         if ($this->__info === false) {
@@ -1299,7 +1300,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             }
             $this->name = $this->__info['name'];
             $this->class = $this->__info['declaringClass'];
-        }
+        } elseif (is_string($this->__info['name'] ?? null)) { $this->name = $this->__info['name']; } // (the name as declared, whatever the case asked)
     }
     // Methods the engine supplies and no class body declares: `cases`/`from`/`tryFrom` of an enum, and
     // the `__invoke` of a closure OBJECT (the class name alone has none). A descriptor shaped like the
