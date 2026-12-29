@@ -606,6 +606,18 @@ final class WeakMap implements ArrayAccess, Countable, IteratorAggregate {
         }
         return $this->__entries[$id][1];
     }
+    // (S-195 lot 83) The element itself, for a write through the map (`$m[$o]++`, `$m[$o][] = 1`): Zend's WeakMap
+    // hands out its slot (vm/aa_ref).
+    private function &__offsetRef($object) {
+        if (!is_object($object)) {
+            throw new TypeError("WeakMap key must be an object");
+        }
+        $id = spl_object_id($object);
+        if ($this->__live($id) === null) {
+            throw new Error("Object " . get_class($object) . "#" . $id . " not contained in WeakMap");
+        }
+        return $this->__entries[$id][1];
+    }
     public function offsetSet($object, $value) {
         if (!is_object($object)) {
             throw new TypeError("WeakMap key must be an object");

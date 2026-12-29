@@ -2142,7 +2142,7 @@ impl<'m> Vm<'m> {
                             })
                         })
                         .unwrap_or_default();
-                    let mut val = self.aa_fetch_w(obj, key)?; // (a reference when the object hands out the element)
+                    let mut val = self.aa_fetch_w(obj, key).map(|v| if cname == "WeakMap" { v.deref_clone() } else { v })?; // (a reference when the object hands out the element; a WeakMap gives an unset a copy)
                     if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
                         // Unsetting through a by-value offsetGet result would
                         // mutate a temporary — Zend's notice, nothing removed.
