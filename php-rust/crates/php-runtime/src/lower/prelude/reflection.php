@@ -1278,13 +1278,20 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         }
         return $s . "}\n";
     }
-    public function __construct($objectOrClass, $method = null) {
+    public function __construct(object|string $objectOrMethod, $method = null) {
+        $objectOrClass = $objectOrMethod;
+        if ($method === null) {
+            if (func_num_args() === 1) {
+                __deprecated_from_caller('Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead');
+                if (!is_object($objectOrClass) && strpos($objectOrClass, '::') === false) { throw new ReflectionException('ReflectionMethod::__construct(): Argument #1 ($objectOrMethod) must be a valid method name'); }
+            }
+            if (is_object($objectOrClass)) { throw new ValueError('ReflectionMethod::__construct(): Argument #2 ($method) cannot be null when argument #1 ($objectOrMethod) is an object'); }
+        }
         // A class-name string autoloads (Zend does; the info lookup below is
         // autoload-blind and would report "does not exist" for a not-yet-loaded
         // class).
         if (is_string($objectOrClass)) { class_exists(strpos($objectOrClass, '::') !== false ? explode('::', $objectOrClass, 2)[0] : $objectOrClass); }
         if ($method === null && is_string($objectOrClass) && strpos($objectOrClass, '::') !== false) {
-            if (func_num_args() === 1) { __deprecated_from_caller('Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead'); }
             $parts = explode('::', $objectOrClass, 2);
             $objectOrClass = $parts[0]; $method = $parts[1];
         }
@@ -1337,7 +1344,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public static function createFromMethodName(string $method): static {
         $parts = explode('::', $method, 2);
         if (count($parts) !== 2) {
-            throw new ReflectionException(sprintf('%s is not a valid method name', $method));
+            throw new ReflectionException('ReflectionMethod::createFromMethodName(): Argument #1 ($method) must be a valid method name');
         }
         return new static($parts[0], $parts[1]);
     }
