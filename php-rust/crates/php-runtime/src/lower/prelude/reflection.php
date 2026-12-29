@@ -1387,12 +1387,18 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
     #[\Deprecated(message: "as it has no effect since PHP 8.1", since: "8.5")]
     public function setAccessible(bool $accessible) {}
-    public function invoke(?object $object, ...$args) {
+    public function invoke($object = null, ...$args) { // (untyped: Zend refuses an abstract method before it reads the arguments)
+        if ($this->__info['abstract'] ?? false) { throw new ReflectionException('Trying to invoke abstract method ' . $this->class . '::' . $this->name . '()'); }
+        if (func_num_args() === 0) { throw new ArgumentCountError('ReflectionMethod::invoke() expects at least 1 argument, 0 given'); }
+        if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::invoke(): Argument #1 ($object) must be of type ?object, ' . (is_bool($object) ? ($object ? 'true' : 'false') : get_debug_type($object)) . ' given'); }
         $this->__receiver($object);
         if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
-    public function invokeArgs(?object $object, array $args) {
+    public function invokeArgs($object, $args) { // (untyped, as invoke(); the count is still the engine's)
+        if ($this->__info['abstract'] ?? false) { throw new ReflectionException('Trying to invoke abstract method ' . $this->class . '::' . $this->name . '()'); }
+        if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::invokeArgs(): Argument #1 ($object) must be of type ?object, ' . (is_bool($object) ? ($object ? 'true' : 'false') : get_debug_type($object)) . ' given'); }
+        if (!is_array($args)) { throw new TypeError('ReflectionMethod::invokeArgs(): Argument #2 ($args) must be of type array, ' . (is_bool($args) ? ($args ? 'true' : 'false') : get_debug_type($args)) . ' given'); }
         $this->__receiver($object);
         if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
