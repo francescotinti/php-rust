@@ -196,6 +196,8 @@ class ReflectionClass implements Reflector {
         if (!is_object($objectOrClass)) {
             $real = __reflect_class_real_name($this->name);
             if ($real !== false) { $this->name = $real; }
+            elseif (strcasecmp($this->name, 'Closure') === 0) { $this->name = 'Closure'; } // (the engine's own classes have no table entry)
+            elseif (strcasecmp($this->name, 'Generator') === 0) { $this->name = 'Generator'; }
         }
     }
     public function getFileName() { $l = __reflect_class_loc($this->name); return $l[0]; }
@@ -526,7 +528,9 @@ class ReflectionClass implements Reflector {
         return $p === false ? '' : substr($this->name, 0, $p);
     }
     public function inNamespace() { return strpos($this->name, '\\') !== false; }
-    public function getMethod(string $name) { return new ReflectionMethod($this->name, $name); }
+    public function getMethod(string $name) { return $this->name === 'Closure' && strcasecmp($name, '__invoke') === 0 ? $this->__ci() : new ReflectionMethod($this->name, $name); }
+    // (lot 81) `Closure::__invoke` as the class alone has it: no parameters (a ReflectionObject has the closure's own).
+    public function __ci() { return new ReflectionMethod('Closure', ['__invoke', ReflectionMethod::__engineInfo(null, 'Closure', '__invoke', true), null]); }
     public function getConstructor() {
         return method_exists($this->name, '__construct')
             ? new ReflectionMethod($this->name, '__construct') : null;
@@ -546,6 +550,7 @@ class ReflectionClass implements Reflector {
             $rm = new ReflectionMethod($this->name, $m);
             if ($filter === null || ($rm->getModifiers() & $filter) !== 0) { $out[] = $rm; }
         }
+        if ($this->name === 'Closure' && ($filter === null || ($filter & 1) !== 0)) { $out[] = $this->__ci(); }
         return $out;
     }
     public function hasMethod($name) { return method_exists($this->name, $name) || ReflectionMethod::__engineInfo(null, $this->name, $name) !== false || (strcasecmp($this->name, 'Closure') === 0 && strcasecmp($name, '__invoke') === 0); }
@@ -624,6 +629,7 @@ class ReflectionParameter implements Reflector {
         if (func_num_args() === 1) { throw new ArgumentCountError('ReflectionParameter::__construct() expects exactly 2 arguments, 1 given'); }
         if ($function instanceof Closure) {
             $info = __reflect_closure_info($function);
+            if ($info !== false && strncmp($info['name'] ?? '', '{closure', 8) === 0) { foreach ($info['params'] as $k => $p) { $info['params'][$k]['declFunc'] = $function; } } // (found again by value)
         } elseif (is_string($function)) {
             $info = __reflect_func_info($function);
             if ($info === false) { throw new ReflectionException('Function ' . $function . '() does not exist'); }
@@ -632,6 +638,7 @@ class ReflectionParameter implements Reflector {
             if ($c === null || $m === null) { throw new ReflectionException('Expected array($object, $method) or array($classname, $method)'); }
             if (!is_object($c) && !class_exists($c) && !interface_exists($c, false) && !trait_exists($c, false)) { throw new ReflectionException('Class "' . $c . '" does not exist'); }
             $info = __reflect_method_info(is_object($c) ? get_class($c) : $c, $m);
+            if ($info === false) { $info = ReflectionMethod::__engineInfo($c, is_object($c) ? get_class($c) : $c, $m); }
             if ($info === false) { throw new ReflectionException('Method ' . (new ReflectionClass($c))->name . '::' . $m . '() does not exist'); }
         } elseif (is_object($function)) {
             $info = __reflect_method_info($function, '__invoke');
@@ -698,6 +705,7 @@ class ReflectionParameter implements Reflector {
     }
     // The declaring function/method of this parameter.
     public function getDeclaringFunction() {
+        if ($this->__declFunc instanceof Closure) { return $this->__declClass === 'Closure' ? new ReflectionMethod($this->__declFunc, '__invoke') : new ReflectionFunction($this->__declFunc); }
         return $this->__declClass !== ''
             ? new ReflectionMethod($this->__declClass, $this->__declFunc)
             : new ReflectionFunction($this->__declFunc);
@@ -799,6 +807,7 @@ class ReflectionObject extends ReflectionClass {
         $o = __reflect_object_instance($this);
         return new ReflectionMethod($o instanceof Closure ? $o : $this->name, $name);
     }
+    public function __ci() { return new ReflectionMethod(__reflect_object_instance($this), '__invoke'); }
     public function getProperty($name) {
         if (!parent::hasProperty($name)
             && in_array($name, __reflect_object_dynprops($this), true)) {
@@ -1324,13 +1333,20 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     // Methods the engine supplies and no class body declares: `cases`/`from`/`tryFrom` of an enum, and
     // the `__invoke` of a closure OBJECT (the class name alone has none). A descriptor shaped like the
     // host's, or false.
-    public static function __engineInfo($target, $class, $method) {
+    public static function __engineInfo($target, $class, $method, $bare = false) {
         if (!is_string($method) || !is_string($class)) { return false; }
         $lc = strtolower($method);
-        if ($lc === '__invoke' && $target instanceof Closure) {
-            $i = __reflect_closure_info($target);
+        if ($lc === '__invoke' && ($target instanceof Closure || $bare)) { // (lot 81) internal: no file, no default values
+            $i = $bare ? ['params' => [], 'returnType' => false, 'isGenerator' => false, 'byRef' => false] : __reflect_closure_info($target);
             if ($i === false) { return false; }
-            return ['name' => '__invoke', 'static' => false, 'final' => false, 'visibility' => 'public', 'abstract' => false, 'declaringClass' => 'Closure'] + $i;
+            foreach ($i['params'] as $k => $p) {
+                $p['hasDefault'] = false; $p['default'] = null; $p['defaultConstant'] = false; $p['raw'] = null;
+                $p['defaultError'] = $p['optional'] && !$p['variadic']; // (true: shown as `<default>`)
+                $p['declClass'] = 'Closure'; $p['declFunc'] = $target;
+                $i['params'][$k] = $p;
+            }
+            return ['name' => '__invoke', 'static' => false, 'final' => false, 'visibility' => 'public', 'abstract' => false, 'declaringClass' => 'Closure',
+                'file' => false, 'startLine' => false, 'endLine' => false, 'doc' => false] + $i;
         }
         if (!enum_exists($class, false)) { return false; }
         $names = ['cases' => 'cases', 'from' => 'from', 'tryfrom' => 'tryFrom'];
@@ -1395,14 +1411,21 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->__info['abstract'] ?? false) { throw new ReflectionException('Trying to invoke abstract method ' . $this->class . '::' . $this->name . '()'); }
         if (func_num_args() === 0) { throw new ArgumentCountError('ReflectionMethod::invoke() expects at least 1 argument, 0 given'); }
         if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::invoke(): Argument #1 ($object) must be of type ?object, ' . (is_bool($object) ? ($object ? 'true' : 'false') : get_debug_type($object)) . ' given'); }
+        if ($this->class === 'Closure' && $this->name === '__invoke') { return ReflectionMethod::__ciCall($object, $args); }
         $this->__receiver($object);
         if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
+    }
+    // (lot 81) Closure::__invoke is the closure GIVEN, whichever one the method was reflected from.
+    public static function __ciCall($object, $args) {
+        if (!($object instanceof Closure)) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
+        return $args === null ? $object : call_user_func_array($object, $args);
     }
     public function invokeArgs($object, $args) { // (untyped, as invoke(); the count is still the engine's)
         if ($this->__info['abstract'] ?? false) { throw new ReflectionException('Trying to invoke abstract method ' . $this->class . '::' . $this->name . '()'); }
         if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::invokeArgs(): Argument #1 ($object) must be of type ?object, ' . (is_bool($object) ? ($object ? 'true' : 'false') : get_debug_type($object)) . ' given'); }
         if (!is_array($args)) { throw new TypeError('ReflectionMethod::invokeArgs(): Argument #2 ($args) must be of type array, ' . (is_bool($args) ? ($args ? 'true' : 'false') : get_debug_type($args)) . ' given'); }
+        if ($this->class === 'Closure' && $this->name === '__invoke') { return ReflectionMethod::__ciCall($object, $args); }
         $this->__receiver($object);
         if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
@@ -1431,6 +1454,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($object !== null && !is_object($object)) { throw new TypeError('ReflectionMethod::getClosure(): Argument #1 ($object) must be of type ?object, ' . get_debug_type($object) . ' given'); }
         // Made from the declaring class's scope, on its own method: reflection bypasses visibility and overrides.
         if ($object === null && !$this->isStatic()) { throw new ValueError('ReflectionMethod::getClosure(): Argument #1 ($object) cannot be null for non-static methods'); }
+        if ($this->class === 'Closure' && $this->name === '__invoke') { return ReflectionMethod::__ciCall($object, null); }
         $c = __reflect_method_closure($object, $this->class, $this->name);
         if ($c === false) { throw new ReflectionException('Given object is not an instance of the class this method was declared in'); }
         return $c;
