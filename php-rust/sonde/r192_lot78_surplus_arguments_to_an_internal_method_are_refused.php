@@ -1,0 +1,30 @@
+<?php
+function t($f) { try { $r = $f(); echo "ok\n"; } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+t(fn() => (new ArrayObject([]))->count(1));
+t(fn() => (new ArrayIterator([]))->current(1, 2));
+t(fn() => new ArrayObject([], 0, 'ArrayIterator', 4));
+t(fn() => (new ReflectionClass('stdClass'))->getName(1));
+t(fn() => (new ReflectionClass('stdClass'))->hasMethod('a', 'b'));
+t(fn() => new ReflectionClass('stdClass', 1));
+t(fn() => (new DateTime('2020-01-01'))->format('Y', 1));
+t(fn() => (new DateTime('2020-01-01'))->setTime(1, 2, 3, 4));
+t(fn() => (new DateTime('2020-01-01'))->setTime(1, 2, 3, 4, 5));
+t(fn() => (new DateTime('2020-01-01'))->diff(new DateTime('2021-01-01'), true)->invert);
+t(fn() => new Exception('a', 1, null, 4));
+t(fn() => (new Exception('a'))->getMessage(1));
+class MyE extends Exception {} t(fn() => new MyE('a', 1, null, 4));
+class MyAO extends ArrayObject {} t(fn() => (new MyAO)->count(7));
+class MyAO2 extends ArrayObject { function count(): int { return 3; } } t(fn() => (new MyAO2)->count(7));
+t(fn() => (new SplStack)->push(1, 2));
+t(fn() => (new SplObjectStorage)->count(1, 2));
+t(fn() => (new SplFixedArray(2))->getSize(1));
+t(fn() => iterator_to_array(new ArrayIterator([1]), true, 3));
+t(fn() => (new SplDoublyLinkedList)->isEmpty(null));
+t(fn() => (new ArrayIterator([3,1]))->uasort(fn($a, $b) => $a <=> $b, 9));
+t(fn() => array_map([new ArrayIterator([1]), 'count'], [1, 2]));
+t(fn() => call_user_func([new ArrayIterator([1]), 'count'], 1));
+t(fn() => call_user_func_array([new ArrayObject([1]), 'count'], [1, 2]));
+t(fn() => (new ReflectionMethod('ArrayObject', 'count'))->invoke(new ArrayObject, 1));
+t(fn() => (function() { return func_num_args(); })(1, 2, 3));
+t(fn() => (new DateTimeImmutable('2020-01-01'))->getTimestamp(5));
+t(fn() => DateTime::createFromFormat('Y', '2020', null, 4));
