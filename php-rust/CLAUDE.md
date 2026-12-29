@@ -169,6 +169,12 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   nella stessa corsa). Un delta che sorprende si rifà con `s194-wp-istruzioni.py A=<pin prima> B=<pin dopo>` in UNA corsa.
 - Prelude: `enum_exists` costa ~6k istruzioni, `class_exists` ~1,8k, una chiamata di metodo ~2k ⇒ nei metodi che PHPUnit chiama a
   ogni test (`getDeclaringClass`, costruttori di reflection) i controlli vanno in linea, con memoria in una `static` del metodo.
+- Ritaglio a molti commit: `git diff -U0 HEAD` → un gruppo per hunk, versioni intermedie = HEAD + hunk dei gruppi già usciti
+  (HEAD ricostruito si verifica con `git hash-object` contro `git ls-tree -r HEAD`); una riga con due cure si spoglia a mano.
+- Serena ferma oltre un minuto su `search_for_pattern`: fermare il task e cercare nei sorgenti letti in memoria dal REPL
+  (`file().text()` su tutti i `.rs` del crate), non attendere (S-195 lotto 80: 20 minuti persi).
+- Doc comment: `Lowerer::doc_for(offset)` imita `CG(doc_comment)` di Zend (blocco = `/**` + spazio; lo consuma la prima
+  dichiarazione); ogni dichiarazione nuova che deve averlo chiama `doc_for` col proprio inizio.
 - Dati per estensione (classi, dipendenze, voci ini): `vm/extension_meta.tsv` accanto a `extension_funcs.tsv`, presi dall'oracle,
   letti dalla host nascosta `__reflect_ext`.
 - Un aiutante condiviso fra moduli dichiarati dentro `vm/php85.rs` (privati) si scrive come funzione associata `Vm::nome`: il

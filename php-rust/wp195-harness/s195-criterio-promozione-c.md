@@ -6112,3 +6112,49 @@ Generato con assistenza AI (Claude Fable 5.2).
   `getBackingType()` di un enum `: int` SENZA casi (il tipo è dedotto dai casi); `Closure::__invoke` chiesto alla classe;
   più quelli del lotto 78 (`property_exists`/`method_exists` sui privati ereditati come cura a sé, `clone (new K)->m()`…).
 - **Prossimo**: forme F1–F5 della reflection e residui di valore; poi «vita degli oggetti».
+
+## Lotto 80 — reflection: forme e residui di valore (29/12, pin G203 `e1de1068bc397bc8`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit (otto radici R1–R8 dalla riclassificazione dei 146 falliti di
+  `ext/reflection` col diff intero oracle↔dev: 58 a non più di 6 righe dall'oracle). Fuori dal piano scritto e dichiarate
+  nel turno: la costante di classe tipizzata (`getType()`), l'escape delle stringhe nei default, il doc delle statiche.
+  R3 (ordine degli id in `getParameters()`) e R5 (`Closure::__invoke`) NON sono state fatte: la prima è la lista libera
+  degli handle (va con «vita degli oggetti»), la seconda resta in fila.
+- **Commit** (solo la punta è compilata e provata): `fb7e46a9` doc comment come li tiene Zend (`/**` + spazio; il primo
+  elemento di una lista di proprietà consuma il blocco; statiche e closure lo conservano); `f7b98c66` riga d'inizio =
+  riga della dichiarazione (`fn` dopo gli attributi), generatore chiuso → «Cannot fetch information from a closed
+  Generator», riga di un generatore non partito, e la riga fusa del lotto 79 divisa; `a8cbee3a` **errori nuovi**:
+  `ReflectionProperty::getValue/isInitialized/getRawValue` rifiutano l'assenza di oggetto e l'oggetto estraneo,
+  `setValue` il non-oggetto e `name`/`value` di un caso di enum (commit a sé, ritirabile); `1e10157d` metodo astratto
+  rifiutato prima di leggere gli argomenti in `invoke`/`invokeArgs`; `aaeb4d21` `final static` e `self` nelle classi
+  anonime; `07ad65c6` **valore**: tipo dichiarato delle costanti di classe (`hasType()`/`getType()` erano sempre
+  false/null; lo legge il DebugClassLoader di Symfony — commit a sé, ritirabile); `56eafa58` default che è una costante
+  stampato col nome compilato, `X::class` non è una costante, stringhe dei default con l'escape di Zend; `65dbe01f`
+  **valore, builtin di base**: `property_exists()` non vede il privato di un genitore (commit a sé, ritirabile);
+  `086770ea` 8 denti + 8 sonde.
+- **Test esistenti toccati**: nessuno. Il cancello di prova ha morso due volte dentro il lotto e la cura è stata cambiata:
+  `invokeArgs()` reso opzionale perdeva «Argument #1 ($object) not passed» ed «expects exactly 2» (3 sonde) → parametri
+  obbligatori non tipizzati; la riga d'inizio di una `fn` con attributi sulla riga prima (sonda `r192_lot52`) → la riga è
+  quella di `fn`. Un test rotto e riparato nel lotto: `ReflectionProperty_setValue_error` (in PHP `setValue` su un
+  oggetto estraneo scrive: tolto il rifiuto).
+- **`ext/reflection/tests`**: 342 → **368 pass** (+26), 120 fail, 5 skip, `total: 493`, zero pass→fail.
+  **`ext/spl/tests`**: 605, stessi nomi. **Corpus Zend**: `total: 5305`, 4.814 / 335 / 156, stessi nomi.
+- **Cancelli**: matrici `p77/z1`…`z7` contro l'oracle; sonde di prova G202→dev 0 morsi (6.968); denti 8/8 + LOC;
+  batteria rc 0; sonde G202→G203 0 morsi (6.976); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM** (dev e pin): «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8», nessun nome nuovo contro s192 e contro il
+  lotto 79. **WordPress**: dev80 4172,441 G contro dev79 4172,518 (−0,00 %); G203 3978,002 G (G202 nella corsa a due
+  binari del lotto 79: 3980,108 → −0,05 %, dentro il rumore di gamba singola); «Tests: 30472, Assertions: 4558029,
+  Failures: 2» su dev e pin.
+- **Residui dichiarati**: doc fra una lista di attributi e `function`, doc consumato da una closure dentro un attributo
+  (`gh20895`); `invokeArgs()` di un astratto con CONTO sbagliato (`ReflectionMethod_invokeArgs_error3`); default che
+  sono espressioni costanti più larghe (`K + 1`, `new Foo()`: serve l'esportatore dell'AST coi nomi risolti),
+  costanti builtin piegate al lowering (`PHP_EOL`, `CASE_LOWER`), `\G::X` scritto con la barra nel namespace globale,
+  `self::class` in un trait; ordine di `getMethods()` con gli astratti e di `getReflectionConstants()` con i casi di
+  enum; controllo del valore contro il tipo di una costante tipizzata; firme delle funzioni interne (`bug70960`:
+  `array_unique` ha 0 parametri per noi — radice da dati dell'oracle, 6–8 test); `Closure::__invoke` (≈10 test);
+  `getTraitAliases()`; scritture tipizzate delle statiche via reflection; tracce di Fiber e generatori.
+- **Attrezzi**: Serena si è bloccata 20 minuti su due `search_for_pattern` → sorgenti letti in memoria dal REPL; il
+  ritaglio dei commit è stato fatto per hunk da `git diff -U0` (gruppo per hunk, versioni intermedie ricostruite e
+  verificate contro i blob di HEAD).
