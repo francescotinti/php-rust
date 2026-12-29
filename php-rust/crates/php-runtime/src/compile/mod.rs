@@ -536,7 +536,7 @@ fn const_eval(e: &Expr) -> Option<Const> {
 fn default_const_name(e: &Expr) -> Option<Box<[u8]>> {
     match &e.kind {
         ExprKind::Const { name, .. } => Some(name.clone()),
-        ExprKind::ClassConst { class, name } => {
+        ExprKind::ClassConst { class, name } if !name.eq_ignore_ascii_case(b"class") => { // (`X::class` is a string, not a constant)
             let cls: &[u8] = match class {
                 ClassRef::Named(n) => n,
                 ClassRef::SelfClass => b"self",

@@ -752,8 +752,10 @@ class ReflectionParameter implements Reflector {
         }
         $s .= ($ts !== '' ? $ts . ' ' : '') . ($this->isPassedByReference() ? '&' : '') . ($this->isVariadic() ? '...' : '') . '$' . $this->getName();
         if ($hasDefault && !$this->isVariadic()) {
-            $v = $this->__default;
-            if ($v === null) { $d = 'NULL'; }
+            $v = $this->__default; $k = $this->__defaultConst;
+            // (lot 80) a default that is a constant shows its name as compiled; a class constant of a named class is fully qualified
+            if ($k !== false) { $c = strstr($k, '::', true); $d = ($c === false || strpos($c, '\\') === false) ? $k : '\\' . $k; } // (a namespaced class: fully qualified)
+            elseif ($v === null) { $d = 'NULL'; }
             elseif (is_object($v)) {
                 $d = ($v instanceof UnitEnum) ? '\\' . get_class($v) . '::' . $v->name : 'new \\' . get_class($v) . '(...)';
             }
@@ -1609,11 +1611,22 @@ class ReflectionProperty implements Reflector {
     public function getDeclaringClass() { static $enums = []; $c = $this->__info['declaringClass']; return ($enums[$c] ??= enum_exists($c, false)) ? new ReflectionEnum($c) : new ReflectionClass($c); } // (Zend's class factory: a ReflectionEnum for an enum)
     public function hasDefaultValue() { return $this->__info['hasDefault']; }
     // A default as the engine prints it (format_default_value): a string raw between quotes, `[1, 'k' => 2]`, `E::Case`.
+    // (lot 80) smart_str_append_escaped: control bytes, the backslash and bytes past 126 are escaped, a quote is not.
+    public static function __esc($s) {
+        if (!preg_match('/[^\x20-\x5b\x5d-\x7e]/', $s)) { return $s; }
+        $o = ''; $n = strlen($s);
+        for ($i = 0; $i < $n; $i++) {
+            $c = $s[$i]; $b = ord($c);
+            if ($b >= 32 && $b <= 126 && $b !== 92) { $o .= $c; continue; }
+            $o .= match ($b) { 10 => '\n', 13 => '\r', 9 => '\t', 12 => '\f', 11 => '\v', 92 => '\\\\', 27 => '\e', default => sprintf('\x%02X', $b) };
+        }
+        return $o;
+    }
     public static function __val($v) {
-        if (is_string($v)) { return "'" . $v . "'"; }
+        if (is_string($v)) { return "'" . self::__esc($v) . "'"; }
         if (is_array($v)) {
             $p = []; $list = array_is_list($v);
-            foreach ($v as $k => $x) { $p[] = ($list ? '' : (is_string($k) ? "'" . $k . "'" : $k) . ' => ') . self::__val($x); }
+            foreach ($v as $k => $x) { $p[] = ($list ? '' : (is_string($k) ? "'" . self::__esc($k) . "'" : $k) . ' => ') . self::__val($x); }
             return '[' . implode(', ', $p) . ']';
         }
         if ($v instanceof UnitEnum) { return get_class($v) . '::' . $v->name; }
