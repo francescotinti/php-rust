@@ -1506,7 +1506,7 @@ class ReflectionProperty implements Reflector {
             && strcasecmp($this->class, $cls) !== 0) {
             throw new ReflectionException(sprintf('Property %s::$%s does not exist', $cls, $property));
         }
-        if (!is_array($this->__info)) {
+        if (!is_array($this->__info) || !property_exists($cls, $property)) {
             // A dynamic property: public, untyped, no default.
             $this->__info = ['visibility' => 'public', 'static' => false, 'readonly' => false,
                 'hasDefault' => false, 'default' => null, 'declaringClass' => $this->class,
@@ -1584,12 +1584,24 @@ class ReflectionProperty implements Reflector {
     }
     public function getDeclaringClass() { return new ReflectionClass($this->__info['declaringClass']); }
     public function hasDefaultValue() { return $this->__info['hasDefault']; }
+    // A default as the engine prints it (format_default_value): a string raw between quotes, `[1, 'k' => 2]`, `E::Case`.
+    public static function __val($v) {
+        if (is_string($v)) { return "'" . $v . "'"; }
+        if (is_array($v)) {
+            $p = []; $list = array_is_list($v);
+            foreach ($v as $k => $x) { $p[] = ($list ? '' : (is_string($k) ? "'" . $k . "'" : $k) . ' => ') . self::__val($x); }
+            return '[' . implode(', ', $p) . ']';
+        }
+        if ($v instanceof UnitEnum) { return get_class($v) . '::' . $v->name; }
+        if (is_object($v)) { return 'object(' . get_class($v) . ')'; }
+        return $v === null ? 'NULL' : var_export($v, true);
+    }
     public function getDefaultValue() {
-        if (!$this->__info['hasDefault'] && !($this->__info['dynamic'] ?? false)) {
+        if (!$this->__info['hasDefault']) {
             __deprecated_from_caller('ReflectionProperty::getDefaultValue() for a property without a default value is deprecated, use ReflectionProperty::hasDefaultValue() to check if the default value exists');
             return null;
         }
-        return $this->__info['default'];
+        return ($this->__info['dynamic'] ?? false) || isset($this->__info['enumType']) ? $this->__info['default'] : __reflect_prop_default($this->class, $this->name, $this->__info['default']);
     }
     // `Property [ VIS [static ][readonly ]TYPE $name[ = DEFAULT] ]` (export format).
     // Asymmetric set-visibility (`protected(set)`) is not modelled, so a readonly
@@ -1611,14 +1623,8 @@ class ReflectionProperty implements Reflector {
             }
             $type = $tn . ' ';
         }
-        $s = "Property [ $mods {$type}\$" . $this->name;
-        if ($this->hasDefaultValue()) {
-            $v = $this->getDefaultValue();
-            if ($v === null) { $d = 'NULL'; }
-            elseif (is_array($v)) { $d = str_replace("\n", '', var_export($v, true)); }
-            else { $d = var_export($v, true); }
-            $s .= ' = ' . $d;
-        }
+        $s = 'Property [ ' . (($this->__info['dynamic'] ?? false) ? '<dynamic> ' : '') . "$mods {$type}\$" . $this->name;
+        if ($this->hasDefaultValue()) { $s .= ' = ' . self::__val($this->getDefaultValue()); }
         // The hooks, in Zend's order (get, set): `{ get; set; }`, each with its own `final`.
         $hooks = '';
         foreach ($this->__info['hooks'] ?? [] as $h) { $hooks .= (($this->__info[$h === 'get' ? 'finalGet' : 'finalSet'] ?? false) ? 'final ' : '') . $h . '; '; }

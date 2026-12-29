@@ -901,8 +901,8 @@ impl<'m> super::Vm<'m> {
             let ccs = self.classes[c];
             for sp in ccs.static_props.iter() {
                 let name = sp.name.to_vec();
-                if sp.uninit || out.get(&Key::from_bytes(&name)).is_some() {
-                    continue;
+                if sp.uninit || out.get(&Key::from_bytes(&name)).is_some() || (c != cid && sp.visibility == crate::hir::Visibility::Private) {
+                    continue; // (lot 78) a parent's private static is not this class's
                 }
                 let v = match &sp.init {
                     StaticInit::Const(k) => k.to_zval(),
@@ -913,13 +913,24 @@ impl<'m> super::Vm<'m> {
             cur = self.classes[c].parent;
         }
         let cc = self.classes[cid];
-        for (n, d) in &cc.prop_defaults {
-            if cc.uninit_props.iter().any(|u| u == n) {
-                continue; // typed, no default: absent from the map
+        let Zval::Array(vals) = self.ho_reflect_prop_default(vec![args[0].clone()])? else { return Ok(Zval::Array(Rc::new(out))) }; // (lot 78) non-literal defaults resolved
+        // (lot 78) Zend's table order: what the class declares first, then what it inherits; a parent's private is not there.
+        let own_of = |n: &[u8]| -> Option<bool> {
+            if n.first() == Some(&0) {
+                let end = n.iter().skip(1).position(|b| *b == 0).map_or(n.len(), |p| p + 1);
+                return if n[1..end].eq_ignore_ascii_case(&cc.name) { Some(true) } else { None };
             }
-            let disp = php_types::prop_display_name(n).to_vec();
-            if out.get(&Key::from_bytes(&disp)).is_none() {
-                out.insert(Key::from_bytes(&disp), d.to_zval());
+            Some(cc.prop_info.get(n).is_some_and(|pi| pi.declaring_class == cid))
+        };
+        for pass in [true, false] {
+            for (n, d) in &cc.prop_defaults {
+                if own_of(n) != Some(pass) || cc.uninit_props.iter().any(|u| u == n) {
+                    continue; // typed, no default: absent from the map
+                }
+                let disp = php_types::prop_display_name(n).to_vec();
+                if out.get(&Key::from_bytes(&disp)).is_none() {
+                    out.insert(Key::from_bytes(&disp), vals.get(&Key::from_bytes(n)).cloned().unwrap_or_else(|| d.to_zval()));
+                }
             }
         }
         Ok(Zval::Array(Rc::new(out)))

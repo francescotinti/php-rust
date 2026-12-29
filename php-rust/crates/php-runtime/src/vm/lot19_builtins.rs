@@ -88,6 +88,38 @@ impl<'m> Vm<'m> {
         Ok(if out.is_empty() { Zval::Bool(false) } else { Zval::Array(Rc::new(out)) })
     }
 
+    /// (S-195 lot 78) `__reflect_prop_default($class, $prop)`: the declared default of a property with its constant
+    /// expressions resolved — read on a scratch instance built as `new` builds one before the constructor (its destructor
+    /// never runs, its handle goes back to the free list), or the declared value of a static. `$prop` null: every instance default,
+    /// by storage key.
+    pub(in crate::vm) fn ho_reflect_prop_default(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let cls = args.first().map(|a| convert::to_zstr_cast(&a.deref_clone(), &mut self.diags).as_bytes().to_vec()).unwrap_or_default();
+        let key = cls.strip_prefix(b"\\").unwrap_or(&cls).to_ascii_lowercase();
+        let Some(&cid) = self.class_index.get(&key) else { return Ok(args.get(2).map_or(Zval::Null, Zval::deref_clone)) }; // (a trait: the caller's own reading)
+        let cc = self.classes[cid];
+        let prop = match args.get(1).map(|a| a.deref_clone()) { Some(Zval::Null) | None => None, Some(p) => Some(convert::to_zstr_cast(&p, &mut self.diags).as_bytes().to_vec()) };
+        if let Some(sp) = prop.as_ref().and_then(|p| cc.static_props.iter().find(|sp| sp.name.as_ref() == p.as_slice())) {
+            return Ok(match &sp.init { StaticInit::Const(k) => k.to_zval(), StaticInit::Thunk(f) => self.run_value_thunk(f, Some(cid))? });
+        }
+        // The shell `unserialize` starts from (defaults, then the non-constant ones); marked as already destructed, so it dies in silence.
+        let Zval::Object(rc) = self.vm_shell_of(cid, Vec::new()) else { return Ok(args.get(2).map_or(Zval::Null, Zval::deref_clone)) };
+        let id = rc.borrow().id;
+        self.destructed.insert(id);
+        let o = rc.borrow();
+        let Some(prop) = prop else {
+            let mut out = php_types::PhpArray::new();
+            for (n, _) in &cc.prop_defaults {
+                out.insert(Key::from_bytes(n), o.props.get(&n[..]).map_or(Zval::Null, Zval::deref_clone));
+            }
+            return Ok(Zval::Array(Rc::new(out)));
+        };
+        let mut private = vec![0u8];
+        private.extend_from_slice(&cc.name);
+        private.push(0);
+        private.extend_from_slice(&prop);
+        Ok(o.props.get(&private[..]).or_else(|| o.props.get(&prop[..])).map_or(Zval::Null, Zval::deref_clone))
+    }
+
     /// (S-195 lot 77) `__reflect_ext(kind, key)`: what PHP 8.5.7 says of its extensions (`extension_meta.tsv`, taken from
     /// the oracle). `"c"` / `"i"`: the class / ini names of extension `key`; `"d"`: its dependencies (name => kind);
     /// `"C"` / `"f"`: the extension that owns class / function `key`, or `false`.
