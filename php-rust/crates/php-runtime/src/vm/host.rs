@@ -3251,15 +3251,14 @@ impl<'m> super::Vm<'m> {
         };
         let pname_z = convert::to_zstr_cast(&a1.deref_clone(), &mut self.diags);
         let pname = pname_z.as_bytes();
-        if prop_vis_decl(&self.classes, cid, pname).is_some()
-            || find_static_prop(&self.classes, cid, pname).is_some()
+        if prop_vis_decl(&self.classes, cid, pname).is_some_and(|(vis, d)| vis != Visibility::Private || d == cid) // (lot 80) a parent's private member is not the child's
+            || find_static_prop(&self.classes, cid, pname).is_some_and(|(d, i)| d == cid || self.classes[d].static_props[i].visibility != Visibility::Private)
         {
             return Ok(Zval::Bool(true));
         }
-        if let Zval::Object(o) = &v {
-            if o.borrow().props.get(pname).is_some() {
-                return Ok(Zval::Bool(true));
-            }
+        if let Zval::Object(o) = &v { // (an object: its dynamic properties, and the private ones of the calling scope it is an instance of)
+            let scope = self.frames[self.frames.len() - 1].class.filter(|&s| s != cid && self.instance_of(cid, s) && prop_vis_decl(&self.classes, s, pname).is_some_and(|(vis, d)| vis == Visibility::Private && d == s));
+            if scope.is_some_and(|s| o.borrow().props.get(&self.prop_decl_storage_key(s, pname)[..]).is_some()) || (prop_vis_decl(&self.classes, cid, pname).is_none() && o.borrow().props.get(pname).is_some()) { return Ok(Zval::Bool(true)); }
         }
         Ok(Zval::Bool(false))
     }
