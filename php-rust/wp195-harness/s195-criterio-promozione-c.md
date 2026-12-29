@@ -6164,3 +6164,43 @@ Generato con assistenza AI (Claude Fable 5.2).
 - **Attrezzi**: Serena si è bloccata 20 minuti su due `search_for_pattern` → sorgenti letti in memoria dal REPL; il
   ritaglio dei commit è stato fatto per hunk da `git diff -U0` (gruppo per hunk, versioni intermedie ricostruite e
   verificate contro i blob di HEAD).
+
+## Lotto 81 — reflection: firme delle funzioni interne, `Closure::__invoke` (29/12, pin G204 `af88f957612e3716`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit (R1 firme interne, R2 `Closure::__invoke`, R3 residui piccoli), dal
+  diff intero oracle↔dev dei 120 falliti. Di R3 sono entrati solo il doc delle costanti e gli errori di `ReflectionFiber`;
+  alias dei trait, tipo di un enum senza casi, `ReflectionAttribute` non istanziabile e `ReflectionGenerator::getFunction()`
+  per metodi e closure NON sono stati fatti (servono campi nuovi nelle classi compilate o l'identità della funzione di un
+  generatore finito). **Fuori piano, dichiarato**: le builtin scritte in PHP nel prelude (`curl_*`, `clone`) riflettono la
+  firma dell'oracle; `ReflectionClass('closure')` si chiama `Closure`.
+- **Commit** (solo la punta è compilata e provata): `e84d538d` **valore**: firme delle funzioni interne dalla tabella
+  `vm/internal_sigs.tsv` (2.143 funzioni di PHP 8.5.7, 151 kB, letta solo quando Reflection la chiede; commit a sé,
+  ritirabile); `51fa278a` **valore**: `Closure::__invoke` (commit a sé, ritirabile); `d323f2be` doc di una costante di
+  classe scritto prima del nome; `2e2b8fb8` **errori nuovi**: `ReflectionFiber` su una fiber non partita o finita;
+  `9e0bcdaf` 4 denti + 4 sonde.
+- **Nota del side-agent** («Reflection descrive PHP, non phpr»), controllo fatto: (1) Reflection contro Reflection, le
+  1.103 funzioni interne definite da entrambi danno lo stesso dump (parametri, tipi, default, by-ref, variadico, tipo di
+  ritorno, deprecata); (2) **chiamate per nome** coi nomi che Reflection dichiara, 525 forme, un processo l'una, oracle
+  contro phpr: 371 uguali, **97 rifiutate da phpr alla compilazione** («builtin call with named arguments»: builtin con
+  parametri per riferimento o variadici — `array_diff*`, `array_intersect*`, `array_map`, gli ordinamenti, `bc*`),
+  **7 «Call to undefined function»** (`current`, `key`, `preg_match`, `preg_match_all`, `similar_text`, `mb_ereg`,
+  `stream_socket_client`), ~50 diverse per valori o avvisi non legati ai nomi. Difetto vecchio (stesse chiamate rosse su
+  G203: il lotto non cambia nessuna chiamata), ora più visibile ⇒ **prima radice del lotto successivo**, coi nomi presi da
+  questa stessa tabella. Elenco: `s195-attrezzi/scratch/named81.{txt,ora,dev}`.
+- **Test esistenti toccati**: nessuno. Nessun morso del cancello di prova nel lotto.
+- **`ext/reflection/tests`**: 368 → **384 pass** (+16), 104 fail, 5 skip, `total: 493`, zero pass→fail.
+  **`ext/spl/tests`**: 605, stessi nomi. **Corpus Zend**: `total: 5305`, 4.814 → **4.815** / 334 / 156, zero pass→fail
+  (+`first_class_callable/constexpr/gh19637_closure_scope`).
+- **Cancelli**: matrici `p77/y1`…`y3` contro l'oracle; sonde di prova G203→dev 0 morsi; denti 4/4 + LOC; batteria rc 0;
+  sonde G203→G204 0 morsi (6.980); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192 e lotto 80;
+  istruzioni nella stessa corsa G203 268,615 G → G204 268,700 G (**+0,03 %**, dispersione 0,02–0,04 %).
+  **WordPress**: dev81 4167,055 G (dev80 4172,441); G204 3979,554 G (G203 3978,002, +0,04 % a gamba singola);
+  «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Residui dichiarati**: firme dei METODI delle classi interne (gli stub del prelude non sono tipizzati: mostrare i tipi
+  veri farebbe generare ai mock sottoclassi più strette del genitore — 4 test); i metodi propri di `Closure` (`bind`,
+  `call`, …) non sono elencati da `getMethods()`; la funzione dichiarante di un parametro di closure legata a uno scope di
+  classe è `ReflectionFunction` (Zend: `ReflectionMethod`); docblock dentro l'espressione del valore di una costante;
+  fiber che riflette se stessa mentre gira (riga 0); più i residui del lotto 80 ancora aperti.

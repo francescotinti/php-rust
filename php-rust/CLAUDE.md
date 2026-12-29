@@ -175,6 +175,8 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   (`file().text()` su tutti i `.rs` del crate), non attendere (S-195 lotto 80: 20 minuti persi).
 - Doc comment: `Lowerer::doc_for(offset)` imita `CG(doc_comment)` di Zend (blocco = `/**` + spazio; lo consuma la prima
   dichiarazione); ogni dichiarazione nuova che deve averlo chiama `doc_for` col proprio inizio.
+- Firme delle funzioni interne per Reflection: `vm/internal_sigs.tsv` (rigenerare con `s195-attrezzi/scratch/gen-sigs.php` sotto l'oracle),
+  letta da `Vm::internal_sig`. Descrive PHP, non phpr: una cura che ne espone altro si prova anche CHIAMANDO (per nome) ciò che dichiara.
 - Dati per estensione (classi, dipendenze, voci ini): `vm/extension_meta.tsv` accanto a `extension_funcs.tsv`, presi dall'oracle,
   letti dalla host nascosta `__reflect_ext`.
 - Un aiutante condiviso fra moduli dichiarati dentro `vm/php85.rs` (privati) si scrive come funzione associata `Vm::nome`: il
