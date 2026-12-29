@@ -412,7 +412,8 @@ class ReflectionClass implements Reflector {
     }
     public function isIterable() { return $this->isIterateable(); }
     // Static properties as a `name => value` map (own + inherited), values current.
-    public function getStaticProperties() { return __reflect_static_props($this->name); }    public function getStaticPropertyValue(string $name, $default = null) {
+    public function getStaticProperties() { return __reflect_static_props($this->name); }
+    public function getStaticPropertyValue(string $name, $default = null) {
         $props = $this->getStaticProperties();
         if (array_key_exists($name, $props)) { return $props[$name]; }
         if (func_num_args() >= 2) { return $default; }
@@ -825,9 +826,10 @@ final class ReflectionGenerator {
     public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     private $__gen;
     public function __construct(Generator $generator) { $this->__gen = $generator; }
-    public function getExecutingLine(): int { return __reflect_gen_info($this->__gen)[0]; }
-    public function getExecutingFile() { return __reflect_gen_info($this->__gen)[1]; }
-    public function getThis() { return __reflect_gen_info($this->__gen)[2]; }
+    private function __live() { $i = __reflect_gen_info($this->__gen); if ($i[4]) { throw new ReflectionException('Cannot fetch information from a closed Generator'); } return $i; }
+    public function getExecutingLine(): int { return $this->__live()[0]; }
+    public function getExecutingFile() { return $this->__live()[1]; }
+    public function getThis() { return $this->__live()[2]; }
     public function getFunction(): ReflectionFunctionAbstract {
         $name = __reflect_gen_info($this->__gen)[3];
         if (strpos($name, '::') !== false) {
@@ -836,11 +838,11 @@ final class ReflectionGenerator {
         }
         return new ReflectionFunction($name);
     }
-    public function getExecutingGenerator(): Generator { return $this->__gen; }
+    public function getExecutingGenerator(): Generator { $this->__live(); return $this->__gen; }
     public function isClosed(): bool { return __reflect_gen_info($this->__gen)[4]; }
     // The suspended call stack is not modelled; return an empty trace rather than
     // erroring (best-effort; the other accessors are exact).
-    public function getTrace($options = 1): array { return []; }
+    public function getTrace($options = 1): array { $this->__live(); return []; }
 }
 // Reflects a suspended Fiber: its current execution point and the callable it
 // runs. Backed by the host, which reads the fiber's parked frame.

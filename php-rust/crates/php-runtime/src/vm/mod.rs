@@ -9166,7 +9166,7 @@ impl<'m> Vm<'m> {
             d.insert(Key::Str(PhpStr::new(b"startLine".to_vec())), Zval::Bool(false));
             d.insert(Key::Str(PhpStr::new(b"endLine".to_vec())), Zval::Bool(false));
         } else {
-            let start = func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line);
+            let start = if func.line > 0 { func.line } else { func.lines.iter().copied().filter(|&l| l > 0).min().unwrap_or(func.line) };
             // The true closing-brace line when tracked (set from the FnDecl span);
             // otherwise the op-line span's max (imprecise for a body whose last op
             // is not on the closing-brace line).

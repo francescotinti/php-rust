@@ -381,7 +381,7 @@ impl<'f> Lowerer<'f> {
             Expression::Access(access) => self.lower_access(access, line)?,
 
             Expression::Closure(closure) => self.lower_closure(closure, self.line_of(closure.function.span))?,
-            Expression::ArrowFunction(af) => self.lower_arrow_function(af, line)?,
+            Expression::ArrowFunction(af) => self.lower_arrow_function(af, self.line_of(af.r#fn.span))?,
 
             // A first-class callable `name(...)` (step 18-6, D-18.10).
             Expression::PartialApplication(pa) => self.lower_partial_application(pa, line)?,

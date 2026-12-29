@@ -1822,14 +1822,14 @@ impl<'m> super::Vm<'m> {
             Some(Zval::Generator(g)) => g,
             _ => return Ok(Zval::Bool(false)),
         };
-        let (id, func_name, is_done) = {
+        let (id, func_name, is_done, not_started) = {
             let b = g.borrow();
-            (b.id, b.func_name.clone(), matches!(b.status, GenStatus::Done))
+            (b.id, b.func_name.clone(), matches!(b.status, GenStatus::Done), matches!(b.status, GenStatus::NotStarted))
         };
         let mut out = PhpArray::new();
         match self.generators.get(&id) {
             Some(frame) => {
-                let line = frame.func.lines.get(frame.ip).copied().unwrap_or(0);
+                let line = if not_started && frame.func.line > 0 { frame.func.line } else { frame.func.lines.get(frame.ip).copied().unwrap_or(0) }; // (lot 80) before the first resume: the declaration line
                 out.insert(Key::Int(0), Zval::Long(i64::from(line)));
                 out.insert(Key::Int(1), Zval::Str(PhpStr::new(frame.func.file.to_vec())));
                 out.insert(Key::Int(2), frame.this.clone().unwrap_or(Zval::Null));
