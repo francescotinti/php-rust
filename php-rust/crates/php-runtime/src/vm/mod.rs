@@ -14761,7 +14761,7 @@ fn typehint_descriptor(hint: &Option<TypeHint>) -> Zval {
         HintKind::Callable => (b"callable", true),
         HintKind::Iterable => (b"iterable", true),
         HintKind::Object => (b"object", true),
-        HintKind::Class(c) => (c, false),
+        HintKind::Class(c) => (if c.contains(&0) { &b"self"[..] } else { &c[..] }, false), // (lot 80) only `self` can name an anonymous class
         // Composite hints reflect through `reflect_type_descriptor` (the
         // side-carried `ReflectType`), not this single-type descriptor.
         _ => return Zval::Bool(false),
@@ -14784,7 +14784,7 @@ fn reflect_type_descriptor(rt: &Option<crate::hir::ReflectType>) -> Option<Zval>
     use crate::hir::{ReflectNamed, ReflectType};
     let named = |n: &ReflectNamed, nullable: bool| -> Zval {
         let mut a = php_types::PhpArray::new();
-        a.insert(Key::Str(PhpStr::new(b"name".to_vec())), Zval::Str(PhpStr::new(n.name.to_vec())));
+        a.insert(Key::Str(PhpStr::new(b"name".to_vec())), Zval::Str(PhpStr::new(if n.name.contains(&0) { b"self".to_vec() } else { n.name.to_vec() })));
         a.insert(Key::Str(PhpStr::new(b"builtin".to_vec())), Zval::Bool(n.builtin));
         a.insert(Key::Str(PhpStr::new(b"nullable".to_vec())), Zval::Bool(nullable));
         Zval::Array(Rc::new(a))
