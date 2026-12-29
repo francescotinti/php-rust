@@ -211,7 +211,11 @@ impl<'m> Vm<'m> {
                 let dead = self.frames.pop().expect("dead generator frame");
                 // Zend's `return $undefined` has its NULL in place when the error handler throws: that generator did return.
                 let at_ret = dead.ip == dead.func.ops.len() + 1; // (the mark `gen_ret_diags` leaves when the handler throws at the Ret op)
+                // (S-195 lot 83) A destructor of what the frame held threw: its exception goes on in place of the one
+                // in flight, which becomes its `previous` — as in `unwind` for an ordinary frame (cure 93).
+                let saved = self.landing_carry.replace(None);
                 self.kill_unwound(dead);
+                let carried = std::mem::replace(&mut self.landing_carry, saved).flatten();
                 let (k, v) = {
                     let mut gs = gs_rc.borrow_mut();
                     gs.status = GenStatus::Done;
@@ -223,7 +227,14 @@ impl<'m> Vm<'m> {
                 };
                 self.gc_note(&k);
                 self.gc_note(&v);
-                Err(e)
+                let Some(n) = carried.filter(|_| !matches!(e, PhpError::Exit(_) | PhpError::FatalAt { .. })) else { return Err(e) };
+                let prev = match &e { PhpError::Thrown(v) => Some(v.clone()), _ => self.uncaught_throwable.clone() };
+                if let Some(Zval::Object(o)) = &prev {
+                    let o = Rc::clone(o);
+                    self.set_previous(&n, &o, prev.expect("the exception in flight"));
+                }
+                self.uncaught_throwable = None;
+                Err(PhpError::Thrown(Zval::Object(n)))
             }
         }
     }
