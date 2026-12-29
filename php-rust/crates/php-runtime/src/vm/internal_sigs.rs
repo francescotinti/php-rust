@@ -46,6 +46,16 @@ fn type_descriptor(s: &str) -> Zval {
 }
 
 impl Vm<'_> {
+    /// The names of the non-variadic parameters of the internal function `name`, in order (S-195 lot 82: a call
+    /// by name to a builtin the stub table of `zpp` does not have).
+    pub(in crate::vm) fn internal_param_names(name: &[u8]) -> Option<Vec<&'static str>> {
+        let line = include_str!("internal_sigs.tsv")
+            .lines()
+            .find(|l| l.split('\t').next().is_some_and(|f| f.as_bytes().eq_ignore_ascii_case(name)))?;
+        let field = |c: &'static str, n: usize| c.split('\u{1f}').nth(n);
+        line.split('\t').skip(3).filter(|c| !field(c, 0).is_some_and(|f| f.contains('v'))).map(|c| field(c, 1)).collect()
+    }
+
     /// The reflection descriptor of internal function `name` (the shape of `build_func_descriptor`), or `None` when
     /// PHP 8.5.7 has no such function. A default is carried as text (`raw`) and as the serialized value the oracle
     /// gave (`default`, base64): the prelude evaluates it when asked.

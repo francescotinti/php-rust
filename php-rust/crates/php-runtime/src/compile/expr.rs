@@ -1030,11 +1030,6 @@ impl<'a> super::FnCompiler<'a> {
             // the declared parameter names — `debug_backtrace(..., limit: 3)`).
             // Only a *contiguous* combined list is expressible (a hole would
             // need the builtin's default value); anything else keeps the error.
-            if let Some(pnames) = builtin_param_names(bname) {
-                if let Some(combined) = reorder_named_args(args, named, pnames) {
-                    return self.call(name, fallback, &combined, &[]);
-                }
-            }
             return self.builtin_named_at_run_time(name, fallback, args, named); // S-195 (compile/named_builtin)
         }
         // Host builtins with a by-reference *output* parameter (`preg_match`'s

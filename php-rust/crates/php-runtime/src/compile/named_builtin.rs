@@ -72,6 +72,35 @@ impl<'a> super::FnCompiler<'a> {
             }
             return Ok(());
         }
+        // (lot 82) Unqualified in a namespace: a function declared there by now is the callee, and binds the names
+        // itself; else the builtin, by its own names (lot 69, `ns_ref_call`: the question is asked at run time).
+        if let Some(fb) = fallback {
+            let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+            self.emit(Op::PushConst(k));
+            self.emit(Op::CallHostBuiltin { name: b"__ns_fn"[..].into(), argc: 1 });
+            let to_host = self.emit(Op::JumpIfFalse(0));
+            self.build_args_array_named(args, named)?;
+            self.emit(Op::CallNsFallbackArgs { name: name.into(), fallback: fb.into() });
+            let to_end = self.emit(Op::Jump(0));
+            let at = self.here();
+            self.patch_target(to_host, at);
+            self.builtin_named_at_run_time(fb, None, args, named)?;
+            let at = self.here();
+            self.patch_target(to_end, at);
+            return Ok(());
+        }
+        // S-195 lot 82: names that fill the positions without a gap are the positional call one could have written
+        // (the only form a by-reference parameter, a variadic builtin or one compiled in a form of its own takes),
+        // as long as the arguments are still evaluated in the order they are written.
+        let hand = super::builtin_param_names(bname).map(<[_]>::to_vec); // the older table, for a builtin without a stub
+        if let Some(pn) = crate::vm::param_names(bname).map(|pn| pn.iter().map(|n| n.as_bytes()).collect::<Vec<&[u8]>>()).or(hand) {
+            let at = |n: &[u8]| pn.iter().position(|p| *p == n);
+            if let Some(combined) = super::reorder_named_args(args, named, &pn) {
+                if named.windows(2).all(|w| at(&w[0].0) < at(&w[1].0)) || named.iter().all(|(_, e)| quiet(e)) {
+                    return self.call(name, fallback, &combined, &[]);
+                }
+            }
+        }
         if !crate::vm::can_layout(bname, &named.iter().map(|(n, _)| &n[..]).collect::<Vec<_>>()) {
             return Err(CompileError::Unsupported("builtin call with named arguments".into()));
         }

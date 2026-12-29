@@ -114,6 +114,16 @@ pub(crate) fn has_spec(name: &[u8]) -> bool {
     spec(&name.to_ascii_lowercase()).is_some()
 }
 
+/// The names of the non-variadic parameters of the builtin `name`, in order (S-195 lot 82): the stub table, else
+/// the signatures PHP reflects (`internal_sigs.tsv`).
+pub(crate) fn param_names(name: &[u8]) -> Option<Vec<&'static str>> {
+    let lower = name.to_ascii_lowercase();
+    match spec(&lower) {
+        Some(s) => Some(s.iter().filter(|p| !p.variadic).map(|p| p.name).collect()),
+        None => Vm::internal_param_names(&lower),
+    }
+}
+
 /// Whether a call to the builtin `name` with named arguments can be laid out at run time ([`Vm::named_layout`]).
 /// Not `assert` (compiled with the text of its call) nor a call that names a by-reference parameter.
 pub(crate) fn can_layout(name: &[u8], named: &[&[u8]]) -> bool {
