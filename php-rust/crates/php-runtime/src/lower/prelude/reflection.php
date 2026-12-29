@@ -699,7 +699,8 @@ class ReflectionParameter implements Reflector {
     }
     // The class the parameter is declared in, or null for a plain function.
     public function getDeclaringClass() {
-        return $this->__declClass !== '' ? new ReflectionClass($this->__declClass) : null;
+        if ($this->__declClass === '') { return null; } // (Zend's class factory: a ReflectionEnum for an enum; asked once per class)
+        static $enums = []; $c = $this->__declClass; return ($enums[$c] ??= enum_exists($c, false)) ? new ReflectionEnum($c) : new ReflectionClass($c);
     }
     // Deprecated (pre-8.0): the ReflectionClass of a class-typed parameter, else
     // null. `self`/`parent`/`static` resolve against the declaring class.
@@ -911,7 +912,7 @@ class ReflectionClassConstant implements Reflector {
     }
     public function getName() { return $this->name; }
     public function getValue() { return $this->__info['value']; }
-    public function getDeclaringClass() { return new ReflectionClass($this->class); }
+    public function getDeclaringClass() { static $enums = []; $c = $this->class; return ($enums[$c] ??= enum_exists($c, false)) ? new ReflectionEnum($c) : new ReflectionClass($c); } // (Zend's class factory: a ReflectionEnum for an enum)
     public function isPublic() { return $this->__info['visibility'] === 'public'; }
     public function isProtected() { return $this->__info['visibility'] === 'protected'; }
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
@@ -1372,7 +1373,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isUserDefined() { return ($this->__info['file'] ?? false) !== false; }
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
     public function isDestructor() { return strcasecmp($this->name, '__destruct') === 0; }
-    public function getDeclaringClass() { return new ReflectionClass($this->__info['declaringClass']); }
+    public function getDeclaringClass() { static $enums = []; $c = $this->__info['declaringClass']; return ($enums[$c] ??= enum_exists($c, false)) ? new ReflectionEnum($c) : new ReflectionClass($c); } // (Zend's class factory: a ReflectionEnum for an enum)
     public function getFileName() { return $this->__info['file']; }
     public function getStartLine() { return $this->__info['startLine']; }
     public function getEndLine() { return $this->__info['endLine']; }
@@ -1595,7 +1596,7 @@ class ReflectionProperty implements Reflector {
         if ($this->__info['abstract'] ?? false) { $m |= 64; }
         return $m;
     }
-    public function getDeclaringClass() { return new ReflectionClass($this->__info['declaringClass']); }
+    public function getDeclaringClass() { static $enums = []; $c = $this->__info['declaringClass']; return ($enums[$c] ??= enum_exists($c, false)) ? new ReflectionEnum($c) : new ReflectionClass($c); } // (Zend's class factory: a ReflectionEnum for an enum)
     public function hasDefaultValue() { return $this->__info['hasDefault']; }
     // A default as the engine prints it (format_default_value): a string raw between quotes, `[1, 'k' => 2]`, `E::Case`.
     public static function __val($v) {
