@@ -1926,7 +1926,7 @@ impl<'m> super::Vm<'m> {
                             self.cur_line(top)
                         };
                         let qualifier = if *exactly { "exactly" } else { "at least" };
-                        let msg = if self.frames[top].func.file.as_ref() == b"prelude" { Self::internal_arity(&name, *exactly, *required as usize, argc as usize) } else { format!(
+                        let msg = if self.frames[top].func.file.as_ref() == b"prelude" { Self::internal_arity(&name, *exactly && self.frames[top].func.variadic_slot.is_none(), *required as usize, argc as usize) } else if top >= 1 && self.frames[top - 1].func.file.as_ref() == b"prelude" { format!("Too few arguments to function {name}(), {argc} passed and {qualifier} {required} expected") } else { format!(
                             "Too few arguments to function {name}(), {argc} passed in {} on line {line} and {qualifier} {required} expected",
                             String::from_utf8_lossy(&self.module.file)
                         ) };

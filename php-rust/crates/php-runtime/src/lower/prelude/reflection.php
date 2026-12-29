@@ -315,9 +315,9 @@ class ReflectionClass implements Reflector {
         $hostName = ($flags & ReflectionAttribute::IS_INSTANCEOF) ? null : $name;
         return ReflectionAttribute::__filter(__reflect_class_attributes($this->name, $hostName), $name, $flags, 'ReflectionClass');
     }
-    public function newInstance(...$args) { $this->__checkCtorPublic(); return new $this->name(...$args); }
-    public function newInstanceArgs(array $args = []) { $this->__checkCtorPublic(); return new $this->name(...$args); }
-    private function __checkCtorPublic() {
+    public function newInstance(...$args) { $this->__checkCtorPublic($args); return new $this->name(...$args); }
+    public function newInstanceArgs(array $args = []) { $this->__checkCtorPublic($args); return new $this->name(...$args); }
+    private function __checkCtorPublic($args) {
         // Zend: reflection_class_new_instance refuses a non-public constructor
         // with ReflectionException (the `new` below would otherwise raise the
         // scope-based Error naming ReflectionClass as the calling scope).
@@ -325,6 +325,7 @@ class ReflectionClass implements Reflector {
         if ($ctor !== null && !$ctor->isPublic()) {
             throw new ReflectionException('Access to non-public constructor of class ' . $this->name);
         }
+        if ($ctor === null && $args !== []) { throw new ReflectionException('Class ' . $this->name . ' does not have a constructor, so you cannot pass any constructor arguments'); }
     }
     public function newInstanceWithoutConstructor() {
         // Internal final classes cannot skip their constructor (Zend rejects
@@ -613,18 +614,33 @@ class ReflectionParameter implements Reflector {
     public $__pos; public $__optional; public $__variadic; public $__byref;
     public $__type; public $__hasDefault; public $__default;
     public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted;
-    public function __construct($function = null, $param = null) {
-        if ($function === null) { return; } // internal factory path (__fromInfo)
-        $info = is_array($function)
-            ? __reflect_method_info($function[0], $function[1])
-            : __reflect_func_info($function);
-        if ($info === false) { throw new ReflectionException('The function does not exist'); }
+    public function __construct($function = null, int|string $param = null) {
+        if (func_num_args() === 0) { return; } // internal factory path (__fromInfo)
+        if (func_num_args() === 1) { throw new ArgumentCountError('ReflectionParameter::__construct() expects exactly 2 arguments, 1 given'); }
+        if ($function instanceof Closure) {
+            $info = __reflect_closure_info($function);
+        } elseif (is_string($function)) {
+            $info = __reflect_func_info($function);
+            if ($info === false) { throw new ReflectionException('Function ' . $function . '() does not exist'); }
+        } elseif (is_array($function)) {
+            $c = $function[0] ?? null; $m = $function[1] ?? null;
+            if ($c === null || $m === null) { throw new ReflectionException('Expected array($object, $method) or array($classname, $method)'); }
+            if (!is_object($c) && !class_exists($c) && !interface_exists($c, false) && !trait_exists($c, false)) { throw new ReflectionException('Class "' . $c . '" does not exist'); }
+            $info = __reflect_method_info(is_object($c) ? get_class($c) : $c, $m);
+            if ($info === false) { throw new ReflectionException('Method ' . (new ReflectionClass($c))->name . '::' . $m . '() does not exist'); }
+        } elseif (is_object($function)) {
+            $info = __reflect_method_info($function, '__invoke');
+            if ($info === false) { throw new ReflectionException('Method ' . get_class($function) . '::__invoke() does not exist'); }
+        } else {
+            throw new ReflectionException('ReflectionParameter::__construct(): Argument #1 ($function) must be a string, an array(class, method), or a callable object, ' . get_debug_type($function) . ' given');
+        }
+        if (is_int($param) && $param < 0) { throw new ValueError('ReflectionParameter::__construct(): Argument #2 ($param) must be greater than or equal to 0'); }
         foreach ($info['params'] as $p) {
             if ((is_int($param) && $p['position'] === $param) || $p['name'] === $param) {
                 $this->__init($p); return;
             }
         }
-        throw new ReflectionException('The parameter specified does not exist');
+        throw new ReflectionException('The parameter specified by its ' . (is_int($param) ? 'offset' : 'name') . ' could not be found');
     }
     public function __init($p) {
         $this->name = $p['name']; $this->__pos = $p['position'];
@@ -1355,12 +1371,12 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isPrivate() { return $this->__info['visibility'] === 'private'; }
     #[\Deprecated(message: "as it has no effect since PHP 8.1", since: "8.5")]
     public function setAccessible(bool $accessible) {}
-    public function invoke($object, ...$args) {
+    public function invoke(?object $object, ...$args) {
         $this->__receiver($object);
         if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
     }
-    public function invokeArgs($object, $args) {
+    public function invokeArgs(?object $object, array $args) {
         $this->__receiver($object);
         if ($this->__hook !== null) { return __reflect_hook_invoke($object, $this->class, $this->__hook[0], $this->__hook[1], $args[0] ?? null); }
         return __reflect_invoke($object, $this->class, $this->name, $args);
@@ -1379,6 +1395,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     }
     // The object an instance method is invoked on must be one of the declaring class (never so for a trait's).
     private function __receiver($object) {
+        if ($this->__info['abstract'] ?? false) { throw new ReflectionException('Trying to invoke abstract method ' . $this->class . '::' . $this->name . '()'); }
         $refusal = __reflect_receiver($object, $this->class, $this->name);
         if ($refusal !== true) { throw new ReflectionException($refusal); }
     }
@@ -1461,8 +1478,9 @@ class ReflectionProperty implements Reflector {
             'default' => null, 'declaringClass' => __reflect_class_real_name($cls), 'setVis' => 'protected',
             'enumType' => ['name' => $t, 'builtin' => true, 'nullable' => false]];
     }
-    public function __construct($class, $property) {
+    public function __construct(object|string $class, $property) {
         $cls = is_object($class) ? get_class($class) : $class;
+        if (!is_object($class) && !class_exists($class) && !interface_exists($class, false) && !trait_exists($class, false)) { throw new ReflectionException('Class "' . $class . '" does not exist'); }
         $enum = self::__enumInfo($cls, $property);
         if ($enum !== false) {
             $this->name = $property; $this->class = $enum['declaringClass']; $this->__info = $enum;
