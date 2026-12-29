@@ -6204,3 +6204,42 @@ Generato con assistenza AI (Claude Fable 5.2).
   `call`, …) non sono elencati da `getMethods()`; la funzione dichiarante di un parametro di closure legata a uno scope di
   classe è `ReflectionFunction` (Zend: `ReflectionMethod`); docblock dentro l'espressione del valore di una costante;
   fiber che riflette se stessa mentre gira (riga 0); più i residui del lotto 80 ancora aperti.
+
+## Lotto 82 — chiamate per nome alle builtin (29/12, pin G205 `031934cb7985f457`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit: è la radice lasciata aperta dal lotto 81 (Reflection dichiara i nomi
+  di PHP, phpr rifiutava 97 chiamate su 525 e ne dava 7 per «undefined function»). Quando i nomi dati riempiono le posizioni
+  senza buchi la chiamata si compila come la posizionale equivalente, coi nomi dalla tabella degli stub e, dove manca, da
+  `vm/internal_sigs.tsv`; solo se gli argomenti restano valutati nell'ordine scritto, altrimenti resta il layout a run-time.
+- **Fuori piano, dichiarato**: (1) la tabella di nomi scritta a mano riordinava la valutazione
+  (`str_pad(pad_string: f(), length: g(), string: h())` chiamava `h` per prima, difetto vecchio anche su G204): ora passa
+  dalla stessa strada controllata; (2) **nota del side-agent sui namespace**, fondata: dentro un namespace un nome non
+  qualificato può essere una funzione dichiarata più tardi con altri nomi di parametro. Le righe «ns late» della matrice
+  erano sbagliate contro l'oracle (e su G204 lo erano in altro modo: veniva chiamata la builtin). Ora la domanda si fa a
+  run-time (`__ns_fn` del lotto 69) e quella funzione lega i propri nomi; righe uguali all'oracle, dente apposta.
+- **Commit** (solo la punta è compilata e provata): `7a26fb71` emenda di un test esistente (sotto); `123a2470` **forma
+  compilata delle chiamate**, la cura intera, namespace compresi (commit a sé, ritirabile); `7725af33` 3 denti + 3 sonde.
+- **Test esistenti toccati: uno, col consenso dell'utente (29/12).** `vm::tests::run_source_with_reports_vm_unsupported`
+  fissava che `array_map(callback: 'x', array: [])` uscisse come `Unsupported`: era il limite che il lotto toglie (ora dà
+  il `TypeError` dell'oracle, stesso testo). La batteria si è fermata rossa su quello, la prova è andata all'utente, che ha
+  approvato di cambiare il solo esempio con una forma ancora rifiutata prima e dopo la cura
+  (`str_replace(count: $c, subject:, replace:, search:)`); asserzioni invariate. **Avviso**: anche questa forma è un
+  residuo; quando sarà curata il test andrà riportato all'utente di nuovo.
+- **Controllo sulle 525 chiamate per nome** (un processo l'una, oracle contro phpr): uguali 371 → **464**, rifiutate o
+  «undefined» 104 → **3**, nessuna che era uguale è cambiata; le stesse 525 dentro `namespace Zz;`: 464 uguali (G204: 372).
+- **Corpus Zend**: `total: 5305`, 4.815 / 334 / 156, stessi nomi del lotto 81, zero pass→fail. **`ext/spl`** (`total: 787`)
+  e **`ext/reflection`** (`total: 493`): stessi nomi di falliti del lotto 81.
+- **Cancelli**: matrici `p77/y4`…`y6` contro l'oracle; sonde di prova G204→dev 0 morsi; denti 3/3 (rossi su G204) + LOC;
+  batteria rc 0 (dopo l'emenda); sonde G204→G205 0 morsi (6.983 sonde, righe uguali all'oracle 218.921 → 218.978); fin85
+  contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192; istruzioni
+  nella stessa corsa G204 268,663 G → G205 268,786 G (**+0,05 %**, dispersione 0,05–0,06 %).
+  **WordPress**: dev82 4170,535 G (dev81 4167,055); G205 3979,867 G (G204 3979,554, **+0,01 %** a gamba singola);
+  «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Residui dichiarati**: un buco prima di un parametro per riferimento (`preg_match(pattern:, subject:, flags:)` →
+  «Call to undefined function»); riordini i cui argomenti agiscono (i letterali di array contano come tali: le 3 rimaste,
+  `preg_replace`/`str_replace`/`str_ireplace` con `count:` per primo); nomi sconosciuti o ripetuti su builtin variadiche o
+  per riferimento (messaggio non di Zend); `sort(array: [1,2])`, `call_user_func('sort', array: $v)`,
+  `$f = 'ksort'; $f(array: $z)`. Difetti posizionali vecchi visti: `array_diff` con un solo array, `current`/`key` su oggetti.
