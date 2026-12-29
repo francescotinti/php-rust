@@ -922,13 +922,9 @@ class ReflectionClassConstant implements Reflector {
     public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
     public function getDocComment() { return $this->__info['doc'] ?? false; }
     public function isEnumCase() { return $this->__info['enumCase']; }
-    // PHP 8.3 typed class constants: phpr's HIR parses the hint but does
-    // not retain it (ClassConstDecl has no type field) — every constant
-    // reports untyped. TODO(port): typed-const hint retention (catalogato
-    // in PHPR_DIVERGENCES 2026-07-29; sblocca DebugClassLoader che prima
-    // fatalava su metodo assente).
-    public function getType() { return null; }
-    public function hasType() { return false; }
+    // PHP 8.3 typed class constants (lot 80): the declared type, as the host hands it out.
+    public function getType() { return ReflectionNamedType::__fromInfo($this->__info['type'] ?? false); }
+    public function hasType() { return ($this->__info['type'] ?? false) !== false; }
     public function getModifiers() {
         $m = 0;
         if ($this->__info['visibility'] === 'public') { $m |= self::IS_PUBLIC; }
@@ -949,13 +945,14 @@ class ReflectionClassConstant implements Reflector {
         $v = $this->getValue();
         $tmap = ['integer' => 'int', 'double' => 'float', 'boolean' => 'bool', 'NULL' => 'null'];
         $t = gettype($v);
-        $type = $tmap[$t] ?? $t;
+        $type = $tmap[$t] ?? $t; $dt = $this->getType();
         if (is_bool($v)) { $val = $v ? '1' : ''; } // (the engine prints the string value)
         elseif ($v === null) { $val = ''; }
         elseif (is_string($v)) { $val = $v; }
         elseif (is_object($v)) { $type = get_class($v); $val = 'Object'; } // (an enum case, or an object constant)
         elseif (is_array($v)) { $val = 'Array'; }
         else { $val = (string) $v; }
+        if ($dt !== null) { $type = (string) $dt; }
         $doc = $this->getDocComment();
         return ($doc === false ? '' : $doc . "\n") . 'Constant [ ' . ($this->__info['final'] ? 'final ' : '') . "$vis $type {$this->name} ] { $val }\n";
     }

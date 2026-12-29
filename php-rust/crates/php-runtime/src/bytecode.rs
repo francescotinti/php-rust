@@ -1945,7 +1945,7 @@ pub struct CompiledConst {
     pub is_final: bool,
     /// Attributes declared on the constant (`#[Foo] const X = …`) —
     /// `ReflectionClassConstant::getAttributes`. Empty for the common case.
-    pub attributes: Vec<CompiledAttribute>, pub doc: Option<Box<[u8]>>, // (lot 53) `getDocComment()`
+    pub attributes: Vec<CompiledAttribute>, pub doc: Option<Box<[u8]>>, pub rtype: (Option<crate::hir::ReflectType>, Option<TypeHint>), // (lot 53) `getDocComment()`; (lot 80) `getType()`
 }
 
 /// One class attribute retained for reflection (mirrors one

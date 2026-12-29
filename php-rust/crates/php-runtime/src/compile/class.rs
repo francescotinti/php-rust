@@ -244,7 +244,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
                 func,
                 visibility: k.visibility,
                 is_final: k.is_final,
-                attributes: compile_attrs(&k.attributes, ctx, Some(cid)), doc: k.doc.clone(),
+                attributes: compile_attrs(&k.attributes, ctx, Some(cid)), doc: k.doc.clone(), rtype: k.rtype.clone(),
             }
         })
         .collect();

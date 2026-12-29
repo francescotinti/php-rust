@@ -360,7 +360,7 @@ pub struct ClassConstDecl {
     pub ty: Option<crate::lsp_check::Ty>,
     /// Attributes declared on the constant (`#[Foo] const X = …`, PHP 8.3) —
     /// `ReflectionClassConstant::getAttributes`. Empty for the common case.
-    pub attributes: Vec<HirAttribute>, pub doc: Option<Box<[u8]>>, // (lot 53) its docblock, on the first item only
+    pub attributes: Vec<HirAttribute>, pub doc: Option<Box<[u8]>>, pub rtype: (Option<ReflectType>, Option<TypeHint>), // (lot 53) its docblock, on the first item only; (lot 80) the declared type as Reflection names it
 }
 
 /// How a `::`-qualified reference (call, constant, static property, `new`) names
