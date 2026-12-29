@@ -416,6 +416,11 @@ class ReflectionClass implements Reflector {
         $props = $this->getStaticProperties();
         if (array_key_exists($name, $props)) { return $props[$name]; }
         if (func_num_args() >= 2) { return $default; }
+        // A typed static still uninitialized is not listed: reading it is the engine's error.
+        if (property_exists($this->name, $name)) {
+            $p = new ReflectionProperty($this->name, $name);
+            if ($p->isStatic()) { throw new Error(sprintf('Typed property %s::$%s must not be accessed before initialization', $this->name, $name)); }
+        }
         throw new ReflectionException(sprintf('Property %s::$%s does not exist', $this->name, $name));
     }
     public function setStaticPropertyValue(string $name, $value) {
