@@ -6029,3 +6029,55 @@ Generato con assistenza AI (Claude Fable 5.2).
   reflection (`BUG(port)` in `serialize_refusal.rs`); tipi di `invoke`/`invokeArgs`, `ReflectionProperty` e
   `ReflectionFunction`.
 - **Prossimo**: lotto 78 = cura «argomenti in più» da sola in testa, poi valori (V1–V8 del piano); lotto 79 forme.
+
+## Lotto 78 — argomenti in più ai metodi interni; reflection: valori (29/12, pin G201 `2e31a030e49db4dd`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** approvato il 28/12 sera: in testa e da sola la cura «argomenti in più», poi valori di reflection. Piano con cause e
+  impatti nel testo del turno prima del primo edit.
+- **Commit** (solo la punta è compilata e provata): `5d895ad5` undici firme del prelude allargate a quelle di PHP;
+  `8bc19333` argomenti in più → `ArgumentCountError` (commit a sé, ritirabile); `ca647f45` `isSubclassOf` /
+  `implementsInterface` (valori ed errori nuovi); `47200f1f` `invoke`/`invokeArgs`, `newInstance*`, costruttori di
+  `ReflectionProperty`/`ReflectionMethod`/`ReflectionParameter` (errori e testi); `bc829bdb` default dichiarato delle
+  proprietà (valori); `bb722fdd` testi di costanti e parametri, `isIterable`, nome del metodo; `c302595e` 5 denti + 5 sonde.
+- **Controllo delle firme rifatto più largo prima dell'edit** (nota del side-agent del 28/12): `p77/sig2.php` confronta metodi
+  E funzioni del prelude con l'oracle contando un variadico come illimitato: 11 firme più strette (le 7 del lotto 77 più
+  `date_time_set`, `hash_init`, `hash_file`, `hash_update_file`), tutte allargate; `setTime($microsecond)` e
+  `diff($absolute)` ora hanno effetto.
+- **Cura «argomenti in più»**: il compilatore mette `CheckArity` in testa a ogni funzione non variadica del prelude; l'op
+  rifiuta un conto sopra i parametri se il chiamato è del prelude (aiutante freddo `raise_surplus`, `vm/named_call.rs`).
+  Esenti: closure del prelude, variadiche, funzioni utente. La chiamata con arità esatta salta l'op come prima.
+  Primo disegno (segno `argc = u32::MAX` nel legatore) **ritirato nel lotto**: un errore uscito fra legatura e controllo
+  leggeva il conto falso e mandava in panic la traccia (`Zend/tests/arginfo_zpp_mismatch*.phpt`, due pass→fail visti dal
+  corpus dev e curati prima dei pesanti).
+- **Valori e comportamenti cambiati**: argomenti in più a metodi e funzioni del prelude (SPL, reflection, date, DOM, PDO…)
+  lanciano; `isSubclassOf`/`implementsInterface` onorano un `ReflectionClass`, confrontano senza maiuscole, lanciano su
+  classe assente e su classe data per interfaccia (prima `false`); `invokeArgs` vuole due argomenti, `invoke` il tipo
+  `?object`, metodo astratto rifiutato; `newInstance(args)` su classe senza costruttore lancia; `new ReflectionProperty` /
+  `ReflectionMethod` su classe assente dicono `Class "X" does not exist`; `ReflectionParameter` distingue funzione, classe,
+  metodo, offset e nome; `getDefaultValue()` / `getDefaultProperties()` rendono i default non letterali (prima `NULL`) e
+  quelli privati; una proprietà dinamica ha `isDefault() === false` e niente default; costante bool stampata `1`/vuoto.
+- **ORM e WordPress per nome**: ORM dev e pin «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8», nessun nome nuovo
+  contro `ormleg-s192.names` e contro il dev77; WordPress dev e pin «Tests: 30472, Assertions: 4558029, Failures: 2».
+- **Costo WordPress**: G201 3974,703 G contro G200 3960,991 G = **+0,35 %** (dev78 4166,520 G contro dev77 4148,561 G =
+  +0,43 %). Atteso: l'op `CheckArity` in più sulle funzioni del prelude chiamate con meno argomenti dei parametri, e un
+  `class_exists` in più nei costruttori di `ReflectionProperty`/`ReflectionMethod`. Recupero possibile (fase 2): i cammini
+  veloci possono saltare `CheckArity` quando `required <= n <= n_params`, non solo ad arità esatta.
+- **Nessun test esistente emendato.** Il dente `rczval_funnel_dente` è diventato rosso alla prima batteria (un nuovo punto
+  che creava un `Object` fuori dall'elenco dichiarato): non è stato toccato; la host riusa il guscio di `unserialize`
+  (`vm_shell_of`), marcato come già distrutto. Due morsi del cancello di prova (default di una statica di un trait) curati
+  nel lotto.
+- **`ext/reflection/tests`**: 286 → **338 pass** (+52), 150 fail, 5 skip, `total: 493`, zero pass→fail.
+  **`ext/spl/tests`**: 603 → **605**, zero pass→fail. **Corpus Zend**: `total: 5305`, 4.814 / 335 / 156, invariato (famiglie
+  non rigenerate).
+- **Cancelli**: matrici `p77/x1`…`x6` (argomenti in più; sottoclassi e interfacce; invoke e costruttori; default; testi;
+  distruttore e handle del guscio) contro l'oracle; sonde di prova G200→dev 0 morsi (6.964); denti 5/5 + LOC; batteria rc 0;
+  sonde G200→G201 0 morsi; fin85 contro s192 rc 0.
+- **Residui e difetti trovati** (in fila): `property_exists()` vede il privato di un genitore e `method_exists('Figlia',
+  'privatoDelGenitore')` no (builtin di base: cura a sé, ORM e WordPress da guardare); `clone (new K)->m()` (parser, dal
+  lotto 77); testo «Too few arguments» senza file quando chiama un builtin (`array_map`); l'errore di tipo esce prima del
+  conto degli argomenti (`clone(null, null)`); default che sono espressioni costanti non ancora risolte stampati col valore
+  e non col sorgente (`= FOO`, `= PHP_INT_MAX`); default non letterali di un TRAIT; ordine di `getProperties()`;
+  `isInitialized` senza oggetto; tipo dichiarato delle statiche in `setStaticPropertyValue`; `Collator` assente.
+- **Prossimo**: lotto 79 = forme (F1–F5) e i residui di valore qui sopra; `property_exists`/`method_exists` come cura a sé.

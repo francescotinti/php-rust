@@ -161,7 +161,10 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Prelude = funzioni interne: un parametro TIPIZZATO di un metodo del prelude ha già la semantica di zpp (TypeError col testo di
   Zend, `null` su scalare o unione con membro scalare deprecato e convertito) ⇒ per quegli errori basta dichiarare il tipo dello
   stub; `#[\Deprecated(message:, since:)]` funziona sui metodi del prelude; gli argomenti MANCANTI hanno il testo interno
-  (`internal_arity`), quelli IN PIÙ sono ancora ignorati.
+  (`internal_arity`), quelli IN PIÙ sono rifiutati da `CheckArity` (`raise_surplus`; closure e variadiche del prelude esenti).
+- Un oggetto di servizio creato da una host: mai un nuovo `Rc::new(RefCell::new(Object…))` (dente `rczval_funnel_dente`, elenco
+  esatto) — riusare `vm_shell_of(cid, …)` e marcarlo in `destructed` perché muoia in silenzio. Un segno messo in `frame.argc`
+  rompe la traccia se un errore esce prima di chi lo legge: il conto resta sempre quello vero.
 - Dati per estensione (classi, dipendenze, voci ini): `vm/extension_meta.tsv` accanto a `extension_funcs.tsv`, presi dall'oracle,
   letti dalla host nascosta `__reflect_ext`.
 - Un aiutante condiviso fra moduli dichiarati dentro `vm/php85.rs` (privati) si scrive come funzione associata `Vm::nome`: il
