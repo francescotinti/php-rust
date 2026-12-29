@@ -412,8 +412,7 @@ class ReflectionClass implements Reflector {
     }
     public function isIterable() { return $this->isIterateable(); }
     // Static properties as a `name => value` map (own + inherited), values current.
-    public function getStaticProperties() { return __reflect_static_props($this->name); }
-    public function getStaticPropertyValue(string $name, $default = null) {
+    public function getStaticProperties() { return __reflect_static_props($this->name); }    public function getStaticPropertyValue(string $name, $default = null) {
         $props = $this->getStaticProperties();
         if (array_key_exists($name, $props)) { return $props[$name]; }
         if (func_num_args() >= 2) { return $default; }
@@ -1021,7 +1020,8 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     public $name;
     public $__info;
     public $__closure;
-    public function __construct($name) {
+    public function __construct(Closure|string $function) {
+        $name = $function;
         if ($name instanceof Closure) {
             $this->__closure = $name;
             $this->__info = __reflect_closure_info($name);
