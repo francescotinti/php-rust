@@ -56,10 +56,18 @@ class RegexIterator implements Iterator {
     public function getRegex() { return $this->__regex; }
     public function getMode() { return $this->__mode; }
     public function getFlags() { return $this->__flags; }
+    public function getPregFlags() { return $this->__pregFlags; }
+    public function setFlags(int $flags) { $this->__flags = $flags; }
+    public function setPregFlags(int $pregFlags) { $this->__pregFlags = $pregFlags; }
+    public function setMode(int $mode) {
+        if ($mode < 0 || $mode > 4) { throw new ValueError('RegexIterator::setMode(): Argument #1 ($mode) must be RegexIterator::MATCH, RegexIterator::GET_MATCH, RegexIterator::ALL_MATCHES, RegexIterator::SPLIT, or RegexIterator::REPLACE'); }
+        $this->__mode = $mode;
+    }
     private function __advance() {
         while ($this->__it->valid()) {
             $v = $this->__it->current();
             $subject = ($this->__flags & self::USE_KEY) === self::USE_KEY ? $this->__it->key() : $v;
+            if (is_array($subject)) { $this->__it->next(); continue; } // (Zend: an array value is never accepted, whatever the flags)
             $m = array();
             if ($this->__mode === self::ALL_MATCHES) {
                 $ok = preg_match_all($this->__regex, (string)$subject, $m, $this->__pregFlags) > 0;
