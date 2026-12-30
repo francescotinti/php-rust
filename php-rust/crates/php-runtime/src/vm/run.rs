@@ -4426,7 +4426,7 @@ impl<'m> super::Vm<'m> {
                             // for an array, the sub-generator's getReturn()) on the
                             // stack as the `yield from` expression's value.
                             let value = match self.frames[top].ext_mut().yield_from.take().unwrap() {
-                                YieldFromState::Array { .. } => Zval::Null,
+                                YieldFromState::Array { entries, .. } => { entries.iter().for_each(|(k, v)| { self.gc_note(k); self.gc_note(v); }); Zval::Null } // (lot 84) what it held is noted
                                 // An aggregate-wrapped generator's return stays
                                 // opaque (PHP: only a DIRECT generator delegate
                                 // propagates getReturn()).

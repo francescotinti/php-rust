@@ -149,12 +149,8 @@ impl<'m> Vm<'m> {
                     if let Err(e) = self.diag_after_yield(id) {
                         // The handler threw: the generator is over, like one whose body threw (the arm below).
                         let mut gs = gs_rc.borrow_mut();
-                        gs.status = GenStatus::Done;
+                        gs.status = GenStatus::Done; // (lot 84: what it last yielded stays its own until it is destroyed, as below)
                         gs.ret = Zval::Undef;
-                        let (k, v) = (std::mem::replace(&mut gs.cur_key, Zval::Null), std::mem::replace(&mut gs.cur_val, Zval::Null));
-                        drop(gs);
-                        self.gc_note(&k);
-                        self.gc_note(&v);
                         return Err(e);
                     }
                 }
@@ -186,11 +182,9 @@ impl<'m> Vm<'m> {
                 let r = if self.diags_pending() && !self.in_error_handler { let line = self.frames.len().checked_sub(1).map_or(0, |t| self.cur_line(t)); self.flush_diags(line) } else { Ok(()) };
                 let mut gs = gs_rc.borrow_mut();
                 gs.ret = if matches!(v, Zval::Undef) { Zval::Null } else { v }; // (Undef is the mark of a generator that ended without returning)
-                let old = (std::mem::replace(&mut gs.cur_key, Zval::Null), std::mem::replace(&mut gs.cur_val, Zval::Null));
+                // (S-195 lot 84) What it last yielded stays its own until the generator is destroyed (Zend keeps
+                // `generator->value`/`key`; `current()` and `key()` of a finished generator answer NULL).
                 gs.status = GenStatus::Done;
-                drop(gs);
-                self.gc_note_dying(&old.0);
-                self.gc_note_dying(&old.1);
                 r
             }
             Ok(RunExit::Suspended { .. }) => {
@@ -216,17 +210,11 @@ impl<'m> Vm<'m> {
                 let saved = self.landing_carry.replace(None);
                 self.kill_unwound(dead);
                 let carried = std::mem::replace(&mut self.landing_carry, saved).flatten();
-                let (k, v) = {
+                {
                     let mut gs = gs_rc.borrow_mut();
                     gs.status = GenStatus::Done;
                     gs.ret = if at_ret { Zval::Null } else { Zval::Undef }; // Undef: over without a return, getReturn() and `yield from` refuse it
-                    (
-                        std::mem::replace(&mut gs.cur_key, Zval::Null),
-                        std::mem::replace(&mut gs.cur_val, Zval::Null),
-                    )
-                };
-                self.gc_note(&k);
-                self.gc_note(&v);
+                }
                 let Some(n) = carried.filter(|_| !matches!(e, PhpError::Exit(_) | PhpError::FatalAt { .. })) else { return Err(e) };
                 let prev = match &e { PhpError::Thrown(v) => Some(v.clone()), _ => self.uncaught_throwable.clone() };
                 if let Some(Zval::Object(o)) = &prev {
@@ -288,6 +276,12 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// (S-195 lot 84) `current()`: NULL once the generator is over, whatever it still holds.
+    fn gen_cur(gs_rc: &Rc<RefCell<GenState>>) -> Zval {
+        let gs = gs_rc.borrow();
+        if matches!(gs.status, GenStatus::Done) { Zval::Null } else { gs.cur_val.deref_clone() }
+    }
+
     /// Dispatch a built-in `Generator` method (GEN), returning the value to leave
     /// on the caller's stack. Mirrors `eval::generator_method`.
     pub(super) fn generator_method(
@@ -299,11 +293,12 @@ impl<'m> Vm<'m> {
         match method.to_ascii_lowercase().as_slice() {
             b"current" => {
                 self.ensure_started(&gs_rc)?;
-                Ok(gs_rc.borrow().cur_val.deref_clone())
+                Ok(Self::gen_cur(&gs_rc))
             }
             b"key" => {
                 self.ensure_started(&gs_rc)?;
-                Ok(gs_rc.borrow().cur_key.clone())
+                let gs = gs_rc.borrow();
+                Ok(if matches!(gs.status, GenStatus::Done) { Zval::Null } else { gs.cur_key.clone() })
             }
             b"next" => {
                 self.ensure_started(&gs_rc)?;
@@ -331,7 +326,7 @@ impl<'m> Vm<'m> {
                     self.resume_generator(&gs_rc, Zval::Null)?;
                 }
                 self.resume_generator(&gs_rc, value)?;
-                Ok(gs_rc.borrow().cur_val.deref_clone())
+                Ok(Self::gen_cur(&gs_rc))
             }
             b"throw" => {
                 let exc = args.into_iter().next().unwrap_or(Zval::Null);
@@ -340,7 +335,7 @@ impl<'m> Vm<'m> {
                 }
                 self.ensure_started(&gs_rc)?;
                 self.gen_throw(&gs_rc, PhpError::Thrown(exc))?;
-                Ok(gs_rc.borrow().cur_val.deref_clone())
+                Ok(Self::gen_cur(&gs_rc))
             }
             b"getreturn" => {
                 // PHP auto-primes: getReturn() on a fresh generator starts it (so a
