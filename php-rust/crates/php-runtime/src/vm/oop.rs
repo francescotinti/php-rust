@@ -1226,7 +1226,7 @@ impl<'m> Vm<'m> {
                         // it (droporder in-closure).
                         Zval::Closure(c) => Rc::strong_count(c) == 1,
                         // (S-195 lot 84) So is a Generator: destroyed here, the `finally` blocks it is suspended in run.
-                        Zval::Generator(g) => Rc::strong_count(g) == 1,
+                        Zval::Generator(g) => Rc::strong_count(g) == 1 && !self.destructed.contains(&g.borrow().id),
                         // OBS-3 (INV-RECV-1, FUORI perimetro move: observes
                         // the CELL, never the moved handle). After any
                         // include, main's globals live in SHARED cells
@@ -1303,6 +1303,18 @@ impl<'m> Vm<'m> {
         false
     }
 
+    /// (S-195 lot 87) A fatal error ends the script: nothing that exists now is destructed any more — the objects, the
+    /// generators still suspended (their `finally` blocks), the fibers (Zend's zend_objects_store_mark_destructed in
+    /// php_error_cb). What a shutdown function creates afterwards lives and dies as usual.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn mark_all_destructed(&mut self) {
+        let ids: Vec<u32> = self.created.iter().filter_map(|(_, o)| o.try_borrow().ok().map(|b| { b.gc.set_destructed(true); b.id })).collect();
+        self.destructed.extend(ids);
+        let gens: Vec<u32> = self.generators.iter().map(|(id, _)| *id).collect();
+        self.destructed.extend(gens);
+    }
+
     /// The generators suspended inside a `try` with a `finally`, youngest first (the oldest is popped first).
     fn gens_in_finally(&self) -> Vec<u32> {
         let in_finally = |f: &Frame<'m>| {
@@ -1317,7 +1329,7 @@ impl<'m> Vm<'m> {
     /// One generator of the walk: its `finally` blocks run, then what only its frame held is destroyed. Returns
     /// whether the walk is over.
     fn dtor_generator(&mut self, id: u32) -> bool {
-        if !self.generators.contains_key(&id) {
+        if !self.generators.contains_key(&id) || self.destructed.contains(&id) {
             return false;
         }
         php_types::hold_object_id(id);

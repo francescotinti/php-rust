@@ -39,6 +39,7 @@ impl<'m> Vm<'m> {
         let de_stderr = self.ini.display_errors_stderr();
         let to_stderr = de_stderr && !self.web;
         if let PhpError::FatalAt { msg, file, line, trace } = err {
+            self.mark_all_destructed(); // (lot 87) after a fatal error nothing alive is destructed any more
             let file = String::from_utf8_lossy(file);
             if self.web && self.ini.get_bool(b"log_errors") {
                 self.error_log
