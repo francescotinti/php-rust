@@ -3508,7 +3508,7 @@ impl<'m> super::Vm<'m> {
                     // visible property by reference (ObjRefs); an array uses ByRef.
                     if Self::slot_undef(&self.frames[top].slots[*source as usize]) { self.rw_undef(top, *source as usize)?; }
                     let src = self.frames[top].slots[*source as usize].deref_clone();
-                    if let Zval::Generator(rc) = &src { self.iter_init_ref_gen(top, rc)?; continue; }
+                    if self.iter_init_ref_obj(top, &src)? { continue; } // (lot 88) a generator, or the one an IteratorAggregate gives
                     if !matches!(src, Zval::Array(_) | Zval::Object(_)) { self.foreach_non_iterable(top, &src)?; }
                     // A by-ref foreach over a lazy object initializes it first
                     // (PHP 8.4); a proxy then iterates its real instance.

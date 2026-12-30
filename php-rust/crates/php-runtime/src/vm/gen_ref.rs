@@ -188,6 +188,26 @@ impl<'m> Vm<'m> {
         Ok(Some((key, val)))
     }
 
+    /// (S-195 lot 88) `foreach (<source> as &$v)`: a generator is walked by reference, and so is the one an
+    /// `IteratorAggregate` gives from `getIterator()`. `false`: the source is something else.
+    pub(super) fn iter_init_ref_obj(&mut self, top: usize, src: &Zval) -> Result<bool, PhpError> {
+        let mut v = src.clone();
+        for _ in 0..16 {
+            match &v {
+                Zval::Generator(rc) => {
+                    let rc = Rc::clone(rc);
+                    self.iter_init_ref_gen(top, &rc)?;
+                    return Ok(true);
+                }
+                Zval::Object(o) if self.is_aggregate(o.borrow().class_id as usize) => {
+                    v = self.call_method_sync(v.clone(), b"getIterator", Vec::new())?.deref_clone();
+                }
+                _ => return Ok(false),
+            }
+        }
+        Ok(false)
+    }
+
     /// (S-195 lot 85) A generator suspended in a `yield from <generator>` answers from its delegate, which another
     /// consumer may have advanced, finished or aborted meanwhile (Zend's zend_generator_get_current): the value it shows
     /// is the delegate's; a delegate that was aborted raises ClosedGeneratorException inside the one waiting on it.
