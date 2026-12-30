@@ -248,7 +248,7 @@ class ReflectionClass implements Reflector {
         else { $head = $isEnum ? 'Enum' : 'Class'; $kind = $classKind; }
         // Zend marks a class it can iterate with its own handler: a Traversable class, or any with a hooked property.
         $it = $head !== 'Interface' && $head !== 'Trait' && is_subclass_of($this->name, 'Traversable');
-        if (!$it) { foreach ($this->getProperties() as $p) { if (!$p->isStatic() && $p->hasHooks()) { $it = true; break; } } }
+        if (!$it) { foreach (self::getProperties() as $p) { if (!$p->isStatic() && $p->hasHooks()) { $it = true; break; } } }
         $hdr = "$head [ $src " . ($it ? '<iterateable> ' : '') . "$kind {$this->name}" . ($backing !== false ? ': ' . $backing['name'] : '');
         $parent = $this->getParentClass();
         if ($parent !== false) { $hdr .= " extends " . $parent->getName(); }
@@ -260,7 +260,7 @@ class ReflectionClass implements Reflector {
             $s .= "  @@ $file " . $this->getStartLine() . "-" . $this->getEndLine() . "\n";
         }
         $consts = $this->getReflectionConstants();
-        $props = $this->getProperties();
+        $props = self::getProperties(); // (the class's own list: a ReflectionObject adds the dynamic ones, printed apart)
         $sprops = []; $iprops = [];
         foreach ($props as $p) { if ($p->isStatic()) { $sprops[] = $p; } else { $iprops[] = $p; } }
         $methods = $this->getMethods();
@@ -808,6 +808,14 @@ class ReflectionObject extends ReflectionClass {
         return new ReflectionMethod($o instanceof Closure ? $o : $this->name, $name);
     }
     public function __ci() { return new ReflectionMethod(__reflect_object_instance($this), '__invoke'); }
+    public function getProperties($filter = null) {
+        $out = parent::getProperties($filter);
+        if ($filter === null || ($filter & 1) !== 0) { // (a dynamic property is public)
+            $o = __reflect_object_instance($this);
+            foreach (__reflect_object_dynprops($this) as $n) { $out[] = new ReflectionProperty($o, (string) $n); }
+        }
+        return $out;
+    }
     public function getProperty($name) {
         if (!parent::hasProperty($name)
             && in_array($name, __reflect_object_dynprops($this), true)) {
