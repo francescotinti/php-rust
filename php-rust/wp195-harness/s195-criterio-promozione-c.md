@@ -6285,3 +6285,45 @@ Generato con assistenza AI (Claude Fable 5.2).
   `weakmap_weakness`); `get_class_methods('WeakMap')` elenca `__serialize`/`__clone` e in altro ordine; frame di
   `headers_sent` nelle tracce (`gh17442_1/2`); riga del frame in `bug53511`; `phpr` manca l'errore «Cannot assign by
   reference to an array dimension of an object» su un `ArrayAccess` utente.
+
+## Lotto 84 — vita degli oggetti, secondo lotto: il momento della distruzione (30/12, pin G207 `656f3314cf1ecb8b`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno (utente assente, finestra autonoma di 8 ore): A operandi dell'istruzione che lancia, D
+  generatori ancora sospesi a fine script, C callable di prima classe sui metodi di `Generator`, B oggetto in costruzione
+  quando il suo generatore muore. **Fatti A e D; C e B non fatti** (residui). **Dichiarato**: due edit di prova hanno
+  preceduto il piano scritto.
+- **Allargamenti oltre il piano, dichiarati**: (1) entra nel lotto la radice «un generatore finito tiene l'ultimo valore»,
+  che era il primo residuo del lotto 83 e la prossima in fila: le matrici di A e D la incrociavano; (2) dentro A ciò che un
+  distruttore lancia all'atterraggio va al gestore con l'eccezione in volo come `previous` (senza, la cura A l'avrebbe
+  persa: matrice `y9` forme 6 e 7); (3) dentro D i generatori sono intercalati agli oggetti nel giro dello store, in
+  ordine di creazione (la prima forma li distruggeva tutti dopo gli oggetti: l'ha presa il dente, non le sonde).
+- **Commit** (solo la punta è compilata e provata; ognuno a sé, ritirabile): `d3654ffa` **momento dei distruttori**:
+  `f(new A, boom())` in un `try` dello stesso frame — gli operandi dell'istruzione che ha lanciato (argomenti, array
+  parziale, operando) muoiono prima che parta il `catch`/`finally`, non dopo; tocca ogni eccezione presa nel frame che
+  l'ha sollevata. `549ce883` **comportamento nuovo a fine script**: i generatori ancora sospesi dentro un `try` con
+  `finally` sono distrutti come oggetti e il `finally` gira (prima mai). `e66ad368` **momento dei distruttori**: chiave
+  e valore dell'ultimo `yield` restano del generatore finito finché non è distrutto (`current()`/`key()` rispondono
+  NULL); gli elementi di un `yield from [..]` arrivato in fondo sono annotati alla fine della delega. `d6d345f8` 3 denti
+  + 3 sonde.
+- **Primo tentativo di A bocciato dal cancello di prova** (5 morsi: una raccolta per valore spostava un distruttore dopo
+  il `catch`): rifatta con una sola raccolta all'atterraggio, 0 morsi. Il cancello non è stato toccato.
+- **Test esistenti toccati**: nessuno.
+- **Corpus Zend**: `total: 5305`, 4.819 → **4.822** / 327 / 156, zero pass→fail (+`generators/exception_during_shutdown`,
+  `generators/finally/run_on_dtor`, `magic_methods/bug29368_3`). `ext/spl` (`total: 787`) e `ext/reflection`
+  (`total: 493`): stessi nomi di falliti.
+- **Cancelli**: matrici `p77/y9` (18 forme sugli operandi), `y10` (18 forme sui generatori a fine script: globali,
+  array, closure, statiche, `exit`, eccezione non presa, `finally` che lancia o che rende), `y8` ripassata; sonde di
+  prova G206→dev 0 morsi; denti 3/3 (rossi su G206) + LOC; batteria rc 0; sonde G206→G207 0 morsi (6.989 sonde, righe
+  uguali all'oracle 219.044 → 219.140); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192; istruzioni
+  nella stessa corsa G206 268,626 G → G207 268,687 G (**+0,02 %**). **WordPress**: dev84 4170,190 G (dev83 4168,002,
+  +0,05 %); G207 3978,309 G (G206 3979,623, **−0,03 %**); «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Residui dichiarati**: due oggetti argomento della STESSA chiamata muoiono dall'ultimo al primo (PHP: dal primo;
+  `y9` forma 5); il valore sostituito dal `yield` successivo muore a fine istruzione, non dentro la ripresa (`y8`
+  forma 2); un distruttore che lancia mentre un `foreach` su un generatore è lasciato da un'eccezione presa nello stesso
+  frame non è incatenato (`y8` forma 8); C: `Closure::fromCallable([$gen, 'valid'])`, `$g->current(...)`,
+  `$cl->__invoke(...)` rifiutati («not callable»: `generators/gh15330-005`); B: un oggetto il cui costruttore è
+  interrotto dalla morte del generatore riceve il distruttore (PHP no: `generators/gh9750-008`); gli altri del lotto 83
+  (`WeakMap` per riferimento, id consumati dall'iterazione, `headers_sent` nelle tracce, `bug53511`).
