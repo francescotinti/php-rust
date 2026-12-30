@@ -675,7 +675,7 @@ impl<'m> Vm<'m> {
                     // a pre-authorized method call — on the bound object for an instance
                     // callable, else statically on the named class.
                     if let Some(pos) = nb.windows(2).position(|w| w == b"::") {
-                        let m = nb[pos + 2..].to_vec();
+                        let m = nb[pos + 2..].to_vec(); if let Some(Zval::Generator(g)) = &cl.bound_this { return self.gen_closure_call(Rc::clone(g), &m, args); }
                         if let Some(this) = cl.bound_this.clone().filter(|t| matches!(t, Zval::Object(_))) {
                             let cid = object_class_id(&this).expect("bound method object");
                             return self.enter_method_as((cl.scope.unwrap_or(cid), cl.fn_idx), cid, Some(this), &m, args);

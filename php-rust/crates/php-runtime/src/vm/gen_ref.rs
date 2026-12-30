@@ -208,6 +208,33 @@ impl<'m> Vm<'m> {
         Ok(false)
     }
 
+    /// (S-195 lot 88) `$generator->method(...)`: a closure named `Generator::method`, bound to the generator.
+    pub(super) fn gen_method_closure(&mut self, target: &Zval, method: &[u8], explicit: bool) -> Result<Zval, PhpError> {
+        const METHODS: [&str; 8] = ["current", "key", "next", "valid", "rewind", "send", "throw", "getReturn"];
+        let Some(m) = METHODS.iter().find(|m| method.eq_ignore_ascii_case(m.as_bytes())) else {
+            let m = String::from_utf8_lossy(method);
+            return Err(if explicit { PhpError::TypeError(format!("Failed to create closure from callable: class Generator does not have a method \"{m}\"")) } else { PhpError::Error(format!("Call to undefined method Generator::{m}()")) });
+        };
+        let ns = PhpStr::new(format!("Generator::{m}").into_bytes());
+        let info = Rc::new(ClosureInfo { kind: ClosureRender::Function(ns.clone()), params: Vec::new(), uses: Vec::new() });
+        let id = self.next_id();
+        Ok(Zval::Closure(Rc::new(Closure {
+            fn_idx: 0, captures: Vec::new(), named: Some(ns), is_static: false, bound_this: Some(target.clone()), id, info,
+            module_id: 0, scope: None, lsb: None, walk: Default::default(),
+        })))
+    }
+
+    /// The call of such a closure: the native method, its result on the caller's stack.
+    pub(super) fn gen_closure_call(&mut self, gs: Rc<RefCell<GenState>>, method: &[u8], args: Vec<Zval>) -> Result<(), PhpError> {
+        let top = self.frames.len() - 1;
+        let args = decay_args(args);
+        let at = self.native_method(b"Generator", method, &args);
+        let result = self.generator_method(gs, method, args);
+        let result = self.native_leave(at, result)?;
+        self.frames[top].stack.push(result.deref_clone());
+        Ok(())
+    }
+
     /// (S-195 lot 85) A generator suspended in a `yield from <generator>` answers from its delegate, which another
     /// consumer may have advanced, finished or aborted meanwhile (Zend's zend_generator_get_current): the value it shows
     /// is the delegate's; a delegate that was aborted raises ClosedGeneratorException inside the one waiting on it.

@@ -446,6 +446,7 @@ impl<'m> Vm<'m> {
             Zval::Closure(_) if !["bind", "bindto", "call", "fromcallable"].iter().any(|k| method.eq_ignore_ascii_case(k.as_bytes())) => {
                 return Err(Some(PhpError::Error(format!("Call to undefined method Closure::{}()", String::from_utf8_lossy(method)))));
             }
+            Zval::Generator(_) => return self.gen_method_closure(target, method, explicit).map_err(Some), // (lot 88)
             _ => return Err(None),
         };
         let fwd = fwd.or_else(|| matches!(target, Zval::Str(s) if explicit && self.scope_word_class(s.as_bytes()).is_some()).then(|| self.scope_word_class(b"static")).flatten());
