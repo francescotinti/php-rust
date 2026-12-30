@@ -1225,6 +1225,8 @@ impl<'m> Vm<'m> {
                         // reference releases here and its captures die with
                         // it (droporder in-closure).
                         Zval::Closure(c) => Rc::strong_count(c) == 1,
+                        // (S-195 lot 84) So is a Generator: destroyed here, the `finally` blocks it is suspended in run.
+                        Zval::Generator(g) => Rc::strong_count(g) == 1,
                         // OBS-3 (INV-RECV-1, FUORI perimetro move: observes
                         // the CELL, never the moved handle). After any
                         // include, main's globals live in SHARED cells
@@ -1281,7 +1283,48 @@ impl<'m> Vm<'m> {
                 return;
             }
         }
+        if self.dtor_walk_generators() {
+            return;
+        }
         self.frames.clear();
+    }
+
+    /// (S-195 lot 84) The generators still suspended when the script ends (held by a static, a closure, a handler) are
+    /// destroyed like the objects (Zend: `zend_generator_dtor_storage` is their destructor): the `finally` blocks one
+    /// is suspended in run. After the objects, oldest first (Zend takes them in the same walk, by creation). Returns
+    /// whether the walk is over.
+    fn dtor_walk_generators(&mut self) -> bool {
+        let mut gens = self.gens_in_finally();
+        while let Some(g) = gens.pop() {
+            if self.dtor_generator(g) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The generators suspended inside a `try` with a `finally`, youngest first (the oldest is popped first).
+    fn gens_in_finally(&self) -> Vec<u32> {
+        let in_finally = |f: &Frame<'m>| {
+            let at = f.ip.saturating_sub(1);
+            f.func.exc_table.iter().any(|r| r.is_finally && at >= r.start as usize && at < r.end as usize)
+        };
+        let mut ids: Vec<u32> = self.generators.iter().filter(|(_, f)| in_finally(f)).map(|(id, _)| *id).collect();
+        ids.sort_unstable_by(|a, b| b.cmp(a));
+        ids
+    }
+
+    /// One generator of the walk: its `finally` blocks run, then what only its frame held is destroyed. Returns
+    /// whether the walk is over.
+    fn dtor_generator(&mut self, id: u32) -> bool {
+        if !self.generators.contains_key(&id) {
+            return false;
+        }
+        php_types::hold_object_id(id);
+        if self.gen_reap_one(id, [Zval::Null, Zval::Null, Zval::Null]).is_err_and(|e| self.dtor_error(e)) {
+            return true;
+        }
+        self.gc_sweep_impl(None, true).is_err_and(|e| self.dtor_error(e))
     }
 
     /// An error leaving a destructor after the script has no frame to land in. The exception handler takes
@@ -1308,11 +1351,19 @@ impl<'m> Vm<'m> {
 
     /// One store-order destructor round over a snapshot of the object store.
     fn dtor_walk_round(&mut self, survivors: php_types::idmap::IdMap<Rc<RefCell<Object>>>) -> bool {
+        let mut gens = self.gens_in_finally();
         for (_, o) in survivors.iter() {
             let (cid, id) = {
                 let b = o.borrow();
                 (b.class_id as usize, b.id)
             };
+            // (S-195 lot 84) The generators created before this object go first: one store, in creation order.
+            while gens.last().is_some_and(|g| *g < id) {
+                let g = gens.pop().expect("a generator id");
+                if self.dtor_generator(g) {
+                    return true;
+                }
+            }
             if self.destructed.contains(&id) {
                 continue;
             }
