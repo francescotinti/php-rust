@@ -639,8 +639,8 @@ impl<'m> Vm<'m> {
                         return self.unwind(PhpError::Thrown(Zval::Object(n)), floor);
                     }
                 }
-                if self.uncaught_throwable.is_none() {
-                    self.uncaught_throwable = Some(obj);
+                if self.uncaught_throwable.is_none() && !self.is_fiber_exit(&obj) {
+                    self.uncaught_throwable = Some(obj); // (lot 86) never the signal that closes a fiber: it is not what the script dies of
                 }
                 return Some(e);
             }
