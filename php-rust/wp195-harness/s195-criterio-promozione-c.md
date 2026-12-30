@@ -6517,3 +6517,55 @@ Generato con assistenza AI (Claude Fable 5.2).
   4171,589 G → 4171,890 G (+0,01 %). Sui pin: ORM G211 269,145 G → G212 269,186 G (**+0,02 %**), «Tests: 3484,
   Assertions: 11993, Errors: 3, Failures: 8», nessun nome nuovo contro s192 né contro G211; WordPress G211 3982,725 G →
   G212 3982,349 G, «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+
+## Lotto 90 — radici A del giro 4 (pin G213 `cfb4f00355e7d19c`, 30/12)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Origine**: mappa del giro 4 (`s195-attrezzi/classi/giro4-mappa.md`), radici di classe A; piano con cause, effetti
+  e impatti presentato prima del primo edit, via dell'utente «benissimo procedi pure!».
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `e45e4a3d` **R1, solo testo/valori già giusti**: undici builtin (`trim`/`ltrim`/`rtrim`/`chop`, `chunk_split`,
+    `fgetcsv`, `fputcsv`, `str_getcsv`, `ucwords`, `wordwrap`, `timezone_identifiers_list`) avevano il default vuoto
+    nella tabella degli argomenti: un argomento per nome oltre quel punto era rifiutato come «unknown named
+    parameter». Default presi dall'oracle; i default fra doppi apici ora sono letti con le loro sequenze di escape.
+    Non riempiti (restano rifiutati, come prima): `round` (modo), `simplexml_*` (nome di classe), `normalizer_*`.
+  - `05c1471f` **R2**: `RegexIterator` ha `getPregFlags`, `setFlags`, `setPregFlags`, `setMode` (ValueError fuori dai
+    cinque modi) e salta un valore array invece di convertirlo.
+  - `ae32885a` **R3, comportamento (valore)**: `ReflectionObject::getProperties()` elenca anche le proprietà dinamiche
+    (dopo le dichiarate, come pubbliche, se il filtro è assente o chiede le pubbliche). L'export della classe continua
+    a usare la lista della classe: senza questa correzione `024` e `ReflectionObject___toString_basic2` diventavano
+    rossi (visto al primo giro del corpus `ext/reflection`, corretto e cancelli pesanti rifatti da capo).
+  - `36dad111` **R4, comportamento (valore)**: `ReflectionMethod::$class` è la classe che DICHIARA il metodo (era quella
+    chiesta); la classe chiesta resta a parte come scope delle chiamate (`invoke(null)` di un metodo statico ereditato
+    vede ancora la classe chiesta, come l'oracle).
+  - `5553221d` **R5, errore nuovo**: `foreach` per riferimento su un iteratore lancia Error «An iterator cannot be used
+    with foreach by reference» per ogni Traversable tranne generatori, `ArrayIterator`/`ArrayObject`/
+    `RecursiveArrayIterator` senza `current`/`getIterator` ridefiniti, e `WeakMap`. Prima: zero giri in silenzio.
+  - `9ec0103e` 5 denti (rossi su G212) + 5 sonde.
+- **Residuo dichiarato, risultato sbagliato in silenzio su PHP valido** (nota del side-agent): `foreach ($ao as &$v)`
+  su `ArrayObject`/`ArrayIterator`/`RecursiveArrayIterator` in phpr fa ZERO giri, l'oracle itera e scrive nell'array
+  interno; idem un aggregato che restituisce un `ArrayIterator` (oracle 1 giro, phpr 0). È un difetto vecchio (uguale
+  su G212 e sul pin promosso), non toccato dal lotto: va progettato (classe B) ed è proposto come prossima cura.
+  Altri residui: `SplFileObject::fputcsv` (escape nello scrittore CSV: `'c\\"d'` esce con le virgolette raddoppiate),
+  `iterator_052`, `array_019`, `bug40431`, `002`, `bug64239` (seconde radici), `DatePeriod` assente.
+- **Test esistenti toccati**: nessuno.
+- **Matrici** contro l'oracle (stdout): R1 uguale salvo la riga di `fputcsv` con escape (residuo, uguale al pin); R2
+  uguale salvo il testo di `__toString` dei metodi (`<internal:SPL>`, vecchio); R3 e R4 uguali (R3 salvo l'id
+  dell'oggetto in `var_dump`); R5 26 forme su 27 (resta `AG(AI)`, il residuo sopra).
+- **Corpus**: Zend `total: 5305` 4.841 / 308 / 156 invariato, zero pass→fail. `ext/spl` (`total: 787`, dal disco
+  interno) 605 → **623**, nessun nome nuovo (+18: 4 `SplFileObject_fgetcsv_*`, 5 `regexIterator*`, `iterator_050`,
+  `054`, `069`, `DirectoryIterator_by_reference`, `SPLDoublyLinkedList_iterate_by_reference`, `heap_009`,
+  `fixedarray_021`, `spl_iterator_recursive_getiterator_error`, `bug68175`). `ext/reflection` (`total: 493`) 384 →
+  **392**, nessun nome nuovo (+8: `ReflectionClass_getMethod_001`, `getMethods_001`,
+  `ReflectionMethod_getModifiers_basic`, `ReflectionParameter_isDefault`, `bug40794`, `bug46064_2`, `bug47254`,
+  `bug61388`).
+- **Cancelli**: sonde di prova G212→dev 0 morsi (due volte: prima e dopo la correzione dell'export); denti 5/5 + LOC;
+  batteria rc 0; sonde G212→G213 0 morsi (7.011 sonde, righe uguali all'oracle 219.336 → 219.452); fin85 contro s192
+  rc 0; `TREE-EQUALS-PIN`.
+- **Costo**: ORM sui pin nella stessa corsa G212 269,263 G → G213 271,117 G (**+0,82 %**; corsa precedente +0,77 %),
+  «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8», nessun nome nuovo contro s192 né contro G212. Scomposto
+  sul dev nella stessa corsa: senza R4 −0,61 %, senza R3 +0,06 % ⇒ il costo è di R4 (una riga in più nel costruttore
+  di ogni `ReflectionMethod`, che PHPUnit crea a ogni test); ritirabile da solo, da recuperare nella fase di velocità.
+  WordPress sui pin nella stessa corsa G212 → G213 3990,620 G (**+0,22 %**), «Tests: 30472, Assertions: 4558029,
+  Failures: 2» su dev e pin.
