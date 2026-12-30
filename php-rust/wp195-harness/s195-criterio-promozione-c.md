@@ -6497,6 +6497,12 @@ Generato con assistenza AI (Claude Fable 5.2).
     segnato come già distrutto (percorso freddo, `vm/ctor_pending.rs`). Vale anche per le classi senza costruttore.
     `bytecode.rs` resta al tetto LOC (commenti compattati a saldo).
   - `6ab7ef73` 3 denti (rossi su G211) + 3 sonde.
+- **Controllo indiretto dichiarato**: il bit resta acceso anche mentre il costruttore gira, quindi da solo non basta.
+  Quando uno stack viene buttato, l'oggetto col bit acceso è segnato «già distrutto» solo se il numero dei suoi
+  riferimenti è uguale alle volte che compare su quello stack, più uno se sta nella tabella `created` (cioè non vive
+  altrove: il costruttore non è partito). Se i numeri non coincidono l'oggetto è trattato come normale: l'errore va dal
+  lato prudente (distruttore chiamato, come prima della cura). È il motivo del residuo sul generatore in un ciclo
+  raccolto da `gc_collect_cycles()`: lì il collettore tiene riferimenti in più e il conto non coincide.
 - **Test esistenti toccati**: solo il test di coda di `vm/census.rs` (conta le op dalla fine: +2), nessun altro.
 - **Matrice** `p77/y17` (24 forme): 22 uguali all'oracle, 13 delle quali diverse su G211. Restano, uguali al pin: il
   generatore in un ciclo raccolto da `gc_collect_cycles()` (il conto dei riferimenti lì è gonfiato dal collettore e la
