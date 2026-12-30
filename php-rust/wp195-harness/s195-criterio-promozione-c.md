@@ -6477,3 +6477,37 @@ Generato con assistenza AI (Claude Fable 5.2).
   (PHP: `ArgumentCountError`); closure sui metodi di `Fiber`; `foreach` per riferimento su iteratori che non sono
   generatori (PHP: `ArrayIterator` sì, `Iterator` utente Error); le closure dei metodi di `Generator` non dichiarano
   parametri a Reflection.
+
+## Lotto 89 — oggetto in costruzione (pin G212 `62c610ddb6c021fb`, 30/12)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Origine**: residuo `gh9750-008` del lotto 88; l'utente ha chiesto prima la misura del costo, poi «fai i test e
+  poi commit».
+- **Causa**: PHP non chiama mai il distruttore di un oggetto il cui costruttore non è partito (un argomento del `new`
+  lancia, o il generatore che li valuta muore a un `yield`); phpr lo distruggeva come un oggetto qualunque.
+- **Prima prova, ritirata**: riconoscere l'oggetto dalla forma dello stack (stesso oggetto due volte di fila) senza
+  toccare il percorso caldo. La matrice l'ha bocciata: toglieva il distruttore a `$o->p .= h()` e
+  `two($o, $o, h())`. Era stata scritta prima del piano: segnalato dal side-agent, corretto.
+- **Commit** (compilati e provati come punta del lotto):
+  - `eaa94693` **comportamento**: un `new` con argomenti accende un bit «in costruzione» sull'oggetto e lo spegne al
+    ritorno del costruttore, con due varianti delle op `Dup`/`Pop` che già emetteva (`DupNew`/`PopNew`: nessuna
+    istruzione in più; `N_OPS` 206 → 208, test di coda del censimento aggiornato come da regola delle op nuove).
+    Quando un'eccezione o la morte di un generatore butta uno stack, l'oggetto col bit acceso che non vive altrove è
+    segnato come già distrutto (percorso freddo, `vm/ctor_pending.rs`). Vale anche per le classi senza costruttore.
+    `bytecode.rs` resta al tetto LOC (commenti compattati a saldo).
+  - `6ab7ef73` 3 denti (rossi su G211) + 3 sonde.
+- **Test esistenti toccati**: solo il test di coda di `vm/census.rs` (conta le op dalla fine: +2), nessun altro.
+- **Matrice** `p77/y17` (24 forme): 22 uguali all'oracle, 13 delle quali diverse su G211. Restano, uguali al pin: il
+  generatore in un ciclo raccolto da `gc_collect_cycles()` (il conto dei riferimenti lì è gonfiato dal collettore e la
+  cura resta prudente) e il temporaneo di `(new D)->m()->m()->p = h()` (difetto vecchio e distinto).
+- **Corpus Zend**: `total: 5305`, 4.839 → **4.841** / 308 / 156, zero pass→fail (+ `generators/gh9750-008`,
+  `exceptions/bug47771`). `ext/reflection` (`total: 493`): stessi nomi. `ext/spl` (`total: 787`): stessi nomi
+  lanciando dal disco interno; `SplFileInfo_getInode_basic` e `getPerms_basic` falliscono (anche sull'oracle e su
+  G211) se la cartella di lavoro del runner è sul volume esterno: ambiente, non cura.
+- **Cancelli**: sonde di prova G211→dev 0 morsi; denti 3/3 + LOC; batteria rc 0; sonde G211→G212 0 morsi (7.006 sonde,
+  righe uguali all'oracle 219.313 → 219.315); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **Costo**: A/B dev nella stessa corsa, senza → con la cura: ORM 283,116 G → 283,027 G (−0,03 %), WordPress
+  4171,589 G → 4171,890 G (+0,01 %). Sui pin: ORM G211 269,145 G → G212 269,186 G (**+0,02 %**), «Tests: 3484,
+  Assertions: 11993, Errors: 3, Failures: 8», nessun nome nuovo contro s192 né contro G211; WordPress G211 3982,725 G →
+  G212 3982,349 G, «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
