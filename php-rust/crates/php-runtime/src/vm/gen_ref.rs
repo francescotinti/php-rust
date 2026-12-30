@@ -154,6 +154,7 @@ impl<'m> Vm<'m> {
 
     /// `yield from <generator>`: one that is running cannot be delegated to; a fresh one runs to its first `yield`.
     pub(super) fn yield_from_start(&mut self, top: usize, rc: &Rc<RefCell<GenState>>) -> Result<(), PhpError> {
+        let fresh = matches!(rc.borrow().status, GenStatus::NotStarted);
         let r = if matches!(rc.borrow().status, GenStatus::Running) {
             let own = self.frames[top].gen_id() == Some(rc.borrow().id);
             Err(PhpError::Error((if own { "Impossible to yield from the Generator being currently run" } else { "Cannot resume an already running generator" }).to_string()))
@@ -162,6 +163,8 @@ impl<'m> Vm<'m> {
         };
         if r.is_err() {
             if let Some(x) = self.frames.get_mut(top).and_then(|f| f.ext.as_mut()) { x.yield_from = None; }
+        } else if fresh {
+            rc.borrow_mut().advanced = true; // (lot 88) started by its delegator: it cannot be rewound any more (Zend: no AT_FIRST_YIELD)
         }
         r
     }
