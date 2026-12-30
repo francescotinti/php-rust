@@ -218,16 +218,31 @@ impl<'m> Vm<'m> {
     /// (S-195 lot 88) `foreach (<source> as &$v)`: a generator is walked by reference, and so is the one an
     /// `IteratorAggregate` gives from `getIterator()`. `false`: the source is something else.
     pub(super) fn iter_init_ref_obj(&mut self, top: usize, src: &Zval) -> Result<bool, PhpError> {
-        let mut v = src.clone();
+        const REFUSED: &str = "An iterator cannot be used with foreach by reference";
+        // (S-195 lot 90) The method `m` of class `cid` is the engine's own (declared by the prelude), by which class.
+        let own = |vm: &Self, cid: usize, m: &[u8]| {
+            resolve_method_runtime(&vm.classes, cid, m).filter(|&(d, i)| vm.classes[d].methods[i].func.file[..] == b"prelude"[..]).map(|(d, _)| vm.classes[d].name.to_vec())
+        };
+        let (mut v, mut internal) = (src.clone(), false);
         for _ in 0..16 {
             match &v {
+                // (The iterator of an internal aggregate is a generator only inside phpr: Zend's refuses the reference.)
+                Zval::Generator(_) if internal => return Err(PhpError::Error(REFUSED.into())),
                 Zval::Generator(rc) => {
                     let rc = Rc::clone(rc);
                     self.iter_init_ref_gen(top, &rc)?;
                     return Ok(true);
                 }
                 Zval::Object(o) if self.is_aggregate(o.borrow().class_id as usize) => {
+                    let cid = o.borrow().class_id as usize;
+                    internal = own(self, cid, b"getIterator").is_some_and(|c| !c.eq_ignore_ascii_case(b"WeakMap"));
                     v = self.call_method_sync(v.clone(), b"getIterator", Vec::new())?.deref_clone();
+                }
+                // Any other Traversable refuses, but an ArrayIterator that kept its own `current` (spl_array_get_iterator).
+                Zval::Object(o) if self.is_traversable(o.borrow().class_id as usize) => {
+                    let cid = o.borrow().class_id as usize;
+                    if own(self, cid, b"current").is_some_and(|c| c.eq_ignore_ascii_case(b"ArrayIterator")) { return Ok(false); }
+                    return Err(PhpError::Error(REFUSED.into()));
                 }
                 _ => return Ok(false),
             }
