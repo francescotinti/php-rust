@@ -547,6 +547,7 @@ impl<'m> Vm<'m> {
                 let at = self.frames[top].iters.len() - freed;
                 let left: Vec<_> = self.frames[top].iters.drain(at..).collect();
                 let ops = &self.frames[top].func.ops;
+                let operands = partial.iter().any(|v| v.is_gc_container()); // (lot 84) the operands of the statement at fault die before the handler runs too
                 self.gc_note_unwound(std::mem::take(&mut partial), left, ops, faulting, None);
                 // An exception routed to a handler in this frame crossed (and
                 // aborted) any in-flight `yield from` delegation — PHP treats
@@ -571,8 +572,19 @@ impl<'m> Vm<'m> {
                     None => {}
                 }
                 // (S-195 lot 83) What an aborted `yield from` held dies before the handler runs, like the loops above.
-                if freed > 0 || aborted {
+                let mut obj = obj;
+                if freed > 0 || aborted || operands {
+                    // (lot 84) What a destructor throws here goes to the handler in place of the exception in flight, which
+                    // becomes its `previous` (Zend frees the live temporaries before it looks for the catch).
+                    let saved = self.landing_carry.replace(None);
                     self.sweep_at_landing(partial, from);
+                    if let Some(n) = std::mem::replace(&mut self.landing_carry, saved).flatten() {
+                        let old = std::mem::replace(&mut obj, Zval::Object(Rc::clone(&n)));
+                        if let Zval::Object(o) = &old {
+                            let o = Rc::clone(o);
+                            self.set_previous(&n, &o, old);
+                        }
+                    }
                 }
                 if r.is_finally {
                     self.frames[top].ext_mut().parked.get_or_insert_default().throws.push((r.start, obj));
