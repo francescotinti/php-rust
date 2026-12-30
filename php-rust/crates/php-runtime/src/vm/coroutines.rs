@@ -235,6 +235,7 @@ impl<'m> Vm<'m> {
             GenStatus::NotStarted => self.resume_generator(gs_rc, Zval::Null),
             // S-195 p.65: asked for its first value while it runs towards it (from an error handler, say).
             GenStatus::Running if !set && !self.gen_delegating(id) => Err(PhpError::Error("Cannot resume an already running generator".to_string())),
+            GenStatus::Suspended => self.gen_sync(gs_rc, id), // (lot 85) a delegate shared with another consumer
             _ => Ok(()),
         }
     }

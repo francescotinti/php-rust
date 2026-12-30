@@ -166,6 +166,52 @@ impl<'m> Vm<'m> {
         r
     }
 
+    /// (S-195 lot 85) A generator suspended in a `yield from <generator>` answers from its delegate, which another
+    /// consumer may have advanced, finished or aborted meanwhile (Zend's zend_generator_get_current): the value it shows
+    /// is the delegate's; a delegate that was aborted raises ClosedGeneratorException inside the one waiting on it.
+    #[inline(never)]
+    pub(super) fn gen_sync(&mut self, gs_rc: &Rc<RefCell<GenState>>, id: u32) -> Result<(), PhpError> {
+        let inner = self.generators.get(&id).and_then(|f| f.ext()).and_then(|x| match &x.yield_from {
+            Some(super::YieldFromState::Gen { rc, .. }) => Some(Rc::clone(rc)),
+            _ => None,
+        });
+        let Some(inner) = inner else { return Ok(()) };
+        let (iid, ist) = { let i = inner.borrow(); (i.id, i.status) };
+        if matches!(ist, GenStatus::Suspended) {
+            self.gen_sync(&inner, iid)?;
+        }
+        let (k, v, st, aborted) = { let i = inner.borrow(); (i.cur_key.clone(), i.cur_val.clone(), i.status, matches!(i.ret, Zval::Undef)) };
+        match st {
+            GenStatus::Done if aborted => self.resume_generator(gs_rc, Zval::Null), // the `yield from` it re-enters throws (yf_closed)
+            GenStatus::Suspended | GenStatus::Done => {
+                let k = if matches!(st, GenStatus::Done) { Zval::Null } else { k }; // over: its last value, no key
+                let mut gs = gs_rc.borrow_mut();
+                let old = (std::mem::replace(&mut gs.cur_key, k), std::mem::replace(&mut gs.cur_val, v));
+                drop(gs);
+                self.gc_note_dying(&old.0);
+                self.gc_note_dying(&old.1);
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// (S-195 lot 85) The delegate of a `yield from` was aborted by another consumer while this generator waited on it.
+    pub(super) fn yf_closed(&mut self, rc: &Rc<RefCell<GenState>>) -> Result<(), PhpError> {
+        let aborted = { let g = rc.borrow(); matches!(g.status, GenStatus::Done) && matches!(g.ret, Zval::Undef) };
+        if !aborted {
+            return Ok(());
+        }
+        let msg = "Generator yielded from aborted, no return value available";
+        Err(match self.class_index.get(&b"closedgeneratorexception"[..]).copied() {
+            Some(cid) => match self.synthesize_throwable(cid, msg) {
+                Ok(obj) => PhpError::Thrown(obj),
+                Err(e) => e,
+            },
+            None => PhpError::Error(msg.to_string()),
+        })
+    }
+
     /// Whether the running generator `id` is inside a `yield from` (Zend then answers from the delegate, resuming nothing).
     pub(super) fn gen_delegating(&self, id: u32) -> bool {
         let f = self.generators.get(&id).or_else(|| self.frames.iter().rev().find(|f| f.gen_id() == Some(id)));

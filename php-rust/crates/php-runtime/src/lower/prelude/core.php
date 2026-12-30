@@ -480,6 +480,8 @@ class Error implements Throwable {
         return $r;
     }
 }
+// (S-195 lot 85) Thrown inside a generator whose `yield from` delegate was aborted by another consumer.
+class ClosedGeneratorException extends Exception {}
 class ErrorException extends Exception {
     protected $severity = E_ERROR;
     public function __construct(string $message = "", int $code = 0, int $severity = E_ERROR, ?string $filename = null, ?int $line = null, ?Throwable $previous = null) {

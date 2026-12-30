@@ -4387,7 +4387,7 @@ impl<'m> super::Vm<'m> {
                             _ => None,
                         };
                         if let Some(rc) = sub {
-                            self.resume_generator(&rc, sent)?;
+                            self.resume_generator(&rc, sent)?; self.yf_closed(&rc)?; // (lot 85) aborted by another consumer meanwhile
                         }
                     }
                     // Take the next delegated `(key, value)`, or finish.
