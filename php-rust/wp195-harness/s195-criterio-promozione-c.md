@@ -6327,3 +6327,40 @@ Generato con assistenza AI (Claude Fable 5.2).
   `$cl->__invoke(...)` rifiutati («not callable»: `generators/gh15330-005`); B: un oggetto il cui costruttore è
   interrotto dalla morte del generatore riceve il distruttore (PHP no: `generators/gh9750-008`); gli altri del lotto 83
   (`WeakMap` per riferimento, id consumati dall'iterazione, `headers_sent` nelle tracce, `bug53511`).
+
+## Lotto 85 — vita degli oggetti, terzo lotto: delega condivisa fra generatori, temporanei di un generatore distrutto (30/12, pin G208 `a3887928fffae127`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit (utente assente): R1 delega condivisa (`yield from` di due generatori
+  sullo stesso generatore), R3 temporanei prima del `finally`, R2 eccezione non presa in cima, C callable di prima classe
+  sui metodi di `Generator`. **Fatti R1, R2, R3; C non fatto** (serve una closure su un metodo interno: residuo).
+- **Allargamento dichiarato**: la classe `ClosedGeneratorException` mancava del tutto: dichiarata nel prelude (e tolta
+  dall'elenco delle classi assenti di `lsp_wire`). Come nell'oracle non è `final`
+  (`ReflectionClass`: stessi valori di `isFinal`, genitore, `isInternal`).
+- **Commit** (solo la punta è compilata e provata; ognuno a sé, ritirabile): `2250da18` **valori + errore nuovo + classe
+  nuova**: `current()`/`key()`/`valid()` di un generatore sospeso in `yield from <generatore>` leggono dal delegato
+  (prima: copia vecchia se un altro consumatore lo aveva avanzato); delegato finito altrove → ultimo valore, chiave NULL,
+  e alla ripresa si continua col suo valore di ritorno; delegato abortito altrove → `ClosedGeneratorException` dentro chi
+  attende. `d0cda888` **ordine dei distruttori**: alla distruzione di un generatore sospeso in un `try/finally` i
+  temporanei vivi (array o generatore del `foreach`, operandi) muoiono prima del `finally`; ciò che un distruttore
+  lancia lì esce dopo i `finally`. `1df1f36a` **testo prima del Fatal**: un'eccezione non presa dentro un `foreach`
+  in cima su un generatore ne fa girare i `finally` prima del messaggio «Uncaught» (e ciò che lanciano è incatenato).
+  `903cf860` 3 denti + 3 sonde.
+- **Test esistenti toccati**: nessuno. Nessun morso del cancello di prova.
+- **Corpus Zend**: `total: 5305`, 4.822 → **4.831** / 318 / 156, zero pass→fail (+`generators/`: `bug69740`, `bug70965`,
+  `bug71980`, `bug74954`, `multiple_yield_from_on_same_generator`, `mutli_yield_from_with_exception`,
+  `yield_from_multi_tree`, `yield_from_multi_tree_exception`, `yield_from_multi_tree_single_nodes`). `ext/spl`
+  (`total: 787`) e `ext/reflection` (`total: 493`): stessi nomi di falliti.
+- **Cancelli**: matrici `p77/y11` (8 forme sulla delega condivisa) e `y12` (14 forme su temporanei e uscita in cima);
+  sonde di prova G207→dev 0 morsi; denti 3/3 (rossi su G207) + LOC; batteria rc 0; sonde G207→G208 0 morsi (6.992 sonde,
+  righe uguali all'oracle 219.174 → 219.188); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192; istruzioni
+  nella stessa corsa G207 268,860 G → G208 269,028 G (**+0,06 %**). **WordPress**: dev85 4167,063 G (dev84 4170,190,
+  −0,07 %); G208 3980,170 G (G207 3978,309, **+0,05 %**, gamba singola); «Tests: 30472, Assertions: 4558029,
+  Failures: 2» su dev e pin.
+- **Residui dichiarati**: chi delega tiene ancora la sua copia del valore (l'oggetto muore più tardi che in PHP quando
+  il delegato è avanzato direttamente: `y11` forma 5); la regola di Zend «la prima ripresa dopo un `yield from`
+  annidato non avanza» (`backtrace_multi_yield_from`); senza `finally` PHP libera le variabili prima dei temporanei
+  (`y12` forma 4); `exit()` dentro un `foreach` su generatore fa ancora girare le shutdown function prima dei
+  `finally` (`y12` forma 12); `yield from` su un `Traversable` resta a istantanea (`gh8289`); C (`gh15330-005`).
