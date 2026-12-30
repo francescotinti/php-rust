@@ -1,0 +1,6 @@
+<?php
+interface I { function i(); } trait T { function t() {} static function ts() {} } abstract class P implements I { use T; function f() {} private function pv() {} static function st() { return static::class; } abstract function ab(); function who() { return static::class; } } class S extends P { function ab() {} function i() {} } class S2 extends S { function f() {} }
+foreach ([['S','f'],['S','t'],['S','ts'],['S','st'],['S','ab'],['S','i'],['P','i'],['P','t'],['S2','f'],['S2','t'],['S2','ab'],['S','F'],['s2','WHO']] as [$c, $m]) { $r = new ReflectionMethod($c, $m); echo "$c::$m => ", $r->class, " / ", $r->getDeclaringClass()->name, " / ", $r->name, "\n"; }
+foreach ((new ReflectionClass('S2'))->getMethods() as $m) { echo $m->class, "::", $m->name, " "; } echo "\n";
+var_dump((new ReflectionMethod('S2', 'st'))->invoke(null), (new ReflectionMethod('S2', 'who'))->invoke(new S2), (new ReflectionMethod('S2', 'who'))->getClosure(new S2)(), (new ReflectionMethod(new S2, 'pv'))->class);
+echo (new ReflectionMethod('RecursiveArrayIterator', 'count'))->class, " ", (new ReflectionMethod('ErrorException', 'getMessage'))->class, "\n"; $x = new ReflectionMethod('S2', 't'); echo $x->name, " ", $x->class, "\n";

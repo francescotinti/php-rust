@@ -1,0 +1,8 @@
+<?php
+class U implements Iterator { function current(): mixed { return 1; } function key(): mixed { return 0; } function next(): void {} function rewind(): void {} function valid(): bool { return false; } }
+class AG implements IteratorAggregate { function __construct(public $i) {} function getIterator(): Iterator { return $this->i; } } class GG implements IteratorAggregate { function getIterator(): Generator { yield 1; } } class GR implements IteratorAggregate { function &getIterator(): Generator { $x = 1; yield $x; } }
+class AI2 extends ArrayIterator { function current(): mixed { return 5; } } class AO2 extends ArrayObject { function getIterator(): Iterator { return new U; } }
+$l = new SplDoublyLinkedList; $l[] = 1; $h = new SplMinHeap; $h->insert(1); $s = new SplObjectStorage; $s[new stdClass] = 1; $f = new SplFixedArray(1); $q = new SplQueue; $q[] = 1;
+foreach (['U' => new U, 'AG(U)' => new AG(new U), 'GG' => new GG, 'GR' => new GR, 'AO2' => new AO2([1]), 'AI2' => new AI2([1]), 'DLL' => $l, 'heap' => $h, 'SOS' => $s, 'fixed' => $f, 'queue' => $q, 'II' => new IteratorIterator(new ArrayIterator([1])), 'std' => (object)['a' => 1], 'gen' => (function &() { $x = 1; yield $x; })(), 'empty' => new EmptyIterator, 'caching' => new CachingIterator(new ArrayIterator([1])), 'limit' => new LimitIterator(new ArrayIterator([1])), 'arr' => [1, 2]] as $n => $o) {
+  try { $c = 0; foreach ($o as &$v) { $c++; } unset($v); echo "$n: $c\n"; } catch (Throwable $e) { echo "$n: ", get_class($e), ": ", $e->getMessage(), "\n"; } }
+foreach (new ArrayIterator([1]) as $v) { echo "byval ok\n"; } echo "end\n";
