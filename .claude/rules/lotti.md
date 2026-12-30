@@ -1,3 +1,11 @@
+---
+paths:
+  - "php-rust/crates/**"
+  - "php-rust/sonde/**"
+  - "php-rust/wp*-harness/**"
+description: Metodo dei lotti di cure di phpr (script, corpus ext, matrici, gambe ORM/WordPress, ritaglio dei commit); si carica toccando crate, sonde o harness
+---
+
 # Lotti di cure di phpr (S-195)
 
 Generato con assistenza AI (Claude Fable 5.2).

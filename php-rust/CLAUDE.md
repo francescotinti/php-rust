@@ -87,9 +87,9 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
   `--features axum-server`: un `cargo build --release` del workspace sulla canonica cambia
   il feature set del server (non è non-determinismo).
 ### Gate: batteria, corpus, LOC, denti
-- Interni di VM, prelude, reflection e Fatal di compilazione: `.claude/rules/vm-interni.md` (si carica toccando `crates/`;
-  da LEGGERE comunque prima di toccare semantica). Metodo dei lotti, matrici, corpus `ext/*`, gambe ORM/WordPress e ritaglio
-  dei commit: `.claude/rules/lotti.md`.
+- Interni di VM, prelude, reflection e Fatal di compilazione: `.claude/rules/vm-interni.md` (si carica alla prima lettura di un
+  file sotto `crates/`). Metodo dei lotti, matrici, corpus `ext/*`, gambe ORM/WordPress e ritaglio dei commit:
+  `.claude/rules/lotti.md` (si carica toccando `crates/`, `sonde/` o un harness). Aprendo un lotto LEGGERLI comunque entrambi.
 - Unit: `cargo test --release` → rc dal comando, MAI da pipe; il workspace non deve
   MAI regredire la batteria dichiarata in NEXT_SESSION_WORDPRESS.md (il numero cresce
   coi denti nuovi).
