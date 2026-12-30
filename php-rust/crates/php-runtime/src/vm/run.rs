@@ -3304,7 +3304,7 @@ impl<'m> super::Vm<'m> {
                     };
                     if let Some((rc, was_primed)) = gen {
                         if was_primed {
-                            self.resume_generator(&rc, Zval::Null)?;
+                            self.gen_advance(&rc, Zval::Null)?;
                         } else {
                             self.gen_rewind(&rc)?;
                         }

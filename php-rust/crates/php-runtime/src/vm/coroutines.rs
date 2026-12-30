@@ -305,7 +305,7 @@ impl<'m> Vm<'m> {
             }
             b"next" => {
                 self.ensure_started(&gs_rc)?;
-                self.resume_generator(&gs_rc, Zval::Null)?;
+                self.gen_advance(&gs_rc, Zval::Null)?;
                 Ok(Zval::Null)
             }
             b"valid" => {
@@ -328,7 +328,7 @@ impl<'m> Vm<'m> {
                 if matches!(gs_rc.borrow().status, GenStatus::NotStarted) {
                     self.resume_generator(&gs_rc, Zval::Null)?;
                 }
-                self.resume_generator(&gs_rc, value)?;
+                self.gen_advance(&gs_rc, value)?;
                 Ok(Self::gen_cur(&gs_rc))
             }
             b"throw" => {

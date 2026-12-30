@@ -166,7 +166,31 @@ impl<'m> Vm<'m> {
         } else if fresh {
             rc.borrow_mut().advanced = true; // (lot 88) started by its delegator: it cannot be rewound any more (Zend: no AT_FIRST_YIELD)
         }
+        if r.is_ok() && top > 0 {
+            // (S-195 lot 88) Zend's ZEND_GENERATOR_DO_INIT: a generator that reaches its `yield from` while ANOTHER
+            // generator drives it (that one delegates to it) does not advance on the first resume it is given itself.
+            // The mark is kept by the generator itself (weakly), not by its id: ids are given again when one dies.
+            let me = self.frames[top].gen_id();
+            let driven = self.frames[top - 1].ext().and_then(|x| match &x.yield_from { Some(YieldFromState::Gen { rc: p, .. }) if Some(p.borrow().id) == me => Some(Rc::clone(p)), _ => None });
+            if let Some(p) = driven {
+                if self.gen_init.len().is_power_of_two() { self.gen_init.retain(|_, w| w.strong_count() > 0); }
+                self.gen_init.insert(Rc::as_ptr(&p) as usize, Rc::downgrade(&p));
+            }
+        }
         r
+    }
+
+    /// (S-195 lot 88) `next()`, `send()`, a `foreach` step: the resume a generator is given from outside. One marked by
+    /// [`Self::yield_from_start`] whose delegate stands on a value keeps it this once (the mark is spent).
+    pub(super) fn gen_advance(&mut self, rc: &Rc<RefCell<GenState>>, sent: Zval) -> Result<(), PhpError> {
+        if !self.gen_init.is_empty() {
+            let id = rc.borrow().id;
+            if self.gen_init.remove(&(Rc::as_ptr(rc) as usize)).is_some_and(|w| w.ptr_eq(&Rc::downgrade(rc))) {
+                let waiting = self.generators.get(&id).and_then(|f| f.ext()).is_some_and(|x| matches!(&x.yield_from, Some(YieldFromState::Gen { rc: s, .. }) if matches!(s.borrow().status, GenStatus::Suspended)));
+                if waiting { return Ok(()); }
+            }
+        }
+        self.resume_generator(rc, sent)
     }
 
     /// (S-195 lot 88) `yield from <Iterator>`: one step of the iterator per visit, as Zend streams it — `rewind` on the
