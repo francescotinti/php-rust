@@ -6364,3 +6364,39 @@ Generato con assistenza AI (Claude Fable 5.2).
   annidato non avanza» (`backtrace_multi_yield_from`); senza `finally` PHP libera le variabili prima dei temporanei
   (`y12` forma 4); `exit()` dentro un `foreach` su generatore fa ancora girare le shutdown function prima dei
   `finally` (`y12` forma 12); `yield from` su un `Traversable` resta a istantanea (`gh8289`); C (`gh15330-005`).
+
+## Lotto 86 — vita degli oggetti, quarto lotto: closure dietro i riferimenti deboli, closure di un generatore, errore vero con una fiber sospesa (30/12, pin G209 `e6f8984b9425d88a`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit (utente assente): W riferimenti deboli alle closure, G closure di un
+  generatore, F `__FiberExit` al posto dell'errore vero, F2 `new FiberError`. **Fatti W, G, F**; F2 non fatto (solo
+  l'ordine fra conto degli argomenti e rifiuto: residuo).
+- **Commit** (solo la punta è compilata e provata; ognuno a sé, ritirabile): `d3dbd019` **valore**:
+  `WeakReference::create($closure)` e le chiavi closure/generatore di `WeakMap` tenevano un riferimento forte
+  (`get()` non tornava mai NULL, la voce non lasciava mai la mappa); ora la maniglia è debole anche per loro.
+  `f3fa0a0a` **momento dei distruttori**: la closure da cui nasce un generatore vive quanto il generatore, anche finito
+  (prima: rilasciata alla fine del corpo). `7207f34b` **testo del Fatal**: un'eccezione non presa che lascia una funzione
+  con una fiber sospesa era riportata come «Uncaught __FiberExit»; ora è riportata l'eccezione vera. `62c025d4` 3 denti
+  + 3 sonde.
+- **Morso del cancello di prova, curato alla radice** (cancello non toccato): la prima forma di G cambiava l'ordine degli
+  id liberati alla morte di un generatore sospeso (`r154_lot3_gen_f`, 2 morsi); ora un generatore che muore ancora
+  sospeso riconsegna la closure al suo frame, che la rilascia dopo le variabili come prima. Ripassato: 0 morsi.
+- **Test esistenti toccati**: nessuno.
+- **Corpus Zend**: `total: 5305`, 4.831 → **4.833** / 316 / 156, zero pass→fail (+`fibers/destructors_008`,
+  `generators/generator_closure_collection`). `ext/spl` (`total: 787`) e `ext/reflection` (`total: 493`): stessi
+  nomi di falliti.
+- **Cancelli**: matrici `p77/y13` (14 forme su closure e riferimenti deboli) e `y14` (9 forme su fiber ed eccezioni
+  non prese); sonde di prova G208→dev 0 morsi; denti 3/3 (rossi su G208) + LOC; batteria rc 0; sonde G208→G209 0 morsi
+  (6.995 sonde, righe uguali all'oracle 219.211 → 219.222); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192; istruzioni
+  nella stessa corsa G208 268,719 G → G209 268,662 G (**−0,02 %**). **WordPress**: dev86 4175,704 G (dev85 4167,063,
+  +0,21 % a gamba singola); G209 3981,346 G (G208 3980,170, **+0,03 %**); «Tests: 30472, Assertions: 4558029,
+  Failures: 2» su dev e pin.
+- **Residui dichiarati**: il valore di una voce di `WeakMap` la cui chiave closure è morta si libera al prossimo
+  accesso alla mappa, non alla morte della chiave (`y13` forma 7); F2; le fiber sospese dentro un distruttore lanciato
+  dal raccoglitore (`fibers/destructors_001/004/005/006`: Zend fa girare i distruttori in una fiber sua).
+- **Difetto trovato preparando il lotto 87, da curare lì**: dopo un Fatal error VERO (`E_USER_ERROR`, errore di
+  collegamento) PHP non chiama più alcun distruttore; phpr sì (difetto vecchio), e **la cura `549ce883` del lotto 84 lo
+  ha esteso ai `finally` dei generatori sospesi** (su G206 quel caso era uguale all'oracle: regresso del lotto 84,
+  non visto dalle matrici, che non avevano la forma «Fatal»).
