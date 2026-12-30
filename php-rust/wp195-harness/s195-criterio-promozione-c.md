@@ -6400,3 +6400,36 @@ Generato con assistenza AI (Claude Fable 5.2).
   collegamento) PHP non chiama più alcun distruttore; phpr sì (difetto vecchio), e **la cura `549ce883` del lotto 84 lo
   ha esteso ai `finally` dei generatori sospesi** (su G206 quel caso era uguale all'oracle: regresso del lotto 84,
   non visto dalle matrici, che non avevano la forma «Fatal»).
+
+## Lotto 87 — vita degli oggetti, quinto lotto: dopo un Fatal error vero nessun distruttore (30/12, pin G210 `8f9f2621a86292d4`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit (utente assente): una sola radice, X.
+- **Causa**: dopo un Fatal non recuperabile (`E_USER_ERROR`, errori di compilazione e di collegamento:
+  `PhpError::FatalAt`) phpr chiamava ancora i distruttori degli oggetti vivi, chiudeva le fiber sospese e — **dal lotto 84
+  (`549ce883`), regresso mio** — faceva girare i `finally` dei generatori sospesi. Zend a quel punto segna ogni oggetto
+  come già distrutto (`zend_objects_store_mark_destructed` in `php_error_cb`): le shutdown function girano, nulla di
+  ciò che esisteva viene distrutto, ciò che esse creano dopo vive e muore normalmente.
+- **Commit** (solo la punta è compilata e provata): `825faca1` **comportamento nuovo a fine script** per ogni script che
+  muore di Fatal vero (commit a sé, ritirabile); un'eccezione non presa NON è toccata (lì i distruttori girano, come in
+  PHP: dente di guardia). `16673c7b` 2 denti (uno rosso su G209, uno di guardia verde prima e dopo) + 2 sonde.
+- **Test esistenti toccati**: nessuno. Nessun morso del cancello di prova.
+- **Corpus Zend**: `total: 5305`, 4.833 → **4.834** / 315 / 156, zero pass→fail
+  (+`fibers/fatal-error-with-multiple-fibers`). `ext/spl` (`total: 787`) e `ext/reflection` (`total: 493`): stessi
+  nomi di falliti.
+- **Cancelli**: matrice `p77/y15` (16 forme: oggetti, cicli, generatori, fiber, shutdown function che creano oggetti o
+  riprendono un generatore, Fatal di collegamento e di `eval`, gestore d'errore che assorbe, eccezione non presa,
+  `exit`; 15 uguali, la 16ª differisce solo per il testo di `include_path`, vecchio); `y10`/`y14` ripassate; sonde di
+  prova G209→dev 0 morsi; denti 2/2 + LOC; batteria rc 0; sonde G209→G210 0 morsi (6.997 sonde); fin85 contro s192 rc 0;
+  `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192; istruzioni
+  nella stessa corsa G209 268,626 G → G210 268,637 G (**+0,00 %**). **WordPress**: dev87 4168,401 G (dev86 4175,704);
+  gamba del lotto G210 3987,416 G (+0,15 % su quella di G209: sorprendeva) ⇒ rifatto **nella stessa corsa**: G209
+  3980,768 G → G210 3976,805 G (**−0,10 %**); «Tests: 30472, Assertions: 4558029, Failures: 2» ovunque.
+- **Bilancio della finestra notturna del 30/12 (lotti 84–87)**: corpus Zend 4.819 → 4.834 (+15), zero pass→fail; ORM e
+  WordPress con gli stessi nomi di falliti a ogni lotto; WordPress G206 3979,623 G → G210 3976,805–3987,416 G (entro il
+  rumore). Residui aperti della «vita degli oggetti»: V1 soglia del raccoglitore (decisione di costo dell'utente),
+  distruttori che sospendono una fiber dentro il raccoglitore (`fibers/destructors_001/004/005/006`), FCC sui metodi
+  interni (`gh15330-005`), `yield from` su `Traversable` a istantanea (`gh8289`), `WeakMap` per riferimento e id
+  dell'iterazione, e quelli minuti elencati nei lotti 84–86.
