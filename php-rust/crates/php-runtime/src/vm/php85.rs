@@ -119,6 +119,13 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// (S-195 lot 88) The hidden `__yield_call`: the same judgement for the call a by-reference generator yields.
+    pub(in crate::vm) fn ho_yield_call(&mut self, mut args: Vec<Zval>) -> Zval {
+        let v = args.pop().unwrap_or(Zval::Null);
+        if !matches!(v, Zval::Ref(_)) { self.diags.push(Diag::Notice("Only variable references should be yielded by reference".to_string())); }
+        v
+    }
+
     /// The hidden `__ret_call` (compile/assign `ret_is_call`): the call a by-reference function returns gave a
     /// reference, which goes on as it is, or a value, which is noticed.
     pub(in crate::vm) fn ho_ret_call(&mut self, mut args: Vec<Zval>) -> Zval {

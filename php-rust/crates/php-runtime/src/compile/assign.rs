@@ -1149,6 +1149,11 @@ impl<'a> super::FnCompiler<'a> {
                 let (base, steps) = self.field_path(&place)?;
                 self.emit(Op::MakeRef { base, steps: steps.into() });
             }
+            // (S-195 lot 88) a call may give a reference: judged at run time, like `return f();` (hidden `__yield_call`)
+            _ if matches!(v.kind, ExprKind::Call { .. } | ExprKind::CallDynamic { .. } | ExprKind::MethodCall { .. } | ExprKind::StaticCall { .. } | ExprKind::StaticCallDyn { .. }) => {
+                self.raw_call(v)?;
+                self.emit(Op::CallHostBuiltin { name: b"__yield_call"[..].into(), argc: 1 });
+            }
             _ => {
                 self.expr(v)?;
                 let k = self.konst(Const::Str(php_types::PhpStr::new(&b"Only variable references should be yielded by reference"[..])));
