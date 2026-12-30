@@ -685,6 +685,10 @@ impl<'m> Vm<'m> {
         let saved = self.landing_carry.replace(None);
         let func = self.frames[0].func;
         self.gc_note_unwound(stack, iters, &func.ops, faulting, Some(from));
+        // (lot 85) A generator an open loop was the last holder of is destroyed here too: its `finally` blocks run
+        // ahead of the «Uncaught» message, and what one throws is carried like a destructor's.
+        let r = self.gen_reap();
+        self.landing_threw(r);
         self.sweep_at_landing(Vec::new(), from);
         std::mem::replace(&mut self.landing_carry, saved).flatten()
     }
