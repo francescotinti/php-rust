@@ -169,6 +169,16 @@ impl<'m> Vm<'m> {
     #[inline(never)]
     pub(super) fn gen_note_dying(&mut self, g: &Rc<RefCell<GenState>>) {
         let (id, vals) = { let b = g.borrow(); (b.id, [b.cur_key.clone(), b.cur_val.clone(), b.ret.clone()]) };
+        // (lot 86) The closure it was made from: a frame still suspended releases it after its variables, as it always
+        // did; a finished generator was its holder, and what the closure holds may die with it.
+        if let Ok(b) = g.try_borrow() {
+            if let Zval::Closure(c) = &b.held {
+                match self.generators.get_mut(&id) {
+                    Some(f) => f.ext_mut().closure_hold = Some(Rc::clone(c)),
+                    None => self.gc_note(&b.held),
+                }
+            }
+        }
         php_types::hold_object_id(id); // its handle goes back after its frame (gen_reap_one)
         self.gen_dying.push((id, Rc::downgrade(g), vals));
         self.gc_refresh_idle();

@@ -16,6 +16,8 @@ impl<'m> Vm<'m> {
             None => frame.func.name.to_vec(),
         }
         .into_boxed_slice();
+        // (S-195 lot 86) The closure it was made from lives as long as the generator, finished or not (Zend).
+        let held = frame.ext_mut().closure_hold.take().map_or(Zval::Null, Zval::Closure);
         self.generators.insert(id, frame);
         Zval::Generator(Rc::new(RefCell::new(GenState {
             id,
@@ -26,7 +28,7 @@ impl<'m> Vm<'m> {
             cur_key: Zval::Null,
             cur_val: Zval::Null,
             ret: Zval::Null,
-            held: Zval::Null,
+            held,
             auto_key: 0,
         })))
     }
