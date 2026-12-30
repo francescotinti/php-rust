@@ -1627,6 +1627,8 @@ impl<'m> super::Vm<'m> {
                     let v = super::hot::clone_hot(self.frames[top].stack.last().expect("Dup on empty stack")); // S-194 B2
                     self.frames[top].stack.push(v);
                 }
+                Op::DupNew => self.dup_new(top),
+                Op::PopNew => self.pop_new(top),
                 Op::Swap => {
                     scn!(Swap: op);
                     scn!(Swap: Len = 1);

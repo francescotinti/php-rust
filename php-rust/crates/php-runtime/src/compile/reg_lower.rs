@@ -114,7 +114,7 @@ fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
         | Op::IncDecSlotJmp { addr, .. } => f(addr),
         Op::IterNext { end, .. } | Op::IterNextRef { end, .. } => f(end),
         // ---- lista chiusa: varianti SENZA Addr (niente da visitare) ----
-        Op::PushConst { .. } | Op::Pop { .. } | Op::Dup { .. }
+        Op::PushConst { .. } | Op::Pop { .. } | Op::Dup { .. } | Op::DupNew | Op::PopNew
         | Op::LoadSlot { .. } | Op::LoadVar { .. } | Op::PushUndef { .. }
         | Op::StoreSlot { .. } | Op::ConcatAssignSlot { .. } | Op::Swap { .. }
         | Op::LoadGlobal { .. } | Op::StoreGlobal { .. } | Op::IncDecGlobal { .. }
@@ -364,7 +364,7 @@ fn bin_op_of(op: &Op) -> Option<BinOp> {
         // ---- lista chiusa: varianti che le finestre NON fondono ----
         // (le forme registro già abbassate — BinarySS/SC/Dst/CmpJmpSS/SC —
         // restano fuori PER SCELTA: il pass non ri-fonde il proprio output.)
-        Op::PushConst { .. } | Op::Pop { .. } | Op::Dup { .. }
+        Op::PushConst { .. } | Op::Pop { .. } | Op::Dup { .. } | Op::DupNew | Op::PopNew
         | Op::LoadSlot { .. } | Op::LoadVar { .. } | Op::PushUndef { .. }
         | Op::StoreSlot { .. } | Op::ConcatAssignSlot { .. } | Op::Swap { .. }
         | Op::LoadGlobal { .. } | Op::StoreGlobal { .. } | Op::IncDecGlobal { .. }

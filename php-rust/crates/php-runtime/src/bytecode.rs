@@ -342,14 +342,14 @@ pub enum Op {
     PushConst(ConstIdx),
     /// `[v] -> []` — discard the top value (statement-level result cleanup).
     Pop,
-    /// `[v] -> [v, v]` — duplicate the top value. Used to let an assignment
-    /// *expression* leave the assigned value while still storing it.
+    /// `[v] -> [v, v]` — duplicate the top value. Used to let an assignment *expression* leave the assigned value while still storing it.
     Dup,
+    /// (S-195 lot 89) `Dup`/`Pop` around the constructor call of a `new` with arguments: the object is "under construction" between them.
+    DupNew, PopNew,
 
     // ----- locals (slot-addressed) -----
-    /// `[] -> [v]` — push the value in local `slot`. Reading an unset slot
-    /// follows PHP's "undefined variable" semantics in the VM (warning + NULL),
-    /// matching the tree-walker.
+    /// `[] -> [v]` — push the value in local `slot`. Reading an unset slot follows PHP's
+    /// "undefined variable" semantics in the VM (warning + NULL), matching the tree-walker.
     LoadSlot(Slot),
     /// `[] -> [v]` — like [`Op::LoadSlot`] but for a *source-level* variable read
     /// (`$x` in value position): when the slot is `Undef`, raise

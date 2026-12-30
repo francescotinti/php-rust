@@ -205,6 +205,7 @@ impl<'m> Vm<'m> {
     pub(super) fn gen_reap_one(&mut self, id: u32, vals: [Zval; 3]) -> Result<(), PhpError> {
         let (mut r, mut own) = (Ok(()), true);
         if let Some(mut frame) = self.generators.remove(&id) {
+            self.ctor_pending(&frame.stack); // (lot 89) a `new` the generator was still gathering the arguments of
             // The generator it was delegating to (`yield from`) goes first, as in Zend (what it last yielded is its own).
             match frame.ext_opt_mut().and_then(|e| e.yield_from.take()) {
                 Some(super::YieldFromState::Gen { rc, .. }) if Rc::strong_count(&rc) == 1 => {
@@ -335,6 +336,7 @@ impl<'m> Vm<'m> {
         // A `new` whose constructor did not complete (it threw, or its arguments did not bind) leaves an object that is
         // never destructed (Zend's zend_object_store_ctor_failed): it is the copy the constructor call left on the stack.
         self.ctor_failed(ops, at, stack.last());
+        self.ctor_pending(&stack);
         let (mut stack, mut iters): (_, Vec<_>) = (stack, iters.into_iter().map(Some).collect());
         for s in stack.iter_mut().rev().filter(|v| matches!(v, Zval::Object(_))) {
             let v = std::mem::replace(s, Zval::Null);

@@ -2105,9 +2105,10 @@ impl<'a> super::FnCompiler<'a> {
                 self.emit(Op::Pop);
                 // Fix line/file/trace on a Throwable after its defaults are set.
                 self.emit(Op::StampThrowable);
-                self.emit(Op::Dup);
+                let pn = !args.is_empty() || !named.is_empty(); // (lot 89) "under construction" while the arguments are gathered
+                self.emit(if pn { Op::DupNew } else { Op::Dup });
                 self.emit_invoke_ctor(args, named)?;
-                self.emit(Op::Pop);
+                self.emit(if pn { Op::PopNew } else { Op::Pop });
                 Ok(())
             }
             ClassRef::Dynamic(expr) => {
@@ -2129,9 +2130,10 @@ impl<'a> super::FnCompiler<'a> {
         self.emit(Op::InitProps);
         self.emit(Op::Pop);
         self.emit(Op::StampThrowable);
-        self.emit(Op::Dup);
+        let pn = !args.is_empty() || !named.is_empty(); // (lot 89) see `new static` above
+        self.emit(if pn { Op::DupNew } else { Op::Dup });
         self.emit_invoke_ctor(args, named)?;
-        self.emit(Op::Pop);
+        self.emit(if pn { Op::PopNew } else { Op::Pop });
         Ok(())
     }
 
@@ -2164,14 +2166,15 @@ impl<'a> super::FnCompiler<'a> {
                 None => true,
             };
         if args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) || named_needs_runtime {
-            self.emit(Op::Dup);
+            self.emit(Op::DupNew);
             self.build_args_array_named(args, named)?;
             self.emit(Op::InvokeCtorArgs);
-            self.emit(Op::Pop);
+            self.emit(Op::PopNew);
             return Ok(());
         }
         if let Some((defc, midx)) = ctor {
-            self.emit(Op::Dup); // keep the instance as the result; the dup is the receiver
+            let pn = !args.is_empty() || !named.is_empty();
+            self.emit(if pn { Op::DupNew } else { Op::Dup }); // keep the instance as the result; the dup is the receiver
             let argc = if named.is_empty() {
                 // Honour the constructor's by-reference parameters (REF-2) like
                 // any other compile-time-resolved callee: the caller's cell (or
@@ -2197,8 +2200,12 @@ impl<'a> super::FnCompiler<'a> {
                 n
             };
             self.emit(Op::InvokeMethod { class: defc, method_idx: midx as u32, argc });
-            self.emit(Op::Pop); // discard the constructor's return value
-        } else { for a in args { self.expr(a)?; self.emit(Op::Pop); } } // no constructor: the arguments are still evaluated
+            self.emit(if pn { Op::PopNew } else { Op::Pop }); // discard the constructor's return value
+        } else if !args.is_empty() { // no constructor: the arguments are still evaluated
+            self.emit(Op::DupNew);
+            for a in args { self.expr(a)?; self.emit(Op::Pop); }
+            self.emit(Op::PopNew);
+        }
         Ok(())
     }
 

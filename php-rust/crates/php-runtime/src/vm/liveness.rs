@@ -401,6 +401,8 @@ fn effect(op: &Op, park_targets: &[usize]) -> Effect {
         | Op::DefineConst { .. }
         | Op::DerefTop { .. }
         | Op::Dup { .. }
+        | Op::DupNew
+        | Op::PopNew
         | Op::Echo { .. }
         | Op::EmitNotice { .. }
         | Op::EnumCase { .. }
@@ -673,6 +675,8 @@ fn renounce(func: &Func) -> (bool, Bits) {
             | Op::DefineConst { .. }
             | Op::DerefTop { .. }
             | Op::Dup { .. }
+            | Op::DupNew
+            | Op::PopNew
             | Op::Echo { .. }
             | Op::EmitNotice { .. }
             | Op::EmptyPath { .. }

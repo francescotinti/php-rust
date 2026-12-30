@@ -151,6 +151,7 @@ const GC_BIRTH: u8 = 1;
 const GC_DESTRUCTED: u8 = 2;
 const GC_CYCLE_ROOT: u8 = 4;
 const GC_LIGHT_DEMOTED: u8 = 8;
+const GC_CTOR_PENDING: u8 = 16;
 
 impl GcMark {
     pub fn new() -> GcMark {
@@ -206,6 +207,17 @@ impl GcMark {
 
     pub fn set_destructed(&self, on: bool) {
         self.set_flag(GC_DESTRUCTED, on);
+    }
+
+    /// A `new` is still gathering this object's constructor arguments (set by `Op::DupNew`, cleared by `Op::PopNew`).
+    #[inline]
+    pub fn ctor_pending(&self) -> bool {
+        self.flag(GC_CTOR_PENDING)
+    }
+
+    #[inline]
+    pub fn set_ctor_pending(&self, on: bool) {
+        self.set_flag(GC_CTOR_PENDING, on);
     }
 
     /// Mirror of membership in the VM's `gc_cycle_roots` set (for live
