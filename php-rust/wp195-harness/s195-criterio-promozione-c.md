@@ -6433,3 +6433,47 @@ Generato con assistenza AI (Claude Fable 5.2).
   distruttori che sospendono una fiber dentro il raccoglitore (`fibers/destructors_001/004/005/006`), FCC sui metodi
   interni (`gh15330-005`), `yield from` su `Traversable` a istantanea (`gh8289`), `WeakMap` per riferimento e id
   dell'iterazione, e quelli minuti elencati nei lotti 84–86.
+
+## Lotto 88 — residui dei generatori (30/12, pin G211 `6b8b58e907918ab5`)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Piano** nel testo del turno prima del primo edit, su richiesta dell'utente («chiudiamo prima i residui dei generatori»):
+  cinque radici A–E; **allargamento F dichiarato subito** (trovato dalla matrice).
+- **Commit** (solo la punta è compilata e provata; ognuno a sé, ritirabile):
+  - `3aa55bcf` **A, comportamento**: `yield from` su un `Iterator` lo svuotava tutto prima del primo valore; ora lo fa
+    avanzare un passo per visita come Zend (`rewind`, poi `valid → current → key`, `next` alle visite dopo). Cambia
+    l'ordine delle chiamate per ogni `yield from` su Traversable (Symfony Finder lo usa).
+  - `0ffd20bb` **B, valore**: `yield f()` in un generatore per riferimento tiene il riferimento che `f` ritorna (prima:
+    avviso e copia sempre); giudicato a run-time come `return f()`.
+  - `1ac8c515` **C, valore**: `foreach ($aggregato as &$v)` non chiamava `getIterator()` (zero giri); ora, se ne esce
+    un generatore, lo percorre per riferimento.
+  - `58a9b4ba` **D**: `$gen->next(...)` e `Closure::fromCallable([$gen, 'next'])` danno una closure legata al
+    generatore (prima: «not callable»).
+  - `d46e8ee3` **F, eccezione nuova**: un generatore avviato dal suo delegante non si riavvolge più («Cannot rewind a
+    generator that was already run», come PHP).
+  - `2080a813` **E, comportamento**: particolarità di Zend (`ZEND_GENERATOR_DO_INIT`): il primo avanzamento dato da
+    fuori a un generatore che ha raggiunto il suo `yield from` mentre un altro lo guidava non avanza.
+  - `bedd418e` 6 denti (tutti rossi su G210) + 6 sonde.
+- **Regresso mio preso dal corpus di dev e curato alla radice prima dei cancelli pesanti**: la prima forma di E teneva il
+  segno per numero d'oggetto; phpr riusa i numeri e un generatore nuovo ereditava il segno di uno morto
+  (`generators/yield_from_multi_tree_single_nodes`, pass→fail al primo giro). Ora il segno è un riferimento debole al
+  generatore. Secondo giro: zero pass→fail.
+- **Test esistenti toccati**: nessuno. Nessun morso del cancello di prova (due giri, 0 e 0).
+- **Corpus Zend**: `total: 5305`, 4.834 → **4.839** / 310 / 156, zero pass→fail (+ generators `backtrace_multi_yield_from`,
+  `generator_method_by_ref`, `gh15330-005`, `gh8289`, `yield_ref_function_call_by_reference`). `ext/spl` (`total: 787`)
+  e `ext/reflection` (`total: 493`): stessi nomi di falliti.
+- **Cancelli**: matrice `p77/y16` (27 forme, tutte uguali all'oracle; le matrici y8–y15 mostrano solo i residui già
+  dichiarati); sonde di prova G210→dev 0 morsi; denti 6/6 + LOC; batteria rc 0; sonde G210→G211 0 morsi (7.003 sonde,
+  righe uguali all'oracle 219.265 → 219.284); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **ORM**: «Tests: 3484, Assertions: 11993, Errors: 3, Failures: 8» su dev e pin, nessun nome nuovo contro s192; istruzioni
+  nella stessa corsa G210 268,813 G → G211 268,933 G (**+0,04 %**). **WordPress**: dev88 4174,418 G (dev87 4168,401,
+  +0,14 % a gamba singola); G211 3982,725 G (G210 3976,805 e 3987,416 nelle due corse del lotto 87: dentro la
+  forbice); «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Residui dichiarati**: `gh9750-008` (oggetto in costruzione i cui argomenti non arrivano in fondo — anche
+  `new D(h())` con `h()` che lancia: PHP non lo distrugge; la cura pulita segna ogni `new` con costruttore, costo sul
+  percorso più caldo ⇒ da misurare e decidere); `yield_from_deep_recursion` (50.000 deleghe annidate esauriscono lo
+  stack nativo: strutturale); `gh9801` (limite di memoria); i metodi nativi di `Generator` accettano argomenti in più
+  (PHP: `ArgumentCountError`); closure sui metodi di `Fiber`; `foreach` per riferimento su iteratori che non sono
+  generatori (PHP: `ArrayIterator` sì, `Iterator` utente Error); le closure dei metodi di `Generator` non dichiarano
+  parametri a Reflection.
