@@ -212,12 +212,22 @@ impl<'m> Vm<'m> {
             let at = frame.ip.saturating_sub(1);
             match frame.func.exc_table.iter().find(|r| r.is_finally && at >= r.start as usize && at < r.end as usize).copied() {
                 Some(reg) => {
+                    let from = self.gc_buf.len();
                     while let Some(v) = frame.stack.pop() {
                         self.gc_note_dying(&v);
                     }
                     while frame.iters.len() > reg.iters as usize {
                         let it = frame.iters.pop().expect("iterator above the try");
                         self.gc_note_iter(&it);
+                    }
+                    // (S-195 lot 85) The live temporaries die before the finally blocks run (Zend's
+                    // zend_generator_cleanup_unfinished_execution): a generator the loop held first, then the rest.
+                    let saved = self.landing_carry.replace(None);
+                    let x = self.gen_reap();
+                    self.landing_threw(x);
+                    self.sweep_at_landing(Vec::new(), from);
+                    if let Some(n) = std::mem::replace(&mut self.landing_carry, saved).flatten() {
+                        r = r.and(Err(PhpError::Thrown(Zval::Object(n)))); // what a destructor threw: the finally blocks still run
                     }
                     let base = self.frames.len();
                     self.frames.push(frame);
