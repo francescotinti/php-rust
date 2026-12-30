@@ -2275,7 +2275,7 @@ impl<'m> super::Vm<'m> {
         let (v, m) = { let mut it = args.into_iter(); (it.next().unwrap_or(Zval::Null).deref_clone(), it.next()) };
         Ok(match v {
             Zval::Object(rc) => { self.weak_note(&rc, m); Zval::WeakHandle(Rc::downgrade(&rc)) }
-            other => other,
+            other => self.weak_other(other), // (lot 86) a Closure or a Generator is held weakly too
         })
     }
     /// `__weak_get($handle)` (internal): upgrade a weak handle to its object, or
@@ -2285,7 +2285,7 @@ impl<'m> super::Vm<'m> {
         let v = args.into_iter().next().unwrap_or(Zval::Null).deref_clone();
         Ok(match v {
             Zval::WeakHandle(w) => w.upgrade().map(Zval::Object).unwrap_or(Zval::Null),
-            other => other,
+            other => self.weak_other_get(other),
         })
     }
     /// `__zip_open($path)` (internal, the prelude `ZipArchive::open` backing):

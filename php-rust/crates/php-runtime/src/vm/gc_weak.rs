@@ -19,7 +19,18 @@ use super::*;
 pub(super) struct WeakKeys {
     rows: HashMap<u32, Vec<std::rc::Weak<RefCell<Object>>>>,
     eph: RefCell<HashSet<usize>>,
+    /// (S-195 lot 86) The weak handles to referents that are not an `Object`: a slot is never reused (a handle
+    /// whose referent died must keep answering NULL).
+    others: Vec<WeakOther>,
 }
+
+/// A weak handle to a `Closure` or a `Generator`: the prelude holds the token [`Vm::weak_other`] returns.
+enum WeakOther {
+    Closure(std::rc::Weak<Closure>),
+    Gen(std::rc::Weak<RefCell<GenState>>),
+}
+
+const TOKEN: &[u8] = b"\0wk:";
 
 const ENTRIES: &[u8] = b"\0WeakMap\0__entries";
 
@@ -95,6 +106,31 @@ pub(super) fn uncount(whites: &mut GcWhites, created: &php_types::idmap::IdMap<R
 }
 
 impl<'m> Vm<'m> {
+    /// (S-195 lot 86) `__weak_create` of a Closure or a Generator: a token naming a weak handle kept here (they were
+    /// held strongly: `WeakReference::get()` never answered NULL). Anything else passes through.
+    pub(super) fn weak_other(&mut self, v: Zval) -> Zval {
+        let w = match &v {
+            Zval::Closure(c) => WeakOther::Closure(Rc::downgrade(c)),
+            Zval::Generator(g) => WeakOther::Gen(Rc::downgrade(g)),
+            _ => return v,
+        };
+        self.weak_keys.others.push(w);
+        let mut t = TOKEN.to_vec();
+        t.extend_from_slice((self.weak_keys.others.len() - 1).to_string().as_bytes());
+        Zval::Str(PhpStr::new(t))
+    }
+
+    /// `__weak_get` of such a token: the referent while something else holds it, NULL afterwards.
+    pub(super) fn weak_other_get(&self, v: Zval) -> Zval {
+        let Zval::Str(s) = &v else { return v };
+        let Some(n) = s.as_bytes().strip_prefix(TOKEN).and_then(|d| std::str::from_utf8(d).ok()).and_then(|d| d.parse::<usize>().ok()) else { return v };
+        match self.weak_keys.others.get(n) {
+            Some(WeakOther::Closure(w)) => w.upgrade().map_or(Zval::Null, Zval::Closure),
+            Some(WeakOther::Gen(w)) => w.upgrade().map_or(Zval::Null, Zval::Generator),
+            None => Zval::Null,
+        }
+    }
+
     /// `__weak_create($key, $map)`: remember that `map` may hold an entry for `key`.
     pub(super) fn weak_note(&mut self, key: &Rc<RefCell<Object>>, map: Option<Zval>) {
         let Some(Zval::Object(m)) = map.map(|z| z.deref_clone()) else { return };
