@@ -111,11 +111,11 @@ checkdate	int $month;int $day;int $year
 checkdnsrr	string $hostname;string $type="MX"
 chgrp	string $filename;string|int $group
 chmod	string $filename;int $permissions
-chop	string $string;string $characters=
+chop	string $string;string $characters=" \n\r\t\v\0"
 chown	string $filename;string|int $user
 chr	int $codepoint
 chroot	string $directory
-chunk_split	string $string;int $length=76;string $separator=
+chunk_split	string $string;int $length=76;string $separator="\r\n"
 class_alias	string $class;string $alias;bool $autoload=true
 class_exists	string $class;bool $autoload=true
 class_implements	 $object_or_class;bool $autoload=true
@@ -336,7 +336,7 @@ fdiv	float $num1;float $num2
 feof	 $stream
 fflush	 $stream
 fgetc	 $stream
-fgetcsv	 $stream;?int $length=null;string $separator=",";string $enclosure=;string $escape=
+fgetcsv	 $stream;?int $length=null;string $separator=",";string $enclosure="\"";string $escape="\\"
 fgets	 $stream;?int $length=null
 file	string $filename;int $flags=0; $context=null
 file_exists	string $filename
@@ -376,7 +376,7 @@ fpassthru	 $stream
 fpm_get_status	
 fpow	float $num;float $exponent
 fprintf	 $stream;string $format;mixed ...$values
-fputcsv	 $stream;array $fields;string $separator=",";string $enclosure=;string $escape=;string $eol=
+fputcsv	 $stream;array $fields;string $separator=",";string $enclosure="\"";string $escape="\\";string $eol="\n"
 fputs	 $stream;string $data;?int $length=null
 fread	 $stream;int $length
 frenchtojd	int $month;int $day;int $year
@@ -893,7 +893,7 @@ log10	float $num
 log1p	float $num
 long2ip	int $ip
 lstat	string $filename
-ltrim	string $string;string $characters=
+ltrim	string $string;string $characters=" \n\r\t\v\0"" \n\r\t\v\0"
 mail	string $to;string $subject;string $message;array|string $additional_headers=[];string $additional_params=""
 max	mixed $value;mixed ...$values
 mb_check_encoding	array|string|null $value=null;?string $encoding=null
@@ -1386,7 +1386,7 @@ rewinddir	 $dir_handle=null
 rmdir	string $directory; $context=null
 round	int|float $num;int $precision=0;int|RoundingMode $mode=
 rsort	array &$array;int $flags=SORT_REGULAR
-rtrim	string $string;string $characters=
+rtrim	string $string;string $characters=" \n\r\t\v\0"
 sapi_windows_cp_conv	int|string $in_codepage;int|string $out_codepage;string $subject
 sapi_windows_cp_get	string $kind=""
 sapi_windows_cp_is_utf8	
@@ -1653,7 +1653,7 @@ stat	string $filename
 str_contains	string $haystack;string $needle
 str_decrement	string $string
 str_ends_with	string $haystack;string $needle
-str_getcsv	string $string;string $separator=",";string $enclosure=;string $escape=
+str_getcsv	string $string;string $separator=",";string $enclosure="\"";string $escape="\\"
 str_increment	string $string
 str_ireplace	array|string $search;array|string $replace;string|array $subject; &$count=null
 str_pad	string $string;int $length;string $pad_string=" ";int $pad_type=STR_PAD_RIGHT
@@ -1784,7 +1784,7 @@ time
 time_nanosleep	int $seconds;int $nanoseconds
 time_sleep_until	float $timestamp
 timezone_abbreviations_list	
-timezone_identifiers_list	int $timezoneGroup=;?string $countryCode=null
+timezone_identifiers_list	int $timezoneGroup=DateTimeZone::ALL;?string $countryCode=null
 timezone_location_get	DateTimeZone $object
 timezone_name_from_abbr	string $abbr;int $utcOffset=-1;int $isDST=-1
 timezone_name_get	DateTimeZone $object
@@ -1808,7 +1808,7 @@ trigger_error	string $message;int $error_level=E_USER_NOTICE
 trim	string $string;string $characters=
 uasort	array &$array;callable $callback
 ucfirst	string $string
-ucwords	string $string;string $separators=
+ucwords	string $string;string $separators=" \t\r\n\f\v"
 uksort	array &$array;callable $callback
 umask	?int $mask=null
 uniqid	string $prefix="";bool $more_entropy=false
@@ -1857,7 +1857,7 @@ vfprintf	 $stream;string $format;array $values
 virtual	string $uri
 vprintf	string $format;array $values
 vsprintf	string $format;array $values
-wordwrap	string $string;int $width=75;string $break=;bool $cut_long_words=false
+wordwrap	string $string;int $width=75;string $break="\n";bool $cut_long_words=false
 xml_error_string	int $error_code
 xml_get_current_byte_index	XMLParser $parser
 xml_get_current_column_number	XMLParser $parser

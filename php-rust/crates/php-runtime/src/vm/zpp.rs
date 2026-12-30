@@ -69,6 +69,26 @@ fn parse_type(ty: &str) -> Option<(TypeHint, Option<ScalarType>)> {
     Some((TypeHint { kind, nullable }, zero))
 }
 
+/// The bytes of a double-quoted default of the stub table (S-195 lot 90): `\n \r \t \v \f \0 \\ \"`.
+fn unescape(s: &[u8]) -> Vec<u8> {
+    let (mut out, mut i) = (Vec::with_capacity(s.len()), 0);
+    while i < s.len() {
+        let c = match (s[i], s.get(i + 1)) {
+            (b'\\', Some(b'n')) => Some(b'\n'),
+            (b'\\', Some(b'r')) => Some(b'\r'),
+            (b'\\', Some(b't')) => Some(b'\t'),
+            (b'\\', Some(b'v')) => Some(0x0b),
+            (b'\\', Some(b'f')) => Some(0x0c),
+            (b'\\', Some(b'0')) => Some(0),
+            (b'\\', Some(&c @ (b'\\' | b'"'))) => Some(c),
+            _ => None,
+        };
+        out.push(c.unwrap_or(s[i]));
+        i += if c.is_some() { 2 } else { 1 };
+    }
+    out
+}
+
 fn parse_param(p: &'static str) -> Option<Param> {
     let (ty, rest) = p.split_once(' ')?;
     let by_ref = rest.starts_with('&');
@@ -627,7 +647,8 @@ impl<'m> Vm<'m> {
                 "true" => Zval::Bool(true),
                 "false" => Zval::Bool(false),
                 "[]" => Zval::Array(Rc::new(PhpArray::new())),
-                _ if t.len() >= 2 && (t.starts_with('"') || t.starts_with('\'')) => Zval::Str(PhpStr::new(t.as_bytes()[1..t.len() - 1].to_vec())),
+                _ if t.len() >= 2 && t.starts_with('"') => Zval::Str(PhpStr::new(unescape(&t.as_bytes()[1..t.len() - 1]))),
+                _ if t.len() >= 2 && t.starts_with('\'') => Zval::Str(PhpStr::new(t.as_bytes()[1..t.len() - 1].to_vec())),
                 _ => match t.parse::<i64>() {
                     Ok(n) => Zval::Long(n),
                     Err(_) => Zval::Double(t.parse::<f64>().ok()?),
