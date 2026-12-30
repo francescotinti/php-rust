@@ -222,6 +222,18 @@ emendamenti passano dal sign-off dell'utente e dal handoff.
 - Delta di corpus: prima il `.done` e la riga `total:` (5305 Zend, 787 `ext/spl`); un'uscita assente o vuota dà una
   lista «curati» enorme e falsa.
 - Corpus `ext/reflection/tests` (`total: 493`): stesso runner e stessa disciplina di `ext/spl`; non lascia residui.
+- Corpus `ext/spl` e `ext/reflection` sul DEV stanno nella catena veloce, PRIMA di `lot-heavy.sh`: un regresso visto dopo
+  il pin costa pin e cancelli pesanti rifatti da capo (S-195 lotto 90).
+- Runner sui corpus `ext/*` con cartella di lavoro sul disco INTERNO: dal volume esterno `SplFileInfo_getInode_basic` e
+  `getPerms_basic` falliscono anche sull'oracle.
+- Denti e matrici: un `\r` nell'atteso si perde nel sorgente del dente (a capo normalizzati) ⇒ `bin2hex()` sul valore; mai
+  `var_dump` di un oggetto di reflection (l'id `#N` differisce dall'oracle) ⇒ stampare i campi.
+- Prelude: ridefinire in una sottoclasse un metodo che il genitore usa al suo interno (export, `__toString`) cambia anche
+  quello ⇒ nel genitore chiamare `self::metodo()` e rilanciare i test di export.
+- Argomenti per nome alle builtin: `vm/arginfo.tsv` letta da `Vm::named_layout` (vm/zpp); un default VUOTO fa rifiutare
+  ogni argomento per nome oltre quel punto. I default fra doppi apici passano da `unescape`.
+- Costo di un lotto da attribuire a una cura: varianti dev con UNA cura tolta ciascuna, copiate in `/private/tmp`, in una
+  sola corsa `s194-orm-istruzioni.py d1=… d2=… d3=…` (~4 min); poi albero ripristinato e `cmp` del dev con la variante piena.
 - Corpus `ext/spl/tests`: i test falliti lasciano residui nell'albero dell'oracle (`test_link`, `*.tmp`, `._*`) e la corsa
   dopo esce con «error reading»: dopo ogni corsa togliere i file non `.phpt` nuovi (`find … -mmin -120 -not -name '*.phpt'`).
 - Morso su `r172_lot20_pc_prio_a.php` = un processo dell'utente a nice <0 (updater di Claude.app `ShipIt`) contro la cache
