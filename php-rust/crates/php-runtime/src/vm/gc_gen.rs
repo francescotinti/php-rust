@@ -68,6 +68,7 @@ pub(super) fn frame_children(fr: &Frame<'_>, f: &mut dyn FnMut(&Zval)) {
     }
     match &e.yield_from {
         Some(YieldFromState::Gen { rc, .. }) => f(&Zval::Generator(Rc::clone(rc))),
+        Some(YieldFromState::Iter { it, .. }) => f(it),
         Some(YieldFromState::Array { entries, .. }) => entries.iter().for_each(|(k, v)| {
             f(k);
             f(v);

@@ -166,6 +166,28 @@ impl<'m> Vm<'m> {
         r
     }
 
+    /// (S-195 lot 88) `yield from <Iterator>`: one step of the iterator per visit, as Zend streams it — `rewind` on the
+    /// first, `next` on the later ones, then `valid`, `current`, `key`. `None`: the frame delegates to something else;
+    /// `Some(None)`: the iterator is over. An exception of the iterator is raised at the `yield from`.
+    pub(super) fn yf_iter_step(&mut self, top: usize) -> Result<Option<Option<(Zval, Zval)>>, PhpError> {
+        let (it, primed) = match self.frames[top].ext.as_mut().and_then(|x| x.yield_from.as_mut()) {
+            Some(YieldFromState::Iter { it, primed, .. }) => (it.clone(), std::mem::replace(primed, true)),
+            _ => return Ok(None),
+        };
+        self.yf_iter_fetch(&it, primed).map(Some) // on an error the handler drops the delegation (`Vm::handle_throw`)
+    }
+
+    fn yf_iter_fetch(&mut self, it: &Zval, primed: bool) -> Result<Option<(Zval, Zval)>, PhpError> {
+        self.call_method_sync(it.clone(), if primed { &b"next"[..] } else { &b"rewind"[..] }, Vec::new())?;
+        let valid = self.call_method_sync(it.clone(), b"valid", Vec::new())?;
+        if !convert::is_true_silent(&valid.deref_clone()) {
+            return Ok(None);
+        }
+        let val = self.call_method_sync(it.clone(), b"current", Vec::new())?.deref_clone();
+        let key = self.call_method_sync(it.clone(), b"key", Vec::new())?.deref_clone();
+        Ok(Some((key, val)))
+    }
+
     /// (S-195 lot 85) A generator suspended in a `yield from <generator>` answers from its delegate, which another
     /// consumer may have advanced, finished or aborted meanwhile (Zend's zend_generator_get_current): the value it shows
     /// is the delegate's; a delegate that was aborted raises ClosedGeneratorException inside the one waiting on it.

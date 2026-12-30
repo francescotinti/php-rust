@@ -215,6 +215,7 @@ impl<'m> Vm<'m> {
                     own = false;
                 }
                 Some(super::YieldFromState::Array { entries, .. }) => entries.iter().for_each(|(k, v)| { self.gc_note(k); self.gc_note(v); }),
+                Some(super::YieldFromState::Iter { it, .. }) => self.gc_note(&it), // (lot 88) the iterator it was streaming
                 _ => {}
             }
             // Suspended inside a `try` with a `finally`: the finally blocks run, as for a `return` at the `yield`

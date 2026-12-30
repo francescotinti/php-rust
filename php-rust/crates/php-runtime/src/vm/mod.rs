@@ -2951,14 +2951,16 @@ enum YieldFromState {
     /// generator reached through an IteratorAggregate: PHP still streams it,
     /// but the `yield from` expression reads NULL, not its return value.
     Gen { rc: Rc<RefCell<GenState>>, opaque: bool },
+    /// (S-195 lot 88) Delegating to an `Iterator` object, driven one step per visit as Zend streams it (`Vm::yf_iter_step`).
+    Iter { it: Zval, primed: bool, _h: Option<php85::IterHandle> },
 }
 
 /// What a Traversable `yield from` delegate resolves to (see `Op::YieldFrom`):
-/// an inner Generator (delegated live) or the drained (key, value) entries of
-/// an Iterator protocol run.
+/// an inner Generator (delegated live), the entries of an array, or an Iterator to stream.
 enum TraversableSource {
     Gen(Rc<RefCell<GenState>>),
     Entries(Vec<(Zval, Zval)>),
+    Iter(Zval),
 }
 
 /// `unserialize()` slot registry: pre-order value numbering mirroring
@@ -9865,8 +9867,7 @@ impl<'m> Vm<'m> {
 
     /// Resolve a Traversable object for `yield from`: IteratorAggregate chains
     /// unwrap through `getIterator()` (a Generator result is delegated live);
-    /// a plain Iterator is drained through the protocol into (key, value)
-    /// entries.
+    /// a plain Iterator is handed back to be streamed.
     fn traversable_entries(&mut self, mut it: Zval) -> Result<TraversableSource, PhpError> {
         // Unwrap IteratorAggregate (bounded: a cycle of getIterator()s errors).
         for _ in 0..16 {
@@ -9894,20 +9895,7 @@ impl<'m> Vm<'m> {
                 }
             }
         }
-        // Drive the Iterator protocol to exhaustion.
-        let _h = self.iter_handle(&it); let mut entries = Vec::new(); // (cure 131)
-        self.call_method_sync(it.clone(), b"rewind", Vec::new())?;
-        loop {
-            let valid = self.call_method_sync(it.clone(), b"valid", Vec::new())?;
-            if !convert::is_true_silent(&valid.deref_clone()) {
-                break;
-            }
-            let key = self.call_method_sync(it.clone(), b"key", Vec::new())?.deref_clone();
-            let val = self.call_method_sync(it.clone(), b"current", Vec::new())?.deref_clone();
-            entries.push((key, val));
-            self.call_method_sync(it.clone(), b"next", Vec::new())?;
-        }
-        Ok(TraversableSource::Entries(entries))
+        Ok(TraversableSource::Iter(it)) // (lot 88) an Iterator is streamed, one step per visit
     }
 
     /// Whether the value graph contains an object with a `__serialize`/`__sleep`

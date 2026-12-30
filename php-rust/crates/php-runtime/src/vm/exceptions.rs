@@ -570,6 +570,7 @@ impl<'m> Vm<'m> {
                             self.yf_note(v);
                         }
                     }
+                    Some(super::YieldFromState::Iter { it, .. }) => self.yf_note(&it),
                     None => {}
                 }
                 // (S-195 lot 83) What an aborted `yield from` held dies before the handler runs, like the loops above.
@@ -715,6 +716,7 @@ impl<'m> Vm<'m> {
         match yf {
             super::YieldFromState::Gen { rc, .. } => self.gc_note(&Zval::Generator(rc)),
             super::YieldFromState::Array { entries, .. } => entries.iter().for_each(|(k, v)| { self.gc_note(k); self.yf_note(v); }),
+            super::YieldFromState::Iter { it, .. } => self.yf_note(&it),
         }
         self.sweep_at_landing(Vec::new(), from);
         std::mem::replace(&mut self.landing_carry, saved).flatten()

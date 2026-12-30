@@ -4351,16 +4351,10 @@ impl<'m> super::Vm<'m> {
                                 self.yield_from_start(top, &rc)?; // prime to its first yield
                             }
                             Zval::Object(_) if self.object_is_traversable(&delegate) => {
-                                // A Traversable delegate (Symfony Finder pipes
-                                // FilterIterators through `yield from`): resolve
-                                // IteratorAggregate to its Iterator, then drain
-                                // the protocol synchronously into entries.
-                                // Divergence: PHP interleaves the delegate's
-                                // steps with the consumer; phpr snapshots — the
-                                // outcome matches for finite side-effect-free
-                                // iterators (an infinite Iterator would hang
-                                // here instead of streaming).
+                                // A Traversable delegate (Symfony Finder pipes FilterIterators through `yield from`):
+                                // IteratorAggregate resolves to its Iterator, which is streamed step by step (lot 88).
                                 match self.traversable_entries(delegate.clone())? {
+                                    TraversableSource::Iter(it) => { let h = self.iter_handle(&it); self.frames[top].ext_mut().yield_from = Some(YieldFromState::Iter { it, primed: false, _h: h }); }
                                     TraversableSource::Gen(rc) => {
                                         self.frames[top].ext_mut().yield_from =
                                             Some(YieldFromState::Gen { rc: Rc::clone(&rc), opaque: true });
@@ -4391,7 +4385,9 @@ impl<'m> super::Vm<'m> {
                         }
                     }
                     // Take the next delegated `(key, value)`, or finish.
+                    let it_step = self.yf_iter_step(top)?;
                     let step = match self.frames[top].ext_mut().yield_from.as_mut().unwrap() {
+                        YieldFromState::Iter { .. } => it_step.flatten(),
                         YieldFromState::Array { entries, pos } => {
                             if *pos < entries.len() {
                                 let pair = entries[*pos].clone();
@@ -4431,6 +4427,7 @@ impl<'m> super::Vm<'m> {
                                 // opaque (PHP: only a DIRECT generator delegate
                                 // propagates getReturn()).
                                 YieldFromState::Gen { opaque: true, .. } => Zval::Null,
+                                YieldFromState::Iter { it, .. } => { self.gc_note(&it); Zval::Null }
                                 YieldFromState::Gen { rc, .. } => { let r = rc.borrow().ret.clone(); if matches!(r, Zval::Undef) { return Err(PhpError::Error("Generator passed to yield from was aborted without proper return and is unable to continue".to_string())); } r }
                             };
                             self.frames[top].stack.push(value);
