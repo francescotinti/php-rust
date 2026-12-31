@@ -15755,7 +15755,7 @@ pub(super) struct AutoloadCursor {
 fn callable_eq(a: &Zval, b: &Zval) -> bool {
     match (a, b) {
         (Zval::Str(x), Zval::Str(y)) => x.as_bytes().eq_ignore_ascii_case(y.as_bytes()),
-        (Zval::Closure(x), Zval::Closure(y)) => Rc::ptr_eq(x, y),
+        (Zval::Closure(x), Zval::Closure(y)) => Rc::ptr_eq(x, y), (Zval::Object(x), Zval::Object(y)) => Rc::ptr_eq(x, y),
         (Zval::Array(x), Zval::Array(y)) => {
             let xe: Vec<Zval> = x.iter().map(|(_, v)| v.deref_clone()).collect();
             let ye: Vec<Zval> = y.iter().map(|(_, v)| v.deref_clone()).collect();
