@@ -1516,7 +1516,7 @@ class AppendIterator extends IteratorIterator {
         while (!$this->__ditIt()->valid()) { $this->__idx++; if (!$this->__appNext()) { return; } }
         $this->__ditFetch(false);
     }
-    public function append($iterator) {
+    public function append(Iterator $iterator) {
         $in = $this->__ditIt();
         if ($this->__idx < count($this->__its) && !$in->valid()) { $this->__its[] = $iterator; $this->__idx++; } else { $this->__its[] = $iterator; }
         if ($in === $this->__none || !$in->valid()) {
@@ -1753,13 +1753,13 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
         if (!($this->__fl & self::FULL_CACHE)) { throw new BadMethodCallException(static::class . ' does not use a full cache (see CachingIterator::__construct)'); }
     }
     public function offsetSet($key, $value): void { $this->__full(); $this->__cache[$key] = $value; }
-    public function offsetGet($key): mixed {
+    public function offsetGet(string $key): mixed {
         $this->__full();
         if (!array_key_exists($key, $this->__cache)) { trigger_error('Undefined array key "' . $key . '"', E_USER_WARNING); return null; }
         return $this->__cache[$key];
     }
     public function offsetUnset($key): void { $this->__full(); unset($this->__cache[$key]); }
-    public function offsetExists($key): bool { $this->__full(); return isset($this->__cache[$key]); }
+    public function offsetExists(string $key): bool { $this->__full(); return isset($this->__cache[$key]); }
     public function getCache() { $this->__full(); return $this->__cache; }
     public function getFlags() { return $this->__fl; }
     public function setFlags(int $flags) {
