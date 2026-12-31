@@ -506,7 +506,17 @@ class ReflectionClass implements Reflector {
             ? __reflect_class_constants($this->name)
             : __reflect_class_constants($this->name, $filter);
         if (get_parent_class($this->name) !== false) { foreach ($all as $n => $_) { if (self::__constHidden($n)) { unset($all[$n]); } } }
-        return $all;
+        return self::__inhFirst($all);
+    }
+    // (lot 93) The inherited constants come in the parent's order: before its own for an internal class, after them for a user class.
+    private function __inhFirst($all) {
+        $p = get_parent_class($this->name);
+        if ($p === false) { return $all; }
+        $inh = [];
+        foreach ((new ReflectionClass($p))->getConstants() as $n => $_) {
+            if (array_key_exists($n, $all) && strcasecmp(__reflect_class_const_info($this->name, $n)['declaringClass'], $this->name) !== 0) { $inh[$n] = $all[$n]; }
+        }
+        return $this->getFileName() === false ? $inh + $all : array_diff_key($all, $inh) + $inh;
     }
     public function getReflectionConstant($name) {
         if (self::__constHidden($name)) { return false; }
@@ -518,9 +528,9 @@ class ReflectionClass implements Reflector {
         foreach (__reflect_class_const_names($this->name) as $n) {
             if (self::__constHidden($n)) { continue; }
             $rc = new ReflectionClassConstant($this->name, $n);
-            if ($filter === null || ($rc->getModifiers() & $filter)) { $out[] = $rc; }
+            if ($filter === null || ($rc->getModifiers() & $filter)) { $out[$n] = $rc; }
         }
-        return $out;
+        return array_values(self::__inhFirst($out));
     }
     public function implementsInterface(ReflectionClass|string $interface) {
         $n = $interface instanceof ReflectionClass ? $interface->name : $interface;
