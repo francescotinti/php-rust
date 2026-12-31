@@ -672,7 +672,7 @@ class ReflectionParameter implements Reflector {
         $this->name = $p['name']; $this->__pos = $p['position'];
         $this->__optional = $p['optional']; $this->__variadic = $p['variadic'];
         $this->__byref = $p['byref']; $this->__type = $p['type'];
-        $this->__hasDefault = $p['hasDefault']; $this->__default = $p['default'];
+        $this->__hasDefault = $p['hasDefault'] && $p['optional']; $this->__default = $p['default']; // (lot 91) a default before a required parameter is dropped, like Zend
         $this->__declClass = $p['declClass'] ?? ''; $this->__declFunc = $p['declFunc'] ?? '';
         $this->__defaultConst = $p['defaultConstant'] ?? false;
         $this->__defaultError = $p['defaultError'] ?? false;
