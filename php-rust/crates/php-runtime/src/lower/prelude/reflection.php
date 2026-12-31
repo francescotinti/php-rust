@@ -478,7 +478,13 @@ class ReflectionClass implements Reflector {
         return $out;
     }
     // A trait's constants cannot be read as `T::C` (Zend refuses): Reflection reads its table.
-    public function hasConstant($name) { return defined($this->name . '::' . $name) || ($this->isTrait() && array_key_exists($name, __reflect_class_constants($this->name))); }
+    // (lot 92) A private constant of an ancestor is not a constant of this class.
+    private function __constHidden($n) {
+        if (get_parent_class($this->name) === false) { return false; }
+        $i = __reflect_class_const_info($this->name, $n);
+        return $i !== false && $i['visibility'] === 'private' && strcasecmp($i['declaringClass'], $this->name) !== 0;
+    }
+    public function hasConstant($name) { return !self::__constHidden($name) && (defined($this->name . '::' . $name) || ($this->isTrait() && array_key_exists($name, __reflect_class_constants($this->name)))); }
     public function getConstant(string $name) {
         if (!$this->hasConstant($name)) {
             __deprecated_from_caller('ReflectionClass::getConstant() for a non-existent constant is deprecated, use ReflectionClass::hasConstant() to check if the constant exists');
@@ -487,17 +493,21 @@ class ReflectionClass implements Reflector {
         return $this->isTrait() ? __reflect_class_constants($this->name)[$name] : constant($this->name . '::' . $name);
     }
     public function getConstants($filter = null) {
-        return $filter === null
+        $all = $filter === null
             ? __reflect_class_constants($this->name)
             : __reflect_class_constants($this->name, $filter);
+        if (get_parent_class($this->name) !== false) { foreach ($all as $n => $_) { if (self::__constHidden($n)) { unset($all[$n]); } } }
+        return $all;
     }
     public function getReflectionConstant($name) {
+        if (self::__constHidden($name)) { return false; }
         try { return new ReflectionClassConstant($this->name, $name); }
         catch (ReflectionException $e) { return false; }
     }
     public function getReflectionConstants($filter = null) {
         $out = [];
         foreach (__reflect_class_const_names($this->name) as $n) {
+            if (self::__constHidden($n)) { continue; }
             $rc = new ReflectionClassConstant($this->name, $n);
             if ($filter === null || ($rc->getModifiers() & $filter)) { $out[] = $rc; }
         }
