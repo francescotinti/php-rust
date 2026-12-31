@@ -6677,3 +6677,45 @@ Generato con assistenza AI (Claude Fable 5.2).
   `ReflectionMethod`, `ReflectionProperty` in ordine diverso; manca `ReflectionFunction::IS_DEPRECATED`).
   `ReflectionMethod::invokeArgs()` di un metodo astratto: Zend lancia la ReflectionException prima del conto degli
   argomenti (la nota di classificazione che dava i due argomenti per opzionali era sbagliata: restano obbligatori).
+
+## Lotto 93 — `ArrayIterator::offsetUnset()` sulla tabella viva + ordine delle costanti interne (pin G216 `c66ac5ca92018e18`, 31/12)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Origine**: via dell'utente («procedi c'è spazio») sul lotto proposto come «solo ordine e testo». Disco interno a
+  7,7–7,9 GB alla partenza, sotto la soglia abituale: lanciato sul via esplicito dell'utente.
+- **Allargamento dichiarato** (segnalato anche dal side-agent): dopo il via è entrata una terza cura di
+  **comportamento**, `ArrayIterator::offsetUnset()`, perché è il blocco senza fine (`bug55157_variation`, 850 MB di
+  uscita) proposto in testa al lotto nel rapporto della notte. Sta in un commit a sé, ritirabile.
+  Uscita invece la cura di `ReflectionMethod::invokeArgs()` astratto: per farla servirebbero parametri opzionali, e
+  Reflection dichiarerebbe 0 obbligatori dove Zend ne dà 2.
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `75ebe98b` **comportamento** — phpr scorreva una copia delle chiavi: cancellato l'elemento corrente la posizione
+    restava su una chiave morta e `valid()`/`offsetUnset(key())` non finiva mai. Ora l'elemento cancellato esce
+    subito dal giro e, se era il corrente, la posizione è già sul successivo, come Zend (un `foreach` che cancella il
+    proprio elemento salta il successivo: `0 2`, come PHP).
+  - `e424b4b1` ordine delle costanti negli stub di `FilesystemIterator`, `SplPriorityQueue`, `ReflectionClass`,
+    `ReflectionMethod`, `ReflectionProperty`; `ReflectionFunction::IS_DEPRECATED` esiste. Nessun valore cambia.
+  - `801c016f` **ordine** — le costanti ereditate nell'ordine del genitore: prima delle proprie per una classe
+    interna, dopo per una classe utente (`getConstants()`, `getReflectionConstants()`).
+  - `fb4f3565` 3 denti (rossi su G215) + 3 sonde.
+- **Test esistenti toccati**: nessuno.
+- **Matrice contro l'oracle** (`p90/l93.php`, 38 righe: 15 forme di cancellazione durante il giro — corrente, prima,
+  dopo, chiave assente, chiave stringa-numero, null, prima di `rewind`, cancella e rimetti, ultimo, `seek`, oggetto
+  dietro, ricorsivo, chiave non valida, giro intatto — e 23 righe di ordine delle costanti): uguale. Spazzata
+  dell'ordine su tutte le classi interne: nessuna differenza di ordine; restano 26 classi con costanti MANCANTI
+  (`ZipArchive`, `Normalizer`, `SQLite3`, la famiglia DOM).
+- **Residuo dichiarato**: `ArrayObject` cancellato durante un `foreach` su di esso (l'iteratore di `getIterator()` è
+  una copia in phpr: stessa radice vecchia del lotto 91); una chiave cancellata e rimessa resta al posto vecchio (Zend
+  la mette in coda).
+- **Corpus**: Zend `total: 5305` 4.841 / 308 / 156 invariato, zero pass→fail. `ext/spl` (`total: 787`) 652 → **655**
+  (`bug55157_variation`, `bug75242`, `ArrayObject/bug45614`), nessun nome nuovo. `ext/reflection` 401 invariato.
+- **Cancelli**: sonde di prova G215→dev 0 morsi; denti 3/3 + LOC; batteria rc 0; sonde G215→G216 0 morsi (7.039 sonde,
+  righe uguali all'oracle 219.655 → 219.683); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **Costo**: ORM sui pin nella stessa corsa G215 → G216 271,327 G (**+0,07 %**, dispersione 0,09 %), «Tests: 3484,
+  Assertions: 11993, Errors: 3, Failures: 8», nessun nome nuovo contro s192 né contro G215. WordPress sui pin nella
+  stessa corsa G215 → G216 3999,193 G (**+0,00 %**), «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Incidenti dichiarati**: (1) la prima matrice girava anche sul pin G215, che su una riga non termina (è il difetto
+  curato): dieci minuti persi, processo fermato; le sonde ora partono con un limite di tempo vero (`alarm`). (2) I tre
+  denti nuovi erano rossi alla prima catena veloce per un errore del generatore (una riga `RC=` nell'atteso): la
+  catena si è fermata lì, atteso corretto, catena rifatta per intero.
