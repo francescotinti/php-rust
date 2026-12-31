@@ -7,9 +7,18 @@ use super::*;
 
 impl<'m> Vm<'m> {
     /// The element for writing: a `Zval::Ref` when the object can hand out the element itself, else its value.
-    pub(super) fn aa_fetch_w(&mut self, recv: Zval, key: Zval) -> Result<Zval, PhpError> {
+    /// (lot 94) `key` Undef is `$aa[]`: `offsetGet(null)`, but an engine class with its own `offsetGet` may refuse the append.
+    pub(super) fn aa_fetch_w(&mut self, recv: Zval, mut key: Zval) -> Result<Zval, PhpError> {
         let cid = deref_object(&recv).map(|o| o.borrow().class_id as usize).unwrap_or(0);
         let get = resolve_method_runtime(&self.classes, cid, b"offsetGet").map(|(c, m)| &self.classes[c].methods[m].func);
+        if matches!(key, Zval::Undef) {
+            key = null_offset::append_key(&recv)?;
+            if get.is_some_and(|f| f.file.as_ref() == b"prelude") {
+                let is_a = |n: &[u8]| self.class_index.get(n).is_some_and(|&c| self.instance_of(cid, c));
+                if is_a(b"splfixedarray") { return Err(PhpError::Error("[] operator not supported for SplFixedArray".to_string())); }
+                if is_a(b"arrayobject") || is_a(b"arrayiterator") { return Ok(Zval::Null); } // (nothing is appended)
+            }
+        }
         let direct = get.is_some_and(|f| f.file.as_ref() == b"prelude") && resolve_method_runtime(&self.classes, cid, b"__offsetRef").is_some();
         let by_ref = direct || get.is_some_and(|f| f.by_ref);
         let baseline = self.frames.len();

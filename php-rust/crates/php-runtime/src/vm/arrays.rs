@@ -445,19 +445,9 @@ fn field_write_walk(
                     *aa = Some(AaOp::Write(AaWrite { obj: target.clone(), key: None, value }));
                     return Ok(WriteWalk::Done);
                 }
-                // `$o->c[]->x = v` — appending then drilling has no PHP
-                // equivalent through ArrayAccess; keep the object-as-array error.
-                let Zval::Object(o) = target else { unreachable!() };
-                // BORROW-OK: shared try-read for the message only; a busy cell
-                // (caller-held guard) falls back to an empty name rather than
-                // panicking (boundary discipline, M-71.1).
-                let cname = o
-                    .try_borrow()
-                    .map(|b| String::from_utf8_lossy(b.class_name.as_bytes()).into_owned())
-                    .unwrap_or_default();
-                return Err(PhpError::Error(if cname == "WeakMap" { "Cannot append to WeakMap".to_string() } else { format!(
-                    "Cannot use object of type {cname} as array"
-                ) }));
+                // (lot 94) `$o[]['k'] = v`: the element is fetched by `offsetGet(null)`, then the walk goes on in it.
+                *aa = Some(AaOp::Descend(AaDescend { obj: target.clone(), key: Zval::Undef, rest: rest.to_vec(), keys: keys.collect(), value }));
+                return Ok(WriteWalk::Done);
             }
             super::scalar_ref::ensure_array_d(target, diags)?;
             let Zval::Array(rc) = target else { unreachable!("ensured array") };
@@ -2090,7 +2080,8 @@ impl<'m> Vm<'m> {
                         self.diags.push(Diag::Notice(format!(
                             "Indirect modification of overloaded element of {cname} has no effect"
                         )));
-                        break;
+                        // (lot 94) `$o['k']->p = v` goes on: the property step refuses what is not an object.
+                        if !matches!(rest.first(), Some(FieldStep::Prop(_) | FieldStep::PropDyn)) { break; }
                     }
                     let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                     let mut dropped = Vec::new();

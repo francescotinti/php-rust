@@ -17931,7 +17931,8 @@ fn field_walk(
         }
         FieldStep::Append => {
             // `&$a[]` (Session A): append a fresh element and reference it. Append
-            // is always the final step (the compiler enforces it).
+            // is always the final step (the compiler enforces it). (lot 94: over an object it is a fetch, key Undef)
+            if matches!(target, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) { obj_dim::note_ref(target, &Zval::Undef, i); return Ok(CellWalk::Done(php_types::zcell(Zval::Null))); }
             scalar_ref::f2a_note(target); if ensure_array(target).is_err() {
                 return scalar_ref::refuse(target, true);
             }
@@ -17948,6 +17949,7 @@ fn field_walk(
             let key = keys.next().expect("ref index key");
             if matches!(target, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
                 obj_dim::note_ref(target, &key, i); // (the caller fetches from an ArrayAccess, else throws)
+                return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
             }
             let Some(k) = null_offset::key_is(&key) else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
