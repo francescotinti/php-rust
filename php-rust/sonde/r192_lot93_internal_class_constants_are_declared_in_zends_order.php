@@ -1,0 +1,2 @@
+<?php
+foreach (['FilesystemIterator', 'SplPriorityQueue', 'ReflectionClass', 'ReflectionFunction', 'ReflectionMethod', 'ReflectionProperty'] as $c) { $r = new ReflectionClass($c); echo $c, ' ', json_encode($r->getConstants()), ' ', implode(',', array_map(fn($x) => $x->class . '::' . $x->name, $r->getReflectionConstants())), "\n"; } echo ReflectionFunction::IS_DEPRECATED, ' ', FilesystemIterator::KEY_AS_FILENAME, ' ', SplPriorityQueue::EXTR_BOTH, ' ', ReflectionProperty::IS_VIRTUAL, ' ', ReflectionMethod::IS_ABSTRACT;
