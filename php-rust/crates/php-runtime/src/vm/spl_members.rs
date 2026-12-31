@@ -78,7 +78,16 @@ impl<'m> Vm<'m> {
         let Some(rest) = usize::try_from(off).ok().and_then(|o| s.as_bytes().get(o..)) else { return Ok(Zval::Null) };
         self.unser_fail = None;
         let Some((ser, used)) = crate::unserialize::parse_prefix(rest) else { return Ok(Zval::Null) };
-        let v = self.vm_ser_to_zval(ser)?;
+        // (lot 94) Inside a `C:` record the values are numbered after the ones already read outside it.
+        let v = match self.unser_outer.take() {
+            Some(mut ctx) => {
+                crate::unserialize::collect_alias_targets(&ser, &mut ctx.targets);
+                let v = self.vm_ser_to_zval_slot(ser, &mut ctx);
+                self.unser_outer = Some(ctx);
+                v?
+            }
+            None => self.vm_ser_to_zval(ser)?,
+        };
         if self.unser_fail.take().is_some() {
             return Ok(Zval::Null);
         }

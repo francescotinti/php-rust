@@ -788,7 +788,7 @@ pub fn vm_new<'m>(
         static_props: HashMap::default(), static_uninit: Default::default(),
         statics: vec![None; module.static_count],
         closure_statics: HashMap::default(),
-        magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(), unser_fail: None,
+        magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(), unser_fail: None, unser_outer: None,
         typed_refs: Vec::new(),
         widen_stash: None, widen_off: false, native_calls: Vec::new(),
         created: Default::default(),
@@ -3298,7 +3298,7 @@ pub struct Vm<'m> {
     /// S-195 p.76: (reading constant-expression thunk, class, constant) already reported by `const_deprecated`.
     const_dep_seen: rustc_hash::FxHashSet<(usize, ClassId, usize)>,
     /// S-195 p.78: the global constants declared with `#[\Deprecated]`, and the unit holding the attribute.
-    dep_consts: rustc_hash::FxHashMap<Vec<u8>, &'m Module>, /* where an `E:` record of unserialize() failed (lot 23) */ unser_fail: Option<usize>,
+    dep_consts: rustc_hash::FxHashMap<Vec<u8>, &'m Module>, /* where an `E:` record of unserialize() failed (lot 23) */ unser_fail: Option<usize>, /* (lot 94) the numbering a `C:` payload continues */ unser_outer: Option<UnserCtx>,
     /// Live reference cells that alias a *typed* property's storage (PHP's
     /// typed-reference sources, narrowed to the cells phpr hands out via
     /// `&$o->typedProp` / by-ref foreach / a `&get` hook returning a typed
@@ -10320,11 +10320,11 @@ impl<'m> Vm<'m> {
                 };
                 let obj = self.alloc_object(cid)?;
                 ctx.objs.insert(slot, obj.clone());
-                self.call_method_sync(
-                    obj.clone(),
-                    b"unserialize",
-                    vec![Zval::Str(PhpStr::new(payload))],
-                )?;
+                // (lot 94) the values `__unser_at` reads from the payload go on with THIS numbering, as Zend's var_hash.
+                let before = self.unser_outer.replace(std::mem::take(ctx));
+                let r = self.call_method_sync(obj.clone(), b"unserialize", vec![Zval::Str(PhpStr::new(payload))]);
+                *ctx = std::mem::replace(&mut self.unser_outer, before).unwrap_or_default();
+                r?;
                 obj
             }
         })
