@@ -386,6 +386,10 @@ class ReflectionClass implements Reflector {
     }
     public function isCloneable() {
         if ($this->isInterface() || $this->isTrait() || $this->isAbstract() || $this->isEnum()) { return false; }
+        // (lot 92) Internal classes whose objects have no clone handler (taken from PHP 8.5.7), and whatever extends them.
+        static $no = null;
+        $no ??= array_flip(explode(' ', 'internaliterator exception error generator weakreference fiber opensslcertificate opensslcertificatesigningrequest opensslasymmetrickey sqlite3 sqlite3stmt sqlite3result inflatecontext deflatecontext curlmultihandle curlsharehandle curlsharepersistenthandle dba\\connection recursiveiteratoriterator iteratoriterator callbackfilteriterator parentiterator regexiterator globiterator splfileobject ffi ffi\\ctype finfo ftp\\connection gdimage gdfont collator intllistformatter resourcebundle intliterator ldap\\connection ldap\\result ldap\\resultentry directory mysqli_driver mysqli mysqli_warning mysqli_result mysqli_stmt odbc\\connection odbc\\result pdo pdostatement pdorow pgsql\\connection pgsql\\result pgsql\\lob random\\engine\\secure random\\randomizer reflectionfunction reflectiongenerator reflectionparameter reflectionnamedtype reflectionuniontype reflectionintersectiontype reflectionmethod reflectionclass reflectionproperty reflectionclassconstant reflectionextension reflectionzendextension reflectionreference reflectionattribute reflectionfiber reflectionconstant shmop snmp soapserver soap\\url soap\\sdl socket addressinfo sysvmessagequeue sysvsemaphore sysvsharedmemory tidy tidynode dom\\implementation domnodelist dom\\nodelist domnamednodemap dom\\namednodemap dom\\dtdnamednodemap dom\\htmlcollection domxpath dom\\xpath dom\\tokenlist xmlparser xmlreader xmlwriter xsltprocessor ziparchive'));
+        for ($c = $this->name; $c !== false; $c = get_parent_class($c)) { if (isset($no[strtolower($c)])) { return false; } }
         if ($this->hasMethod('__clone')) {
             return $this->getMethod('__clone')->isPublic();
         }
