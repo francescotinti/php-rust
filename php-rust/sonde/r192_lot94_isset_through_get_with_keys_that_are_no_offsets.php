@@ -1,0 +1,2 @@
+<?php
+class M { function __get($n) { return ['x' => ['a' => 1], 'o' => new stdClass, 's'=>'abc']; } function __isset($n){return true;} } class M2{function __get($n) { return ['x' => ['a' => 1], 'o' => new stdClass]; }} foreach([new M,new M2] as $m) foreach([[[],'a'],['o','a'],['x',[]],['x',null],['x',1.5],['s',1],['nn','a']] as [$a,$b]) { try { var_dump(isset($m->p[$a][$b])); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } try { var_dump(empty($m->p[$a][$b])); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }

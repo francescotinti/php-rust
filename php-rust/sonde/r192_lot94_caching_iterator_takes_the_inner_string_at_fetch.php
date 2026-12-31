@@ -1,0 +1,2 @@
+<?php
+class MA extends ArrayIterator{function __toString(){return $this->key().':'.$this->current();}} $c=new CachingIterator(new MA([1,2,3]),CachingIterator::TOSTRING_USE_INNER); foreach($c as $v) var_dump((string)$c); $c=new CachingIterator(new MA([1,2]),CachingIterator::TOSTRING_USE_INNER); $c->rewind(); $c->next(); $c->next(); var_dump((string)$c); $c=new CachingIterator(new ArrayIterator([1,2]),CachingIterator::TOSTRING_USE_INNER); try{foreach($c as $v) var_dump((string)$c);}catch(Error $e){echo $e->getMessage();}
