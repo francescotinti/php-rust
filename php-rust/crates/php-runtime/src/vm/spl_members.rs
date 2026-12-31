@@ -109,6 +109,12 @@ impl<'m> Vm<'m> {
         (0..after).map(|_| said()).collect()
     }
 
+    /// `__dim_isset()` (lot 94): is ArrayObject / ArrayIterator::offsetExists() running for `isset($o[$k])`? Zend's handler
+    /// wants a value that is not null, while the method called by name answers for the key alone.
+    pub(in crate::vm) fn ho_dim_isset(&mut self) -> Zval {
+        Zval::Bool(std::mem::take(&mut self.dim_isset))
+    }
+
     /// (lot 94) ReflectionProperty::getValue() on a slot that holds nothing: `__get` for one that was unset, the engine's
     /// Error for a typed one never written; `None` = the ordinary undefined-property read.
     #[cold]

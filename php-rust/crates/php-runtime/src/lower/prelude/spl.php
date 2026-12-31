@@ -1177,7 +1177,16 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
     public function key() { return $this->__keys[$this->__pos] ?? null; }
     public function next() { $this->__pos++; }
     public function seek(int $offset) { if ($offset < 0 || $offset >= count($this->__keys)) { throw new OutOfBoundsException("Seek position $offset is out of range"); } $this->__pos = $offset; }
-    public function offsetExists($key) { if ($this->__o !== null) { return isset(__spl_ht_of($this->__o)[$key]); } return isset($this->__storage[$key]); }
+    // (lot 94) Called by name it answers for the key, a null value included; `isset($o[$k])` wants one that is not null.
+    public function offsetExists($key) {
+        $dim = __dim_isset();
+        if ($dim || (!is_int($key) && !is_string($key))) {
+            $set = $this->__o !== null ? isset(__spl_ht_of($this->__o)[$key]) : isset($this->__storage[$key]);
+            if ($dim || $set) { return $set; }
+            $d = null; $key = is_resource($key) ? (int) $key : __spl_key($key, 'ArrayIterator', 1, $d);
+        }
+        return array_key_exists($key, $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage);
+    }
     public function offsetGet($key) {
         if (is_int($key) || is_string($key)) { $v = $this->__storage[$key] ?? null; if ($v !== null) { return $v; } $k = $key; }
         else { $d = null; $k = __spl_key($key, 'ArrayIterator', 0, $d); if ($d !== null) { __deprecated_from_caller($d); } }
@@ -1323,7 +1332,16 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         return $old;
     }
 
-    public function offsetExists($key) { if ($this->__o !== null) { return isset(__spl_ht_of($this->__o)[$key]); } return isset($this->__storage[$key]); }
+    // (lot 94) Called by name it answers for the key, a null value included; `isset($o[$k])` wants one that is not null.
+    public function offsetExists($key) {
+        $dim = __dim_isset();
+        if ($dim || (!is_int($key) && !is_string($key))) {
+            $set = $this->__o !== null ? isset(__spl_ht_of($this->__o)[$key]) : isset($this->__storage[$key]);
+            if ($dim || $set) { return $set; }
+            $d = null; $key = is_resource($key) ? (int) $key : __spl_key($key, 'ArrayObject', 1, $d);
+        }
+        return array_key_exists($key, $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage);
+    }
     public function offsetGet($key) {
         if (is_int($key) || is_string($key)) { $v = $this->__storage[$key] ?? null; if ($v !== null) { return $v; } $k = $key; }
         else { $d = null; $k = __spl_key($key, 'ArrayObject', 0, $d); if ($d !== null) { __deprecated_from_caller($d); } }
