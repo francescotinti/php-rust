@@ -42,6 +42,7 @@ class ReflectionZendExtension implements Reflector {
 }
 class ReflectionAttribute {
     const IS_INSTANCEOF = 2;
+    private function __construct(...$a) { throw new ReflectionException('Cannot directly instantiate ReflectionAttribute'); } // (lot 91) the engine builds them
     // Validate the $flags argument and apply the IS_INSTANCEOF filter. `$label` is
     // the Reflection class reported in the invalid-flag error (PHP reports the
     // declaring scope, e.g. ReflectionFunctionAbstract for func/method). When the
