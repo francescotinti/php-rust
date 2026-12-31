@@ -1,0 +1,2 @@
+<?php
+class A { private static $ps = 1; protected static $qs = 2; public static $rs = 3; } class B extends A { private static $bs = 5; } class C extends B {} foreach (['A', 'B', 'C'] as $c) { $r = new ReflectionClass($c); echo "$c ", json_encode($r->getStaticProperties()), " "; try { echo json_encode($r->getStaticPropertyValue('ps')); } catch (Throwable $e) { echo get_class($e), ': ', $e->getMessage(); } echo " ", json_encode($r->getStaticPropertyValue('ps', 'dflt')), "\n"; }
