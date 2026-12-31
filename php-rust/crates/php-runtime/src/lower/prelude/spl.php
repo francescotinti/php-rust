@@ -1906,6 +1906,7 @@ class MultipleIterator implements Iterator {
         return false;
     }
     public function countIterators() { return count($this->__its); }
+    public function __debugInfo() { $r = []; foreach ($this->__its as $pair) { $r[] = ['obj' => $pair[0], 'inf' => $pair[1]]; } return ["\0SplObjectStorage\0storage" => $r]; } // (lot 91)
     public function rewind(): void { foreach ($this->__its as $pair) { $pair[0]->rewind(); } }
     public function valid(): bool {
         if (!$this->__its) { return false; }
