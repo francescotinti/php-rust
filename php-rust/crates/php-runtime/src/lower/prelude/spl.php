@@ -1782,6 +1782,7 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
         if ($this->__ok = $it->valid()) {
             $this->__cur = $it->current(); $this->__key = $it->key();
             if ($this->__fl & self::CALL_TOSTRING) { $this->__str = is_object($this->__cur) ? $this->__cur->__toString() : (string) $this->__cur; }
+            elseif ($this->__fl & self::TOSTRING_USE_INNER) { $this->__str = (string) $it; } // (lot 94) taken before the inner iterator moves on
             if ($this->__fl & self::FULL_CACHE) { $this->__cache[$this->__key] = $this->__cur; }
             $this->__more();
             $it->next();
@@ -1799,8 +1800,7 @@ class CachingIterator extends IteratorIterator implements ArrayAccess, Countable
     public function __toString(): string {
         if ($this->__fl & self::TOSTRING_USE_KEY) { return (string) $this->__key; }
         if ($this->__fl & self::TOSTRING_USE_CURRENT) { return (string) $this->__cur; }
-        if ($this->__fl & self::TOSTRING_USE_INNER) { return (string) $this->getInnerIterator(); }
-        if (!($this->__fl & self::CALL_TOSTRING)) { throw new BadMethodCallException('CachingIterator does not fetch string value (see CachingIterator::__construct)'); }
+        if (!($this->__fl & (self::CALL_TOSTRING | self::TOSTRING_USE_INNER))) { throw new BadMethodCallException('CachingIterator does not fetch string value (see CachingIterator::__construct)'); }
         return (string) $this->__str;
     }
     private function __full() {
