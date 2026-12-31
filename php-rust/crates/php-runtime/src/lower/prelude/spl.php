@@ -1236,7 +1236,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
             $c = $data[$p] ?? '';
             if ($c !== 'a' && $c !== 'O' && $c !== 'C' && $c !== 'r') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
             $v = __unser_at($data, $p);
-            if ($v === null || (!is_array($v[0]) && !is_object($v[0]))) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            if ($v === null || (!is_array($v[0]) && !is_object($v[0]))) { throw new UnexpectedValueException('Error at offset ' . ($v === null ? $p : $v[1]) . " of $n bytes"); }
             $st = $v[0]; $p = $v[1];
             if (($data[$p] ?? '') !== ';') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
             $p++;
@@ -1372,7 +1372,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
             $c = $data[$p] ?? '';
             if ($c !== 'a' && $c !== 'O' && $c !== 'C' && $c !== 'r') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
             $v = __unser_at($data, $p);
-            if ($v === null || (!is_array($v[0]) && !is_object($v[0]))) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
+            if ($v === null || (!is_array($v[0]) && !is_object($v[0]))) { throw new UnexpectedValueException('Error at offset ' . ($v === null ? $p : $v[1]) . " of $n bytes"); }
             $st = $v[0]; $p = $v[1];
             if (($data[$p] ?? '') !== ';') { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
             $p++;

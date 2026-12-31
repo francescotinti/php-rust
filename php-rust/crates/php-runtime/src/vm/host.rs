@@ -4392,8 +4392,8 @@ impl<'m> super::Vm<'m> {
             return Ok(Zval::Bool(false)); // (an empty string is false, and says nothing)
         }
         match crate::unserialize::parse_prefix(bytes.as_bytes()) {
-            Some((s, used)) => {
-                let v = self.vm_ser_to_zval(s)?;
+            Some((s, used)) => { let late = self.unser_escaped_noted();
+                let v = self.vm_ser_to_zval(s)?; self.diags.extend(late);
                 if let Some(at) = self.unser_fail.take() {
                     self.diags.push(Diag::Warning(format!("unserialize(): Error at offset {at} of {nbytes} bytes")));
                     return Ok(Zval::Bool(false));
@@ -4405,8 +4405,8 @@ impl<'m> super::Vm<'m> {
                 Ok(v)
             }
             None => {
-                // PHP reports the failing offset; we do not track it, so report 0
-                // (matches `eval`, D-50).
+                // PHP reports the failing offset; we do not track it, so report 0.
+                let late = self.unser_escaped_noted(); self.diags.extend(late);
                 self.diags.push(Diag::Warning(format!(
                     "unserialize(): Error at offset 0 of {nbytes} bytes"
                 )));

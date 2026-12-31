@@ -54,6 +54,7 @@ pub fn parse(bytes: &[u8]) -> Option<Ser> {
 /// concatenated `key|<value>` records, so trailing data belongs to the caller
 /// (unlike [`parse`], which rejects it).
 pub fn parse_prefix(bytes: &[u8]) -> Option<(Ser, usize)> {
+    take_escaped();
     let mut p = Parser { b: bytes, i: 0 };
     let v = p.value()?;
     Some((v, p.i))
@@ -78,6 +79,14 @@ pub fn collect_alias_targets(s: &Ser, targets: &mut std::collections::HashSet<i6
         }
         _ => {}
     }
+}
+
+thread_local! { static ESCAPED: std::cell::Cell<(usize, usize, bool)> = const { std::cell::Cell::new((0, 0, false)) }; }
+
+/// How many `S:` strings (escaped, deprecated) were read since the last call: before the first `C:` record, after it.
+pub fn take_escaped() -> (usize, usize) {
+    let (before, after, _) = ESCAPED.with(|c| c.replace((0, 0, false)));
+    (before, after)
 }
 
 struct Parser<'a> {
@@ -160,6 +169,13 @@ impl Parser<'_> {
                 self.eat(b':')?;
                 Some(Ser::Str(self.string_body()?))
             }
+            b'S' => {
+                self.i += 1;
+                self.eat(b':')?;
+                let s = self.escaped_body()?;
+                ESCAPED.with(|c| { let (b, a, custom) = c.get(); c.set(if custom { (b, a + 1, custom) } else { (b + 1, a, custom) }) });
+                Some(Ser::Str(s))
+            }
             b'a' => {
                 self.i += 1;
                 self.eat(b':')?;
@@ -220,6 +236,7 @@ impl Parser<'_> {
                 let len = self.usize_until(b':')?;
                 self.eat(b'{')?;
                 let payload = self.b.get(self.i..self.i.checked_add(len)?)?.to_vec();
+                ESCAPED.with(|c| c.set((c.get().0, c.get().1, true)));
                 self.i += len;
                 self.eat(b'}')?;
                 Some(Ser::CObject(class, payload))
@@ -246,6 +263,29 @@ impl Parser<'_> {
         let bytes = self.quoted_bytes()?;
         self.eat(b';')?;
         Some(bytes)
+    }
+
+    /// `S:<len>:"<bytes>";`: `<len>` counts the decoded bytes, each written as itself or as `\xx` (two hex digits).
+    fn escaped_body(&mut self) -> Option<Vec<u8>> {
+        let len = self.usize_until(b':')?;
+        self.eat(b'"')?;
+        let mut out = Vec::new();
+        for _ in 0..len {
+            let c = self.peek()?;
+            self.i += 1;
+            if c != b'\\' {
+                out.push(c);
+                continue;
+            }
+            let hex = self.b.get(self.i..self.i + 2)?;
+            let hi = (hex[0] as char).to_digit(16)?;
+            let lo = (hex[1] as char).to_digit(16)?;
+            out.push((hi * 16 + lo) as u8);
+            self.i += 2;
+        }
+        self.eat(b'"')?;
+        self.eat(b';')?;
+        Some(out)
     }
 
     fn usize_until(&mut self, delim: u8) -> Option<usize> {

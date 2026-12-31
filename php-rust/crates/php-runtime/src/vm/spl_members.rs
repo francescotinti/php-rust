@@ -77,7 +77,10 @@ impl<'m> Vm<'m> {
         };
         let Some(rest) = usize::try_from(off).ok().and_then(|o| s.as_bytes().get(o..)) else { return Ok(Zval::Null) };
         self.unser_fail = None;
-        let Some((ser, used)) = crate::unserialize::parse_prefix(rest) else { return Ok(Zval::Null) };
+        let parsed = crate::unserialize::parse_prefix(rest);
+        let late = self.unser_escaped_noted();
+        self.diags.extend(late);
+        let Some((ser, used)) = parsed else { return Ok(Zval::Null) };
         // (lot 94) Inside a `C:` record the values are numbered after the ones already read outside it.
         let v = match self.unser_outer.take() {
             Some(mut ctx) => {
@@ -95,6 +98,15 @@ impl<'m> Vm<'m> {
         arr.insert(Key::Int(0), v);
         arr.insert(Key::Int(1), Zval::Long(off + used as i64));
         Ok(Zval::Array(Rc::new(arr)))
+    }
+
+    /// (lot 94) One deprecation per `S:` string the last parse read. Those that follow a `C:` record are handed back, to be
+    /// raised once the value is built: that record runs user code, and may throw, before Zend reads them.
+    pub(in crate::vm) fn unser_escaped_noted(&mut self) -> Vec<Diag> {
+        let (before, after) = crate::unserialize::take_escaped();
+        let said = || Diag::Deprecated("unserialize(): Unserializing the 'S' format is deprecated".to_string());
+        self.diags.extend((0..before).map(|_| said()));
+        (0..after).map(|_| said()).collect()
     }
 
     /// (S-195 lot 74) The class `class_implements` / `class_parents` / `class_uses` are asked about: an object, or a
