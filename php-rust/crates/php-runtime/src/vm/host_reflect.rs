@@ -1103,6 +1103,11 @@ impl<'m> super::Vm<'m> {
             Some(c) => self.prop_decl_storage_key(c, &prop),
             None => prop.clone().into(),
         };
+        if let Zval::Object(o) = &obj {
+            if matches!(o.borrow().props.get(&key), None | Some(Zval::Undef)) {
+                if let Some(v) = self.reflect_get_absent(o, &prop, cid)? { return Ok(v); } // (lot 94)
+            }
+        }
         Ok(read_property(&obj, &key, &mut self.diags))
     }
     /// `__reflect_prop_set($class, $prop, $obj, $value)`: write `$value` into

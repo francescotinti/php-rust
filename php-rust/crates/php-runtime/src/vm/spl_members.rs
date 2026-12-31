@@ -109,6 +109,33 @@ impl<'m> Vm<'m> {
         (0..after).map(|_| said()).collect()
     }
 
+    /// (lot 94) ReflectionProperty::getValue() on a slot that holds nothing: `__get` for one that was unset, the engine's
+    /// Error for a typed one never written; `None` = the ordinary undefined-property read.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn reflect_get_absent(&mut self, o: &Rc<RefCell<Object>>, prop: &[u8], cid: Option<ClassId>) -> Result<Option<Zval>, PhpError> {
+        if let Some(at) = self.magic_applies(o, prop, cid, MagicKind::Get, b"__get") {
+            let (obj, ocid) = (Zval::Object(Rc::clone(o)), o.borrow().class_id as usize);
+            if self.magic_get_typed(ocid, prop, cid) {
+                return self.magic_get_checked(at, obj, ocid, prop).map(Some);
+            }
+            let base = self.frames.len();
+            self.push_magic_prop(at.0, at.1, at.2, MagicKind::Get, obj, prop, None, None, false)?;
+            return Ok(Some(self.drive_to_return(base)?.deref_clone()));
+        }
+        if cid.is_some_and(|c| self.virtual_hooked_for(cid, c, prop, false)) {
+            return Err(PhpError::Error(format!("Property {}::${} is write-only", String::from_utf8_lossy(o.borrow().class_name.as_bytes()), String::from_utf8_lossy(prop))));
+        }
+        match cid.and_then(|c| prop_info(&self.classes, c, prop)).filter(|pi| pi.type_hint.is_some()) {
+            Some(pi) => Err(PhpError::Error(format!(
+                "Typed property {}::${} must not be accessed before initialization",
+                String::from_utf8_lossy(&self.classes[pi.declaring_class].name),
+                String::from_utf8_lossy(prop)
+            ))),
+            None => Ok(None),
+        }
+    }
+
     /// (S-195 lot 74) The class `class_implements` / `class_parents` / `class_uses` are asked about: an object, or a
     /// name that is autoloaded unless `$autoload` is false. An unknown name warns and gives `None` (the caller
     /// returns false); anything but an object or a string is the TypeError of the parameter.

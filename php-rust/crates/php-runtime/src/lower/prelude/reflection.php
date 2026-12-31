@@ -1668,7 +1668,7 @@ class ReflectionProperty implements Reflector {
     }
     // PHP 8.4 raw accessors: the backing value, past the hooks; a virtual property has none.
     public function getRawValue($object) {
-        if ($this->isVirtual()) { throw new Error('Must not read from virtual property ' . $this->class . '::$' . $this->name); }
+        if ($this->isVirtual() && $this->hasHook('get')) { throw new Error('Must not read from virtual property ' . get_class($object) . '::$' . $this->name); }
         if (__reflect_prop_is_static($this->class, $this->name)) { return __reflect_static_prop_get($this->class, $this->name); }
         $c = $this->class; if (!($object instanceof $c)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
         return __reflect_prop_get($this->class, $this->name, $object);
