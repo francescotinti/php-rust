@@ -112,17 +112,13 @@ impl<'m> super::Vm<'m> {
     }
     /// `__reflect_enum_backing($class)`: the backing scalar type of a backed enum
     /// as a `ReflectionNamedType` descriptor (`int`/`string`), or `false` for a
-    /// pure enum. Derived from the (folded) case values.
+    /// pure enum. As declared (lot 94: it was guessed from the literal case values).
     pub(super) fn ho_reflect_enum_backing(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         let cls = convert::to_zstr_cast(args.first().unwrap_or(&Zval::Null), &mut self.diags).as_bytes().to_vec();
         let key = cls.strip_prefix(b"\\").unwrap_or(&cls).to_ascii_lowercase();
         let Some(&cid) = self.class_index.get(&key) else { return Ok(Zval::Bool(false)) };
-        let name: Option<&[u8]> = self.classes[cid].enum_cases.iter().find_map(|c| match &c.value {
-            Some(crate::bytecode::Const::Int(_)) => Some(&b"int"[..]),
-            Some(crate::bytecode::Const::Str(_)) => Some(&b"string"[..]),
-            _ => None,
-        });
-        let Some(name) = name else { return Ok(Zval::Bool(false)) };
+        let Some(is_str) = self.classes[cid].enum_str else { return Ok(Zval::Bool(false)) };
+        let name: &[u8] = if is_str { b"string" } else { b"int" };
         let mut a = php_types::PhpArray::new();
         a.insert(Key::Str(PhpStr::new(b"name".to_vec())), Zval::Str(PhpStr::new(name.to_vec())));
         a.insert(Key::Str(PhpStr::new(b"builtin".to_vec())), Zval::Bool(true));

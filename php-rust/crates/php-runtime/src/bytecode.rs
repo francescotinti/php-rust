@@ -2051,7 +2051,7 @@ pub struct CompiledClass {
     pub consts: Vec<CompiledConst>,
     /// Enum cases the VM can materialise as singletons (Session A); empty for a
     /// non-enum. Indexed by [`Op::EnumCase`]'s `case`.
-    pub enum_cases: Vec<CompiledEnumCase>,
+    pub enum_cases: Vec<CompiledEnumCase>, /* (lot 94) a backed enum: `: string`, else `: int` */ pub enum_str: Option<bool>,
     /// Attributes declared on this class (`#[Foo(args)]`), in source order — read
     /// by `ReflectionClass::getAttributes()`. Empty for the common case.
     pub attributes: Vec<CompiledAttribute>,

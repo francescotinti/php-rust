@@ -20275,7 +20275,7 @@ mod tests {
                     static_props,
                     prop_init,
                     consts,
-                    enum_cases,
+                    enum_cases, enum_str,
                     attributes,
                     prop_attributes,
                     uses_traits,
@@ -20298,7 +20298,7 @@ mod tests {
                      inst:{instantiable:?}|fin:{is_final}|abs:{is_abstract}|pd:{prop_defaults:?}|\
                      m:{methods:?}|am:{abstract_methods:?}|asig:{abstract_sigs:?}|\
                      opv:{own_prop_vis:?}|sp:{static_props:?}|pinit:{prop_init:?}|cc:{consts:?}|\
-                     ec:{enum_cases:?}|attr:{attributes:?}|pattr:{pattr:?}|ut:{uses_traits:?}|\
+                     ec:{enum_cases:?}|es:{enum_str:?}|attr:{attributes:?}|pattr:{pattr:?}|ut:{uses_traits:?}|\
                      up:{uninit_props:?}|ok:{ok}|pinfo:{pinfo:?};"
                 )
                 .unwrap();
