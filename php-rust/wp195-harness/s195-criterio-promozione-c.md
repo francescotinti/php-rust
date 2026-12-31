@@ -6719,3 +6719,54 @@ Generato con assistenza AI (Claude Fable 5.2).
   curato): dieci minuti persi, processo fermato; le sonde ora partono con un limite di tempo vero (`alarm`). (2) I tre
   denti nuovi erano rossi alla prima catena veloce per un errore del generatore (una riga `RC=` nell'atteso): la
   catena si è fermata lì, atteso corretto, catena rifatta per intero.
+
+## Lotto 94 — undici radici scollegate dai quasi passati (pin G217 `5268b46fee42d550`, 31/12)
+
+Generato con assistenza AI (Claude Opus 5.6).
+
+- **Origine**: via dell'utente («parti con il lotto 94») sul piano a dieci radici; cancelli pesanti lanciati con 7,3 GB
+  liberi, sotto la soglia abituale, sul via esplicito dell'utente («lancia comunque»); minimo osservato 4,3 GB.
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `129a242e` i valori di un record `C:` (`SplDoublyLinkedList`, `SplObjectStorage`, `ArrayObject`) continuano la
+    numerazione di fuori: `r:`/`R:` puntavano altrove.
+  - `9dbfe7f8` **avviso nuovo** — `unserialize()` legge le stringhe `S:` (con Deprecated).
+  - `d05371c5` **comportamento** — `ReflectionProperty::getValue()` su un posto vuoto: `__get` se la proprietà è stata
+    tolta con `unset`, Error se tipizzata e mai scritta o virtuale di sola scrittura (prima: Warning e null).
+  - `d669f015` **comportamento** — `ArrayObject`/`ArrayIterator::offsetExists()` per nome risponde per la chiave;
+    `isset($o[$k])` vuole ancora un valore non nullo.
+  - `666c1503` **comportamento** — `isset`/`empty`/`??` raggiungono un ArrayAccess tenuto da una proprietà dinamica, da un
+    nome dinamico, da un array in mezzo o reso da `__get` (rispondevano `false`).
+  - `a86473f3` **errore nuovo** — `$o[]` per riferimento, come argomento o annidato chiede `offsetGet(null)`;
+    `SplFixedArray` lo rifiuta; `$o['k']->p = v` su un elemento che non è un oggetto lancia.
+  - `eab17ecd` **valore** — `(array)` di uno `SplFixedArray` dà gli elementi.
+  - `49fe593d` **ordine** — gli alias di un metodo di trait vengono prima del metodo.
+  - `65aefe2c` gli attributi della closure di un metodo hanno come bersaglio il metodo.
+  - `ee56743a` `ReflectionEnum::getBackingType()` dal tipo dichiarato, non dai valori letterali dei casi.
+  - `3d231789` `CachingIterator` prende la stringa dell'iteratore interno al momento della lettura.
+  - `fafe7fa9` 20 denti (rossi su G216) + 20 sonde.
+- **Allargamento dichiarato**: `666c1503` non era nel piano (radice trovata dalla matrice di `offsetExists`). La stessa cura
+  toglie un difetto vecchio: l'annotazione del walker silenzioso restava in una thread-local, teneva vivo l'oggetto e
+  poteva far abortire il processo all'uscita (rc 134, anche su G216).
+- **Test esistenti toccati**: nessuno.
+- **Rilettura del diff con Fable 5.2** (prima prova, lotti 94–96): **5 forme segnalate, 4 vere** per l'oracle, tutte curate
+  prima della catena veloce: ordine dell'avviso `S:` rispetto a un record `C:`; avviso `S:` perso se la lettura fallisce
+  dopo; proprietà virtuale di sola scrittura; chiavi non valide in `isset` attraverso `__get` (difetto vecchio). Falsa la
+  quinta (alias omonimo di un metodo proprio). Matrici e sonde non ne avevano vista nessuna.
+- **Corpus**: Zend `total: 5305` 4.842 / 307 / 156 (`bug64239_1`), zero pass→fail. `ext/spl` (`total: 787`) 655 → **667**,
+  `ext/reflection` (`total: 493`) 401 → **405**, nessun nome nuovo.
+- **Cancelli**: sonde di prova G216→dev 0 morsi; denti 20/20 + LOC; batteria rc 0; sonde G216→G217 0 morsi (7.059 sonde,
+  righe uguali all'oracle 220.011 → 220.371); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **Costo**: ORM sui pin nella stessa corsa G216 → G217 271,118 G (**−0,07 %**), «Tests: 3484, Assertions: 11994, Errors: 3,
+  Failures: 6»: nessun nome nuovo contro s192 né G216, due in meno (`XmlMappingDriverTest::testDefaultFieldType`,
+  `testEntityCustomGenerator`). WordPress nella stessa corsa G216 → G217 3993,521 G (**−0,02 %**), «Tests: 30472,
+  Assertions: 4558029, Failures: 2», 88 nomi (falliti e avvisi) identici a G216.
+- **Incidente dichiarato**: primo cancello G216→G217 a 1 morso (`r172_lot20_pc_prio_a.php`): l'aggiornatore di Claude.app
+  (`ShipIt`, nice −1) era attivo e oracle, G216 e G217 davano tutti `-1` contro lo `0` in cache. Atteso che finisse,
+  cancello rifatto per intero senza toccare né script né cache: 0 morsi.
+- **Difetti visti e non curati**: `$o['k']->p .= v` e `$o['k']->p++` su un ArrayAccess perdono il valore di partenza
+  (**testa del lotto 95**); `unset` attraverso una proprietà privata o magica non passa da `__get`/visibilità;
+  `$fixed[null] = v` ha il testo di `[]`; il temporaneo reso da `__get` muore un'istruzione tardi; `getValue()` quando
+  una sottoclasse aggiunge l'hook `get` a una proprietà di sola scrittura; `getRawValue()` su una statica;
+  `get_object_vars()` di uno SplFixedArray; `cases` assente da `get_class_methods` di un enum; un payload `R:` verso il
+  proprio record; offset degli errori di `unserialize`; `serialize`/`unserialize` annidati in un `Serializable` utente non
+  dividono la numerazione; costanti-espressione negli export di Reflection.
