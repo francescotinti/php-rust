@@ -1952,7 +1952,7 @@ class GlobIterator extends FilesystemIterator implements Countable {
         $this->__gsync();
     }
     private function __gsync() { if ($this->__gpos < count($this->__gpaths)) { $this->__path = $this->__gpaths[$this->__gpos]; } }
-    public function count(): int { return count($this->__gpaths); }
+    public function count(): int { if ($this->__gflags === null) { throw new Error('GlobIterator is not initialized'); } return count($this->__gpaths); }
     public function rewind(): void { $this->__gpos = 0; $this->__gsync(); }
     public function valid(): bool { return $this->__gpos < count($this->__gpaths); }
     public function next(): void { $this->__gpos++; $this->__gsync(); }
