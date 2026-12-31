@@ -1029,7 +1029,7 @@ class ReflectionEnum extends ReflectionClass {
     }
     public function getCase($name) {
         if (!$this->hasCase($name)) {
-            throw new ReflectionException(sprintf('Case %s::%s does not exist', $this->name, $name));
+            throw new ReflectionException(sprintf($this->hasConstant($name) ? '%s::%s is not a case' : 'Case %s::%s does not exist', $this->name, $name));
         }
         return $this->isBacked()
             ? new ReflectionEnumBackedCase($this->name, $name)
