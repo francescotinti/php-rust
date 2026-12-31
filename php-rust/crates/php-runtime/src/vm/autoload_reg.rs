@@ -9,6 +9,10 @@ impl Vm<'_> {
     #[cold]
     #[inline(never)]
     pub(in crate::vm) fn autoload_pre(&mut self, register: bool, args: &mut Vec<Zval>) -> Result<Option<Zval>, PhpError> {
+        // (A5) the second argument is parsed and then ignored, under a notice when it says "do not throw".
+        if register && args.get(1).is_some_and(|v| !convert::to_bool(&v.deref_clone(), &mut self.diags)) {
+            self.diags.push(Diag::Notice("spl_autoload_register(): Argument #2 ($do_throw) has been ignored, spl_autoload_register() will always throw".to_string()));
+        }
         // (A3) no callback: the default file-based autoloader.
         if register && args.first().is_none_or(|v| matches!(v.deref_clone(), Zval::Null)) {
             let dflt = Zval::Str(PhpStr::new(b"spl_autoload"));
