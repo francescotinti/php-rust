@@ -563,7 +563,11 @@ class ReflectionClass implements Reflector {
         if ($this->name === 'Closure' && ($filter === null || ($filter & 1) !== 0)) { $out[] = $this->__ci(); }
         return $out;
     }
-    public function hasMethod($name) { return method_exists($this->name, $name) || ReflectionMethod::__engineInfo(null, $this->name, $name) !== false || (strcasecmp($this->name, 'Closure') === 0 && strcasecmp($name, '__invoke') === 0); }
+    public function hasMethod($name) {
+        if (method_exists($this->name, $name) || ReflectionMethod::__engineInfo(null, $this->name, $name) !== false || (strcasecmp($this->name, 'Closure') === 0 && strcasecmp($name, '__invoke') === 0)) { return true; }
+        for ($c = get_parent_class($this->name); $c !== false; $c = get_parent_class($c)) { if (method_exists($c, $name)) { return true; } } // (lot 91) an ancestor's private method counts
+        return false;
+    }
 }
 abstract class ReflectionType {
     public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
