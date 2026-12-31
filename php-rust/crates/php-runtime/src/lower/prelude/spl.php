@@ -67,6 +67,7 @@ class RegexIterator implements Iterator {
         while ($this->__it->valid()) {
             $v = $this->__it->current();
             $subject = ($this->__flags & self::USE_KEY) === self::USE_KEY ? $this->__it->key() : $v;
+            if ($this instanceof RecursiveRegexIterator && is_array($v)) { if ($v) { $this->__cur = $v; return; } $this->__it->next(); continue; } // (lot 91) the recursive one takes any non-empty array: its children are matched one level down
             if (is_array($subject)) { $this->__it->next(); continue; } // (Zend: an array value is never accepted, whatever the flags)
             $m = array();
             if ($this->__mode === self::ALL_MATCHES) {
