@@ -1441,7 +1441,7 @@ impl<'m> super::Vm<'m> {
             && fl & super::builtin_fast::BF_COUNT != 0 && matches!(args[0], Zval::Object(_) | Zval::Ref(_))
         {
             if let Some(obj) = self.as_countable(&args[0]) {
-                return self.call_method_sync(obj, b"count", Vec::new());
+                return self.call_method_sync(obj, b"count", Vec::new()).and_then(|v| if matches!(v, Zval::Long(_)) { Ok(v) } else { self.count_int(v) });
             }
         }
         // A userland stream wrapper (stream_wrapper_register): a file

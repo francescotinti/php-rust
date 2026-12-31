@@ -14,6 +14,8 @@ pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::a
 mod static_typed;
 #[path = "ctor_pending.rs"]
 mod ctor_pending;
+#[path = "lot91_hosts.rs"]
+mod lot91_hosts;
 #[path = "preg_delim.rs"]
 pub(in crate::vm) mod preg_delim;
 #[path = "magic_get_typed.rs"]
