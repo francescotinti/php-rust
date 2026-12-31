@@ -1265,6 +1265,7 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
     public function getChildren() {
         $cur = $this->current();
         if (is_object($cur)) { if ($this->getFlags() & self::CHILD_ARRAYS_ONLY) { return null; } if ($cur instanceof static) { return $cur; } }
+        elseif (!is_array($cur)) { throw new TypeError('ArrayIterator::__construct(): Argument #1 ($array) must be of type array, ' . get_debug_type($cur) . ' given'); }
         return new static($cur, $this->getFlags());
     }
 }
