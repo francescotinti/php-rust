@@ -16,6 +16,18 @@ impl Vm<'_> {
             return Ok(None);
         }
         let Some(cb) = args.first().map(|v| v.deref_clone()) else { return Ok(None) };
+        // (A4) the dispatcher itself is not an autoloader.
+        if matches!(&cb, Zval::Str(s) if s.as_bytes().eq_ignore_ascii_case(b"spl_autoload_call")) {
+            if register {
+                return Err(PhpError::ValueError("spl_autoload_register(): Argument #1 ($callback) must not be the spl_autoload_call() function".to_string()));
+            }
+            self.diags.push(Diag::Deprecated("spl_autoload_unregister(): Using spl_autoload_call() as a callback for spl_autoload_unregister() is deprecated, to remove all registered autoloaders, call spl_autoload_unregister() for all values returned from spl_autoload_functions()".to_string()));
+            self.autoloaders.clear();
+            for c in &mut self.autoload_cursors {
+                c.ended = true;
+            }
+            return Ok(Some(Zval::Bool(true)));
+        }
         args[0] = self.autoload_norm(cb);
         Ok(None)
     }
