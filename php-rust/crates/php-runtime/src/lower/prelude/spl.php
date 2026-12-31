@@ -1172,8 +1172,8 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
     public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
     public function rewind() { $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); $this->__pos = 0; }
     public function valid() { return $this->__pos < count($this->__keys); }
-    public function current() { if ($this->__o !== null) { return __spl_ht_of($this->__o)[$this->__keys[$this->__pos]] ?? null; } return $this->__storage[$this->__keys[$this->__pos]]; }
-    public function key() { return $this->__keys[$this->__pos]; }
+    public function current() { if (!isset($this->__keys[$this->__pos])) { return null; } if ($this->__o !== null) { return __spl_ht_of($this->__o)[$this->__keys[$this->__pos]] ?? null; } return $this->__storage[$this->__keys[$this->__pos]]; } // (lot 91) past the end: NULL, silently
+    public function key() { return $this->__keys[$this->__pos] ?? null; }
     public function next() { $this->__pos++; }
     public function seek(int $offset) { if ($offset < 0 || $offset >= count($this->__keys)) { throw new OutOfBoundsException("Seek position $offset is out of range"); } $this->__pos = $offset; }
     public function offsetExists($key) { if ($this->__o !== null) { return isset(__spl_ht_of($this->__o)[$key]); } return isset($this->__storage[$key]); }
