@@ -1629,6 +1629,30 @@ class SplFixedArray implements IteratorAggregate, ArrayAccess, Countable, JsonSe
 
 // S-195 p.99: iterator_apply() — the callback runs once per element (it is NOT handed the element) until it answers falsy;
 // the count includes the call that stopped the walk (spl_iterator_apply).
+// S-195 lot 92: the default autoloader `spl_autoload_register()` installs when given no callback.
+function spl_autoload_extensions(?string $file_extensions = null): string {
+    static $e = '.inc,.php';
+    if ($file_extensions !== null) { $e = $file_extensions; }
+    return $e;
+}
+function spl_autoload(string $class, ?string $file_extensions = null): void {
+    // (phpr's own `include` does not search the include_path: the loader walks it itself, then the caller's directory.)
+    $base = str_replace('\\', '/', strtolower($class));
+    $dirs = explode(PATH_SEPARATOR, get_include_path());
+    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $fr) {
+        if (isset($fr['file'])) { $dirs[] = dirname($fr['file']); break; }
+    }
+    foreach (explode(',', $file_extensions ?? spl_autoload_extensions()) as $ext) {
+        foreach ($dirs as $d) {
+            $f = ($d === '' ? '.' : $d) . '/' . $base . $ext;
+            if (is_file($f)) {
+                require_once realpath($f);
+                if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) { return; }
+                break;
+            }
+        }
+    }
+}
 function iterator_apply($iterator = null, $callback = null, $args = null) {
     $argc = func_num_args();
     if ($argc < 2 || $argc > 3) { throw new ArgumentCountError('iterator_apply() expects at ' . ($argc < 2 ? 'least 2' : 'most 3') . " arguments, $argc given"); }

@@ -9,6 +9,12 @@ impl Vm<'_> {
     #[cold]
     #[inline(never)]
     pub(in crate::vm) fn autoload_pre(&mut self, register: bool, args: &mut Vec<Zval>) -> Result<Option<Zval>, PhpError> {
+        // (A3) no callback: the default file-based autoloader.
+        if register && args.first().is_none_or(|v| matches!(v.deref_clone(), Zval::Null)) {
+            let dflt = Zval::Str(PhpStr::new(b"spl_autoload"));
+            if args.is_empty() { args.push(dflt) } else { args[0] = dflt }
+            return Ok(None);
+        }
         let Some(cb) = args.first().map(|v| v.deref_clone()) else { return Ok(None) };
         args[0] = self.autoload_norm(cb);
         Ok(None)
