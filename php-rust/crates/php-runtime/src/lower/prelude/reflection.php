@@ -393,7 +393,7 @@ class ReflectionClass implements Reflector {
     public function isInterface() { return interface_exists($this->name); }
     public function isTrait() { return trait_exists($this->name); }
     public function isEnum() { return in_array('UnitEnum', class_implements($this->name)); }
-    public function isFinal() { return __reflect_class_modifiers($this->name)['final']; }
+    public function isFinal() { return __reflect_class_modifiers($this->name)['final'] || in_array(strtolower($this->name), ['generator', 'closure', 'fiber'], true); } // (lot 91: the engine's own final classes)
     public function isAbstract() { return __reflect_class_modifiers($this->name)['abstract']; }
     // Bitmask of class modifiers. Only an *explicit* `abstract class` sets 64;
     // interfaces/traits (whose methods are implicitly abstract) return 0, as does
