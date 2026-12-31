@@ -1,0 +1,2 @@
+<?php
+function t($n, $f) { try { echo "$n: "; $r = $f(); echo json_encode($r), "\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } class MyMi extends MultipleIterator { public function __debugInfo(): array { return ['parent' => count(parent::__debugInfo())]; } } t('mi dbg', function () { $m = new MultipleIterator; $m->attachIterator(new ArrayIterator([1]), 'x'); $d = $m->__debugInfo(); return [array_keys($d), array_keys(current($d)[0]), current($d)[0]['inf']]; }); t('mi sub', function () { return (new MyMi)->__debugInfo(); });

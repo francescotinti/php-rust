@@ -1,0 +1,2 @@
+<?php
+function t($n, $f) { try { echo "$n: "; $r = $f(); echo json_encode($r), "\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } class P { private static $ps = 1; public $pub; protected $pro; private $pri; } class S extends P { public $own; } interface I {} foreach (['P::pub', 'P::pri', 'P::pro', 'S::own', 'P::nope', 'X::pub', 'I::pub', 'p::pub', 'P::', '::pub', 'pub', 'own', 'pri', 'P::ps'] as $q) { t("getProperty $q", function () use ($q) { $p = (new ReflectionClass('S'))->getProperty($q); return [$p->class, $p->name]; }); }

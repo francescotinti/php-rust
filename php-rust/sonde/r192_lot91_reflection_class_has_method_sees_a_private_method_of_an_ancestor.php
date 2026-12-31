@@ -1,0 +1,2 @@
+<?php
+function t($n, $f) { try { echo "$n: "; $r = $f(); echo json_encode($r), "\n"; } catch (Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; } } class P { private function f() {} } class S extends P {} class S2 extends S {} interface I { function i(); } abstract class AB implements I {} t('hasMethod', fn() => [(new ReflectionClass('S'))->hasMethod('f'), (new ReflectionClass('S2'))->hasMethod('F'), (new ReflectionClass('S'))->hasMethod('nope'), (new ReflectionClass('AB'))->hasMethod('i'), (new ReflectionClass('I'))->hasMethod('i')]);
