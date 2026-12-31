@@ -16,6 +16,8 @@ mod static_typed;
 mod ctor_pending;
 #[path = "lot91_hosts.rs"]
 mod lot91_hosts;
+#[path = "autoload_reg.rs"]
+mod autoload_reg;
 #[path = "preg_delim.rs"]
 pub(in crate::vm) mod preg_delim;
 #[path = "magic_get_typed.rs"]

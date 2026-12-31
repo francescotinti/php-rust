@@ -7591,8 +7591,8 @@ impl<'m> super::Vm<'m> {
     /// autoloader (prepended when `$prepend`). With no callback PHP registers its
     /// default file-based loader, which we don't model — a no-op that still
     /// succeeds. Always returns `true`.
-    pub(super) fn ho_spl_autoload_register(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        match args.first() {
+    pub(super) fn ho_spl_autoload_register(&mut self, mut args: Vec<Zval>) -> Result<Zval, PhpError> {
+        if let Some(r) = self.autoload_pre(true, &mut args)? { return Ok(r); } match args.first() {
             None | Some(Zval::Null) => Ok(Zval::Bool(true)),
             Some(cb) => {
                 // S-72.1: an already-registered callable is a no-op that still
@@ -7627,8 +7627,8 @@ impl<'m> super::Vm<'m> {
     /// `spl_autoload_unregister(callable $callback)` (step 57, Phase 3): remove a
     /// previously registered autoloader. Matches string and closure callables;
     /// returns whether one was removed.
-    pub(super) fn ho_spl_autoload_unregister(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
-        let Some(cb) = args.first() else { return Ok(Zval::Bool(false)) };
+    pub(super) fn ho_spl_autoload_unregister(&mut self, mut args: Vec<Zval>) -> Result<Zval, PhpError> {
+        if let Some(r) = self.autoload_pre(false, &mut args)? { return Ok(r); } let Some(cb) = args.first() else { return Ok(Zval::Bool(false)) };
         let before = self.autoloaders.len();
         // S-71.2: removals must keep every in-flight lookup cursor
         // element-stable (Zend HashTable iterator semantics): removing an
