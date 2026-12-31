@@ -9223,7 +9223,8 @@ impl<'m> Vm<'m> {
         if !get_args {
             let attr_name = attr.name.to_vec();
             let siblings: Vec<Vec<u8>> = func.attributes.iter().map(|a| a.name.to_vec()).collect();
-            self.validate_attr(&attr_name, &siblings, 2, "function")?;
+            let (bit, label) = if Self::closure_of_method(cl) { (4, "method") } else { (2, "function") }; // (lot 94)
+            self.validate_attr(&attr_name, &siblings, bit, label)?;
         }
         let baseline = self.frames.len();
         let mut frame = Frame::new(thunk, fmod);

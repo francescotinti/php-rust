@@ -135,6 +135,11 @@ impl<'m> Vm<'m> {
         Zval::Bool(std::mem::take(&mut self.dim_isset))
     }
 
+    /// (lot 94) A closure made from a method (`$o->m(...)`): its attributes decorate a method.
+    pub(in crate::vm) fn closure_of_method(cl: &php_types::Closure) -> bool {
+        cl.named.as_ref().is_some_and(|n| n.as_bytes().windows(2).any(|w| w == b"::"))
+    }
+
     /// (lot 94) ReflectionProperty::getValue() on a slot that holds nothing: `__get` for one that was unset, the engine's
     /// Error for a typed one never written; `None` = the ordinary undefined-property read.
     #[cold]

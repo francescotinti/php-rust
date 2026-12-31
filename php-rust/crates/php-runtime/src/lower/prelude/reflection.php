@@ -95,7 +95,7 @@ class ReflectionAttribute {
     public $__paramfunc;
     public $__paramclass;
     public $__parampos;
-    public $__closure_val;
+    public $__closure_val; public $__closure_m = false;
     public $__repeated = false;
     public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function getName() { return $this->name; }
@@ -125,7 +125,7 @@ class ReflectionAttribute {
         if (isset($this->__classconst)) { return 16; }
         if (isset($this->__prop)) { return 8; }
         if (isset($this->__method)) { return 4; }
-        if (isset($this->__func) || $this->__closure_val !== null) { return 2; }
+        if (isset($this->__func) || $this->__closure_val !== null) { return $this->__closure_m ? 4 : 2; }
         if (isset($this->__const)) { return 64; }
         return 1;
     }

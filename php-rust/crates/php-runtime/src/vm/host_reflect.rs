@@ -457,6 +457,7 @@ impl<'m> super::Vm<'m> {
                 let mut b = o.borrow_mut();
                 b.props.set(b"name", Zval::Str(PhpStr::new(name)));
                 b.props.set(b"__closure_val", clos.clone());
+                if Self::closure_of_method(cl) { b.props.set(b"__closure_m", Zval::Bool(true)); }
                 b.props.set(b"__index", Zval::Long(idx as i64));
             }
             let _ = arr.append(obj);
