@@ -1,4 +1,5 @@
-//! S-195 lot 91 — the integer `count()` makes of what a Countable's `count()` returned.
+//! S-195 lot 91 — two cold helpers: the integer `count()` makes of what a Countable's `count()` returned, and the
+//! hidden `__zpp_callable` the prelude uses to refuse a callback with the reason Zend's argument parsing gives.
 
 use super::*;
 
@@ -17,4 +18,12 @@ impl Vm<'_> {
         Ok(Zval::Long(convert::to_long_cast(&v, &mut self.diags)))
     }
 
+    /// `__zpp_callable($function, $position, $parameter, $value)`: Zend's `Z_PARAM_FUNC` for a method of the prelude.
+    pub(in crate::vm) fn ho_zpp_callable(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let f = convert::to_zstr_cast(args.first().unwrap_or(&Zval::Null), &mut self.diags).as_bytes().to_vec();
+        let i = convert::to_long_cast(args.get(1).unwrap_or(&Zval::Null), &mut self.diags).max(1) as usize - 1;
+        let par = String::from_utf8_lossy(convert::to_zstr_cast(args.get(2).unwrap_or(&Zval::Null), &mut self.diags).as_bytes()).into_owned();
+        self.zpp_callable(&f, i, &par, false, args.get(3).unwrap_or(&Zval::Null))?;
+        Ok(Zval::Null)
+    }
 }

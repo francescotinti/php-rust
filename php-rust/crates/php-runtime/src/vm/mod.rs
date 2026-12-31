@@ -15066,7 +15066,7 @@ host_builtins! {
     b"__reflect_class_constants" => vm.ho_reflect_class_constants(args),
     b"__reflect_class_const_names" => vm.ho_reflect_class_const_names(args),
     b"__reflect_class_const_info" => vm.ho_reflect_class_const_info(args),
-    b"__reflect_enum_backing" => vm.ho_reflect_enum_backing(args),
+    b"__reflect_enum_backing" => vm.ho_reflect_enum_backing(args), b"__zpp_callable" => vm.ho_zpp_callable(args),
     b"__reflect_classconst_attributes" => vm.ho_reflect_classconst_attributes(args),
     b"__reflect_classconst_attr_new" => vm.ho_reflect_classconst_attr_new(args),
     b"__reflect_classconst_attr_args" => vm.ho_reflect_classconst_attr_args(args),

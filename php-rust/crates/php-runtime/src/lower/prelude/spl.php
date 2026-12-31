@@ -1479,6 +1479,7 @@ class CallbackFilterIterator extends FilterIterator {
     private $__cb;
     public function __construct($iterator, $callback) {
         $this->__ditInit($iterator, 'CallbackFilterIterator');
+        __zpp_callable('CallbackFilterIterator::__construct', 2, 'callback', $callback); // (lot 91) refused on entry, with Zend's reason
         $this->__cb = $callback;
     }
     public function accept(): bool {
@@ -1630,6 +1631,7 @@ function iterator_apply($iterator = null, $callback = null, $args = null) {
     $argc = func_num_args();
     if ($argc < 2 || $argc > 3) { throw new ArgumentCountError('iterator_apply() expects at ' . ($argc < 2 ? 'least 2' : 'most 3') . " arguments, $argc given"); }
     if (!($iterator instanceof Traversable)) { throw new TypeError('iterator_apply(): Argument #1 ($iterator) must be of type Traversable, ' . get_debug_type($iterator) . ' given'); }
+    __zpp_callable('iterator_apply', 2, 'callback', $callback); // (lot 91)
     if ($args !== null && !is_array($args)) { throw new TypeError('iterator_apply(): Argument #3 ($args) must be of type ?array, ' . get_debug_type($args) . ' given'); }
     $it = $iterator;
     while ($it instanceof IteratorAggregate) { $it = $it->getIterator(); }
