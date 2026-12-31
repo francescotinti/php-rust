@@ -325,11 +325,11 @@ class SplTempFileObject extends SplFileObject {
 // (Symfony Filesystem::remove spreads `[...new FilesystemIterator($dir, ...)]`).
 // Own private state: DirectoryIterator's fields are private (name-mangled).
 class FilesystemIterator extends DirectoryIterator {
-    const CURRENT_AS_FILEINFO = 0; const CURRENT_AS_PATHNAME = 32; const CURRENT_AS_SELF = 16;
-    const KEY_AS_PATHNAME = 0; const KEY_AS_FILENAME = 256;
-    const FOLLOW_SYMLINKS = 16384; const NEW_CURRENT_AND_KEY = 256;
+    const CURRENT_MODE_MASK = 240; const CURRENT_AS_PATHNAME = 32; const CURRENT_AS_FILEINFO = 0; const CURRENT_AS_SELF = 16;
+    const KEY_MODE_MASK = 3840; const KEY_AS_PATHNAME = 0;
+    const FOLLOW_SYMLINKS = 16384; const KEY_AS_FILENAME = 256;
+    const NEW_CURRENT_AND_KEY = 256; const OTHER_MODE_MASK = 28672;
     const SKIP_DOTS = 4096; const UNIX_PATHS = 8192;
-    const CURRENT_MODE_MASK = 240; const KEY_MODE_MASK = 3840; const OTHER_MODE_MASK = 28672;
     private $__fsdir;
     private $__fsnames = [];
     private $__fspos = 0;
@@ -817,9 +817,9 @@ class SplStack extends SplDoublyLinkedList {
 // sift order replicates spl_heap.c exactly so equal-priority extraction
 // matches PHP byte-for-byte. Iteration is destructive, as in ext/spl.
 class SplPriorityQueue implements Iterator, Countable {
-    const EXTR_DATA = 1;
-    const EXTR_PRIORITY = 2;
     const EXTR_BOTH = 3;
+    const EXTR_PRIORITY = 2;
+    const EXTR_DATA = 1;
     private $__h = [];  // binary heap of [data, priority]
     private $__flags = self::EXTR_DATA;
     private $__bad = false;   // spl_heap.c SPL_HEAP_CORRUPTED: a compare() threw in the middle of a sift

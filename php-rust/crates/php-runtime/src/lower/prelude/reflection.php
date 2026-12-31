@@ -179,9 +179,9 @@ class ReflectionAttribute {
     }
 }
 class ReflectionClass implements Reflector {
+    const IS_IMPLICIT_ABSTRACT = 16; const IS_EXPLICIT_ABSTRACT = 64; const IS_FINAL = 32; const IS_READONLY = 65536;
     const SKIP_INITIALIZATION_ON_SERIALIZE = 8;
     const SKIP_DESTRUCTOR = 16;
-    const IS_IMPLICIT_ABSTRACT = 16; const IS_EXPLICIT_ABSTRACT = 64; const IS_FINAL = 32; const IS_READONLY = 65536;
     public $name;
     public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public function __construct(object|string $objectOrClass) {
@@ -1091,6 +1091,7 @@ abstract class ReflectionFunctionAbstract implements Reflector {
     public function inNamespace() { return $this->getNamespaceName() !== ''; }
 }
 class ReflectionFunction extends ReflectionFunctionAbstract {
+    const IS_DEPRECATED = 2048;
     public $name;
     public $__info;
     public $__closure;
@@ -1225,12 +1226,12 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     }
 }
 class ReflectionMethod extends ReflectionFunctionAbstract {
+    const IS_STATIC = 16;
     const IS_PUBLIC = 1;
     const IS_PROTECTED = 2;
     const IS_PRIVATE = 4;
-    const IS_STATIC = 16;
-    const IS_FINAL = 32;
     const IS_ABSTRACT = 64;
+    const IS_FINAL = 32;
     public $name;
     public $class;
     public $__cls; // (S-195 lot 90) the class asked for: the scope of calls; `class` is the declaring one, like Zend
@@ -1563,13 +1564,13 @@ class ReflectionProperty implements Reflector {
         return $object !== null && __lazy_prop_is_lazy($object, $this->class, $this->name);
     }
     const IS_STATIC = 16;
+    const IS_READONLY = 128;
     const IS_PUBLIC = 1;
     const IS_PROTECTED = 2;
     const IS_PRIVATE = 4;
-    const IS_READONLY = 128;
-    const IS_PROTECTED_SET = 2048;
-    const IS_PRIVATE_SET = 4096;
-    const IS_FINAL = 32; const IS_ABSTRACT = 64; const IS_VIRTUAL = 512;
+    const IS_ABSTRACT = 64;
+    const IS_PROTECTED_SET = 2048; const IS_PRIVATE_SET = 4096;
+    const IS_VIRTUAL = 512; const IS_FINAL = 32;
     public $name;
     public $class;
     public $__info;
