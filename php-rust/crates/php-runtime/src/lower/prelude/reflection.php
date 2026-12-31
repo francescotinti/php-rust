@@ -448,7 +448,17 @@ class ReflectionClass implements Reflector {
         }
         return true;
     }
-    public function getProperty(string $name) { return new ReflectionProperty($this->name, $name); }
+    public function getProperty(string $name) {
+        if (($at = strpos($name, '::')) !== false) { // (lot 91) `Base::prop`: the property as the named base class declares it
+            $cn = substr($name, 0, $at); $pn = substr($name, $at + 2);
+            if (!class_exists($cn) && !interface_exists($cn) && !trait_exists($cn)) { throw new ReflectionException('Class "' . strtolower($cn) . '" does not exist'); }
+            $cn = (new ReflectionClass($cn))->name;
+            if (!is_a($this->name, $cn, true)) { throw new ReflectionException('Fully qualified property name ' . $cn . '::$' . $pn . ' does not specify a base class of ' . $this->name); }
+            if (!property_exists($cn, $pn)) { throw new ReflectionException('Property ' . $cn . '::$' . $pn . ' does not exist'); }
+            return new ReflectionProperty($cn, $pn);
+        }
+        return new ReflectionProperty($this->name, $name);
+    }
     public function getProperties($filter = null) {
         $out = [];
         // The host lists [declaring class, name] in Zend's order (own declarations first, static ones
