@@ -18696,10 +18696,11 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
                 if let Some(Zval::Array(s)) = ob.props.get(b"\0ArrayObject\0__storage").or_else(|| ob.props.get(b"\0ArrayIterator\0__storage")).map(|v| v.deref_clone()) {
                     return Zval::Array(s);
                 }
-                let mut arr = PhpArray::new();
+                // (lot 94) SplFixedArray: its elements, then its properties.
+                let mut arr = match ob.props.get(b"\0SplFixedArray\0__storage") { Some(Zval::Array(s)) => (**s).clone(), _ => PhpArray::new() };
                 for (key, val) in ob.props.iter().filter(|_| !php_types::hides_props(ob.class_name.as_bytes())) {
                     // An uninitialized typed property is absent from the cast.
-                    if matches!(val, Zval::Undef) {
+                    if matches!(val, Zval::Undef) || key.starts_with(b"\0SplFixedArray\0__") {
                         continue;
                     }
                     // Zend keys: public plain, private `\0Class\0name` (the raw
