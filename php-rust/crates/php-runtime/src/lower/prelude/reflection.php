@@ -415,7 +415,12 @@ class ReflectionClass implements Reflector {
     }
     public function isIterable() { return $this->isIterateable(); }
     // Static properties as a `name => value` map (own + inherited), values current.
-    public function getStaticProperties() { return __reflect_static_props($this->name); }
+    public function getStaticProperties() {
+        $all = __reflect_static_props($this->name);
+        // (lot 92) A private static of an ancestor is not a property of this class.
+        if (get_parent_class($this->name) !== false) { foreach ($all as $n => $_) { if (!self::hasProperty($n)) { unset($all[$n]); } } }
+        return $all;
+    }
     public function getStaticPropertyValue(string $name, $default = null) {
         $props = $this->getStaticProperties();
         if (array_key_exists($name, $props)) { return $props[$name]; }
