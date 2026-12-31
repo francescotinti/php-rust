@@ -235,13 +235,23 @@ impl<'m> Vm<'m> {
                 }
                 Zval::Object(o) if self.is_aggregate(o.borrow().class_id as usize) => {
                     let cid = o.borrow().class_id as usize;
+                    // (S-195 lot 91) An ArrayObject that kept its own getIterator is walked in place, by reference.
+                    if own(self, cid, b"getIterator").is_some_and(|c| c.eq_ignore_ascii_case(b"ArrayObject")) {
+                        v = self.call_method_sync(v.clone(), b"__refwalk", Vec::new())?.deref_clone();
+                        internal = false;
+                        continue;
+                    }
                     internal = own(self, cid, b"getIterator").is_some_and(|c| !c.eq_ignore_ascii_case(b"WeakMap"));
                     v = self.call_method_sync(v.clone(), b"getIterator", Vec::new())?.deref_clone();
                 }
                 // Any other Traversable refuses, but an ArrayIterator that kept its own `current` (spl_array_get_iterator).
                 Zval::Object(o) if self.is_traversable(o.borrow().class_id as usize) => {
                     let cid = o.borrow().class_id as usize;
-                    if own(self, cid, b"current").is_some_and(|c| c.eq_ignore_ascii_case(b"ArrayIterator")) { return Ok(false); }
+                    if own(self, cid, b"current").is_some_and(|c| c.eq_ignore_ascii_case(b"ArrayIterator")) {
+                        v = self.call_method_sync(v.clone(), b"__refwalk", Vec::new())?.deref_clone();
+                        internal = false;
+                        continue;
+                    }
                     return Err(PhpError::Error(REFUSED.into()));
                 }
                 _ => return Ok(false),
