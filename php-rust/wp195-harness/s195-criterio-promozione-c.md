@@ -6569,3 +6569,54 @@ Generato con assistenza AI (Claude Fable 5.2).
   di ogni `ReflectionMethod`, che PHPUnit crea a ogni test); ritirabile da solo, da recuperare nella fase di velocità.
   WordPress sui pin nella stessa corsa G212 → G213 3990,620 G (**+0,22 %**), «Tests: 30472, Assertions: 4558029,
   Failures: 2» su dev e pin.
+
+## Lotto 91 — `foreach` per riferimento su ArrayObject + radici A di spl e reflection (pin G214 `e326309ce89bfd18`, 31/12)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Origine**: decisione dell'utente («ArrayObject in testa al lotto 91», poi altre radici in autonomia per 8 ore); piano
+  con cause, effetti e impatti scritto prima del primo edit.
+- **Modifica al piano, dichiarata**: la famiglia autoload (`spl_autoload_register` e compagni, 10 test) è USCITA dal lotto
+  prima di ogni edit: vive in Rust, in un file al tetto LOC, ed è la strada di Composer/ORM/WordPress (stessa cosa
+  segnalata dal side-agent). Va in un lotto suo. Fuori anche `ArrayObject::offsetExists()` diretto (serve che la VM
+  distingua la chiamata da `isset`), `getDeclaringFunction` di una closure legata (cambierebbe il tipo restituito per
+  ogni closure nata in una classe), il tipo `?string` nel costruttore di `ReflectionMethod` (costo su ORM).
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `6aaf585f` **comportamento** — `foreach ($ao as &$v)` su `ArrayObject`/`ArrayIterator`/`RecursiveArrayIterator`
+    (e sottoclassi che non ridefiniscono `current`/`getIterator`) percorre la tabella stessa per riferimento: prima
+    zero giri in silenzio. Un generatore per riferimento nascosto nel prelude (`__refwalk`) sulla strada dei generatori
+    del lotto 88; nessuna op nuova. Matrice 21/22: resta l'iteratore preso con `getIterator()`, che in phpr è una copia
+    della tabella (difetto vecchio e distinto).
+  - `bfc2e441` `ArrayIterator::current()/key()` oltre la fine: NULL in silenzio (avvisi spuri).
+  - `6fd0a577` **valore** — `count($countable)` converte a int ciò che `count()` restituisce (oggetto → avviso + 1).
+  - `067b024b` **errore nuovo** — `CallbackFilterIterator` e `iterator_apply` rifiutano il callback all'ingresso col
+    motivo di Zend (host nascosta `__zpp_callable` sopra il controllo esistente di `vm/zpp`).
+  - `1f0fbccb` **errore nuovo** — `count()` di un `GlobIterator` senza costruttore.
+  - `c3161efb` **errore nuovo** — tipi di `CachingIterator::offsetGet/offsetExists` e `AppendIterator::append`.
+  - `4d5f63cb` **errore nuovo** — `RecursiveArrayIterator::getChildren()` su uno scalare.
+  - `1e812055` `MultipleIterator::__debugInfo()`.
+  - `1c2aebfe` **valore** — `RecursiveRegexIterator` accetta un figlio array non vuoto (prima non scendeva mai).
+  - `22585d60` `ReflectionClass::getProperty("Base::nome")`; `ecd7f527` testo di `ReflectionEnum::getCase`;
+    `360a9103` **valore** — `hasMethod` vede i privati degli antenati; `cce64836` **valore** — un default prima di un
+    parametro obbligatorio non è più «disponibile»; `c293333b` `Generator`/`Closure`/`Fiber` finali;
+    `6aaa0834` **errore nuovo** — `getClass()` su `self`/`parent` di una closure; `3d42a35c` costruttore privato di
+    `ReflectionAttribute`.
+  - `f4e5634c` 16 denti (rossi su G213) + 16 sonde.
+- **Test esistenti toccati**: nessuno.
+- **Matrice delle forme negative** (`p90/n91.php`, 88 righe): uguale all'oracle salvo `is_numeric` come callback con tre
+  argomenti (difetto vecchio: una builtin non rifiuta gli argomenti in più, uguale al pin).
+- **Corpus**: Zend `total: 5305` 4.841 / 308 / 156 invariato, zero pass→fail. `ext/spl` (`total: 787`) 623 → **638**,
+  nessun nome nuovo. `ext/reflection` (`total: 493`) 392 → **399**, nessun nome nuovo.
+- **Incidente dichiarato**: una mia sonda (uscita intera di `RecursiveDirectoryIterator_hasChildren` con `__DIR__`
+  puntato alla cartella dei test) ha lasciato `symlinktest/` nell'albero dell'oracle e la prima corsa di `ext/spl` è
+  uscita con «Too many levels of symbolic links»: tolti i tre file e la cartella vuota, corsa rifatta. Inoltre la pulizia
+  di `/private/tmp` ha svuotato `b16.sh` e `corpus-dev56.sh`: il primo ripreso da `s195-attrezzi/scratch`, il secondo
+  riscritto (stesso comando del runner dev sul corpus Zend) e salvato lì.
+- **Cancelli**: sonde di prova G213→dev 0 morsi; denti 16/16 + LOC; batteria rc 0; sonde G213→G214 0 morsi (7.027
+  sonde, righe uguali all'oracle 219.494 → 219.577); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **Costo**: ORM sui pin nella stessa corsa G213 → G214 271,127 G (**−0,01 %**), «Tests: 3484, Assertions: 11993,
+  Errors: 3, Failures: 8», nessun nome nuovo contro s192 né contro G213. WordPress sui pin nella stessa corsa
+  G213 → G214 3993,953 G (**+0,04 %**), «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Difetti visti e non curati**: `foreach ($o as [&$a, $b])` dentro una closure non compila («by-reference
+  destructuring»); gli id degli oggetti non vengono riusati dopo la morte di un temporaneo (`#4` dove Zend dà `#3`:
+  toglie dalla resa `ReflectionClass_getProperty_003/004`... che però passano col runner, e `ReflectionEnum_getCase`).
