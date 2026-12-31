@@ -13935,8 +13935,9 @@ impl<'m> Vm<'m> {
                         empty_mode
                     } else {
                         let gv = fetch_get(self, oid, &v, name, &name_z)?;
+                        if let Some(r) = self.is_index_run(&gv, rest, &rest_keys, empty_mode)? { return Ok(Some(r)); } // (lot 94)
                         let fs = FieldScope { classes: &self.classes, scope: cur };
-                        let leaf = field_get(&gv, rest, &mut rest_keys.into_iter(), fs);
+                        let leaf = field_get(&gv, rest, &mut rest_keys.into_iter(), fs); self.obj_dim_check()?;
                         match (leaf, empty_mode) {
                             (Some(x), false) => !matches!(x, Zval::Null | Zval::Undef),
                             (Some(x), true) => !convert::is_true_silent(&x),
@@ -13977,42 +13978,30 @@ impl<'m> Vm<'m> {
         if !matches!(last, FieldStep::Index) {
             return None;
         }
-        // Conservative: only a leaf `Index` whose immediately-enclosing step is
-        // a *declared, accessible* property (or `$this`/local base) dispatches
-        // the protocol. A magic/undeclared property in the prefix keeps the
-        // plain walker so `__get`/`__set` semantics are not skipped (bug40833:
-        // `unset($obj->magicProp[0])`). `$this->collection[k]` — doctrine's
-        // AbstractLazyCollection — has a declared `collection`, so it qualifies.
-        let (last_prop, prefix_head) = match prefix.split_last() {
-            Some((FieldStep::Prop(n), head)) => (n.as_ref(), head),
+        // Only a leaf `Index` whose immediately-enclosing step is a property
+        // (or `$this`/local base) dispatches the protocol. A magic property has
+        // no value to read here, so `__get`/`__set` semantics are not skipped
+        // (bug40833: `unset($obj->magicProp[0])`). (lot 94: a dynamic property
+        // holds an ArrayAccess as well as a declared one)
+        match prefix.split_last() {
+            Some((FieldStep::Prop(_) | FieldStep::PropDyn, _)) => {}
             // No property in the prefix (`$local[k]`): the base is a plain
             // variable, safe to dispatch.
             None => {
                 let recv = self.base_field_cell(base, top)?.deref_clone();
                 let key = keys.first()?.clone();
-                return (matches!(recv, Zval::Object(_))
+                obj_dim::clear(); return (matches!(recv, Zval::Object(_))
                     && self.object_implements(&recv, b"arrayaccess"))
                 .then_some((recv, key));
             }
             _ => return None,
-        };
-        // The container the last property lives on (the prefix minus that prop).
-        let head_consumed = prefix_head
-            .iter()
-            .filter(|s| matches!(s, FieldStep::Index | FieldStep::PropDyn))
-            .count();
-        let container = self.field_value(base, top, prefix_head, keys[..head_consumed].to_vec())?;
-        let ccid = object_class_id(&container)?;
-        let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-        if !fs.prop_is_declared_slot(ccid, last_prop) {
-            return None;
         }
         let consumed = prefix
             .iter()
             .filter(|s| matches!(s, FieldStep::Index | FieldStep::PropDyn))
             .count();
         let key = keys.get(consumed)?.clone();
-        let recv = self.field_value(base, top, prefix, keys[..consumed].to_vec())?;
+        let recv = self.field_value(base, top, prefix, keys[..consumed].to_vec())?; obj_dim::clear(); // (lot 94: the note of the quiet walk would outlive the op)
         (matches!(recv, Zval::Object(_)) && self.object_implements(&recv, b"arrayaccess"))
             .then_some((recv, key))
     }
@@ -14108,24 +14097,9 @@ impl<'m> Vm<'m> {
         }
         let prefix = &steps[..steps.len() - m];
         let split = keys.len() - m;
-        // Same conservative gate as `field_aa_leaf`: the step owning the
-        // trailing run must be a declared, accessible property (or the bare
-        // local base) so magic `__get` prefixes keep the plain walker.
+        // Same gate as `field_aa_leaf`.
         let container = match prefix.split_last() {
-            Some((FieldStep::Prop(n), head)) => {
-                let head_consumed = head
-                    .iter()
-                    .filter(|s| matches!(s, FieldStep::Index | FieldStep::PropDyn))
-                    .count();
-                let Some(cont) = self.field_value(base, top, head, keys[..head_consumed].to_vec())
-                else {
-                    return Ok(None);
-                };
-                let Some(ccid) = object_class_id(&cont) else { return Ok(None) };
-                let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-                if !fs.prop_is_declared_slot(ccid, n) {
-                    return Ok(None);
-                }
+            Some((FieldStep::Prop(_) | FieldStep::PropDyn, _)) => {
                 match self.field_value(base, top, prefix, keys[..split].to_vec()) {
                     Some(v) => v,
                     None => return Ok(None),
@@ -14137,6 +14111,13 @@ impl<'m> Vm<'m> {
             },
             _ => return Ok(None),
         };
+        obj_dim::clear(); // (lot 94) an array on the way to the object: `isset($h->list['q']['a'])`
+        if matches!(container, Zval::Array(_)) {
+            let out = silent_walk(&container, &keys[split..], split, mode);
+            let leaf = self.is_walk_resume(out, keys, mode);
+            self.illegal_noted(keys)?;
+            return self.null_noted(keys, leaf).map(Some);
+        }
         if !(matches!(container, Zval::Object(_))
             && self.object_implements(&container, b"arrayaccess"))
         {

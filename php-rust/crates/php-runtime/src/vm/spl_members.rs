@@ -109,6 +109,26 @@ impl<'m> Vm<'m> {
         (0..after).map(|_| said()).collect()
     }
 
+    /// (lot 94) `isset($o->magic['a']['b'])`, `empty(…)`: the keys applied to what `__get` returned; an ArrayAccess on the way
+    /// answers by its protocol. `None` = there is a property step among them.
+    pub(in crate::vm) fn is_index_run(&mut self, v: &Zval, steps: &[FieldStep], keys: &[Zval], empty: bool) -> Result<Option<bool>, PhpError> {
+        if !steps.iter().all(|s| matches!(s, FieldStep::Index)) { return Ok(None); }
+        let mode = if empty { IsMode::Truthy } else { IsMode::Exists };
+        let out = silent_walk(v, keys, 0, mode);
+        let leaf = self.is_walk_resume(out, keys, mode);
+        self.illegal_noted(keys)?;
+        let set = match self.null_noted(keys, leaf)? {
+            DimIsLeaf::Missing => false,
+            DimIsLeaf::Verdict(b) => b,
+            DimIsLeaf::Aa(recv, key) => {
+                let there = self.call_method_sync(recv.clone(), b"offsetExists", vec![key.clone()])?;
+                convert::is_true_silent(&there.deref_clone())
+                    && (!empty || convert::is_true_silent(&self.call_method_sync(recv, b"offsetGet", vec![key])?.deref_clone()))
+            }
+        };
+        Ok(Some(set != empty))
+    }
+
     /// `__dim_isset()` (lot 94): is ArrayObject / ArrayIterator::offsetExists() running for `isset($o[$k])`? Zend's handler
     /// wants a value that is not null, while the method called by name answers for the key alone.
     pub(in crate::vm) fn ho_dim_isset(&mut self) -> Zval {
