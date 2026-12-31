@@ -736,7 +736,13 @@ class ReflectionParameter implements Reflector {
         $t = $this->__type;
         if ($t === false || isset($t['kind']) || $t['builtin']) { return null; }
         $n = $t['name'];
-        if (strcasecmp($n, 'self') === 0 || strcasecmp($n, 'static') === 0) { $n = $this->__declClass; }
+        if ($this->__declFunc instanceof Closure && (strcasecmp($n, 'self') === 0 || strcasecmp($n, 'parent') === 0)) { // (lot 91) a closure answers from its scope class
+            $sc = (new ReflectionFunction($this->__declFunc))->getClosureScopeClass();
+            if ($sc === null) { throw new ReflectionException('Parameter uses "' . strtolower($n) . '" as type but function is not a class member'); }
+            if (strcasecmp($n, 'self') === 0) { $n = $sc->name; }
+            else { $n = get_parent_class($sc->name); if ($n === false) { throw new ReflectionException('Parameter uses "parent" as type although class does not have a parent'); } }
+        }
+        elseif (strcasecmp($n, 'self') === 0 || strcasecmp($n, 'static') === 0) { $n = $this->__declClass; }
         elseif (strcasecmp($n, 'parent') === 0) { $n = get_parent_class($this->__declClass); }
         return $n === '' || $n === false ? null : new ReflectionClass($n);
     }
