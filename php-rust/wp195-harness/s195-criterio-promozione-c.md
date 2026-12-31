@@ -6619,4 +6619,61 @@ Generato con assistenza AI (Claude Fable 5.2).
   G213 → G214 3993,953 G (**+0,04 %**), «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
 - **Difetti visti e non curati**: `foreach ($o as [&$a, $b])` dentro una closure non compila («by-reference
   destructuring»); gli id degli oggetti non vengono riusati dopo la morte di un temporaneo (`#4` dove Zend dà `#3`:
-  toglie dalla resa `ReflectionClass_getProperty_003/004`... che però passano col runner, e `ReflectionEnum_getCase`).
+  nell'uscita intera differiscono solo gli id; col runner `ReflectionClass_getProperty_003/004` passano, `ReflectionEnum_getCase` resta fallito).
+
+## Lotto 92 — registro degli autoloader + tre radici A di reflection (pin G215 `537c1285ead5c1ef`, 31/12)
+
+Generato con assistenza AI (Claude Fable 5.2).
+
+- **Origine**: la famiglia autoload tolta dal lotto 91, in un lotto suo come chiesto dalla nota del side-agent (un commit
+  per difetto, matrice di uguaglianza delle callable, ORM e WordPress per nomi e per conto). Piano con cause, effetti e
+  impatti scritto prima del primo edit. Il cammino caldo (`try_autoload`) NON è toccato: cambia solo ciò che entra nel
+  registro. Codice nuovo in `vm/autoload_reg.rs`; `vm/host.rs` e `vm/mod.rs` a saldo di righe.
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `c14b2926` **valore** — il registro tiene i metodi statici risolti come fa Zend: `"C::m"`, `["C","m"]`,
+    `[$obj,"statico"]`, `self/parent/static` sono UN autoloader, elencato `["Classe","metodo"]` nella grafia dichiarata,
+    chiamato una volta, rimovibile con qualunque forma; una funzione va col nome dichiarato (interna: minuscolo), senza
+    `\` iniziale. `[$obj,"metodo"]` non statico (Composer) e le closure restano identici.
+  - `81cbaa24` un oggetto invocabile è uguale a sé stesso (niente doppioni, `unregister` funziona).
+  - `52974e20` **funzioni nuove** — `spl_autoload()` e `spl_autoload_extensions()` nel prelude; `register()` senza
+    callback le installa. Il loader percorre da sé l'include_path e poi la cartella del chiamante, con semantica
+    `require_once` come Zend.
+  - `ab7881fa` **errore nuovo** — `spl_autoload_call` come callback: ValueError in `register`, Deprecated + registro
+    svuotato in `unregister`.
+  - `f5358a02` Notice per `$do_throw = false`.
+  - `511b5dee` **valore** — Reflection nasconde le costanti private di un antenato (`getConstants`,
+    `getReflectionConstants`, `hasConstant`, `getConstant`, `getReflectionConstant`).
+  - `aa0a3a15` **valore** — `getStaticProperties()` nasconde le statiche private di un antenato.
+  - `7e7fd782` **valore** — `isCloneable()` conosce le classi interne senza gestore di clone (elenco di 97 radici preso
+    dall'oracle; chi le estende eredita): prima rispondeva `true` per 107 classi interne.
+  - `d68e90da` 9 denti (rossi su G214) + 9 sonde.
+- **Allargamento dichiarato**: le tre radici di reflection non erano nel piano iniziale del lotto (aggiunte mentre la CI
+  del lotto 91 finiva; solo prelude).
+- **Test esistenti toccati**: nessuno.
+- **Matrici contro l'oracle**: `p90/al.php` (34 righe) e `p90/al2.php` (26 righe: forme di Composer, ereditarietà,
+  trait, enum, namespace, rimozione/registrazione/svuotamento durante la ricerca, argomenti per nome, loader di
+  default con file veri) uguali salvo UNA riga, difetto vecchio e uguale al pin: un autoloader statico PRIVATO
+  registrato dall'interno della classe viene rifiutato alla chiamata («Call to private method … from global scope»),
+  Zend lo chiama. Spazzata di `isCloneable` su tutte le classi interne: restano `Reflection` e `Dom\Document`.
+- **Corpus**: Zend `total: 5305` 4.841 / 308 / 156 invariato, zero pass→fail. `ext/spl` (`total: 787`) 638 → **652**,
+  nessun nome nuovo (`spl_autoload_001` era SALTATO sul pin per builtin mancante: alla prima corsa skip→fail, curato
+  nel lotto — la cartella del chiamante quando il loader parte dalla ricerca di classe — e catena veloce rifatta da
+  capo). `ext/reflection` (`total: 493`) 399 → **401**, nessun nome nuovo.
+- **Cancelli**: sonde di prova G214→dev 0 morsi; denti 9/9 + LOC; batteria rc 0; sonde G214→G215 0 morsi (7.036 sonde,
+  righe uguali all'oracle 219.604 → 219.645); fin85 contro s192 rc 0; `TREE-EQUALS-PIN`.
+- **Costo**: ORM sui pin nella stessa corsa G214 → G215 271,335 G (**+0,03 %**), «Tests: 3484, Assertions: 11993,
+  Errors: 3, Failures: 8», nessun nome nuovo contro s192 né contro G214. WordPress sui pin nella stessa corsa
+  G214 → G215 3993,835 G (**−0,08 %**), «Tests: 30472, Assertions: 4558029, Failures: 2» su dev e pin.
+- **Incidenti dichiarati**: (1) due build di sviluppo sono partite mentre la CI del lotto 91 era nella fase corpus (il
+  controllo di quiete guarda cargo/rustc, non il runner della CI): l'esito della CI è quello atteso («extra 50, mancanti
+  1119»), ma la regola «build e CI mai insieme» è stata violata; (2) un edit del prelude è stato fatto mentre giravano
+  le gambe ORM/WordPress della prima catena veloce (non ricostruito finché non sono finite; catena rifatta sul binario
+  nuovo); (3) la sonda a uscita intera di `RecursiveDirectoryIterator_hasChildren` ha lasciato di nuovo `symlinktest/`
+  nell'albero dell'oracle (tolta subito): quel test non si sonda più così.
+- **Difetti visti e non curati**: `include`/`require` di phpr NON percorrono l'include_path (scelta dichiarata nel
+  sorgente: solo cartella del file e cwd) — codice in stile PEAR non trova i file; `stream_resolve_include_path` idem.
+  Radice larga (tocca la risoluzione di ogni include relativo): da decidere con l'utente. Ordine delle costanti delle
+  classi interne (Zend: ereditate prima; stub di `FilesystemIterator`, `SplPriorityQueue`, `ReflectionClass`,
+  `ReflectionMethod`, `ReflectionProperty` in ordine diverso; manca `ReflectionFunction::IS_DEPRECATED`).
+  `ReflectionMethod::invokeArgs()` di un metodo astratto: Zend lancia la ReflectionException prima del conto degli
+  argomenti (la nota di classificazione che dava i due argomenti per opzionali era sbagliata: restano obbligatori).
