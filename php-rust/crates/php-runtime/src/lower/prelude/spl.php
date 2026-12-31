@@ -1195,8 +1195,18 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         try { $this->__storage[$key] = $value; } catch (TypeError $e) { throw new TypeError('Cannot access offset of type ' . get_debug_type($key) . ' on ArrayIterator'); }
     }
     public function offsetUnset($key) {
-        if ($this->__w) { $this->__aiW(); $d = null; __spl_ht_del($this->__o, __spl_key($key, 'ArrayIterator', 2, $d)); return; }
+        if ($this->__w) { $this->__aiW(); $d = null; __spl_ht_del($this->__o, __spl_key($key, 'ArrayIterator', 2, $d)); self::__aiGone($key); return; }
         try { unset($this->__storage[$key]); } catch (TypeError $e) { throw new TypeError('Cannot unset offset of type ' . get_debug_type($key) . ' on ArrayIterator'); }
+        self::__aiGone($key);
+    }
+    // (lot 93) Zend walks the live table: a deleted element leaves the walk at once, and when it was the current one
+    // the position is already on the next.
+    private function __aiGone($key) {
+        try { $k = array_key_first([$key => 0]); } catch (Throwable $e) { return; }
+        $i = ($this->__keys[$this->__pos] ?? null) === $k ? $this->__pos : array_search($k, $this->__keys, true);
+        if ($i === false || array_key_exists($k, $this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage)) { return; }
+        array_splice($this->__keys, $i, 1);
+        if ($i < $this->__pos) { $this->__pos--; }
     }
     public function count() { return $this->__o !== null ? count(__spl_ht_of($this->__o, true)) : count($this->__storage); }
     public function getArrayCopy() { return $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage; }
