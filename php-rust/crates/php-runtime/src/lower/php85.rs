@@ -29,6 +29,8 @@ mod const_ty;
 pub(in crate::lower) mod ce_prop;
 #[path = "ref_read.rs"]
 mod ref_read;
+#[path = "trait_order.rs"]
+pub(in crate::lower) mod trait_order;
 
 /// (S-195 lot 51) `opcache.enable` and `opcache.enable_cli` both on (set by the VM when the INI is applied).
 pub(crate) fn opcache_cli(set: Option<bool>) -> bool {

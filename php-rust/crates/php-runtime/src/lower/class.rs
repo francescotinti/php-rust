@@ -277,6 +277,7 @@ impl<'f> Lowerer<'f> {
 
         // --- flatten members, applying exclusions + collision detection ---
         let mut from_trait: HashMap<Vec<u8>, (Box<[u8]>, Box<[u8]>)> = HashMap::default();
+        let mut order = php85::trait_order::Order::default(); // (lot 94)
         let mut seen_p = own_p.clone();
         let mut seen_s = own_s.clone();
         let mut seen_c = own_c.clone();
@@ -330,7 +331,7 @@ impl<'f> Lowerer<'f> {
                             line,
                         });
                     }
-                    from_trait.insert(m_lc, (torig.clone(), m.decl.name.clone()));
+                    from_trait.insert(m_lc.clone(), (torig.clone(), m.decl.name.clone())); order.insert(m_lc, (tkey.clone(), m.decl.name.to_ascii_lowercase(), usize::MAX));
                     let mut m = m.clone();
                     m.decl.closure_shift = mshift; self.own_statics(&mut m.decl);
                     methods.push(m);
@@ -355,7 +356,7 @@ impl<'f> Lowerer<'f> {
         }
 
         // --- apply `as` aliases (sourced straight from the trait table) ---
-        for a in &aliases {
+        for (an, a) in aliases.iter().enumerate() {
             let src = self.find_trait_method(uses, a.trait_lc.as_deref(), &a.method_lc);
             let mut src = match src {
                 Some(s) => s,
@@ -435,6 +436,7 @@ impl<'f> Lowerer<'f> {
                         src.visibility = v;
                     } else if a.fin && src.visibility == Visibility::Private && !src.decl.name.eq_ignore_ascii_case(b"__construct") { super::dollar_brace::note_compile(line, line, true, "Private methods cannot be final as they are never overridden by other classes".to_string()); }
                     self.alias_clash(uses, &from_trait, (a.trait_lc.as_deref(), &a.method_orig), new_name, consumer_name, line)?; methods.retain(|m| !m.decl.name.eq_ignore_ascii_case(new_name));
+                    order.insert(new_name.to_ascii_lowercase(), (a.trait_lc.clone().unwrap_or_default(), a.method_lc.clone(), an));
                     self.own_statics(&mut src.decl); methods.push(src);
                 }
                 None => {
@@ -449,7 +451,7 @@ impl<'f> Lowerer<'f> {
                 }
             }
         }
-        Ok(())
+        self.sort_trait_methods(uses, &order, methods); Ok(())
     }
 
     /// Find a trait method to alias: from a named trait if `trait_lc` is given,
