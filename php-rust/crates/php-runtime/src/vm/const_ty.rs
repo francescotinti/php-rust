@@ -161,6 +161,32 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// The namespace of a constant's name folds its case, the name itself does not (asked only after a miss).
+    pub(in crate::vm) fn const_ns(&self, name: &[u8]) -> Option<&Zval> {
+        if self.ns_consts.is_empty() {
+            return None;
+        }
+        let at = name.iter().rposition(|b| *b == b'\\')?;
+        let same = |k: &[u8]| k.len() == name.len() && k[at..] == name[at..] && k[..at].eq_ignore_ascii_case(&name[..at]);
+        self.ns_consts.iter().find(|k| same(k)).and_then(|k| self.constants.get(&k[..]))
+    }
+
+    /// A constant enters the table; the names with a namespace are also listed for [`Self::const_ns`].
+    pub(in crate::vm) fn const_insert(&mut self, name: Vec<u8>, value: Zval) {
+        if name.contains(&b'\\') {
+            self.ns_consts.push(name.clone());
+        }
+        self.constants.insert(name, value);
+    }
+
+    /// The name as the "already defined" warning prints it: the namespace in lower case.
+    pub(in crate::vm) fn const_shown(name: &[u8]) -> String {
+        let at = name.iter().rposition(|b| *b == b'\\').unwrap_or(0);
+        let mut n = name.to_vec();
+        n[..at].make_ascii_lowercase();
+        String::from_utf8_lossy(&n).into_owned()
+    }
+
     fn ce_callable(&mut self, v: Zval) -> Result<Zval, PhpError> {
         self.callable_class_autoload(&v)?;
         if let Zval::Array(a) = &v {

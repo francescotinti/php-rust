@@ -1583,7 +1583,7 @@ impl<'m> super::Vm<'m> {
                     let v = self
                         .constants
                         .get(&name[..])
-                        .or_else(|| fallback.as_ref().and_then(|g| self.constants.get(&g[..])))
+                        .or_else(|| self.const_ns(&name).or_else(|| fallback.as_ref().and_then(|g| self.constants.get(&g[..]))))
                         .cloned()
                         .or_else(|| {
                             fallback
@@ -1607,10 +1607,10 @@ impl<'m> super::Vm<'m> {
                     if self.constant_known(&name) {
                         self.diags.push(Diag::Warning(format!(
                             "Constant {} already defined, this will be an error in PHP 9",
-                            String::from_utf8_lossy(&name)
+                            Self::const_shown(&name)
                         )));
                     } else {
-                        self.constants.insert(name.to_vec(), value); self.note_dep_const(top, name);
+                        self.const_insert(name.to_vec(), value); self.note_dep_const(top, name);
                     }
                 }
                 Op::Pop => {

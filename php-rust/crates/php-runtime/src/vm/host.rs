@@ -1853,11 +1853,11 @@ impl<'m> super::Vm<'m> {
         if self.constant_known(&cname) || cname == b"__COMPILER_HALT_OFFSET__" {
             self.diags.push(Diag::Warning(format!(
                 "Constant {} already defined, this will be an error in PHP 9",
-                String::from_utf8_lossy(&cname)
+                Self::const_shown(&cname)
             )));
             return Ok(Zval::Bool(false));
         }
-        self.constants.insert(cname, value);
+        self.const_insert(cname, value);
         Ok(Zval::Bool(true))
     }
     /// `defined($name)` (B3): whether `name` is a known user or engine constant.
@@ -1879,7 +1879,7 @@ impl<'m> super::Vm<'m> {
         };
         let shown = convert::to_zstr_cast(name_arg, &mut self.diags).as_bytes().to_vec(); let cname = self.scoped_const(shown.clone())?; // (lot 40: `static::X`)
         let key = cname.strip_prefix(b"\\").unwrap_or(&cname); // (`constant('\\NAME')` is the same constant)
-        if let Some(v) = self.constants.get(key) {
+        if let Some(v) = self.constants.get(key).or_else(|| self.const_ns(key)) {
             let (v, top) = (v.clone(), self.frames.len().saturating_sub(1)); // a deprecated constant says so here too (S-195 lot 23); not to the prelude's ReflectionConstant
             if !self.dep_consts.is_empty() && self.frames[top].func.file.as_ref() != b"prelude" { self.global_const_deprecated(top, &key.to_vec(), None)?; }
             return Ok(v);

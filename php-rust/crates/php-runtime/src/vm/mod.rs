@@ -841,7 +841,7 @@ pub fn vm_new<'m>(
         stream_wrappers: std::collections::HashMap::new(),
         filtered_streams: Vec::new(),
         json_active: Vec::new(),
-        enum_cache: HashMap::default(), enum_ok: Default::default(),
+        enum_cache: HashMap::default(), enum_ok: Default::default(), ns_consts: Vec::new(),
         constants: Default::default(),
         mb_regex: crate::mbregex::MbRegexState::default(),
         strtok: None,
@@ -3551,7 +3551,7 @@ pub struct Vm<'m> {
     json_active: Vec<usize>,
     /// Interned enum case singletons, keyed by (enum class id, case index), so
     /// `E::Case === E::Case` (Session A). Materialised lazily on first `E::Case`.
-    enum_cache: HashMap<(ClassId, u32), Rc<RefCell<Object>>>, enum_ok: std::collections::HashSet<ClassId>, // (lot 96) backed enums whose table of values stands
+    enum_cache: HashMap<(ClassId, u32), Rc<RefCell<Object>>>, enum_ok: std::collections::HashSet<ClassId>, ns_consts: Vec<Vec<u8>>, // (lot 96) backed enums whose table of values stands; the constants' names with a namespace
     /// User-defined constants from `define()` (B3), mirror of
     /// `eval::Evaluator::constants`. Read by [`Op::ConstFetch`] and `constant()`;
     /// engine constants (`PHP_INT_MAX`, …) are folded at lowering and not stored here.
@@ -3943,7 +3943,7 @@ impl<'m> Vm<'m> {
         self.next_dom = 1;
         self.preg_cache.clear();
         self.json_active.clear();
-        self.enum_cache.clear(); self.enum_ok.clear();
+        self.enum_cache.clear(); self.enum_ok.clear(); self.ns_consts.clear();
         // AMEND-3: Clear iof_cache per-request (Hejlsberg E-B2: epoch reset)
         self.iof_cache.borrow_mut().clear(); self.hint_memo.borrow_mut().clear();
 
@@ -8578,7 +8578,7 @@ impl<'m> Vm<'m> {
         if name.windows(2).any(|w| w == b"::") {
             return self.class_const_ref(name).is_some() || self.enum_case_ref(name).is_some();
         }
-        self.constants.contains_key(name) || crate::lower::resolve_constant(name).is_some()
+        self.constants.contains_key(name) || crate::lower::resolve_constant(name).is_some() || self.const_ns(name).is_some()
     }
 
     /// Resolve a `Class::CONST` name (as passed to `constant()` / `defined()`) to
