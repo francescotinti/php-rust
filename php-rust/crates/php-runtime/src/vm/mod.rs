@@ -12465,6 +12465,15 @@ impl<'m> Vm<'m> {
     /// materialised, a fresh handle id, shared class-name / visibility metadata.
     /// Fatal if the class is non-instantiable (abstract / interface / enum) or
     /// could not be compiled. Shared by [`Op::Alloc`] and [`Op::AllocStatic`].
+    fn object_shell(&self, cid: ClassId, id: u32) -> Rc<RefCell<Object>> {
+        // L-OL1-F1 «stampo»: template clone when complete (COW-shared defaults),
+        // classic by-name seeding otherwise. `Undef` uninitialized slots and
+        // declaration order are baked into the template on its first build.
+        let cc = self.classes[cid];
+        let (props, class_name, info) = (cc.fresh_props(), cc.class_name.clone(), Rc::clone(&cc.info));
+        Rc::new(RefCell::new(Object { class_id: cid as u32, class_name, props, id, info, rare: None, lazy: None, proxy_instance: None, gc: php_types::GcMark::new() }))
+    }
+
     fn alloc_object(&mut self, cid: ClassId) -> Result<Zval, PhpError> {
         #[cfg(feature = "census-time")]
         let _ct = census_time::scope(census_time::Class::New);
@@ -12497,15 +12506,9 @@ impl<'m> Vm<'m> {
                 String::from_utf8_lossy(&cc.name)
             )));
         }
-        // L-OL1-F1 «stampo»: template clone when complete (COW-shared defaults),
-        // classic by-name seeding otherwise. `Undef` uninitialized slots and
-        // declaration order are baked into the template on its first build.
-        let props = cc.fresh_props();
-        let class_name = cc.class_name.clone();
-        let info = Rc::clone(&cc.info);
+        if !cc.props_template.1.get() { self.update_class_consts(cid)?; } // (lot 97)
         let id = self.next_obj_id();
-        let obj = Object { class_id: cid as u32, class_name, props, id, info, rare: None, lazy: None, proxy_instance: None, gc: php_types::GcMark::new() };
-        let rc = Rc::new(RefCell::new(obj));
+        let rc = self.object_shell(cid, id);
         // Track for `__destruct` (OOP-3d): the extra strong ref drives the sweep.
         self.created.insert(id, Rc::clone(&rc));
         self.gc_track(&rc);
@@ -13577,6 +13580,7 @@ impl<'m> Vm<'m> {
     fn frame_file(&self, i: usize) -> &[u8] {
         let f = &self.frames[i].func.file;
         if f.is_empty() {
+            if let (true, Some(c)) = (self.const_frame(i), self.frames[i].class) { return &self.classes[c].file; } // (lot 97)
             &self.module.file
         } else {
             f
@@ -13598,6 +13602,7 @@ impl<'m> Vm<'m> {
             self.native_trace(k, &mut i, &mut s, &mut arr); if k == 0 { break; } // S-195 p.96
             let Some(ck) = self.trace_caller(k) else { continue };
             if self.const_frame(k) && self.const_frame(ck) { continue; } // (lot 60) constants read by a constant: one `[constant expression]()` frame
+            if self.const_frame(k) && self.const_at_call_site(k, ck) { continue; } // (lot 97)
             let frame = &self.frames[k];
             let line = self.cur_line(ck) as i64;
             // The file/line are the *call site* in the caller (frame `k-1`): the
@@ -13775,6 +13780,10 @@ impl<'m> Vm<'m> {
         let key = (decl, name.to_vec());
         if let Some(cell) = self.static_props.get(&key) {
             return Ok(Some(Rc::clone(cell)));
+        }
+        if !self.classes[start].props_template.1.get() { // (lot 97)
+            self.update_class_consts(start)?;
+            if let Some(cell) = self.static_props.get(&key) { return Ok(Some(Rc::clone(cell))); }
         }
         match &entry.init {
             StaticInit::Const(c) => {

@@ -2122,7 +2122,7 @@ pub struct CompiledClass {
 /// determined by `prop_defaults`/`uninit_props`/`prop_init`, so two classes
 /// compare equal regardless of whether either cache is warm.
 #[derive(Debug, Clone, Default)]
-pub struct PropsTemplate(pub std::cell::OnceCell<php_types::Props>);
+pub struct PropsTemplate(pub std::cell::OnceCell<php_types::Props>, pub std::cell::Cell<bool>); // (lot 97) .1: the class's constant expressions were evaluated (`vm/class_consts`)
 
 impl PartialEq for PropsTemplate {
     fn eq(&self, _: &Self) -> bool {
