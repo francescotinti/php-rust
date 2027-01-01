@@ -376,6 +376,7 @@ pub fn registry() -> Registry {
     add(b"array_replace_recursive", array::array_replace_recursive);
     add(b"range", array::range);
     add(b"array_slice", array::array_slice);
+    add(b"__array_slice_sent", array::array_slice_sent);
     add(b"array_reverse", array::array_reverse);
     add(b"array_unique", array::array_unique);
     add(b"array_sum", array::array_sum);

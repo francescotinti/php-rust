@@ -164,6 +164,7 @@ impl<'m> Vm<'m> {
     #[cold]
     #[inline(never)]
     pub(super) fn builtin_thrown(&mut self, name: &[u8], args: &[Zval], e: PhpError) -> PhpError {
+        if name == b"__array_slice_sent" { return e; } // (lot 97) an opcode in Zend: no frame
         let at = self.native_calls.len();
         self.native_calls.push(NativeCall { depth: self.frames.len(), name: NativeName::Host(Rc::from(name)), args: args.to_vec() });
         let e = self.native_thrown(e);

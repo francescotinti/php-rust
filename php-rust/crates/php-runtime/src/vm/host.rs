@@ -2057,7 +2057,7 @@ impl<'m> super::Vm<'m> {
         };
 
         let entries: Vec<(Key, Zval)> =
-            arr.iter().map(|(k, v)| (k.clone(), v.deref_clone())).collect();
+            arr.iter().map(|(k, v)| (k.clone(), php_types::lone_value(v))).collect();
         let mut out = PhpArray::new();
         // L-AF1 (S-160): 1 array + callback closure ANONIMA `simple_call` di
         // arità 1, mode==0 — ammissione UNA volta per chiamata, per-elemento
@@ -2074,7 +2074,7 @@ impl<'m> super::Vm<'m> {
                     {
                         let cl = cl.clone();
                         for (k, v) in entries {
-                            let r = self.call_closure_one(&cl, v.clone())?;
+                            let r = self.call_closure_one(&cl, v.deref_clone())?;
                             if convert::to_bool(&r, &mut self.diags) {
                                 out.insert(k, v);
                             }
@@ -2090,8 +2090,8 @@ impl<'m> super::Vm<'m> {
                 Some(c) => {
                     let call_args = match mode {
                         2 => vec![key_to_zval(&k)],
-                        1 => vec![v.clone(), key_to_zval(&k)],
-                        _ => vec![v.clone()],
+                        1 => vec![v.deref_clone(), key_to_zval(&k)],
+                        _ => vec![v.deref_clone()],
                     };
                     let r = self.call_callable(c.clone(), call_args)?;
                     convert::to_bool(&r, &mut self.diags)

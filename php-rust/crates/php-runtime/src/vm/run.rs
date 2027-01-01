@@ -7328,8 +7328,8 @@ impl<'m> super::Vm<'m> {
         steps: &[FieldStep],
         keys: Vec<Zval>,
     ) -> Result<Rc<RefCell<Zval>>, PhpError> {
-            // First key retained past the cell walk (a dynamic-name
-            // typed-ref registration needs it after keys are consumed).
+            if let (FieldBase::This, [], Some(t)) = (base, steps, &self.frames[top].this) { return Ok(php_types::zcell(t.deref_clone())); } // (lot 97) `[&$this]`: the array alone holds it
+            // First key kept past the cell walk (the registration of a dynamic name needs it).
             let keys_first_backup = keys.first().cloned();
             // EXCEPTION checked FIRST (it must pre-empt hook/lazy
             // machinery): a ref fetch under the wrapper's own

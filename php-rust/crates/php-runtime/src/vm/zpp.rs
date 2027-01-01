@@ -243,7 +243,7 @@ impl<'m> Vm<'m> {
         if std::mem::take(&mut self.zpp_off) {
             return Ok(()); // named arguments passed in array order (see `named_layout`): positions mean nothing
         }
-        let Some(spec) = spec(name) else { return Ok(()) };
+        let Some(spec) = spec(name) else { return if name == b"__array_slice_sent" { self.zpp_slice_sent(top, args) } else { Ok(()) } };
         let caller = &self.frames[top];
         if &caller.func.file[..] == b"prelude" {
             return Ok(()); // the engine's own PHP: not the user's call
@@ -317,6 +317,15 @@ impl<'m> Vm<'m> {
             }
         }
         Ok(())
+    }
+
+    /// (lot 97) The `array_slice` inside a `call_user_func_array`: its other arguments are judged as those of the function.
+    #[cold]
+    fn zpp_slice_sent(&mut self, top: usize, args: &mut [Zval]) -> Result<(), PhpError> {
+        match args[0].deref_clone() {
+            Zval::Array(_) => self.zpp(top, b"array_slice", args),
+            v => Err(PhpError::TypeError(format!("call_user_func_array(): Argument #2 ($args) must be of type array, {} given", v.type_name_for_error()))),
+        }
     }
 
     /// Zend's `Z_PARAM_FUNC` (S-195, cure 70): a `callable` parameter is refused where the arguments are parsed, with the

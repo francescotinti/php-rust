@@ -24,9 +24,24 @@ impl<'a> super::FnCompiler<'a> {
         Some((f, rest))
     }
 
+    /// (lot 97) `call_user_func_array($f, array_slice($args, 0, $n))` with both names global and a literal offset: the slice
+    /// is part of the call for Zend (zend_compile_func_cufa) and the callee gets the references of `$args`.
+    fn cufa_slice(name: &[u8], fallback: Option<&[u8]>, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> Option<Vec<Expr>> {
+        let is = |n: &[u8], w: &[u8]| n.strip_prefix(b"\\").unwrap_or(n).eq_ignore_ascii_case(w);
+        let ([f, slice], [], None, true) = (args, named, fallback, is(name, b"call_user_func_array")) else { return None };
+        let ExprKind::Call { name, fallback: None, args, named } = &slice.kind else { return None };
+        let ([a, Expr { kind: ExprKind::Int(0..), .. }, n], [], true) = (&args[..], &named[..], is(name, b"array_slice")) else { return None };
+        if [a, n].iter().any(|e| matches!(e.kind, ExprKind::Spread(_))) { return None; }
+        let sent = ExprKind::Call { name: b"__array_slice_sent"[..].into(), fallback: None, args: args.clone(), named: Vec::new() };
+        Some(vec![f.clone(), Expr { line: slice.line, kind: sent }])
+    }
+
     pub(in crate::compile) fn call_gated(&mut self, name: &[u8], fallback: Option<&[u8]>, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
         if let Some((f, rest)) = Self::cuf_literal(name, fallback, args, named) {
             return self.call(f, None, &rest, &[]);
+        }
+        if let Some(sliced) = Self::cufa_slice(name, fallback, args, named) {
+            return self.call(name, fallback, &sliced, named);
         }
         if !name.eq_ignore_ascii_case(b"assert") && !fallback.is_some_and(|f| f.eq_ignore_ascii_case(b"assert")) {
             return self.call(name, fallback, args, named);

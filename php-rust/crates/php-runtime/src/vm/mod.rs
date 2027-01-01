@@ -9735,7 +9735,7 @@ impl<'m> Vm<'m> {
                 self.push_hook(func, Zval::Object(o.clone()), oid, name, None);
                 let val = self.drive_to_return(baseline)?;
                 arr.insert(Key::from_bytes(name), val);
-            } else if let Some(val) = o.borrow().props.get(slot.as_deref().unwrap_or(name)).cloned() {
+            } else if let Some(val) = o.borrow().props.get(slot.as_deref().unwrap_or(name)).map(php_types::lone_value) {
                 // An uninitialized typed property (`Undef`) is omitted; the entry
                 // surfaces under its source-level name, whatever the storage key.
                 if !matches!(val, Zval::Undef) {
@@ -9751,7 +9751,7 @@ impl<'m> Vm<'m> {
             b.props
                 .iter()
                 .filter(|(name, _)| !declared.contains(*name) && !name.starts_with(b"\0"))
-                .map(|(name, val)| (name.to_vec().into_boxed_slice(), val.clone()))
+                .map(|(name, val)| (name.to_vec().into_boxed_slice(), php_types::lone_value(val)))
                 .collect()
         };
         for (name, val) in dynamic {

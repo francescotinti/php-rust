@@ -227,9 +227,9 @@ pub fn array_merge(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
         for (k, v) in a.iter() {
             match k {
                 Key::Int(_) => {
-                    let _ = out.append(v.clone());
+                    let _ = out.append(php_types::lone_value(v));
                 }
-                Key::Str(_) => out.insert(k.clone(), v.clone()),
+                Key::Str(_) => out.insert(k.clone(), php_types::lone_value(v)),
             }
         }
     }
@@ -248,7 +248,7 @@ pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpE
         let full = |_| PhpError::Error("Cannot add element to the array as the next element is already occupied".to_string());
         for (k, v) in src.iter() {
             match k {
-                Key::Int(_) => out.append(v.clone()).map_err(full)?,
+                Key::Int(_) => out.append(php_types::lone_value(v)).map_err(full)?,
                 Key::Str(_) => match out.get(&k) {
                     Some(existing) => {
                         let mut merged = match existing.deref_clone() {
@@ -265,7 +265,7 @@ pub fn array_merge_recursive(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpE
                         }
                         out.insert(k.clone(), Zval::Array(Rc::new(merged)));
                     }
-                    None => out.insert(k.clone(), v.clone()),
+                    None => out.insert(k.clone(), php_types::lone_value(v)),
                 },
             }
         }
@@ -314,7 +314,7 @@ pub fn array_replace(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
             return Err(replace_arg_err("array_replace", i + 1, arg));
         };
         for (k, v) in a.iter() {
-            out.insert(k.clone(), v.clone());
+            out.insert(k.clone(), php_types::lone_value(v));
         }
     }
     Ok(Zval::Array(Rc::new(out)))
@@ -898,8 +898,18 @@ fn emit_int_range(out: &mut PhpArray, lo: i64, hi: i64, step: i64, make: impl Fn
 
 /// array_slice($array, $offset, $length = null, $preserve_keys = false).
 pub fn array_slice(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    slice_by(args, ctx, php_types::lone_value)
+}
+
+/// The slice inside `call_user_func_array($f, array_slice($args, 0, $n))`, which Zend compiles into the call itself: the
+/// callee receives the elements as they are, a reference held by the array alone included.
+pub fn array_slice_sent(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
+    slice_by(args, ctx, Zval::clone)
+}
+
+fn slice_by(args: &[Zval], ctx: &mut Ctx, element: fn(&Zval) -> Zval) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_slice")?;
-    let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), element(v))).collect();
     let len = entries.len() as i64;
     let offset = match args.get(1) {
         Some(v) => convert::to_long_cast(v, ctx.diags),
@@ -966,7 +976,7 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
         Some(v) => convert::to_long_cast(v, ctx.diags),
         None => 2, // SORT_STRING
     };
-    let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), php_types::lone_value(v))).collect();
     let mut out = PhpArray::new();
     match flags {
         // SORT_REGULAR: loose comparison, never string-coerced.
@@ -1295,9 +1305,9 @@ pub fn array_chunk(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let mut chunk = PhpArray::new();
     for (k, v) in arr.iter() {
         if preserve {
-            chunk.insert(k.clone(), v.clone());
+            chunk.insert(k.clone(), php_types::lone_value(v));
         } else {
-            let _ = chunk.append(v.clone());
+            let _ = chunk.append(php_types::lone_value(v));
         }
         if chunk.len() as i64 == length {
             let _ = out.append(Zval::Array(Rc::new(std::mem::replace(&mut chunk, PhpArray::new()))));
@@ -1355,7 +1365,7 @@ pub fn array_change_key_case(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpEr
             }
             other => other.clone(),
         };
-        out.insert(key, v.clone());
+        out.insert(key, php_types::lone_value(v));
     }
     Ok(Zval::Array(Rc::new(out)))
 }
@@ -1400,7 +1410,7 @@ pub fn array_combine(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             Zval::Long(i) => Key::Int(i),
             other => Key::from_zstr(&ctx.to_zstr(&other)),
         };
-        out.insert(key, vv.clone());
+        out.insert(key, php_types::lone_value(vv));
     }
     Ok(Zval::Array(Rc::new(out)))
 }
@@ -1525,7 +1535,7 @@ pub fn array_intersect(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     for (k, v) in base.iter() {
         let s = convert::to_zstr(v, ctx.diags).as_bytes().to_vec();
         if others.iter().all(|set| set.contains(&s)) {
-            out.insert(k.clone(), v.clone());
+            out.insert(k.clone(), php_types::lone_value(v));
         }
     }
     Ok(Zval::Array(Rc::new(out)))
@@ -1613,7 +1623,7 @@ pub fn array_diff_key(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let mut out = PhpArray::new();
     for (k, v) in base.iter() {
         if !others.iter().any(|o| o.contains_key(&k)) {
-            out.insert(k, v.clone());
+            out.insert(k, php_types::lone_value(v));
         }
     }
     Ok(Zval::Array(Rc::new(out)))
@@ -1627,7 +1637,7 @@ pub fn array_intersect_key(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpErr
     let mut out = PhpArray::new();
     for (k, v) in base.iter() {
         if others.iter().all(|o| o.contains_key(&k)) {
-            out.insert(k, v.clone());
+            out.insert(k, php_types::lone_value(v));
         }
     }
     Ok(Zval::Array(Rc::new(out)))
@@ -1649,7 +1659,7 @@ pub fn array_diff_assoc(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> 
     for (k, v) in base.iter() {
         let vs = convert::to_zstr(v, ctx.diags).as_bytes().to_vec();
         if !others.iter().any(|o| assoc_match(o, &k, &vs, ctx)) {
-            out.insert(k, v.clone());
+            out.insert(k, php_types::lone_value(v));
         }
     }
     Ok(Zval::Array(Rc::new(out)))
@@ -1664,7 +1674,7 @@ pub fn array_intersect_assoc(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpEr
     for (k, v) in base.iter() {
         let vs = convert::to_zstr(v, ctx.diags).as_bytes().to_vec();
         if others.iter().all(|o| assoc_match(o, &k, &vs, ctx)) {
-            out.insert(k, v.clone());
+            out.insert(k, php_types::lone_value(v));
         }
     }
     Ok(Zval::Array(Rc::new(out)))
