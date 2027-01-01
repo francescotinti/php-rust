@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// The Fatals against an internal prototype; off, only the tentative notes are left.
-const FATALS: bool = false;
+const FATALS: bool = true;
 
 /// One line of the table: an internal method, in the class that declares it.
 pub(super) struct Row {
