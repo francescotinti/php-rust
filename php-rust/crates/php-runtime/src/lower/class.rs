@@ -1998,13 +1998,10 @@ impl<'f> Lowerer<'f> {
         let scope: Vec<u8> = match &self.cur_function {
             Some(f) if f.starts_with(b"{") => f.to_vec(),
             Some(f) => {
-                let mut v = match &self.cur_class {
-                    Some(c) => {
-                        let mut v = c.to_vec();
-                        v.extend_from_slice(b"::");
-                        v
-                    }
-                    None => Vec::new(),
+                let mut v = match (&self.cur_class, &self.cur_trait) {
+                    (Some(c), _) => [c, &b"::"[..]].concat(),
+                    (None, Some(t)) => [&join_ns(&self.cur_namespace, t), &b"::"[..]].concat(), // (lot 95: the trait that wrote it)
+                    (None, None) => Vec::new(),
                 };
                 v.extend_from_slice(f);
                 v.extend_from_slice(b"()");
