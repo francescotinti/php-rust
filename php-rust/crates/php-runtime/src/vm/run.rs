@@ -4166,7 +4166,7 @@ impl<'m> super::Vm<'m> {
                     // elements so the pure comparator can order them (empty for
                     // every other ref builtin).
                     let stringify = if *sc {
-                        let roots = ref_stringify_roots(&self.frames[top].slots[*slot as usize].clone());
+                        let roots = ref_stringify_roots(name, &self.frames[top].slots[*slot as usize].clone(), &rest);
                         self.compute_stringify(&roots, false)?
                     } else {
                         std::collections::HashMap::new()
@@ -4216,7 +4216,7 @@ impl<'m> super::Vm<'m> {
                     let line = self.cur_line(top);
                     self.flush_diags(line)?;
                     let stringify = if ref_builtin_string_coerces(&name) {
-                        let roots = ref_stringify_roots(&self.frames[top].slots[*slot as usize].clone());
+                        let roots = ref_stringify_roots(name, &self.frames[top].slots[*slot as usize].clone(), &rest);
                         self.compute_stringify(&roots, false)?
                     } else {
                         std::collections::HashMap::new()
@@ -4242,13 +4242,13 @@ impl<'m> super::Vm<'m> {
                     let flushed = self.diags_pending();
                     if flushed { let line = self.cur_line(top); self.flush_diags(line)?; }
                     let stringify = if *sc {
-                        let roots = ref_stringify_roots(&cell.borrow().clone());
+                        let roots = ref_stringify_roots(name, &cell.borrow().clone(), &rest);
                         self.compute_stringify(&roots, false)?
                     } else {
                         std::collections::HashMap::new()
                     };
                     let mut produced = Vec::new();
-                    let result = builtin_ref_call(f.0, &mut Zval::Ref(cell), &rest, &mut produced, &mut self.diags, &stringify); // (the cell is not held)
+                    let mut cell = Zval::Ref(cell); let result = builtin_ref_call(f.0, &mut cell, &rest, &mut produced, &mut self.diags, &stringify); // (the cell is not held)
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
                     if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
                     let result = result?;

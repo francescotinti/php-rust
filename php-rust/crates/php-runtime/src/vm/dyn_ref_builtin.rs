@@ -143,7 +143,7 @@ impl<'m> Vm<'m> {
                     self.flush_diags(line)?;
                 }
                 let stringify = if sc {
-                    let roots = crate::vm::calls::ref_stringify_roots(&cell);
+                    let roots = crate::vm::calls::ref_stringify_roots(name, &cell, &rest);
                     self.compute_stringify(&roots, false)?
                 } else {
                     std::collections::HashMap::new()

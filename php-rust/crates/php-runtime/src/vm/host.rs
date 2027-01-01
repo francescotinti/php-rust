@@ -5090,10 +5090,25 @@ impl<'m> super::Vm<'m> {
             Natural(Vec<u8>),
             Regular(Zval),
         }
+        // Zend converts an object only when two rows that tie on the columns before reach it (lot 96).
+        fn by_key(x: &SortKey, y: &SortKey, fold: bool) -> std::cmp::Ordering {
+            match (x, y) {
+                (SortKey::Num(x), SortKey::Num(y)) => x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
+                (SortKey::Bytes(x), SortKey::Bytes(y)) => x.cmp(y),
+                (SortKey::Natural(x), SortKey::Natural(y)) => php_types::ops::natcmp(x, y, fold).cmp(&0),
+                (SortKey::Regular(x), SortKey::Regular(y)) => php_types::ops::compare(x, y).cmp(&0),
+                _ => std::cmp::Ordering::Equal,
+            }
+        }
         let mut col_keys: Vec<Vec<SortKey>> = Vec::with_capacity(arrays.len());
+        let mark = self.diags.len();
         for (j, a) in arrays.iter().enumerate() {
             let mut keys = Vec::with_capacity(array_size);
-            for (_, v) in &cols[j] {
+            let strings = matches!(a.sort_type & !SORT_FLAG_CASE, SORT_STRING | SORT_LOCALE_STRING | SORT_NATURAL);
+            for (r, (_, v)) in cols[j].iter().enumerate() {
+                let tied = |s: usize| s != r && col_keys.iter().zip(&arrays).all(|(k, a)| by_key(&k[r], &k[s], a.sort_type & SORT_FLAG_CASE != 0).is_eq());
+                if strings && matches!(v, Zval::Object(_)) && !(0..array_size).any(tied) { keys.push(SortKey::Regular(Zval::Null)); continue; }
+                let said = if strings && matches!(v, Zval::Object(_)) { self.compute_stringify(std::slice::from_ref(v), false)?.into_values().next().map(Zval::Str) } else { None }; let v = said.as_ref().unwrap_or(v);
                 let key = match a.sort_type & !SORT_FLAG_CASE {
                     SORT_NUMERIC => SortKey::Num(convert::to_double(v)),
                     SORT_NATURAL => {
@@ -5112,6 +5127,7 @@ impl<'m> super::Vm<'m> {
             }
             col_keys.push(keys);
         }
+        if let Some(e) = super::diag_points::unstringable(&mut self.diags, mark) { return Err(e); } // (lot 96)
 
         // Sort row indices by the multi-column comparison, tie-broken by the
         // original position (PHP's stable_sort_fallback).
@@ -5120,19 +5136,7 @@ impl<'m> super::Vm<'m> {
         // sort tollerante come zend_sort (WP-16).
         php_types::ops::stable_sort_by(&mut order, |&ra, &rb| {
             for (j, a) in arrays.iter().enumerate() {
-                let c = match (&col_keys[j][ra], &col_keys[j][rb]) {
-                    (SortKey::Num(x), SortKey::Num(y)) => {
-                        x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal)
-                    }
-                    (SortKey::Bytes(x), SortKey::Bytes(y)) => x.cmp(y),
-                    (SortKey::Natural(x), SortKey::Natural(y)) => {
-                        php_types::ops::natcmp(x, y, a.sort_type & SORT_FLAG_CASE != 0).cmp(&0)
-                    }
-                    (SortKey::Regular(x), SortKey::Regular(y)) => {
-                        php_types::ops::compare(x, y).cmp(&0)
-                    }
-                    _ => std::cmp::Ordering::Equal,
-                };
+                let c = by_key(&col_keys[j][ra], &col_keys[j][rb], a.sort_type & SORT_FLAG_CASE != 0);
                 let c = if a.sort_order == SORT_DESC { c.reverse() } else { c };
                 if c != std::cmp::Ordering::Equal {
                     return c;

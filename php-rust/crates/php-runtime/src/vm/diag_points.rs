@@ -86,7 +86,6 @@ impl<'m> Vm<'m> {
             vm.in_error_handler = false;
             r
         };
-        let stand_in = |d: &Diag| matches!(d, Diag::Warning(m) if m.ends_with(" could not be converted to string"));
         if k0 == self.diags.len() {
             own(self)
         } else if self.diags.iter().skip(k0).any(stand_in) {
@@ -218,5 +217,31 @@ impl<'m> Vm<'m> {
         }
         r?;
         self.gc_sweep_impl(None, false)
+    }
+}
+
+/// The warning that stands in, out of the infallible string funnel, for the Error PHP throws.
+fn stand_in(d: &Diag) -> bool {
+    matches!(d, Diag::Warning(m) if m.starts_with("Object of class ") && m.ends_with(" could not be converted to string"))
+}
+
+/// What a builtin that failed to convert an object to a string throws (lot 96): the first stand-in raised since `mark`; what
+/// came after it was never said.
+pub(super) fn unstringable(diags: &mut Diags, mark: usize) -> Option<PhpError> {
+    let at = mark + diags.get(mark..)?.iter().position(stand_in)?;
+    let Some(Diag::Warning(m)) = diags.drain(at..).next() else { return None };
+    Some(PhpError::Error(m))
+}
+
+/// The values a [`ref_builtin_string_coerces`] builtin will string-coerce: the
+/// elements of its target array (following a reference to it). One level only —
+/// the sort coerces the top-level values, not anything nested inside them.
+pub(super) fn ref_stringify_roots(name: &[u8], cell: &Zval, rest: &[Zval]) -> Vec<Zval> {
+    let natural = matches!(name, b"natsort" | b"natcasesort");
+    match cell {
+        _ if !natural && !matches!(rest.first().map(Zval::deref_clone), Some(Zval::Long(f)) if matches!(f & !8, 2 | 5 | 6)) => Vec::new(),
+        Zval::Array(a) if a.len() > 1 => a.iter().map(|(_, v)| v.clone()).collect(),
+        Zval::Ref(c) => ref_stringify_roots(name, &c.borrow(), rest),
+        _ => Vec::new(),
     }
 }

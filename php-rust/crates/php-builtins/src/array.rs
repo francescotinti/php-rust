@@ -991,10 +991,18 @@ pub fn array_unique(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             }
         }
         // SORT_STRING (default) / SORT_LOCALE_STRING / anything else.
+        _ if entries.len() < 2 => return Ok(args[0].deref_clone()), // nothing to compare: nothing is converted
         _ => {
             let mut seen: Vec<Vec<u8>> = Vec::new();
             for (k, v) in entries {
-                let repr = ctx.to_zstr(&v).as_bytes().to_vec();
+                let mark = ctx.diags.len();
+                let mut repr = ctx.to_zstr(&v).as_bytes().to_vec();
+                if matches!(flags, 10 | 14) { repr.make_ascii_lowercase(); } // SORT_FLAG_CASE
+                if let Some(php_types::Diag::Warning(m)) = ctx.diags.get(mark).filter(|d| matches!(d, php_types::Diag::Warning(m) if m.starts_with("Object of class "))) {
+                    let m = m.clone(); // (lot 96) an object that has no string: PHP throws
+                    ctx.diags.truncate(mark);
+                    return Err(PhpError::Error(m));
+                }
                 if !seen.contains(&repr) {
                     seen.push(repr);
                     out.insert(k, v);

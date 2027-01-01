@@ -22,7 +22,8 @@ pub(super) fn builtin_ref_call(
         debug_info: &empty_debug,
         stringify,
     };
-    if let Zval::Ref(rc) = cell {
+    let mark = ctx.diags.len();
+    let r = if let Zval::Ref(rc) = cell {
         // The value leaves its cell for the call: an element that is a reference to the same variable
         // (`$a[] =& $a; sort($a)`) is read while the builtin works, and the cell must not be held.
         let mut v = std::mem::replace(&mut *rc.borrow_mut(), Zval::Null);
@@ -31,6 +32,10 @@ pub(super) fn builtin_ref_call(
         r
     } else {
         f(cell, rest, &mut ctx)
+    };
+    match super::diag_points::unstringable(diags, mark) {
+        Some(e) if !matches!(cell.deref_clone(), Zval::Array(a) if a.len() < 2) => Err(e), // (a lone element is never compared)
+        _ => r,
     }
 }
 
@@ -171,9 +176,9 @@ pub(super) fn value_builtin_string_coerces_deep(name: &[u8], args: &[Zval]) -> b
         // string-coercing flags: SORT_STRING (2), SORT_LOCALE_STRING (5),
         // either | SORT_FLAG_CASE (8). SORT_REGULAR/SORT_NUMERIC never call
         // `__toString`, so the eager precompute must not run for them.
-        b"array_unique" => match args.get(1).map(Zval::deref_clone) {
+        b"array_unique" if matches!(args.first().map(Zval::deref_clone), Some(Zval::Array(a)) if a.len() < 2) => false, b"array_unique" => match args.get(1).map(Zval::deref_clone) {
             None | Some(Zval::Undef) => true,
-            Some(Zval::Long(f)) => matches!(f, 2 | 5 | 10 | 13),
+            Some(Zval::Long(f)) => matches!(f, 2 | 5 | 6 | 10 | 13 | 14),
             Some(_) => true,
         },
         _ => false,
@@ -182,22 +187,13 @@ pub(super) fn value_builtin_string_coerces_deep(name: &[u8], args: &[Zval]) -> b
 
 /// The by-ref-first builtins that *unconditionally* string-coerce every element
 /// of their target array (natural-order sorts): the VM precomputes `__toString`
-/// for their Stringable elements before dispatch. A `SORT_REGULAR` sort is
-/// deliberately excluded — it compares objects structurally, not via `__toString`.
+/// for their Stringable elements before dispatch. The value sorts do under a string
+/// flag only ([`ref_stringify_roots`]): `SORT_REGULAR` compares objects structurally.
 pub(super) fn ref_builtin_string_coerces(name: &[u8]) -> bool {
-    matches!(name, b"natsort" | b"natcasesort")
+    matches!(name, b"natsort" | b"natcasesort" | b"sort" | b"rsort" | b"asort" | b"arsort")
 }
 
-/// The values a [`ref_builtin_string_coerces`] builtin will string-coerce: the
-/// elements of its target array (following a reference to it). One level only —
-/// the sort coerces the top-level values, not anything nested inside them.
-pub(super) fn ref_stringify_roots(cell: &Zval) -> Vec<Zval> {
-    match cell {
-        Zval::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
-        Zval::Ref(c) => ref_stringify_roots(&c.borrow()),
-        _ => Vec::new(),
-    }
-}
+pub(super) use super::diag_points::ref_stringify_roots;
 
 /// §3.19-bis (S-127): the by-ref-out PROCESS builtins that also resolve as
 /// dynamic string callables — `(canonical, by-ref positions (index, name))`.
