@@ -1521,7 +1521,7 @@ pub struct Func {
     /// straight decay-into-slots loop. Defaults don't matter here: the
     /// fast paths engage only when every declared slot receives a value,
     /// so the callee's default prologue sees no `Undef` — same as today.
-    pub simple_call: bool, pub hints_only: bool, // S-194 C2 `hints_only`: not simple ONLY for declared parameter types (see `Vm::args_hints_exact`)
+    pub simple_call: bool, pub hints_only: bool, pub asks_self: bool, /* lot 95: calls `Closure::getCurrent()` */ // S-194 C2 `hints_only`: not simple ONLY for declared parameter types (see `Vm::args_hints_exact`)
     /// The declared scalar return type hint (step 14), enforced on the returned
     /// value at [`Op::Ret`]. `None` for an absent / non-scalar return type, and
     /// left unenforced for a by-reference function (which returns an alias).

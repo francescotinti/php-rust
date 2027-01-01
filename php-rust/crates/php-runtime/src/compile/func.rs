@@ -137,6 +137,7 @@ pub(super) fn compile_body(
     if c.exc_regions.is_empty() {
         thread_jumps(&mut c.ops, &c.lines);
     }
+    let asks_self = c.ops.iter().any(|op| matches!(op, Op::ClosureStatic { method, .. } if method.eq_ignore_ascii_case(b"getCurrent"))); // (the one-argument callback path does not hold the closure)
     let mut f = Func {
         name: name.into(),
         file: file.into(),
@@ -170,8 +171,9 @@ pub(super) fn compile_body(
         param_hints: params.iter().map(|p| p.hint.clone()).collect(),
         has_hints: params.iter().any(|p| p.hint.is_some()),
         simple_call: !params.iter().any(|p| p.hint.is_some() || p.by_ref || p.variadic)
-            && !is_generator,
+            && !is_generator && !asks_self,
         hints_only: params.iter().any(|p| p.hint.is_some()) && !params.iter().any(|p| p.by_ref || p.variadic) && !is_generator,
+        asks_self,
         // Default-value thunks for `ReflectionParameter::getDefaultValue()` (run in
         // this body's class context). A required/variadic param, or a default that
         // does not compile, has `None`.
@@ -342,6 +344,7 @@ pub(super) fn stub_func(fd: &FnDecl, err: &CompileError) -> Func {
         simple_call: !fd.params.iter().any(|p| p.hint.is_some() || p.by_ref || p.variadic)
             && !fd.is_generator,
         hints_only: fd.params.iter().any(|p| p.hint.is_some()) && !fd.params.iter().any(|p| p.by_ref || p.variadic) && !fd.is_generator,
+        asks_self: false,
         param_defaults: fd.params.iter().map(|_| None).collect(),
         param_default_const: fd.params.iter().map(|_| None).collect(),
         param_promoted: fd.params.iter().map(|_| false).collect(),
@@ -455,6 +458,7 @@ pub(super) fn compile_prop_init(items: &[(Box<[u8]>, &Expr, ClassId)], ctx: &Pro
         has_hints: false,
         simple_call: true,
         hints_only: false,
+        asks_self: false,
         param_defaults: Box::default(),
         param_default_const: Box::default(),
         param_promoted: Box::default(),
@@ -502,6 +506,7 @@ pub(super) fn compile_default_thunk(value: &Expr, ctx: &ProgramCtx, cur_class: O
         has_hints: false,
         simple_call: true,
         hints_only: false,
+        asks_self: false,
         param_defaults: Box::default(),
         param_default_const: Box::default(),
         param_promoted: Box::default(),
@@ -547,6 +552,7 @@ pub(super) fn compile_const_thunk(name: &[u8], value: &Expr, ctx: &ProgramCtx, d
         has_hints: false,
         simple_call: true,
         hints_only: false,
+        asks_self: false,
         param_defaults: Box::default(),
         param_default_const: Box::default(),
         param_promoted: Box::default(),
@@ -612,6 +618,7 @@ pub(super) fn const_stub(name: &[u8], err: &CompileError) -> Func {
         has_hints: false,
         simple_call: true,
         hints_only: false,
+        asks_self: false,
         param_defaults: Box::default(),
         param_default_const: Box::default(),
         param_promoted: Box::default(),

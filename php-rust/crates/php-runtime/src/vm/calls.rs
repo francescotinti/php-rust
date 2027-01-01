@@ -1269,7 +1269,7 @@ impl<'m> Vm<'m> {
         method: &[u8],
         args: Vec<Zval>,
     ) -> Result<Zval, PhpError> {
-        if method.eq_ignore_ascii_case(b"bind") {
+        if method.eq_ignore_ascii_case(b"getCurrent") { return self.closure_current(&args); } if method.eq_ignore_ascii_case(b"bind") {
             let mut it = args.into_iter();
             let target = it.next().map(|v| v.deref_clone());
             let mut new_this = Self::closure_this_arg(it.next());

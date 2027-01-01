@@ -2,6 +2,17 @@
 use super::*;
 
 impl<'m> Vm<'m> {
+    /// (lot 95) `Closure::getCurrent()`: the closure whose body makes the call.
+    pub(super) fn closure_current(&self, args: &[Zval]) -> Result<Zval, PhpError> {
+        if !args.is_empty() {
+            return Err(PhpError::ArgumentCountError(format!("Closure::getCurrent() expects exactly 0 arguments, {} given", args.len())));
+        }
+        match self.frames.last().and_then(|f| f.ext.as_ref()).and_then(|e| e.closure_hold.as_ref()) {
+            Some(cl) => Ok(Zval::Closure(Rc::clone(cl))),
+            None => Err(PhpError::Error("Current function is not a closure".to_string())),
+        }
+    }
+
     /// Build a `Generator` handle for a freshly-bound generator-body `frame`
     /// (GEN): park the frame under a fresh id and return the `Zval::Generator` the
     /// call expression evaluates to. The body does not run until the generator is
@@ -17,7 +28,8 @@ impl<'m> Vm<'m> {
         }
         .into_boxed_slice();
         // (S-195 lot 86) The closure it was made from lives as long as the generator, finished or not (Zend).
-        let held = frame.ext_mut().closure_hold.take().map_or(Zval::Null, Zval::Closure);
+        let hold = if frame.func.asks_self { frame.ext_mut().closure_hold.clone() } else { frame.ext_mut().closure_hold.take() }; // (`Closure::getCurrent()` reads it from the frame)
+        let held = hold.map_or(Zval::Null, Zval::Closure);
         self.generators.insert(id, frame);
         Zval::Generator(Rc::new(RefCell::new(GenState {
             id,
