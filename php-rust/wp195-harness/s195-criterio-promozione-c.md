@@ -6770,3 +6770,56 @@ Generato con assistenza AI (Claude Opus 5.6).
   `get_object_vars()` di uno SplFixedArray; `cases` assente da `get_class_methods` di un enum; un payload `R:` verso il
   proprio record; offset degli errori di `unserialize`; `serialize`/`unserialize` annidati in un `Serializable` utente non
   dividono la numerazione; costanti-espressione negli export di Reflection.
+
+## Lotto 95 — undici radici scollegate, in testa i percorsi attraverso un ArrayAccess (pin G218 `c66bd10dc9c5c88f`, 01/01/2027)
+
+Generato con assistenza AI (Claude Opus 5.6).
+
+- **Origine**: piano a undici radici approvato dall'utente il 31/12 («approvo e adesso c'è spazio»); nota del side-agent: la
+  radice 1 è più larga del piano, alla chiusura guardare i falliti di ORM e WordPress per nome e il costo della cura.
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `ecbe665e` costanti-espressione scritte come nel sorgente (`ReflectionParameter`, `ReflectionAttribute`);
+    **comportamento**: negli argomenti di un attributo `__FUNCTION__`/`__METHOD__`/`__CLASS__`/`self::class` vedono la dichiarazione.
+  - `3319b17f` **valore** — closure nata in un metodo di trait: `{closure:NS\T::f():riga}`.
+  - `c5291ab9` `fputcsv`/`fgetcsv`: escape ed enclosure; `fprintf`/`vfprintf`/`fputcsv` scrivono dove scrive `fwrite`.
+  - `76cb25f7` `data:` in `file_get_contents`/`file`/`readfile`, col motivo del rifiuto.
+  - `04a90d1b` `"$a[01]"` ha chiave stringa. `330927af` `cases`/`from`/`tryFrom` su enum senza casi.
+  - `bde96b4b` `Closure::getCurrent()`. `506145e7` `array_values`/`array_reverse` sciolgono i riferimenti soli.
+  - `61f73f6f` `newInstance` avvisa sui parametri per riferimento; `invokeArgs` rifiuta l'astratto prima di contare.
+  - `505c50ac` **comportamento** — membri protetti fra fratelli con l'antenato comune (gh19044), anche statici.
+  - `9b2748a8` testo di «Cannot access protected property».
+  - `87e651d9` **comportamento** — `.=`, `+=`, `++`, `isset`, `empty` attraverso ArrayAccess, `__get`, hook `get`.
+  - `b699467a` **comportamento** — `??`/`??=` leggono una volta sola.
+  - `55a4e252` **comportamento** — `$o->hooked->p = v` scrive sull'oggetto reso dall'hook.
+  - `0ff3ec90` **errori nuovi** — `readonly` e visibilità di scrittura su percorsi, nomi dinamici e `unset($o->$n)`.
+  - `ce716811` **comportamento** — assegnazione attraverso un riferimento tipizzato: vale il valore convertito.
+  - `3405edaa` 40 denti + 40 sonde.
+- **Allargamenti oltre il piano, da rivedere con l'utente** (tutti col comportamento dell'oracle): `isset($o->$n)`/`unset($o->$n)`
+  con hook e visibilità; `++` oltre il campo e proprietà tipizzata mai scritta attraverso un percorso; `$virtual++` esegue
+  `get` prima del rifiuto; eccezione in `offsetGet` durante una composta = «Cannot use object of type X as array» con la
+  prima come precedente; `from()`/`tryFrom()` senza argomento = ArgumentCountError; `fputcsv` non racchiude più per un NUL;
+  niente Notice su `php://memory` in sola lettura; `fopen("data:…")` col motivo; `array_values()` di una lista rende la stessa.
+- **Test esistenti toccati**: nessuno.
+- **Rilettura del diff con Fable 5.2** (seconda prova, lotti 94–96): **5 forme segnalate, 5 vere** per l'oracle, tutte difetti
+  vecchi e curati nel lotto.
+- **Corpus** (binario di sviluppo, stesso albero): Zend `total: 5305` 4.842 → **4.856** (293 falliti), `ext/spl` 667 → **671**/787, `ext/reflection`
+  405 → **414**/493; zero pass→fail, nessun nome nuovo.
+- **Cancelli**: batteria rc 0 (6.854 passati); sonde G217→G218 0 morsi (7.099 sonde, 220.585 → 220.913 righe uguali); fin85 contro
+  s192 rc 0, un morso di blocco (`p53_land_toplevel.php #41`, distruttore a fine script) identico su G217; albero del commit =
+  pin più le sole 40 sonde (non tracciate al pin, da cui `TREE-DIFFERS`).
+- **ORM** sul pin: «Tests: 3484, Assertions: 11994, Errors: 3, Failures: 6», nomi identici a G217.
+- **WordPress** sul pin: «Tests: 30472, Assertions: 4558029, Failures: 17», nomi identici a G217 **nella stessa corsa**. I 15 in più
+  rispetto al 31/12 sono `Tests_Basic::test_license` e `Tests_Theme::test_year_in_readme` (14): chiedono l'anno 2027 nei file
+  di WordPress. Dal 01/01/2027 la riga sana è **Failures: 17**.
+- **Costo** (pin nella stessa corsa, G217 → G218): ORM **+0,35 %** (271,213 → 272,167 G); WordPress **+1,76 %** (3993,364 →
+  4063,605 G). Attribuzione sul binario di sviluppo, con e senza i cinque commit sui percorsi e sui riferimenti tipizzati
+  (`87e651d9`…`ce716811`, non separati fra loro): ORM 288,213 contro 285,092 G, WordPress 4279,363 contro 4182,922 G
+  ⇒ il costo sta lì. Recupero in testa al lotto 96.
+- **Incidente dichiarato**: a mezzanotte macOS ha svuotato le cartelle di revisione di `/private/tmp`; rimesse da
+  `rev-recuperate.tgz` prima di fin85 (conti di file non nulli, uguali a quelli di G217).
+- **Difetti visti e non curati**: statici di `Closure` per nome dinamico; `S::from(...)`, `method_exists`, `get_class_methods`
+  sui metodi degli enum; `unset($h->hooked[0])` muto; «reference held by» in `++` da un percorso; `invokeArgs(object: null)`
+  su un astratto; TypeError del motore dentro `offsetGet` non avvolto; `$a['i'] .= []` con gestore che lancia; distruttore
+  tardi dopo `[$o->p] = [new D]`; `&` in `var_dump` dopo `foreach` su proprietà; `self::f(...)` in un default di trait;
+  costante di un'altra classe non piegata negli attributi; `$$n`/`$GLOBALS` su riferimento tipizzato; `copy('data:…')`;
+  altre builtin che sciolgono riferimenti.
