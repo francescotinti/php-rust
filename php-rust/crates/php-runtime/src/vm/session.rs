@@ -1449,7 +1449,7 @@ impl<'m> Vm<'m> {
     /// the current position of the shutdown-function list.
     pub(super) fn ho_session_register_shutdown(&mut self) -> Result<Zval, PhpError> {
         self.shutdown_fns
-            .push((Zval::Str(PhpStr::from_str("session_write_close")), Vec::new()));
+            .push((Zval::Str(PhpStr::from_str("session_write_close")), Vec::new(), Default::default()));
         Ok(Zval::Null)
     }
 

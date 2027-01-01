@@ -3002,7 +3002,8 @@ impl<'m> super::Vm<'m> {
             ));
         };
         let bound: Vec<Zval> = it.map(|a| a.deref_clone()).collect();
-        self.shutdown_fns.push((cb.deref_clone(), bound));
+        let cb = cb.deref_clone(); let scope = self.shutdown_scope(&cb);
+        self.shutdown_fns.push((cb, bound, scope));
         Ok(Zval::Null)
     }
     /// `get_class_methods($object_or_class)` (Session B2): the class's method names,

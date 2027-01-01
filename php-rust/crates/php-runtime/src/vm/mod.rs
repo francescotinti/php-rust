@@ -1235,7 +1235,7 @@ pub fn run_module_with_hir<'m>(
         for (v, _) in &vm.error_handlers {
             b += mc::deep_size(v, &mut seen, 0);
         }
-        for (cb, args) in &vm.shutdown_fns {
+        for (cb, args, _) in &vm.shutdown_fns {
             b += mc::deep_size(cb, &mut seen, 0);
             for a in args {
                 b += mc::deep_size(a, &mut seen, 0);
@@ -3453,7 +3453,7 @@ pub struct Vm<'m> {
     /// Callbacks registered with `register_shutdown_function`, each with its bound
     /// arguments, run in registration order at script end — after the main run (and
     /// any uncaught-fatal banner), before object destructors.
-    shutdown_fns: Vec<(Zval, Vec<Zval>)>,
+    shutdown_fns: Vec<(Zval, Vec<Zval>, (Option<ClassId>, Option<ClassId>, Option<Zval>))>,
     /// Suspended generator frames, keyed by generator handle id (GEN). A frame
     /// lives here while the generator is `NotStarted` or `Suspended`; it is moved
     /// onto the main `frames` stack while running (resumed), and parked back on

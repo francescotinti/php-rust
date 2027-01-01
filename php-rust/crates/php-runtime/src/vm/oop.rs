@@ -1190,7 +1190,9 @@ impl<'m> Vm<'m> {
                 None => self.frames.push(Frame::new(&self.module.main, self.module)),
             }
         }
-        for (cb, args) in std::mem::take(&mut self.shutdown_fns) {
+        while !self.shutdown_fns.is_empty() {
+            let (cb, args, scope) = self.shutdown_fns.remove(0); // (lot 96: a callback may register another, which runs too)
+            self.enter_shutdown_scope(scope);
             // `exit`/`die` in a shutdown callback aborts the remaining callbacks
             // (PHP). An uncaught throw is Zend's shutdown-time fatal: reported
             // (or handed to the exception handler), the remaining ones skipped.
@@ -1210,7 +1212,9 @@ impl<'m> Vm<'m> {
                 Ok(_) => {}
             }
         }
+        self.shutdown_fns.clear();
         self.frames.truncate(1);
+        self.enter_shutdown_scope(Default::default());
     }
 
     pub(super) fn run_shutdown_destructors(&mut self) {

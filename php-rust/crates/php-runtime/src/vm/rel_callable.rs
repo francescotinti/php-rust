@@ -5,7 +5,39 @@
 
 use super::*;
 
+/// Where `register_shutdown_function()` was called: the class, the called class and, for a method named through its class, `$this`.
+pub(in crate::vm) type ShutdownScope = (Option<ClassId>, Option<ClassId>, Option<Zval>);
+
 impl<'m> Vm<'m> {
+    /// (lot 96) Zend resolves the callable when it is registered: what `self` means, and the object a method named through
+    /// its class runs on, are those of that moment.
+    pub(in crate::vm) fn shutdown_scope(&self, cb: &Zval) -> ShutdownScope {
+        let Some(f) = self.frames.last() else { return Default::default() };
+        let (class, method) = match cb {
+            Zval::Str(s) => match s.as_bytes().windows(2).position(|w| w == b"::") {
+                Some(at) => (s.as_bytes()[..at].to_vec(), s.as_bytes()[at + 2..].to_vec()),
+                None => return Default::default(),
+            },
+            _ => match Self::rel_parts(cb) {
+                Some((Zval::Str(c), m)) => (c.as_bytes().to_vec(), m),
+                Some(_) => return (f.class, f.static_class, None),
+                None => return Default::default(),
+            },
+        };
+        let cid = self.scope_word_class(&class).or_else(|| self.class_id_from_value(&Zval::Str(PhpStr::new(class))));
+        let on_this = cid.and_then(|c| resolve_method_runtime(&self.classes, c, &method)).is_some_and(|(d, i)| !self.classes[d].methods[i].is_static);
+        (f.class, f.static_class, f.this.clone().filter(|_| on_this))
+    }
+
+    /// The bottom frame stands in that place while the callback is called.
+    pub(in crate::vm) fn enter_shutdown_scope(&mut self, (class, called, this): ShutdownScope) {
+        if let Some(f) = self.frames.first_mut() {
+            f.class = class;
+            f.static_class = called;
+            f.this = this;
+        }
+    }
+
     /// `(class of the first member, class the word names, method)` of a relative array callable; `None` for any other form.
     pub(in crate::vm) fn rel_method(&self, first: &Zval, m: &[u8]) -> Option<(ClassId, ClassId, Vec<u8>)> {
         let at = m.windows(2).position(|w| w == b"::")?;
