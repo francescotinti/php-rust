@@ -537,9 +537,8 @@ impl<'m> Vm<'m> {
     /// Whether `m` is one of the static methods every enum has without declaring it: `cases`, and for a backed one
     /// `from`/`tryFrom` (they are no entries of the method table).
     pub(super) fn enum_static(&self, cid: ClassId, m: &[u8]) -> bool {
-        let cases = &self.classes[cid].enum_cases;
-        let backed = cases.iter().any(|c| c.value.is_some() || c.thunk.is_some());
-        !cases.is_empty() && (m.eq_ignore_ascii_case(b"cases") || (backed && (m.eq_ignore_ascii_case(b"from") || m.eq_ignore_ascii_case(b"tryFrom"))))
+        let backed = self.classes[cid].enum_str.is_some();
+        matches!(self.classes[cid].instantiable, Instantiable::Enum) && (m.eq_ignore_ascii_case(b"cases") || (backed && (m.eq_ignore_ascii_case(b"from") || m.eq_ignore_ascii_case(b"tryFrom"))))
     }
 
     /// [`Self::callable_reason`] for method `m` of class `cid`, named through the class (`static_style`) or an object.

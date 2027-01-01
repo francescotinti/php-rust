@@ -11968,13 +11968,13 @@ impl<'m> Vm<'m> {
         // that shadow user resolution and produce a value directly rather than
         // entering a frame (step 23). `cases` is on every enum; `from`/`tryFrom`
         // only on a backed one.
-        if !self.classes[start].enum_cases.is_empty() {
+        if matches!(self.classes[start].instantiable, Instantiable::Enum) {
             if method.eq_ignore_ascii_case(b"cases") {
                 let v = self.vm_enum_cases(start);
                 self.frames[top].stack.push(v);
                 return Ok(());
             }
-            let backed = self.classes[start].enum_cases.iter().any(|c| c.value.is_some() || c.thunk.is_some());
+            let backed = self.classes[start].enum_str.is_some();
             if backed {
                 let try_from = method.eq_ignore_ascii_case(b"tryFrom");
                 if try_from || method.eq_ignore_ascii_case(b"from") {
@@ -13399,9 +13399,10 @@ impl<'m> Vm<'m> {
         arg: Option<Zval>,
         try_from: bool,
     ) -> Result<Zval, PhpError> {
-        let arg = arg.unwrap_or(Zval::Null).deref_clone();
         let method = if try_from { "tryFrom" } else { "from" };
         let cls = String::from_utf8_lossy(&self.classes[cid].name).into_owned();
+        let Some(arg) = arg else { return Err(PhpError::ArgumentCountError(format!("{cls}::{method}() expects exactly 1 argument, 0 given"))) };
+        let arg = arg.deref_clone();
         // Port of zend_enum_from_base's ZPP: an int-backed enum declares
         // Z_PARAM_LONG (the full weak long coercion — numeric strings, bools,
         // lossy floats with the deprecation, out-of-range → TypeError "int");
@@ -13410,7 +13411,7 @@ impl<'m> Vm<'m> {
         // name the STUB type "string|int" except the int-backed TypeError,
         // which Zend words as "int". Backing type inferred from the first
         // case's value constant.
-        let int_backed = !self.classes[cid].enum_cases.is_empty() && matches!(self.enum_case(cid, 0).borrow().props.get(b"value"), Some(Zval::Long(_)));
+        let int_backed = self.classes[cid].enum_str == Some(false);
         let strict = self.frames.last().map(|f| f.module.strict).unwrap_or(self.module.strict);
         let type_err = |types: &str, given: &str| {
             PhpError::TypeError(format!(
