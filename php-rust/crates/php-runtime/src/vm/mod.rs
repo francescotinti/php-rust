@@ -14178,7 +14178,10 @@ impl<'m> Vm<'m> {
                     None => return Ok(()),
                 },
             };
-            field_unset(cell, steps, &mut keys.into_iter(), fs, &mut aa)?;
+            let noted = null_offset::has_null(&keys);
+            let r = field_unset(cell, steps, &mut keys.into_iter(), fs, &mut aa);
+            if noted { self.null_offsets(); }
+            r?;
         }
         self.drain_unset_aa(aa, top)
     }
@@ -17965,6 +17968,12 @@ fn field_walk(
             if matches!(target, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
                 obj_dim::note_ref(target, &key, i); // (the caller fetches from an ArrayAccess, else throws)
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));
+            }
+            if matches!(target, Zval::Long(_) | Zval::Double(_) | Zval::Bool(true) | Zval::Resource(_)) { return scalar_ref::refuse(target, false); } // (lot 97) the container is judged first
+            if null_offset::illegal(&key) && !matches!(target, Zval::Str(_)) {
+                scalar_ref::f2a_note(target);
+                let _ = ensure_array(target);
+                return Err(PhpError::TypeError(format!("Cannot access offset of type {} on array", key.type_name_for_error())));
             }
             let Some(k) = null_offset::key_is(&key) else {
                 return Ok(CellWalk::Done(php_types::zcell(Zval::Null)));

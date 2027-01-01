@@ -1033,7 +1033,7 @@ pub(super) fn read_dim_warn(base: &Zval, key: &Zval, diags: &mut Diags) -> Resul
         Zval::Ref(rc) => read_dim_warn(&rc.borrow(), key, diags),
         // `$false[0]` & co.: PHP 7.4+ warns naming the value (false/null/…)
         // and yields null. Strings keep the silent byte-offset path below.
-        Zval::Null | Zval::Undef | Zval::Bool(_) | Zval::Long(_) | Zval::Double(_) => {
+        Zval::Null | Zval::Undef | Zval::Bool(_) | Zval::Long(_) | Zval::Double(_) | Zval::Resource(_) => {
             diags.push(Diag::Warning(format!(
                 "Trying to access array offset on {}",
                 base.value_name_for_error()
@@ -1376,11 +1376,9 @@ impl<'m> Vm<'m> {
                     let mut val = self.aa_fetch_w(obj, key)?; // (a reference when the object hands out the element)
                     if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
                         // Writing through a by-value offsetGet result mutates a
-                        // temporary — PHP's notice, and no write happens.
-                        self.diags.push(Diag::Notice(format!(
-                            "Indirect modification of overloaded element of {cname} has no effect"
-                        )));
-                        break;
+                        // temporary: PHP's notice, then the walk goes on in it.
+                        self.diags.push(Diag::Notice(format!("Indirect modification of overloaded element of {cname} has no effect")));
+                        self.flush_now(top)?;
                     }
                     let mut dropped2 = None;
                     let mut aa2 = None;
@@ -1919,7 +1917,7 @@ impl<'m> Vm<'m> {
         while let Some(op) = pending.take() {
             // A magic / dynamic property write (`$this->e->foo = v`) needs no ArrayAccess; the array dispatches below do.
             if let AaOp::MagicSet(AaMagicSet { obj, name, value }) = op {
-                self.widen_off = drilled; let r = self.prop_set_magic_or_dynamic(obj, &name, value, top); self.widen_off = false; r?; // S-195: after a drill the slot test is not trustworthy, the s192 refusal of the strict union widening stays
+                self.widen_off = drilled && self.leaf_unjudged(&obj, &name); let r = self.prop_set_magic_or_dynamic(obj, &name, value, top); self.widen_off = false; r?; // S-195: after a drill the slot test is not trustworthy, the s192 refusal of the strict union widening stays
                 continue;
             }
             drilled = true;
@@ -2064,12 +2062,10 @@ impl<'m> Vm<'m> {
                     let mut val = self.aa_fetch_w(obj, key)?;
                     if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
                         // Writing through a by-value offsetGet result mutates a
-                        // temporary — PHP's notice, and no write happens.
-                        self.diags.push(Diag::Notice(format!(
-                            "Indirect modification of overloaded element of {cname} has no effect"
-                        )));
-                        // (lot 94) `$o['k']->p = v` goes on: the property step refuses what is not an object.
-                        if !matches!(rest.first(), Some(FieldStep::Prop(_) | FieldStep::PropDyn)) { break; }
+                        // temporary: PHP's notice, then the walk goes on in it.
+                        self.diags.push(Diag::Notice(format!("Indirect modification of overloaded element of {cname} has no effect")));
+                        self.flush_now(top)?;
+                        // (lot 94, lot 97) The walk goes on in the temporary: a step refuses what it cannot enter.
                     }
                     let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                     let mut dropped = Vec::new();
@@ -2124,19 +2120,20 @@ impl<'m> Vm<'m> {
                         .unwrap_or_default();
                     let mut val = self.aa_fetch_w(obj, key).map(|v| if cname == "WeakMap" { v.deref_clone() } else { v })?; // (a reference when the object hands out the element; a WeakMap gives an unset a copy)
                     if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
-                        // Unsetting through a by-value offsetGet result would
-                        // mutate a temporary — Zend's notice, nothing removed.
+                        // Unsetting through a by-value offsetGet result mutates a
+                        // temporary: Zend's notice, then the next step is judged.
                         self.diags.push(Diag::Notice(format!(
                             "Indirect modification of overloaded element of {cname} has no effect"
                         )));
                         let line = self.cur_line(top);
                         self.flush_diags(line)?;
-                        break;
                     }
                     let fs =
                         FieldScope { classes: &self.classes, scope: self.frames[top].class };
                     let mut aa2 = None;
-                    field_unset(&mut val, &rest, &mut keys.into_iter(), fs, &mut aa2)?;
+                    let noted = super::null_offset::has_null(&keys);
+                    let r = field_unset(&mut val, &rest, &mut keys.into_iter(), fs, &mut aa2);
+                    if noted { self.null_offsets(); } r?;
                     pending = aa2;
                 }
                 UnsetAa::Prop { .. } | UnsetAa::Dropped(_) | UnsetAa::Refused(_) => unreachable!("released above"),

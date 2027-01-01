@@ -462,7 +462,7 @@ impl<'f> Lowerer<'f> {
                         Expression::Identifier(id) => {
                             Expr { line, kind: ExprKind::Str(bare_last_segment(id).into()) }
                         }
-                        other => self.lower_expr(other)?,
+                        other => super::php85::globals_name(aa.array, self.lower_expr(other)?),
                     };
                     ExprKind::Index {
                         base: Box::new(self.lower_expr(aa.array)?),
@@ -1560,7 +1560,7 @@ impl<'f> Lowerer<'f> {
                     return Ok(Place { base, steps: vec![index] });
                 }
                 let mut place = self.lower_place(aa.array, line)?;
-                place.steps.push(PlaceStep::Index(self.lower_expr(aa.index)?));
+                place.steps.push(PlaceStep::Index(super::php85::globals_name(aa.array, self.lower_expr(aa.index)?)));
                 Ok(place)
             }
             Expression::ArrayAppend(ap) => {

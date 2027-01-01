@@ -6,6 +6,16 @@ use super::*;
 use crate::vm::arrays::UnsetAa;
 
 impl<'m> Vm<'m> {
+    /// Past an ArrayAccess the leaf of `$o['k']->p = 5` widens the int for `A|float` as the plain write does, unless the
+    /// slot is guarded or holds a reference (then the refusal of the int stays).
+    pub(in crate::vm) fn leaf_unjudged(&self, obj: &Zval, name: &[u8]) -> bool {
+        let Some(o) = deref_object(obj) else { return true };
+        let cid = o.borrow().class_id as usize;
+        let key = self.prop_storage_key(cid, name, self.frames.last().and_then(|f| f.class));
+        let held = matches!(o.borrow().props.get(&key), Some(Zval::Ref(_)));
+        held || self.prop_guarded_set(cid, name)
+    }
+
     /// The arguments `__call` packs: values, except that `call_user_func_array` hands over the references of its array.
     pub(in crate::vm) fn magic_args(&mut self, args: Vec<Zval>) -> Vec<Zval> {
         if self.magic_refs == self.frames.len() { args } else { calls::decay_args(args) }

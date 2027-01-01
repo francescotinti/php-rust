@@ -2873,7 +2873,7 @@ impl<'m> super::Vm<'m> {
                             DimBase::Superglobal(i) => &mut self.superglobals[*i as usize],
                         };
                         let mut aa = None; super::scalar_ref::f2a_clear();
-                        unset_into(cell, &keys, &mut aa); self.f2a_drain(); if super::null_offset::has_null(&keys) { self.unset_keys_noted(&keys); }
+                        unset_into(cell, &keys, &mut aa); self.f2a_drain(); if super::null_offset::has_null(&keys) { self.null_offsets(); }
                         self.drain_unset_aa(aa, top)?;
                         None
                     };
@@ -6749,8 +6749,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(Zval::Bool(empty));
                 }
                 Op::FieldUnset { base, steps } => {
-                    let keys = self.pop_field_keys(top, &steps); if super::null_offset::has_null(&keys) && steps.iter().any(|s| matches!(s, FieldStep::Index)) { self.unset_keys_noted(&keys); }
-                    if let (true, FieldBase::Local(s)) = (steps.len() > 1, base) { if Self::slot_undef(&self.frames[top].slots[*s as usize]) { self.unset_undef(top, *s as usize)?; } } // (lot 61) `unset($u->p[0])`
+                    let keys = self.pop_field_keys(top, &steps);                    if let (true, FieldBase::Local(s)) = (steps.len() > 1, base) { if Self::slot_undef(&self.frames[top].slots[*s as usize]) { self.unset_undef(top, *s as usize)?; } } // (lot 61) `unset($u->p[0])`
                     // `unset($o->magic)` reached through the path walker (a
                     // dynamic name): `__unset` dispatches like Op::PropUnset —
                     // on the initialized-proxy instance, or the uninitialized
@@ -6878,7 +6877,9 @@ impl<'m> super::Vm<'m> {
                         let mut aa = None;
                         {
                             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-                            field_unset(&mut root, &steps, &mut keys.into_iter(), fs, &mut aa)?;
+                            let noted = super::null_offset::has_null(&keys);
+                        let r = field_unset(&mut root, &steps, &mut keys.into_iter(), fs, &mut aa);
+                        if noted { self.null_offsets(); } r?;
                         }
                         self.drain_unset_aa(aa, top)?;
                         continue;
@@ -7540,16 +7541,16 @@ impl<'m> super::Vm<'m> {
             let nn = super::null_offset::has_null(&keys); super::obj_dim::clear(); super::scalar_ref::f2a_clear(); let mut kit = keys.into_iter(); let cell = {
                 let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
                 if let Some(mut root) = lazy_root {
-                    field_cell(&mut root, &steps, &mut kit, fs)?
+                    field_cell(&mut root, &steps, &mut kit, fs)
                 } else {
                     let base_cell = field_base_mut(&mut self.frames, &mut self.superglobals, top, base)?;
                     if steps.is_empty() {
-                        make_cell(base_cell)
+                        Ok(make_cell(base_cell))
                     } else {
-                        field_cell(base_cell, &steps, &mut kit, fs)?
+                        field_cell(base_cell, &steps, &mut kit, fs)
                     }
                 }
-            }; self.f2a_drain(); if nn { self.null_offsets(); } let cell = self.aa_ref_resume(top, &steps, kit, cell)?;
+            }; self.f2a_drain(); if nn { self.null_offsets(); } let cell = self.aa_ref_resume(top, &steps, kit, cell?)?;
             // A reference to a *typed* property keeps enforcing its type
             // on writes through the alias (PHP's typed references).
             match &steps[..] {

@@ -37,6 +37,9 @@ pub(super) fn key_is(k: &Zval) -> Option<Key> {
 pub(super) fn unset_key(k: &Zval, last: bool, aa: &mut Option<super::arrays::UnsetAa>) -> Option<Key> {
     match k {
         Zval::Resource(r) => { let id = r.borrow().id as i64; SEEN.with(|c| c.borrow_mut().push((Some(id as f64), 2))); Some(Key::Int(id)) }
+        // (lot 97) a float speaks, and a null on the way down, only where there is an array to apply it to
+        Zval::Double(_) => { note(k, false); coerce_key_silent(k) }
+        Zval::Null if !last => { note(k, false); coerce_key_silent(k) }
         // (lot 68) an array or an object is no key: the drain throws the TypeError (the walk used to remove nothing, in silence)
         Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) => {
             UNSET_ILLEGAL.with(|c| *c.borrow_mut() = Some(format!("Cannot {} offset of type {} on array", if last { "unset" } else { "access" }, k.type_name_for_error())));
@@ -64,7 +67,7 @@ pub(super) fn note(k: &Zval, on_str: bool) {
     }
 }
 
-fn illegal(k: &Zval) -> bool {
+pub(super) fn illegal(k: &Zval) -> bool {
     matches!(k, Zval::Array(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_))
 }
 
@@ -122,19 +125,12 @@ impl<'m> Vm<'m> {
         }
     }
 
-    /// `unset($a[$k])`: the walk is silent, a float key speaks here.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn unset_keys_noted(&mut self, keys: &[Zval]) {
-        for k in keys {
-            if let Zval::Double(d) = k.deref_clone() { convert::dval_to_lval_safe(d, &mut self.diags); }
-        }
-        self.null_offsets(); // (lot 67) what `unset_key` noted: a resource applied to an array
-    }
-
     /// `$base[$key] ?? …` on a plain value.
     pub(super) fn read_dim_is(&mut self, base: &Zval, key: &Zval) -> Result<Zval, PhpError> {
         self.not_array(base)?;
+        if illegal(key) { // (lot 97)
+            if let t @ (Zval::Array(_) | Zval::Str(_)) = base { return Err(PhpError::TypeError(format!("Cannot access offset of type {} on {}", key.type_name_for_error(), if matches!(t, Zval::Str(_)) { "string" } else { "array" }))); }
+        }
         if matches!(key, Zval::Null) && matches!(base, Zval::Array(_)) {
             self.diags.push(Diag::Deprecated("Using null as an array offset is deprecated, use an empty string instead".to_string()));
         }

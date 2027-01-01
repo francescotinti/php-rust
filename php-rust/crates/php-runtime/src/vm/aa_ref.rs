@@ -68,6 +68,7 @@ impl<'m> Vm<'m> {
             let mut got = self.aa_fetch_w(recv, key)?;
             if !matches!(got, Zval::Ref(_) | Zval::Object(_)) {
                 self.diags.push(Diag::Notice(format!("Indirect modification of overloaded element of {class} has no effect")));
+                self.flush_now(top)?;
             }
             let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
             cell = if steps.len() == i + 1 { make_cell(&mut got) } else { field_cell(&mut got, &steps[i + 1..], &mut keys, fs)? };

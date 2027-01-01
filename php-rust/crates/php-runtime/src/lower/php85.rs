@@ -224,3 +224,13 @@ pub(in crate::lower) fn promo_bind(name: Box<[u8]>, slot: crate::hir::Slot, by_r
         ExprKind::AssignPlace(target, Box::new(Expr { line, kind: ExprKind::Var(slot) }))
     }
 }
+
+/// (lot 97) The index of `$GLOBALS[$k]` is a variable's name: a string whatever `$k` is, with the messages of that cast.
+pub(super) fn globals_name(base: &Expression, key: Expr) -> Expr {
+    match base {
+        Expression::Variable(Variable::Direct(d)) if d.name == b"$GLOBALS" && !matches!(key.kind, ExprKind::Str(_) | ExprKind::Int(_)) => {
+            Expr { line: key.line, kind: ExprKind::Cast(crate::hir::CastKind::String, Box::new(key)) }
+        }
+        _ => key,
+    }
+}

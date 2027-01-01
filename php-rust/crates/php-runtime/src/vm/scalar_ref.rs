@@ -48,7 +48,7 @@ pub(super) fn refuse(target: &Zval, append: bool) -> Result<CellWalk, PhpError> 
     let msg = match target {
         Zval::Str(_) if append => "[] operator not supported for strings",
         Zval::Str(_) => "Cannot create references to/from string offsets",
-        Zval::Long(_) | Zval::Double(_) | Zval::Bool(true) => "Cannot use a scalar value as an array",
+        Zval::Long(_) | Zval::Double(_) | Zval::Bool(true) | Zval::Resource(_) => "Cannot use a scalar value as an array",
         _ => return Ok(CellWalk::Done(php_types::zcell(Zval::Null))),
     };
     Err(PhpError::Error(msg.to_string()))
