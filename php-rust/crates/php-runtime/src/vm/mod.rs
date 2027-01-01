@@ -14758,13 +14758,10 @@ fn typehint_descriptor(hint: &Option<TypeHint>) -> Zval {
     Zval::Array(Rc::new(a))
 }
 
-
-/// Encode a composite (union/intersection) [`ReflectType`] as the descriptor the
-/// prelude builds a `ReflectionUnionType` / `ReflectionIntersectionType` from:
-/// `{kind: "union"|"intersection", types: [{name,builtin,nullable}, …],
-/// nullable}`. `T|null` normalises to a single nullable `ReflectionNamedType`
-/// descriptor (matching PHP). Returns `None` when there is no composite type (the
-/// caller then falls back to the single-type `typehint_descriptor`).
+/// Encode a composite [`ReflectType`] as the descriptor the prelude builds the union / intersection objects from:
+/// `{kind: "union"|"intersection", types: [descriptor, …], nullable}`; a DNF member is itself an intersection
+/// (lot 98). `T|null` normalises to a single nullable named descriptor. `None` when there is no composite type
+/// (the caller then falls back to the single-type `typehint_descriptor`).
 fn reflect_type_descriptor(rt: &Option<crate::hir::ReflectType>) -> Option<Zval> {
     use crate::hir::{ReflectNamed, ReflectType};
     let named = |n: &ReflectNamed, nullable: bool| -> Zval {
@@ -14774,10 +14771,10 @@ fn reflect_type_descriptor(rt: &Option<crate::hir::ReflectType>) -> Option<Zval>
         a.insert(Key::Str(PhpStr::new(b"nullable".to_vec())), Zval::Bool(nullable));
         Zval::Array(Rc::new(a))
     };
-    let composite = |kind: &[u8], members: &[ReflectNamed], nullable: bool| -> Zval {
+    let composite = |kind: &[u8], members: Vec<Zval>, nullable: bool| -> Zval {
         let mut types = php_types::PhpArray::new();
         for m in members {
-            let _ = types.append(named(m, false));
+            let _ = types.append(m);
         }
         let mut a = php_types::PhpArray::new();
         a.insert(Key::Str(PhpStr::new(b"kind".to_vec())), Zval::Str(PhpStr::new(kind.to_vec())));
@@ -14785,24 +14782,27 @@ fn reflect_type_descriptor(rt: &Option<crate::hir::ReflectType>) -> Option<Zval>
         a.insert(Key::Str(PhpStr::new(b"nullable".to_vec())), Zval::Bool(nullable));
         Zval::Array(Rc::new(a))
     };
+    // (lot 98) `(A&B)`, as `dnf_member` spells it, is an intersection of its own; `null` allows null.
+    let member = |m: &ReflectNamed| match m.name.strip_prefix(b"(").and_then(|n| n.strip_suffix(b")")) {
+        Some(inner) => composite(b"intersection", inner.split(|&c| c == b'&').map(|n| named(&ReflectNamed { name: n.into(), builtin: false }, false)).collect(), false),
+        None => named(m, &m.name[..] == b"null"),
+    };
     match rt.as_ref()? {
         ReflectType::Single(n, nullable) => Some(named(n, *nullable)),
         ReflectType::Union(members) => {
             let has_null = members.iter().any(|m| m.name.eq_ignore_ascii_case(b"null"));
-            let non_null: Vec<&ReflectNamed> = members.iter().filter(|m| !m.name.eq_ignore_ascii_case(b"null")).collect();
-            // `T|null` (one non-null member + null) is a nullable single type.
-            if has_null && non_null.len() == 1 {
-                return Some(named(non_null[0], true));
+            // (lot 98) Inside a union `iterable` is `Traversable|array`.
+            let mut ordered: Vec<ReflectNamed> = members.iter().flat_map(|m| if m.builtin && &m.name[..] == b"iterable" { vec![ReflectNamed { name: b"Traversable"[..].into(), builtin: false }, ReflectNamed { name: b"array"[..].into(), builtin: true }] } else { vec![m.clone()] }).collect();
+            // PHP's order: class types as written, then the built-ins in a fixed order, `null` last.
+            ordered.sort_by_key(|m| if m.builtin || &m.name[..] == b"static" { union_builtin_rank(&m.name) } else { 0 });
+            // `T|null` (one non-null member + null) is a nullable single type, unless T is an intersection.
+            if has_null && ordered.len() == 2 && ordered[0].name[0] != b'(' {
+                return Some(named(&ordered[0], true));
             }
-            // PHP canonicalises union member order: class types first (in source
-            // order), then built-ins in a fixed order. A stable sort by rank keeps
-            // classes (rank 0) in source order.
-            let mut ordered = members.clone();
-            ordered.sort_by_key(|m| if m.builtin { union_builtin_rank(&m.name) } else { 0 });
-            Some(composite(b"union", &ordered, has_null))
+            Some(composite(b"union", ordered.iter().map(member).collect(), has_null))
         }
         // Intersection members keep their source order (PHP does not reorder them).
-        ReflectType::Intersection(members) => Some(composite(b"intersection", members, false)),
+        ReflectType::Intersection(members) => Some(composite(b"intersection", members.iter().map(member).collect(), false)),
     }
 }
 

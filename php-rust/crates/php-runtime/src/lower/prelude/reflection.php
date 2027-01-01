@@ -627,7 +627,7 @@ class ReflectionUnionType extends ReflectionType {
     public function allowsNull(): bool { return $this->__nullable; }
     public function __toString(): string {
         $parts = [];
-        foreach ($this->__types as $t) { $parts[] = $t->getName(); }
+        foreach ($this->__types as $t) { $parts[] = $t instanceof ReflectionIntersectionType ? '(' . $t . ')' : $t->getName(); } // (lot 98)
         return implode('|', $parts);
     }
     public static function __fromInfo($t) {
@@ -662,8 +662,6 @@ class ReflectionNamedType extends ReflectionType {
     public function allowsNull(): bool { return $this->__nullable; }
     public function isBuiltin() { return $this->__builtin; }
     public function __toString(): string {
-        // A DNF member `(A&B)` made nullable is spelled as the union it is.
-        if ($this->__nullable && ($this->__name[0] ?? '') === '(') { return $this->__name . '|null'; }
         $q = ($this->__nullable && $this->__name !== 'mixed' && $this->__name !== 'null') ? '?' : '';
         return $q . $this->__name;
     }
@@ -823,14 +821,8 @@ class ReflectionParameter implements Reflector {
         $t = $this->getType();
         $ts = '';
         if ($t !== null) {
-            if ($t instanceof ReflectionUnionType) {
-                $parts = array();
-                foreach ($t->getTypes() as $tt) { $parts[] = $tt->getName(); }
-                $ts = implode('|', $parts);
-            } elseif ($t instanceof ReflectionIntersectionType) {
-                $parts = array();
-                foreach ($t->getTypes() as $tt) { $parts[] = $tt->getName(); }
-                $ts = implode('&', $parts);
+            if (!($t instanceof ReflectionNamedType)) {
+                $ts = (string) $t; // (lot 98)
             } else {
                 $ts = $t->getName();
                 if ($t->allowsNull() && $ts !== 'null' && $ts !== 'mixed') { $ts = '?' . $ts; }

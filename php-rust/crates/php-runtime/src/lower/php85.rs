@@ -161,6 +161,28 @@ pub(super) fn dnf_member(lo: &Lowerer, hint: &Hint) -> Option<crate::hir::Reflec
     }
 }
 
+/// (lot 98) A literal `null` default makes a parameter's reflected type nullable: `A&B $x = null` is `(A&B)|null`.
+pub(super) fn implicit_null(rt: Option<crate::hir::ReflectType>, default: Option<&Expr>) -> Option<crate::hir::ReflectType> {
+    use crate::hir::{ReflectNamed, ReflectType};
+    if !matches!(default.map(|e| &e.kind), Some(ExprKind::Null)) {
+        return rt;
+    }
+    let null = || ReflectNamed { name: b"null"[..].into(), builtin: true };
+    Some(match rt? {
+        ReflectType::Single(n, _) => ReflectType::Single(n, true),
+        ReflectType::Union(mut ms) => {
+            if !ms.iter().any(|m| &m.name[..] == b"null") {
+                ms.push(null());
+            }
+            ReflectType::Union(ms)
+        }
+        ReflectType::Intersection(ms) => {
+            let names: Vec<&[u8]> = ms.iter().map(|m| &m.name[..]).collect();
+            ReflectType::Union(vec![ReflectNamed { name: [&b"("[..], &names.join(&b'&'), b")"].concat().into(), builtin: false }, null()])
+        }
+    })
+}
+
 /// `E_STRICT` (deprecated since 8.4) is read through the hidden `__e_strict()`, which raises the notice.
 pub(super) fn e_strict(name: &[u8], folded: ExprKind) -> ExprKind {
     match name {

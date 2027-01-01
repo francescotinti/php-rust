@@ -1898,7 +1898,7 @@ impl<'f> Lowerer<'f> {
                     h.nullable = true;
                 }
             }
-            let reflect_type = p.hint.as_ref().and_then(|h| lower_reflect_type(self, h));
+            let reflect_type = php85::implicit_null(p.hint.as_ref().and_then(|h| lower_reflect_type(self, h)), default.as_ref());
             params.push(Param {
                 slot,
                 default,
