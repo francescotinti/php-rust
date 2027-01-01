@@ -75,6 +75,20 @@ pub(super) fn with_deprecations(mut body: Vec<Stmt>) -> Vec<Stmt> {
     out
 }
 
+/// The key a bare number is in `"$a[N]"` (lot 95): the scanner takes it as text, and only the canonical decimal form
+/// of an int is one — `-0`, `00`, `0x1F`, `07` and what overflows are string keys.
+fn num_string(raw: &[u8]) -> Option<ExprKind> {
+    let digits = raw.strip_prefix(b"-").unwrap_or(raw);
+    if !digits.first().is_some_and(u8::is_ascii_digit) {
+        return None;
+    }
+    let text = std::str::from_utf8(raw).ok()?;
+    Some(match text.parse::<i64>() {
+        Ok(n) if n.to_string() == text => ExprKind::Int(n),
+        _ => ExprKind::Str(raw.into()),
+    })
+}
+
 impl<'f> Lowerer<'f> {
     /// `prev`: the part before this one. Zend dates the deprecation of a `${…}` that follows literal text at the
     /// line where that text STARTS (the scanner counts the text's newlines late).
@@ -100,7 +114,16 @@ impl<'f> Lowerer<'f> {
                 };
                 Ok(Expr { line, kind: ExprKind::VarDyn(Box::new(name)) })
             }
-            StringPart::Expression(e) => self.lower_expr(e),
+            StringPart::Expression(e) => {
+                let mut x = self.lower_expr(e)?;
+                if let Expression::ArrayAccess(aa) = e {
+                    let sp = aa.index.span();
+                    if let (ExprKind::Index { index, .. }, Some(k)) = (&mut x.kind, num_string(&self.file.contents[sp.start.offset as usize..sp.end.offset as usize])) {
+                        index.kind = k;
+                    }
+                }
+                Ok(x)
+            }
             StringPart::BracedExpression(b) => self.lower_braced(b),
             StringPart::Literal(l) => Ok(Expr { line: self.line_of(l.span), kind: ExprKind::Str(l.value.into()) }),
         }
