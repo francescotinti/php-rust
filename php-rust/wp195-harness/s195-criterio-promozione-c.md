@@ -6966,7 +6966,9 @@ Generato con assistenza AI (Claude Fable 5.2; codice scritto da sotto-agenti Cla
   morso). Lotto 97, metodo precedente: 3 regressi presi dai cancelli e 5 forme dalla rilettura. Durata a orologio: lotto 97 ~7 h 50
   per 44 test, lotto 98 ~6 h 50 per 20 test (dentro ci sono la discussione sul metodo e la misura di D da sola, ~1 h 15): i due lotti
   non sono di pari taglia, il confronto dei tempi non è conclusivo.
-- **Non verificato**: la punta con `FATALS = false` (lo stato del commit `c4a663e3`) non è stata compilata prima della chiusura.
+- **Ritiro di E provato dopo la chiusura** (build di sviluppo con `FATALS = false`, poi ripristinata): compila senza avvisi; matrice D
+  26/26, negative 15/15 e 18/18, i Fatal di E tacciono (1/21), le 150 classi generate danno lo stesso insieme. CI su `b4e726e6`: build e
+  batteria rc 0, corpus contro la lista congelata «extra 44, mancanti 1199» (lotto 97: 47 e 1193).
 - **Difetti visti e non curati**: trait con metodo astratto come figlio (nessun avviso); tipo di ritorno con classe dichiarata più tardi
   o da autoload che risulta incompatibile con un tipo provvisorio (l'oracle avvisa, phpr tace); ordine fra autoload e note quando la
   classe ha anche una verifica aperta; file inclusi: note prima di un Fatal di collegamento a tempo di compilazione forse perse (non
