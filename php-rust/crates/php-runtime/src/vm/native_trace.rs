@@ -153,6 +153,14 @@ impl<'m> Vm<'m> {
 
     /// A registry builtin failed: it has no mark while it runs (it never re-enters PHP), so it gets one for the time
     /// its error becomes a Throwable.
+    /// [`Self::builtin_thrown`] for a builtin whose first argument is by reference (lot 96).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn ref_thrown(&mut self, name: &[u8], first: Zval, rest: Vec<Zval>, e: PhpError) -> PhpError {
+        let args: Vec<Zval> = std::iter::once(first.deref_clone()).chain(rest).collect();
+        self.builtin_thrown(name, &args, e)
+    }
+
     #[cold]
     #[inline(never)]
     pub(super) fn builtin_thrown(&mut self, name: &[u8], args: &[Zval], e: PhpError) -> PhpError {

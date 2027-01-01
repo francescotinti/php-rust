@@ -4134,7 +4134,7 @@ impl<'m> super::Vm<'m> {
                     let args = self.pop_keys(top, *argc);
                     let line = self.cur_line(top);
                     self.flush_diags(line)?;
-                    let (result, sorted) = self.ho_array_multisort(args)?;
+                    let at = self.native_enter(&Rc::from(&b"array_multisort"[..]), &args, None); let r = self.ho_array_multisort(args); let (result, sorted) = self.native_leave(at, r)?;
                     let top = self.frames.len() - 1;
                     for (i, arr) in sorted.into_iter().enumerate() {
                         if let (Some(slot), Some(arr)) =
@@ -4175,7 +4175,7 @@ impl<'m> super::Vm<'m> {
                     let result = builtin_ref_call(f.0, &mut self.frames[top].slots[*slot as usize], &rest, &mut produced, &mut self.diags, &stringify);
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
                     if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
-                    let result = result?;
+                    let result = match result { Ok(r) => r, Err(e) => { let first = self.frames[top].slots[*slot as usize].clone(); return Err(self.ref_thrown(name, first, rest, e)); } };
                     self.frames[top].stack.push(result);
                 }
                 Op::CallBuiltinRefSpread { name, slot, spreads } => {
@@ -4225,7 +4225,7 @@ impl<'m> super::Vm<'m> {
                     let result = builtin_ref_call(f, &mut self.frames[top].slots[*slot as usize], &rest, &mut produced, &mut self.diags, &stringify);
                     self.write_output(&produced)?;
                     self.flush_diags(line)?;
-                    let result = result?;
+                    let result = match result { Ok(r) => r, Err(e) => { let first = self.frames[top].slots[*slot as usize].clone(); return Err(self.ref_thrown(name, first, rest, e)); } };
                     self.frames[top].stack.push(result);
                 }
                 Op::CallBuiltinRefCell { name, argc, f, sc } => {
@@ -4251,7 +4251,7 @@ impl<'m> super::Vm<'m> {
                     let mut cell = Zval::Ref(cell); let result = builtin_ref_call(f.0, &mut cell, &rest, &mut produced, &mut self.diags, &stringify); // (the cell is not held)
                     if flushed || !produced.is_empty() { self.write_output(&produced)?; }
                     if self.diags_pending() { let line = self.cur_line(top); self.flush_diags(line)?; }
-                    let result = result?;
+                    let result = match result { Ok(r) => r, Err(e) => { let first = cell; return Err(self.ref_thrown(name, first, rest, e)); } };
                     self.frames[top].stack.push(result);
                 }
                 Op::Ret => {
