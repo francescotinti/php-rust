@@ -6823,3 +6823,49 @@ Generato con assistenza AI (Claude Opus 5.6).
   tardi dopo `[$o->p] = [new D]`; `&` in `var_dump` dopo `foreach` su proprietà; `self::f(...)` in un default di trait;
   costante di un'altra classe non piegata negli attributi; `$$n`/`$GLOBALS` su riferimento tipizzato; `copy('data:…')`;
   altre builtin che sciolgono riferimenti.
+
+## Lotto 96 — diciotto correzioni scollegate, in testa il recupero del costo del lotto 95 (pin G219 `1fbc3acdbaccc401`, 01/01/2027)
+
+Generato con assistenza AI (Claude Opus 5.6).
+
+- **Origine**: delega dell'utente dell'01/01 («prosegui in autonomia con le altre radici … Leggi tutte le note del side agent»).
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `8cd829ec` **costo** — un percorso di elemento si percorre per prestito; `??`/`??=` su proprietà semplice la leggono al cancello.
+  - `4645bb63` **comportamento** — tabella dei valori di un enum giudicata alla prima lettura di un caso, `from()` o `tryFrom()`:
+    valore doppio, di tipo sbagliato o che non si può avere = Error (non dentro un'espressione costante).
+  - `ad682482` **errori nuovi** — in un'espressione costante: `[]` su un oggetto, `...` di ciò che non è array, callable di `__callStatic`.
+  - `85a76c41` `$a[]` verso un parametro per valore di un metodo: Error a run-time (prima non compilava).
+  - `74c718ea` `++$this`. `e3f07c12` frame nella traccia per le builtin con argomento per riferimento.
+  - `e4182ff3` **comportamento** — ordinamenti a stringa di oggetti: `__toString` chiamato, Error se manca, solo se l'elemento si confronta.
+  - `e007bcb3` namespace di una costante senza distinzione di maiuscole, prima della costante globale.
+  - `cfe726dd` **comportamento** — ciò che un gestore di eccezioni lancia va al gestore che ha installato.
+  - `46af2c19` **comportamento** — `register_shutdown_function`: scope della registrazione; una funzione registrata allo shutdown gira.
+  - `b2f4eab8` `mb_regex_encoding`. `deaeef34` statica ricorsiva. `001052c8` costante rifiutata senza attributi. `42af9182` hook del genitore privato.
+  - `70391f48` `ReflectionMethod::__construct(?string $method)`. `755fb0d7` `ReflectionZendExtension`. `875ab6c5` `getClass()` su unione.
+  - `421bdca7` `Random\Randomizer` e `Random\Engine\Secure` non clonabili. `f8b37a6b` 29 denti + 31 sonde.
+- **Allargamenti da rivedere con l'utente** (tutti col comportamento dell'oracle): `array_unique` ed Error sugli oggetti senza
+  `__toString`; `SORT_FLAG_CASE` in `array_unique`; frame in traccia di TUTTE le builtin per riferimento, non solo degli ordinamenti;
+  funzioni registrate durante lo shutdown; `Randomizer` non clonabile; avviso «already defined» col namespace minuscolo.
+- **Test esistenti toccati**: nessuno.
+- **Rilettura del diff con Fable 5.2** (terza e ultima prova, lotti 94–96): **5 forme segnalate, 5 vere** (più altre 5 fuori conto);
+  due erano regressi introdotti dal lotto (tabella degli enum dentro le espressioni costanti, `__clone` visibile su `Secure`),
+  tre cure incomplete. Curate prima dei cancelli, tranne: a funzione nota `f($a[])` lo script è rifiutato come prima del lotto,
+  ma senza il testo del Fatal; con metodo statico noto Zend dà un Fatal di compilazione, qui un Error.
+- **Regresso visto dal corpus di sviluppo e curato**: `property_hooks/attributes.phpt` (numero dell'oggetto: un enum del motore crea
+  un caso alla volta).
+- **Corpus** (binario di sviluppo, stesso albero): Zend `total: 5305` 4.856 → **4.874** (275 falliti), `ext/spl` 671/787 invariato,
+  `ext/reflection` 414 → **418**/493; zero pass→fail, nessun nome nuovo.
+- **Cancelli**: batteria rc 0 (6.883 passati); sonde G218→G219 0 morsi (7.130 sonde, 221.188 → 221.379 righe uguali); fin85 contro s192 rc 0,
+  lo stesso unico morso di blocco dichiarato al lotto 95; albero del commit = pin più le sole sonde (da cui `TREE-DIFFERS`).
+- **ORM** sul pin: «Tests: 3484, Assertions: 11994, Errors: 3, Failures: 6», nomi identici. **WordPress** sul pin: «Tests: 30472,
+  Assertions: 4558029, Failures: 17», 103 voci (falliti e avvisi) identiche a G218 nella stessa corsa.
+- **Costo** (pin nella stessa corsa, G218 → G219): ORM **−1,23 %** (272,512 → 269,151 G); WordPress **−1,11 %** (4057,557 →
+  4012,686 G). Del +1,76 % del lotto 95 resta circa +0,6 %.
+- **Sonda nuova corretta prima del commit**: `…_exception_handler_throws_at_shutdown` dava un morso d'apparato (la copia su stderr
+  del Fatal dell'oracle); ora gira con `log_errors=0`. Il cancello non è stato toccato.
+- **Disco**: cancelli lanciati con 6,1 GB liberi (sotto la soglia abituale di 9–10), con guardia a 5 GB prima di ogni fase; minimo 6,1.
+- **Difetti visti e non curati**: costante ordinaria di un enum con tabella non valida; `"A::s"` registrata da un'istanza di B (classe
+  chiamata); `$a[] += 1`; proprietà privata con hook letta dal metodo della sua classe su un oggetto di una sottoclasse che la
+  ridichiara (prima valore sbagliato, ora Error; Zend legge la privata); `define()` e poi `const` con attributi; `array_splice`
+  con `$offset` array; `ARRAY_AS_PROPS` sotto `??`; `shuffle`/`end` sui tipi; frame `__settype`; `__toString` chiamato una volta sola
+  per elemento negli ordinamenti; statica di una closure clonata; `mb_list_encodings`; `disable_functions`.
