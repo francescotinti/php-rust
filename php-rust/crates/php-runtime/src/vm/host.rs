@@ -1643,8 +1643,8 @@ impl<'m> super::Vm<'m> {
                 if matches!(v, Zval::Null) {
                     return Ok(Zval::Str(PhpStr::new(self.mb_regex.encoding.clone())));
                 }
-                self.mb_regex.encoding =
-                    convert::to_zstr_cast(&v, &mut self.diags).as_bytes().to_vec();
+                let name = convert::to_zstr_cast(&v, &mut self.diags);
+                self.mb_regex.encoding = super::php85::regex_encoding(name.as_bytes()).ok_or_else(|| PhpError::ValueError(format!("mb_regex_encoding(): Argument #1 ($encoding) must be a valid encoding, \"{}\" given", String::from_utf8_lossy(name.as_bytes()))))?.to_vec();
                 Ok(Zval::Bool(true))
             }
         }

@@ -622,3 +622,37 @@ impl<'m> Vm<'m> {
         }
     }
 }
+
+/// The name `mb_regex_encoding()` keeps for an encoding it knows (lot 96; mbstring's enc_name_map, any case).
+pub(super) fn regex_encoding(name: &[u8]) -> Option<&'static [u8]> {
+    const KNOWN: &[(&[u8], &[&[u8]])] = &[
+        (b"UCS-4", &[b"UCS-4", b"UTF-32", b"UTF-32BE"]),
+        (b"UCS-4LE", &[b"UCS-4LE", b"UTF-32LE"]),
+        (b"UTF-16", &[b"UTF-16", b"UTF-16BE"]),
+        (b"UTF-16LE", &[b"UTF-16LE"]),
+        (b"UTF-8", &[b"UTF-8", b"UTF8"]),
+        (b"ASCII", &[b"ASCII", b"US-ASCII"]),
+        (b"EUC-JP", &[b"EUC-JP", b"EUCJP", b"X-EUC-JP", b"EUCJP-WIN"]),
+        (b"SJIS", &[b"SJIS", b"CP932", b"MS932", b"WINDOWS-31J", b"SJIS-WIN", b"SHIFT_JIS"]),
+        (b"ISO-8859-1", &[b"ISO-8859-1", b"ISO8859-1"]),
+        (b"ISO-8859-2", &[b"ISO-8859-2", b"ISO8859-2"]),
+        (b"ISO-8859-3", &[b"ISO-8859-3", b"ISO8859-3"]),
+        (b"ISO-8859-4", &[b"ISO-8859-4", b"ISO8859-4"]),
+        (b"ISO-8859-5", &[b"ISO-8859-5", b"ISO8859-5"]),
+        (b"ISO-8859-6", &[b"ISO-8859-6", b"ISO8859-6"]),
+        (b"ISO-8859-7", &[b"ISO-8859-7", b"ISO8859-7"]),
+        (b"ISO-8859-8", &[b"ISO-8859-8", b"ISO8859-8"]),
+        (b"ISO-8859-9", &[b"ISO-8859-9", b"ISO8859-9"]),
+        (b"ISO-8859-10", &[b"ISO-8859-10", b"ISO8859-10"]),
+        (b"ISO-8859-13", &[b"ISO-8859-13", b"ISO8859-13"]),
+        (b"ISO-8859-14", &[b"ISO-8859-14", b"ISO8859-14"]),
+        (b"ISO-8859-15", &[b"ISO-8859-15", b"ISO8859-15"]),
+        (b"ISO-8859-16", &[b"ISO-8859-16", b"ISO8859-16"]),
+        (b"EUC-CN", &[b"EUC-CN", b"EUC_CN", b"EUCCN", b"GB2312"]),
+        (b"EUC-TW", &[b"EUC-TW", b"EUC_TW", b"EUCTW"]),
+        (b"BIG5", &[b"BIG-5", b"CN-BIG5", b"BIG-FIVE", b"BIGFIVE", b"BIG5"]),
+        (b"EUC-KR", &[b"EUC-KR", b"EUC_KR", b"EUCKR"]),
+        (b"KOI8R", &[b"KOI8-R", b"KOI8R"]),
+    ];
+    KNOWN.iter().find(|(_, names)| names.iter().any(|n| n.eq_ignore_ascii_case(name))).map(|(known, _)| *known)
+}
