@@ -102,6 +102,7 @@ impl<'f> Lowerer<'f> {
         let adaptations = || uses.iter().filter_map(|u| match &u.specification { TraitUseSpecification::Concrete(s) => Some(s.adaptations.iter()), _ => None }).flatten();
         let has = |me: &Self, k: &[u8], m: &[u8]| me.traits.get(k).is_some_and(|lt| lt.methods.iter().any(|x| x.decl.name.eq_ignore_ascii_case(m)) || lt.abstract_methods.iter().any(|x| x.eq_ignore_ascii_case(m)));
         let fatal = |message: String| Err(LowerError::Fatal { message, line });
+        let mut out = std::collections::HashSet::new();
         for ad in adaptations() {
             let TraitUseAdaptation::Precedence(p) = ad else { continue };
             let key = self.adapted(&p.method_reference.trait_name, &used, consumer, line)?;
@@ -110,8 +111,13 @@ impl<'f> Lowerer<'f> {
                 return fatal(format!("A precedence rule was defined for {t}::{m} but this method does not exist"));
             }
             for loser in p.trait_names.iter() {
-                if self.adapted(loser, &used, consumer, line)? == key {
+                let lost = self.adapted(loser, &used, consumer, line)?;
+                if lost == key {
                     return fatal(format!("Inconsistent insteadof definition. The method {m} is to be used from {t}, but {t} is also on the exclude list"));
+                }
+                let of = disp(&self.traits[lost.as_slice()].name);
+                if !out.insert((lost, p.method_reference.method_name.value.to_ascii_lowercase())) { // (lot 97)
+                    return fatal(format!("Failed to evaluate a trait precedence ({m}). Method of trait {of} was defined to be excluded multiple times"));
                 }
             }
         }
@@ -246,3 +252,8 @@ impl<'f> Lowerer<'f> {
     }
 }
 
+/// (lot 97) One method reached through two traits that both use the trait declaring it: no collision.
+pub(in crate::lower) fn same_method(a: &crate::hir::MethodDecl, b: &crate::hir::MethodDecl) -> bool {
+    let at = |m: &crate::hir::MethodDecl| (m.decl.line, m.decl.end_line, m.visibility, m.is_static, m.is_final);
+    a.decl.name == b.decl.name && at(a) == at(b) && a.decl.file == b.decl.file && a.decl.body == b.decl.body
+}

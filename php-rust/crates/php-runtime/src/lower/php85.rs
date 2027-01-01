@@ -18,7 +18,7 @@ mod sig_compat;
 #[path = "zend_test.rs"]
 pub(in crate::lower) mod zend_test;
 #[path = "trait_checks.rs"]
-mod trait_checks;
+pub(super) mod trait_checks;
 #[path = "parse_msg.rs"]
 pub(in crate::lower) mod parse_msg;
 #[path = "halt.rs"]

@@ -316,7 +316,7 @@ impl<'f> Lowerer<'f> {
                     if excluded.contains(&(tkey.clone(), m_lc.clone())) || own_m.contains(&m_lc) {
                         continue;
                     }
-                    if let Some((a_trait, a_method)) = from_trait.get(&m_lc) {
+                    if let Some((a_trait, a_method)) = from_trait.get(&m_lc) { if methods.iter().any(|x| php85::trait_checks::same_method(x, m)) { continue; }
                         return Err(LowerError::Fatal {
                             message: format!(
                                 "Trait method {}::{} has not been applied as {}::{}, \
