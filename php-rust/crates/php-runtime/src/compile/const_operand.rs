@@ -24,6 +24,16 @@ impl<'a> FnCompiler<'a> {
         Ok(())
     }
 
+    /// `++$this`: refused when it runs, by the operand's type.
+    pub(in crate::compile) fn incdec_this(&mut self, inc: bool, pre: bool) -> R<()> {
+        let slot = self.alloc_temp();
+        self.emit(Op::This);
+        self.emit(Op::StoreSlot(slot));
+        self.emit(Op::IncDecSlot { slot, inc, pre });
+        self.free_temp();
+        Ok(())
+    }
+
     /// `C::m(...)` in a constant expression: `[C, 'm']` is judged first, for no closure of `__callStatic` is made there.
     pub(in crate::compile) fn const_callable(&mut self, e: &Expr) -> R<()> {
         self.expr(e)?;

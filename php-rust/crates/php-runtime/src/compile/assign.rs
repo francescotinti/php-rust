@@ -1316,6 +1316,7 @@ impl<'a> super::FnCompiler<'a> {
 
     /// Compile `++`/`--` on an array element `$a[…][k]`.
     pub(super) fn incdec_place(&mut self, place: &Place, inc: bool, pre: bool) -> R<()> {
+        if matches!(place.base, PlaceBase::This) && place.steps.is_empty() { return self.incdec_this(inc, pre); }
         if let PlaceBase::Value(e) = &place.base {
             let e = (**e).clone();
             return self.value_base_rmw(&e, &place.steps, |s, p| s.incdec_place(p, inc, pre));
