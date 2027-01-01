@@ -33,6 +33,16 @@ Generato con assistenza AI (Claude Fable 5.2).
   (HEAD ricostruito si verifica con `git hash-object` contro `git ls-tree -r HEAD`); una riga con due cure si spoglia a mano.
   Le versioni intermedie stanno nello scratchpad ed entrano con `git hash-object -w <v>` +
   `git update-index --cacheinfo 100644,<blob>,<percorso>` per commit (l'albero di lavoro non si tocca, `TREE-EQUALS-PIN` resta la prova).
+- Costo in istruzioni: mai pin contro binario di sviluppo (il dev senza LTO vale da solo ~+6 % su ORM). Una radice si pesa
+  con due dev (con e senza) o pin contro pin, nella stessa corsa.
+- Cura ritirabile dietro un interruttore (`const FATALS` del lotto 98): primo commit con l'interruttore spento, secondo commit
+  la sola riga che lo accende; lo stato spento si compila e si prova sulle matrici PRIMA dei pesanti, non dopo il push.
+- Cancello sonde: allinea le uscite all'oracle (difflib), non per numero di riga. Un export di Reflection che si allunga può
+  mordere su una lista del prelude in ordine diverso da PHP (lotto 98: metodi di `ArrayIterator`): si riordinano le dichiarazioni.
+- Codice scritto da sotto-agenti (in prova dal lotto 98, lo decide l'utente lotto per lotto): una scheda per radice in
+  `s195-attrezzi/lotto<N>/` (`PREAMBOLO.md` fisso + `brief-<radice>.md` + matrici con l'atteso dell'oracle), un agente alla volta;
+  dopo ogni consegna build, tutte le matrici e cancello sonde di prova. Un agente che «finisce» può notificare più volte, e un
+  avviso di sicurezza sul suo lavoro si chiude guardando `git status`, stash, HEAD e i file fuori dal repo.
 
 ## Corpus e classificazione
 
@@ -73,6 +83,9 @@ Generato con assistenza AI (Claude Fable 5.2).
 - Regola nuova di compilazione: la matrice ha forme NEGATIVE (ciò che deve continuare a compilare: classe con genitore, classe
   anonima, fuori da una classe, senza tipo) e forme su PIÙ RIGHE (la riga del Fatal è quella del nome dell'hook, della
   proprietà o della dichiarazione, non quella della classe).
+- Regola nuova che RIFIUTA codice (Fatal di firma): oltre alle forme scritte a mano, una spazzata generata dall'oracle (una
+  classe per ogni classe interna, ogni metodo ridichiarato con la firma esatta) deve restare accettata; l'insieme dei rossi
+  si fissa PRIMA della cura e non deve crescere.
 
 ## Gambe ORM e WordPress
 

@@ -59,6 +59,10 @@ Generato con assistenza AI (Claude Fable 5.2).
   ogni argomento per nome oltre quel punto. I default fra doppi apici passano da `unescape`.
 - Prima di cambiare il protocollo degli argomenti dei metodi interni: confronto meccanico delle firme con l'oracle (script che
   elenca `classe::metodo`, parametri, obbligatori, variadico da entrambi; S-195 lotto 77: 7 firme più strette su 1.070).
+- Firme dei METODI interni: `vm/internal_methods.tsv` (2.201 metodi, rigenerare con `s195-attrezzi/scratch/gen-method-sigs.php` sotto
+  l'oracle), letta da `lower/tentative_return.rs` (avvisi e Fatal di collegamento) e da `Vm::overlay_method` (Reflection). Dove nomi o
+  numero dei parametri del prelude differiscono da PHP (42 metodi) Reflection tiene quelli del prelude: un nome mostrato deve
+  essere chiamabile per nome.
 
 ## Fatal di compilazione e di collegamento
 
