@@ -1,0 +1,2 @@
+<?php
+abstract class A{abstract function foo(); function bar($x=1){return $x;}} class B extends A{function foo(){return 5;}} $m=new ReflectionMethod('A','foo'); foreach([[],[1],[true,1]] as $a){try{$m->invokeArgs(...$a);}catch(Throwable $e){echo get_class($e),': ',$e->getMessage(),"\n";}} $n=new ReflectionMethod('A','bar'); foreach([[],[new B],[new B,[7]],[new B,[7],1],[1,[]]] as $a){try{var_dump($n->invokeArgs(...$a));}catch(Throwable $e){echo get_class($e),': ',$e->getMessage(),"\n";}}

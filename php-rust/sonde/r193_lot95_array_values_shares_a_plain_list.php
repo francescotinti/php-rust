@@ -1,0 +1,2 @@
+<?php
+$a=[1,2,3]; foreach($a as &$v){} $b=array_values($a); unset($v); $b[2]=9; echo json_encode([$a,$b]),"\n"; $a=[5,6]; next($a); $c=array_values($a); var_dump(current($a), current($c)); $c[]=7; echo count($a),count($c),"\n"; $d=[1,2,3]; unset($d[2]); $e=array_values($d); $e[]='x'; echo json_encode($e),"\n"; unset($d[0]); echo json_encode(array_values($d)),"\n"; $f=['a'=>1]; echo json_encode(array_values($f)); $x=[3,1]; $y=array_values($x); sort($y); echo json_encode([$x,$y]),"\n";

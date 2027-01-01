@@ -1,0 +1,2 @@
+<?php
+foreach(['data:text/plain,hello%20w+x','data://text/plain;base64,SGVsbG8=','data:,x%2By','data:text/plain;charset=utf-8,z','data:nocomma','data:;base64,!!!','data:text/plain;base64,SGVs bG8=','data:bad;,x','data:text/html;foo=bar;base64,QQ==','data:base64,xx','DATA:,up','data:/x,y'] as $u){echo $u,"\n";var_dump(@file_get_contents($u),file_get_contents($u));}var_dump(file_get_contents('data:,abcdef',false,null,2,3),file("data:,a%0Ab%0Ac"),file("data:,a%0Ab%0A%0Ac",FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES),readfile('data:,rf'));var_dump(file('data:zzz'));
