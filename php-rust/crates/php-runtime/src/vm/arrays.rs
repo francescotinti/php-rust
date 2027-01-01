@@ -8,6 +8,13 @@ pub(super) enum RmwArg<'a> {
     IncDec { inc: bool, pre: bool },
 }
 
+impl RmwArg<'_> {
+    /// The verb of Zend's Error when the last step meets what is not an object.
+    pub(super) fn verb(&self) -> &'static str {
+        if matches!(self, RmwArg::Bin(..)) { "assign" } else { "increment/decrement" }
+    }
+}
+
 /// Esito di `field_rmw_fast`: `Hit(v)` = scritto, `v` da pushare;
 /// `Miss(keys)` = cammino pieno INVARIATO con le keys restituite.
 pub(super) enum RmwFastOut {
@@ -1340,9 +1347,7 @@ impl<'m> Vm<'m> {
                     self.call_method_sync(obj.clone(), b"offsetSet", vec![match key { Some(k) => k, None => super::null_offset::append_key(&obj)? }, value])?;
                 }
                 super::PathAa::Op { obj, key, op, rhs } => {
-                    let old = self
-                        .call_method_sync(obj.clone(), b"offsetGet", vec![key.clone()])?
-                        .deref_clone();
+                    let old = self.aa_get_rmw(&obj, &key)?;
                     #[cfg(feature = "op-census")]
                     if matches!(op, crate::hir::BinOp::Concat) {
                         crate::vm::census::census_concat_site(5, &old, &rhs);

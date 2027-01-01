@@ -6489,10 +6489,12 @@ impl<'m> super::Vm<'m> {
                     };
                     // L-OL1-F4 (S-129): su base-oggetto piana di classe senza
                     // hook il trio byref/indirect/lazy è no-op per costruzione.
+                    self.path_said = None; // (lot 95)
                     if self.field_prelude_skip(*base, top, &steps) {
                         self.field_set(*base, top, &steps, keys, value.clone())?;
                         // FD1 fill: solo dal ramo F4 a esito Ok (fatti provati).
                         self.field_assign_fill(*base, top, &steps, ic);
+                        let value = self.path_worth(top, value);
                         self.frames[top].stack.push(value);
                         continue;
                     }
@@ -6500,6 +6502,7 @@ impl<'m> super::Vm<'m> {
                     // the reference the hook returns (one hook run, no set hook).
                     if let Some(root) = self.byref_hook_root(*base, top, &steps)? {
                         self.field_set_in_root(root, top, &steps[1..], keys, value.clone(), false, false)?;
+                        let value = self.path_worth(top, value);
                         self.frames[top].stack.push(value);
                         continue;
                     }
@@ -6508,10 +6511,12 @@ impl<'m> super::Vm<'m> {
                     // at the realized object (PHP 8.4).
                     if let Some(root) = self.field_lazy_root(*base, top, &steps, &keys, true)? {
                         self.field_set_in_root(php_types::zcell_prop(root), top, &steps, keys, value.clone(), false, false)?;
+                        let value = self.path_worth(top, value);
                         self.frames[top].stack.push(value);
                         continue;
                     }
                     self.field_set(*base, top, &steps, keys, value.clone())?;
+                    let value = self.path_worth(top, value);
                     self.frames[top].stack.push(value);
                 }
                 Op::FieldAssignOp { base, steps, op, ic } => {
@@ -6532,44 +6537,31 @@ impl<'m> super::Vm<'m> {
                         RmwFastOut::Miss(keys) => keys,
                     };
                     if let Some(root) = self.byref_hook_root(*base, top, &steps)? {
-                        let old = {
-                            let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-                            field_get(&Zval::Ref(Rc::clone(&root)), &steps[1..], &mut keys.clone().into_iter(), fs)
-                                .unwrap_or(Zval::Null)
-                        };
-                        #[cfg(feature = "op-census")]
-                        if matches!(*op, crate::hir::BinOp::Concat) {
-                            crate::vm::census::census_concat_site(4, &old, &rhs);
-                        }
-                        let result = self.apply_binop_ovl(*op, &old, &rhs)?;
-                        self.field_set_in_root(root, top, &steps[1..], keys, result.clone(), false, true)?;
+                        let result = self.rmw_rooted(top, Zval::Ref(root), &steps, 1, keys, 0, RmwArg::Bin(*op, &rhs))?;
                         self.frames[top].stack.push(result);
                         continue;
                     }
                     self.reject_indirect_hook(*base, top, &steps)?;
                     if let Some(root) = self.field_lazy_root(*base, top, &steps, &keys, true)? {
-                        let old = {
-                            let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-                            field_get(&root, &steps, &mut keys.clone().into_iter(), fs).unwrap_or(Zval::Null)
-                        };
-                        #[cfg(feature = "op-census")]
-                        if matches!(*op, crate::hir::BinOp::Concat) {
-                            crate::vm::census::census_concat_site(4, &old, &rhs);
-                        }
-                        let result = self.apply_binop_ovl(*op, &old, &rhs)?;
-                        self.field_set_in_root(php_types::zcell_prop(root), top, &steps, keys, result.clone(), false, true)?;
+                        let result = self.rmw_rooted(top, root, &steps, 0, keys, 0, RmwArg::Bin(*op, &rhs))?;
                         self.frames[top].stack.push(result);
                         continue;
                     }
                     let mut keys = keys;
-                    self.rw_field(*base, top, &steps, &mut keys, "assign")?;
+                    if let Some(stop) = self.rw_field(*base, top, &steps, &mut keys, "assign")?.filter(|s| self.rw_protocol(top, s, &steps, &keys)) {
+                        let result = self.rmw_through(top, stop, &steps, keys, RmwArg::Bin(*op, &rhs))?;
+                        self.frames[top].stack.push(result);
+                        continue;
+                    }
                     let old = self.field_old(*base, top, &steps, &keys)?;
                     #[cfg(feature = "op-census")]
                     if matches!(*op, crate::hir::BinOp::Concat) {
                         crate::vm::census::census_concat_site(4, &old, &rhs);
                     }
                     let result = self.apply_binop_ovl(*op, &old, &rhs)?;
+                    self.path_said = None;
                     self.field_set_op(*base, top, &steps, keys, result.clone())?;
+                    let result = self.path_worth(top, result);
                     // FD1-ext fill: ramo piano a esito Ok, stessi fatti F4.
                     if self.field_prelude_skip(*base, top, &steps) {
                         self.field_assign_fill(*base, top, &steps, ic);
@@ -6595,39 +6587,22 @@ impl<'m> super::Vm<'m> {
                         RmwFastOut::Miss(keys) => keys,
                     };
                     if let Some(root) = self.byref_hook_root(*base, top, &steps)? {
-                        let old = {
-                            let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-                            field_get(&Zval::Ref(Rc::clone(&root)), &steps[1..], &mut keys.clone().into_iter(), fs)
-                                .unwrap_or(Zval::Null)
-                        };
-                        let mut newv = old.clone();
-                        if *inc {
-                            ops::increment(&mut newv, &mut self.diags)?;
-                        } else {
-                            ops::decrement(&mut newv, &mut self.diags)?;
-                        }
-                        self.field_set_in_root(root, top, &steps[1..], keys, newv.clone(), false, true)?;
-                        self.frames[top].stack.push(if *pre { newv } else { old });
+                        let result = self.rmw_rooted(top, Zval::Ref(root), &steps, 1, keys, 0, RmwArg::IncDec { inc: *inc, pre: *pre })?;
+                        self.frames[top].stack.push(result);
                         continue;
                     }
                     self.reject_indirect_hook(*base, top, &steps)?;
                     if let Some(root) = self.field_lazy_root(*base, top, &steps, &keys, true)? {
-                        let old = {
-                            let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-                            field_get(&root, &steps, &mut keys.clone().into_iter(), fs).unwrap_or(Zval::Null)
-                        };
-                        let mut newv = old.clone();
-                        if *inc {
-                            ops::increment(&mut newv, &mut self.diags)?;
-                        } else {
-                            ops::decrement(&mut newv, &mut self.diags)?;
-                        }
-                        self.field_set_in_root(php_types::zcell_prop(root), top, &steps, keys, newv.clone(), false, true)?;
-                        self.frames[top].stack.push(if *pre { newv } else { old });
+                        let result = self.rmw_rooted(top, root, &steps, 0, keys, 0, RmwArg::IncDec { inc: *inc, pre: *pre })?;
+                        self.frames[top].stack.push(result);
                         continue;
                     }
                     let mut keys = keys;
-                    self.rw_field(*base, top, &steps, &mut keys, "increment/decrement")?;
+                    if let Some(stop) = self.rw_field(*base, top, &steps, &mut keys, "increment/decrement")?.filter(|s| self.rw_protocol(top, s, &steps, &keys)) {
+                        let result = self.rmw_through(top, stop, &steps, keys, RmwArg::IncDec { inc: *inc, pre: *pre })?;
+                        self.frames[top].stack.push(result);
+                        continue;
+                    }
                     let old = self.field_old(*base, top, &steps, &keys)?;
                     let mut newv = old.clone(); let said = self.diags.len();
                     if *inc {
@@ -6635,6 +6610,8 @@ impl<'m> super::Vm<'m> {
                     } else {
                         ops::decrement(&mut newv, &mut self.diags)?;
                     }
+                    if let (Zval::Long(_), Zval::Double(_)) = (&old, &newv) { let root = self.field_base_val(*base, top); self.path_inc_range(&root, top, &steps, &keys, &old, *inc, &newv)?; }
+                    self.path_said = None;
                     // (lot 61) a string offset used as an object is refused at the fetch: what the step said is unsaid
                     if let Err(e) = self.field_set_op(*base, top, &steps, keys, newv.clone()) { if matches!(&e, PhpError::Error(m) if m.starts_with("Cannot use string offset as")) { self.diags.truncate(said); } return Err(e); }
                     // FD1-ext fill: ramo piano a esito Ok, stessi fatti F4.
@@ -6644,7 +6621,8 @@ impl<'m> super::Vm<'m> {
                         crate::vm::census::ic_stats::FILL_INCDEC
                             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
-                    self.frames[top].stack.push(if *pre { newv } else { old }); super::scalar_ref::f2a_said(0);
+                    let out = if *pre { self.path_worth(top, newv) } else { old };
+                    self.frames[top].stack.push(out); super::scalar_ref::f2a_said(0);
                 }
                 Op::FieldIsset { base, steps } => {
                     let keys = self.pop_field_keys(top, &steps);

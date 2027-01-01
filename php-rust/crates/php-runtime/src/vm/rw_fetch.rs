@@ -3,6 +3,7 @@
 //! throws leaves the target untouched. These used to be silent: the target was read as `null` without a word.
 
 use super::*;
+use super::php85::aa_path::RwStop;
 
 impl<'m> Vm<'m> {
     /// The local `slot`, about to be read and rewritten, is not set. A compiler temporary (no name) stays silent.
@@ -156,9 +157,10 @@ impl<'m> Vm<'m> {
     /// fetched for RW, so a property that is not there is reported too, and a step into what is not an object is
     /// the Error — `leaf` is the verb of the op on a last property step. A property the class may serve by magic,
     /// a hook or a visibility rule ends the walk: the funnel owns it.
-    pub(super) fn rw_field(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &mut [Zval], leaf: &str) -> Result<(), PhpError> {
-        let before = self.diags.len(); super::scalar_ref::f2a_said(0);
-        let mut cur = match base {
+    /// (lot 95) What it returns is where it stopped, for the caller to go on through the protocol (`vm/aa_path`).
+    pub(super) fn rw_field(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &mut [Zval], leaf: &str) -> Result<Option<RwStop>, PhpError> {
+        let before = self.diags.len();
+        let cur = match base {
             FieldBase::Local(s) => {
                 self.rw_base_local(top, s as usize);
                 self.frames[top].slots[s as usize].deref_clone()
@@ -170,20 +172,31 @@ impl<'m> Vm<'m> {
             FieldBase::Superglobal(i) => self.superglobals[i as usize].deref_clone(),
             FieldBase::This => match &self.frames[top].this {
                 Some(t) => t.deref_clone(),
-                None => return Ok(()),
+                None => return Ok(None),
             },
         };
-        let mut out = Ok(());
-        let mut ki = keys.iter_mut();
-        for (i, step) in steps.iter().enumerate() {
+        let stop = self.rw_walk(cur, top, steps, 0, keys, 0, leaf);
+        if self.diags.len() > before {
+            self.flush_now(top)?; // (the base variable's own warning)
+        }
+        stop
+    }
+
+    /// The walk itself, from the value `cur` before `steps[at]` (whose key, if any, is `keys[k]`).
+    pub(super) fn rw_walk(&mut self, mut cur: Zval, top: usize, steps: &[FieldStep], at: usize, keys: &mut [Zval], mut k: usize, leaf: &str) -> Result<Option<RwStop>, PhpError> {
+        let before = self.diags.len(); super::scalar_ref::f2a_said(0);
+        let (mut out, mut stop) = (Ok(()), None);
+        for (i, step) in steps.iter().enumerate().skip(at) {
+            let here = k;
             let owned;
             let name: &[u8] = match step {
                 FieldStep::Append => break,
                 FieldStep::Index => {
-                    let Some(k) = ki.next() else { break };
-                    match self.rw_index(&cur, k) {
+                    let Some(key) = keys.get_mut(k) else { break };
+                    k += 1;
+                    match self.rw_index(&cur, key) {
                         Ok(Some(v)) => cur = v,
-                        Ok(None) => break,
+                        Ok(None) => { stop = Some((i, here)); break }
                         Err(e) => {
                             out = Err(e);
                             break;
@@ -193,8 +206,9 @@ impl<'m> Vm<'m> {
                 }
                 FieldStep::Prop(n) => n,
                 FieldStep::PropDyn => {
-                    let Some(k) = ki.next() else { break };
-                    owned = php_types::convert::to_zstr(k, &mut Default::default());
+                    let Some(key) = keys.get(k) else { break };
+                    k += 1;
+                    owned = php_types::convert::to_zstr(key, &mut Default::default());
                     owned.as_bytes()
                 }
             };
@@ -206,16 +220,17 @@ impl<'m> Vm<'m> {
                 let Ok(b) = o.try_borrow() else { break };
                 let cid = b.class_id as usize;
                 let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
-                let Some(key) = fs.prop_key_read(cid, name) else { break };
+                let Some(key) = fs.prop_key_read(cid, name) else { stop = Some((i, here)); break };
                 match b.props.get(key.as_ref()) {
                     Some(v) if !matches!(v, Zval::Undef) => Some(v.deref_clone()),
-                    Some(_) => break,
+                    Some(_) => { stop = Some((i, here)); break }
                     None => {
                         if b.lazy.is_some()
                             || resolve_method_runtime(&self.classes, cid, b"__get").is_some()
                             || self.prop_hook(cid, name, false).is_some()
                             || self.prop_hook(cid, name, true).is_some()
                         {
+                            stop = Some((i, here));
                             break;
                         }
                         let cls = String::from_utf8_lossy(b.class_name.as_bytes()).into_owned();
@@ -229,6 +244,6 @@ impl<'m> Vm<'m> {
         if self.diags.len() > before {
             self.flush_now(top)?;
         }
-        out
+        out.map(|()| stop.map(|(step, key)| RwStop { cur, step, key }))
     }
 }

@@ -12,6 +12,8 @@ pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::a
 
 #[path = "static_typed.rs"]
 mod static_typed;
+#[path = "aa_path.rs"]
+pub(in crate::vm) mod aa_path;
 #[path = "attr_text.rs"]
 pub(crate) mod attr_text;
 #[path = "ctor_pending.rs"]
@@ -555,30 +557,51 @@ impl<'m> Vm<'m> {
     /// does — the plain walk read nothing there and the operation ran on null.
     #[inline(never)]
     pub(super) fn field_old(&mut self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &[Zval]) -> Result<Zval, PhpError> {
+        let root = self.field_base_val(base, top);
+        self.field_old_in(&root, top, steps, keys)
+    }
+
+    pub(super) fn field_base_val(&self, base: FieldBase, top: usize) -> Zval {
+        match base {
+            FieldBase::Local(s) => self.frames[top].slots[s as usize].deref_clone(),
+            FieldBase::Global(s) => self.frames[0].slots[s as usize].deref_clone(),
+            FieldBase::Superglobal(i) => self.superglobals[i as usize].deref_clone(),
+            FieldBase::This => self.frames[top].this.as_ref().map_or(Zval::Null, |t| t.deref_clone()),
+        }
+    }
+
+    /// The same, from a root already at hand (lot 95: what `offsetGet`, `__get` or a hook returned on the way).
+    pub(super) fn field_old_in(&mut self, root: &Zval, top: usize, steps: &[FieldStep], keys: &[Zval]) -> Result<Zval, PhpError> {
+        let walk = |vm: &Self, steps: &[FieldStep], keys: &[Zval]| {
+            let fs = FieldScope { classes: &vm.classes, scope: vm.frames[top].class };
+            field_get(root, steps, &mut keys.to_vec().into_iter(), fs)
+        };
         let (name, nk) = match steps.last() {
             Some(FieldStep::Prop(n)) => (Some(n.to_vec()), keys.len()),
             Some(FieldStep::PropDyn) => (keys.last().map(|k| php_types::convert::to_zstr(k, &mut Default::default()).as_bytes().to_vec()), keys.len().saturating_sub(1)),
             _ => (None, 0),
         };
         if let Some(name) = name {
-            let recv = if steps.len() == 1 {
-                match base {
-                    FieldBase::Local(s) => Some(self.frames[top].slots[s as usize].deref_clone()),
-                    FieldBase::Global(s) => Some(self.frames[0].slots[s as usize].deref_clone()),
-                    FieldBase::Superglobal(i) => Some(self.superglobals[i as usize].deref_clone()),
-                    FieldBase::This => self.frames[top].this.as_ref().map(|t| t.deref_clone()),
-                }
-            } else {
-                self.field_value(base, top, &steps[..steps.len() - 1], keys[..nk].to_vec()).map(|v| v.deref_clone())
-            };
+            let recv = if steps.len() == 1 { Some(root.deref_clone()) } else { walk(self, &steps[..steps.len() - 1], &keys[..nk]).map(|v| v.deref_clone()) };
             if let Some(Zval::Object(o)) = &recv {
                 let cur = self.frames[top].class;
                 if self.magic_applies(o, &name, cur, MagicKind::Get, b"__get").is_some() {
                     return self.prop_read_sync(top, Zval::Object(Rc::clone(o)), &name);
                 }
+                // (lot 95) an uninitialized typed property is read first here too, and that is the error
+                let ocid = o.borrow().class_id as usize;
+                if let PropAccess::Slot { key, .. } = resolve_prop_access(&self.classes, ocid, &name, cur) {
+                    if matches!(o.borrow().props.get(key), Some(Zval::Undef) | None) {
+                        if let Some((decl, _)) = prop_type_decl(&self.classes, ocid, &name) {
+                            return Err(PhpError::Error(format!("Typed property {}::${} must not be accessed before initialization", String::from_utf8_lossy(&self.classes[decl].name), String::from_utf8_lossy(&name))));
+                        }
+                    }
+                }
             }
         }
-        Ok(self.field_value(base, top, steps, keys.to_vec()).unwrap_or(Zval::Null))
+        let old = walk(self, steps, keys).unwrap_or(Zval::Null);
+        obj_dim::clear(); // (the note of the quiet walk would outlive the op)
+        Ok(old)
     }
 
     /// (lot 63) A default taken from a constant expression (`public string $p = FOO;`) is judged against the property's

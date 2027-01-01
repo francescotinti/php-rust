@@ -790,7 +790,7 @@ pub fn vm_new<'m>(
         closure_statics: HashMap::default(),
         magic_guard: HashSet::default(), const_dep_seen: Default::default(), dep_consts: Default::default(), unser_fail: None, unser_outer: None, dim_isset: false,
         typed_refs: Vec::new(),
-        widen_stash: None, widen_off: false, native_calls: Vec::new(),
+        widen_stash: None, widen_off: false, path_said: None, native_calls: Vec::new(),
         created: Default::default(),
         teardown_weaks: Vec::new(),
         destructed: HashSet::default(),
@@ -3306,7 +3306,7 @@ pub struct Vm<'m> {
     /// declared type. Dead cells are pruned on registration; empty in the
     /// common program, so the write-path check is a cheap `is_empty`.
     typed_refs: Vec<TypedRefSource>,
-    widen_stash: Option<Zval>, widen_off: bool, // S-195 (widen_off: arrays::drain_aa_pending): the float an undone strict union widening would have produced (calls::coerce_prop_hint)
+    path_said: Option<(usize, Zval)>, widen_stash: Option<Zval>, widen_off: bool, // S-195 (widen_off: arrays::drain_aa_pending): the float an undone strict union widening would have produced (calls::coerce_prop_hint)
     /// A strong handle to every object created via `new`, keyed by object id
     /// (OOP-3d). Ids are monotonic, so key order IS creation order — iteration
     /// replaces the old Vec's positional order, and the sweep's per-object
@@ -7973,7 +7973,7 @@ impl<'m> Vm<'m> {
         }
         // Typed enforcement + through-ref sources, mirroring Op::PropSet (the
         // dynamic-name write path lands here; typed_properties_002).
-        let mut value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| vm.prop_guarded_set(ocid, name) || matches!(o.borrow().props.get(&key), Some(Zval::Ref(c)) if vm.slot_ref_unjudged(c)))? }; // S-195
+        let given = std::mem::discriminant(&value); let mut value = match self.coerce_typed_prop_write(ocid, name, value) { Ok(v) => v, Err(e) => self.widened_for_plain_slot(e, |vm| vm.prop_guarded_set(ocid, name) || matches!(o.borrow().props.get(&key), Some(Zval::Ref(c)) if vm.slot_ref_unjudged(c)))? }; // S-195
         if !self.typed_refs.is_empty() {
             let cell = match o.borrow().props.get(&key) {
                 Some(Zval::Ref(c)) => Some(Rc::clone(c)),
@@ -7984,6 +7984,7 @@ impl<'m> Vm<'m> {
                 value = self.typed_ref_assign(&cell, value, strict)?;
             }
         }
+        if std::mem::discriminant(&value) != given { self.path_said = Some((top, value.clone())); } // (lot 95) the expression is worth what the property took: noted only when converted, so no object or reference is held
         if let Some(old) = write_property(&target, &key, value)? {
             self.gc_note(&old);
         }
@@ -13849,7 +13850,13 @@ impl<'m> Vm<'m> {
             FieldBase::Superglobal(i) => self.superglobals.get(i as usize),
             FieldBase::This => self.frames[top].this.as_ref(),
         };
-        let Some(mut v) = base_val.map(|x| x.deref_clone()) else { return Ok(None) };
+        let Some(v) = base_val.map(|x| x.deref_clone()) else { return Ok(None) };
+        self.probe_from(v, cur, steps, keys, empty_mode, false)
+    }
+
+    /// The walk of [`Self::field_magic_probe`] from a value. `rooted` (lot 95): the path already crossed a protocol —
+    /// `v` is what `offsetGet`, `__get` or a hook returned — so the verdict is given here: no other walker can reach it.
+    fn probe_from(&mut self, mut v: Zval, cur: Option<ClassId>, steps: &[FieldStep], keys: &[Zval], empty_mode: bool, rooted: bool) -> Result<Option<bool>, PhpError> {
         let mut i = 0usize;
         let mut kpos = 0usize;
         while i < steps.len() {
@@ -13938,17 +13945,16 @@ impl<'m> Vm<'m> {
                     } else {
                         let gv = fetch_get(self, oid, &v, name, &name_z)?;
                         if let Some(r) = self.is_index_run(&gv, rest, &rest_keys, empty_mode)? { return Ok(Some(r)); } // (lot 94)
-                        let fs = FieldScope { classes: &self.classes, scope: cur };
-                        let leaf = field_get(&gv, rest, &mut rest_keys.into_iter(), fs); self.obj_dim_check()?;
-                        match (leaf, empty_mode) {
-                            (Some(x), false) => !matches!(x, Zval::Null | Zval::Undef),
-                            (Some(x), true) => !convert::is_true_silent(&x),
-                            (None, false) => false,
-                            (None, true) => true,
-                        }
+                        return self.probe_from(gv, cur, rest, &rest_keys, empty_mode, true);
                     };
                     return Ok(Some(result));
                 }
+            }
+            if let Some((next, used)) = self.probe_protocol(&v, cur, step, name.as_deref(), &keys[kpos..], &steps[i + 1..], empty_mode, rooted)? {
+                return match next {
+                    Some(nv) => self.probe_from(nv, cur, &steps[i + 1..], &keys[kpos + used..], empty_mode, true),
+                    None => Ok(Some(empty_mode)),
+                };
             }
             // Plain step: advance one hop through the silent walker.
             let fs = FieldScope { classes: &self.classes, scope: cur };
@@ -13956,12 +13962,13 @@ impl<'m> Vm<'m> {
             let next = field_get(&v, std::slice::from_ref(step), &mut step_key_vec.into_iter(), fs);
             match next {
                 Some(nv) => v = nv,
+                None if rooted => { self.obj_dim_check()?; return Ok(Some(empty_mode)); }
                 None => return Ok(None),
             }
             kpos += step_keys;
             i += 1;
         }
-        Ok(None)
+        Ok(rooted.then(|| if empty_mode { !convert::is_true_silent(&v) } else { !matches!(v, Zval::Null | Zval::Undef) }))
     }
 
     /// For the fused field ops (isset/empty/unset): when the path's LAST step
