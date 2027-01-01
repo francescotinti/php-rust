@@ -484,7 +484,7 @@ pub(super) fn resolve_prop_access<'a>(classes: &[&'a CompiledClass], obj_class: 
             } else if pi.visibility == Visibility::Private && pi.declaring_class != obj_class {
                 PropAccess::Dynamic
             } else {
-                PropAccess::Denied { decl: pi.declaring_class, vis: pi.visibility }
+                PropAccess::Denied { decl: obj_class, vis: pi.visibility } // (Zend names the class of the object)
             }
         }
     }
