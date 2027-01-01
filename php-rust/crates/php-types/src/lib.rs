@@ -30,7 +30,7 @@ pub mod zlibio;
 mod zstr;
 mod zval;
 
-pub use array::{ArrayAppendError, Key, LeafWrite, PhpArray};
+pub use array::{lone_value, plain_list, ArrayAppendError, Key, LeafWrite, PhpArray};
 pub use diag::{anon_scrub, Diag, Diags, PhpError};
 pub use generator::{GenKey, GenState, GenStatus};
 pub use object::{hides_props, is_opaque_handle_class, mangle_prop_key, prop_display_name, unmangle_prop_key, GcMark, LazyKind, ObjRare, Object, ObjectInfo, PropVis, Props, PropsLayout, WalkMark};

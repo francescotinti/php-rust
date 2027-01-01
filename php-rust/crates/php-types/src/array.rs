@@ -449,6 +449,19 @@ fn dup_element(v: &Zval, owner: *const PhpArray) -> Zval {
     }
 }
 
+/// Whether `array_values()` hands the array back as it is: packed, no hole, the next free key at its end.
+pub fn plain_list(a: &PhpArray) -> bool {
+    matches!(&a.repr, Repr::Packed(slots) if slots.len() == a.count as usize) && a.next_free == a.count as i64
+}
+
+/// What `array_values()` and `array_reverse()` copy of an element: a reference nobody else holds is its value.
+pub fn lone_value(v: &Zval) -> Zval {
+    match v {
+        Zval::Ref(cell) if Rc::strong_count(cell) == 1 => cell.borrow().clone(),
+        other => other.clone(),
+    }
+}
+
 impl Clone for PhpArray {
     fn clone(&self) -> Self {
         let owner = self as *const PhpArray;

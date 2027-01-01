@@ -176,7 +176,8 @@ pub fn array_keys(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
 /// array_values($array): the values reindexed 0..n as a list.
 pub fn array_values(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_values")?;
-    Ok(into_list(arr.iter().map(|(_, v)| v.clone())))
+    if php_types::plain_list(arr) { return Ok(args[0].clone()); }
+    Ok(into_list(arr.iter().map(|(_, v)| php_types::lone_value(v))))
 }
 
 /// in_array($needle, $haystack[, $strict]): whether `$needle` is a value of
@@ -932,7 +933,7 @@ pub fn array_slice(args: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
 pub fn array_reverse(args: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let arr = arr_arg(args, "array_reverse")?;
     let preserve = matches!(args.get(1), Some(v) if convert::is_true_silent(v));
-    let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let entries: Vec<(Key, Zval)> = arr.iter().map(|(k, v)| (k.clone(), php_types::lone_value(v))).collect();
     let mut out = PhpArray::new();
     for (k, v) in entries.into_iter().rev() {
         push_entry(&mut out, k, v, preserve);
