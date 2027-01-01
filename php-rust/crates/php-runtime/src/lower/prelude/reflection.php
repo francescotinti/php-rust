@@ -254,7 +254,7 @@ class ReflectionClass implements Reflector {
     // "Object of class" and a "- Dynamic properties [N]" section (from $dynNames)
     // is inserted between the declared Properties and the Methods.
     protected function __exportString($objectMode, $dynNames) {
-        $src = $this->isUserDefined() ? '<user>' : '<internal>';
+        $src = $this->isUserDefined() ? '<user>' : '<internal' . ReflectionExtension::__tag('C', $this->name) . '>';
         $isEnum = !$this->isInterface() && !$this->isTrait() && $this->isEnum();
         $backing = $isEnum ? __reflect_enum_backing($this->name) : false;
         // An enum is shown as one (with its backing type), never as the final class it is inside.
@@ -1235,7 +1235,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract {
     }
     // The PHP `Reflection::export` string for a function (ext/reflection golden output).
     public function __toString() {
-        $src = ($this->__info['file'] ?? false) !== false ? '<user>' : '<internal>';
+        $src = ($this->__info['file'] ?? false) !== false ? '<user>' : ('<internal' . ($this->__closure === null ? ReflectionExtension::__tag('f', $this->name) : '') . '>');
         $kind = $this->__closure !== null ? 'Closure' : 'Function';
         $doc = $this->getDocComment();
         $s = ($doc === false ? '' : $doc . "\n") . "$kind [ $src function {$this->name} ] {\n";
@@ -1357,7 +1357,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     }
     // The PHP `Reflection::export` string for a method (ext/reflection golden output).
     public function __toString() {
-        $src = $this->isUserDefined() ? ('<user' . $this->__hierAnnot() . '>') : ('<internal' . $this->__hierAnnot() . '>');
+        $src = $this->isUserDefined() ? ('<user' . $this->__hierAnnot() . '>') : ('<internal' . ($this->__closureInvoke() ? '' : ReflectionExtension::__tag('C', $this->__info['declaringClass'])) . $this->__hierAnnot() . '>');
         $mods = '';
         if ($this->isAbstract()) { $mods .= 'abstract '; }
         if ($this->isFinal()) { $mods .= 'final '; }
@@ -1484,6 +1484,9 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
     public function isDestructor() { return strcasecmp($this->name, '__destruct') === 0; }
     public function getDeclaringClass() { static $enums = []; $c = $this->__info['declaringClass']; return ($enums[$c] ??= enum_exists($c, false)) ? new ReflectionEnum($c) : new ReflectionClass($c); } // (Zend's class factory: a ReflectionEnum for an enum)
+    public function getExtensionName() { return $this->isUserDefined() || $this->__closureInvoke() ? false : (ReflectionExtension::__named(__reflect_ext('C', $this->__info['declaringClass'])) ?? false); } // (lot 98)
+    public function getExtension() { $e = $this->getExtensionName(); return $e === false ? null : new ReflectionExtension($e); }
+    private function __closureInvoke() { return $this->name === '__invoke' && $this->__info['declaringClass'] === 'Closure'; } // (made by the engine, for no extension)
     public function getFileName() { return $this->__info['file']; }
     public function getStartLine() { return $this->__info['startLine']; }
     public function getEndLine() { return $this->__info['endLine']; }
@@ -1842,6 +1845,8 @@ class ReflectionExtension implements Reflector {
         foreach (__reflect_ext('i', $this->name) as $n) { $v = ini_get($n); if ($v !== false) { $r[$n] = $v; } }
         return $r;
     }
+    // (lot 98) ":SPL", as the exports write it after "internal"; nothing for what no extension owns.
+    public static function __tag($kind, $name) { $e = __reflect_ext($kind, $name); return $e === false ? '' : ':' . (self::__named($e) ?? $e); }
     // The name of an extension as get_loaded_extensions() spells it; null when it is not loaded here.
     public static function __named($e) {
         if ($e === false) { return null; }
