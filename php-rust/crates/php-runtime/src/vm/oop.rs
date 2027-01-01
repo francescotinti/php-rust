@@ -476,7 +476,7 @@ pub(super) fn resolve_prop_access<'a>(classes: &[&'a CompiledClass], obj_class: 
     match prop_info(classes, obj_class, name) {
         None => PropAccess::Dynamic,
         Some(pi) => {
-            if visible_from(classes, scope, pi.visibility, pi.declaring_class) {
+            if visible_from(classes, scope, pi.visibility, pi.declaring_class) || (pi.visibility == Visibility::Protected && sibling_sees(classes, scope, pi.declaring_class, name)) {
                 // `pi` comes from the OBJECT class's own flattened table, so
                 // its stamped slot indexes that class's layout — always valid
                 // for this instance.
@@ -488,6 +488,35 @@ pub(super) fn resolve_prop_access<'a>(classes: &[&'a CompiledClass], obj_class: 
             }
         }
     }
+}
+
+/// The protected property `name` declared on `decl`, seen from a class outside its line: Zend checks the PROTOTYPE,
+/// the outermost ancestor that declares it non-private, so siblings under it share it (gh19044, lot 95).
+#[cold]
+pub(super) fn sibling_sees(classes: &[&CompiledClass], scope: Option<ClassId>, decl: ClassId, name: &[u8]) -> bool {
+    let mut root = decl;
+    while let Some(p) = classes[root].parent {
+        match prop_info(classes, p, name) {
+            Some(pi) if pi.visibility != Visibility::Private => root = pi.declaring_class,
+            _ => break,
+        }
+    }
+    root != decl && visible_from(classes, scope, Visibility::Protected, root)
+}
+
+/// [`sibling_sees`] for a static property (each redeclaration is its own).
+pub(super) fn static_visible(classes: &[&CompiledClass], scope: Option<ClassId>, vis: Visibility, decl: ClassId, name: &[u8]) -> bool {
+    if visible_from(classes, scope, vis, decl) || vis != Visibility::Protected {
+        return visible_from(classes, scope, vis, decl);
+    }
+    let (mut root, mut at) = (decl, classes[decl].parent);
+    while let Some(p) = at {
+        if classes[p].static_props.iter().any(|s| s.name[..] == *name && s.visibility != Visibility::Private) {
+            root = p;
+        }
+        at = classes[p].parent;
+    }
+    root != decl && visible_from(classes, scope, vis, root)
 }
 
 /// True when [`resolve_prop_access`]'s step-1 rule applies: the running
@@ -878,7 +907,7 @@ pub(super) fn readonly_write_error(
     // Zend then omits the "readonly" word ("Cannot modify private(set)
     // property C::$p from global scope").
     let vis = set_vis.unwrap_or(Visibility::Protected);
-    if visible_from(classes, cur, vis, decl) {
+    if visible_from(classes, cur, vis, decl) || (vis == Visibility::Protected && sibling_sees(classes, cur, decl, prop.as_bytes())) {
         return None;
     }
     // Zend drops the "readonly" word only for an explicit private(set)

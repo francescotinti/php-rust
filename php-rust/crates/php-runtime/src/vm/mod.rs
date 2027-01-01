@@ -13767,7 +13767,7 @@ impl<'m> Vm<'m> {
         // borrow `self` across the later `&mut self` (`static_props`/`frames`) uses.
         let decl_cc = self.classes[decl];
         let entry = &decl_cc.static_props[idx];
-        if !visible_from(&self.classes, self.frames[top].class, entry.visibility, decl) {
+        if !oop::static_visible(&self.classes, self.frames[top].class, entry.visibility, decl, name) {
             return Err(prop_access_error(&self.classes, start, name, entry.visibility)); // names the class the access went through
         }
         let key = (decl, name.to_vec());
