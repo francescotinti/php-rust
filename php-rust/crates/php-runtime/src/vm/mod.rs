@@ -855,7 +855,7 @@ pub fn vm_new<'m>(
         stringify_args: std::collections::HashMap::new(),
         reflect_method_info_cache: HashMap::default(),
         lazy_options: HashMap::default(),
-        reflect_object_bound: HashMap::default(),
+        reflect_object_bound: HashMap::default(), object_pointers: HashMap::default(),
         lazy_initializing: HashSet::default(),
         zips: HashMap::default(),
         zip_writers: HashMap::default(),
@@ -3628,7 +3628,7 @@ pub struct Vm<'m> {
     /// ReflectionObject's own id. Zend keeps this pointer internally (invisible to
     /// var_dump); the prelude cannot store it as a visible property, so it lives
     /// here. Read by `ReflectionObject::__toString` to list dynamic properties.
-    reflect_object_bound: HashMap<u32, Zval>,
+    reflect_object_bound: HashMap<u32, Zval>, object_pointers: HashMap<u32, php85::object_pointer::ObjPos>, // (the second: lot 98, `next($obj)`)
     /// Object ids whose initializer/factory is *currently running* (PHP 8.4):
     /// re-entering `resetAsLazy*` on such an object is an error ("Can not reset an
     /// object while it is being initialized"). Populated by `realize_lazy` around
@@ -10930,7 +10930,7 @@ impl<'m> Vm<'m> {
             b"end" => self.ho_array_pointer(slot, PtrOp::End),
             b"next" => self.ho_array_pointer(slot, PtrOp::Next),
             b"prev" => self.ho_array_pointer(slot, PtrOp::Prev),
-            b"current" => self.ho_array_pointer(slot, PtrOp::Current),
+            b"current" => self.ho_array_pointer(slot, PtrOp::Current), b"pos" => self.ho_array_pointer(slot, PtrOp::Pos),
             b"key" => self.ho_array_pointer(slot, PtrOp::Key),
             _ => Err(undefined_builtin(name)),
         }
@@ -15457,7 +15457,7 @@ fn format_bt_arg(v: &Zval) -> String {
 /// One array internal-pointer operation (see [`Vm::ho_array_pointer`]).
 #[derive(Clone, Copy)]
 enum PtrOp {
-    Current,
+    Current, Pos, // (lot 98) `pos`: an alias of `current` that speaks under its own name
     Key,
     Reset,
     End,
@@ -15468,7 +15468,7 @@ enum PtrOp {
 impl PtrOp {
     fn name(self) -> &'static str {
         match self {
-            PtrOp::Current => "current",
+            PtrOp::Current => "current", PtrOp::Pos => "pos",
             PtrOp::Key => "key",
             PtrOp::Reset => "reset",
             PtrOp::End => "end",
@@ -15495,7 +15495,7 @@ fn array_pointer_apply(target: &mut Zval, op: PtrOp) -> Result<Zval, PhpError> {
     // ArrayHydrator turned `$first` into an alias, and the next iteration's
     // plain assignment wrote *through* it, building a self-referential cell).
     Ok(match op {
-        PtrOp::Current => rc.ptr_current().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
+        PtrOp::Current | PtrOp::Pos => rc.ptr_current().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
         PtrOp::Key => rc.ptr_key().map(|k| key_to_zval(&k)).unwrap_or(Zval::Null),
         PtrOp::Reset => Rc::make_mut(rc).ptr_reset().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
         PtrOp::End => Rc::make_mut(rc).ptr_end().map(|v| v.deref_clone()).unwrap_or(Zval::Bool(false)),
@@ -15642,7 +15642,7 @@ pub(crate) const HOST_REF: &[&[u8]] = &[
         b"end",
         b"next",
         b"prev",
-        b"current",
+        b"current", b"pos",
         b"key",
     ];
 

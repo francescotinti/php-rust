@@ -79,7 +79,7 @@ impl<'m> Vm<'m> {
             Kind::Out(c, i)
         } else if in_registry {
             return Ok(None);
-        } else if let Some(c) = host_builtin_ref_first(name).filter(|c| *c != &b"current"[..] && *c != &b"key"[..]) {
+        } else if let Some(c) = host_builtin_ref_first(name).filter(|c| *c != &b"current"[..] && *c != &b"pos"[..] && *c != &b"key"[..]) {
             // (`current` / `key` lost their `&` in PHP 8.1: by value, served by the caller.)
             Kind::Host(c)
         } else if let Some(c) = host_builtin_scanf(name) {

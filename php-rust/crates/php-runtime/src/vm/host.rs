@@ -7082,13 +7082,13 @@ impl<'m> super::Vm<'m> {
     /// argument is a `TypeError`. Pure VM gain — the tree-walker has no equivalent.
     pub(super) fn ho_array_pointer(&mut self, slot: Slot, op: PtrOp) -> Result<Zval, PhpError> {
         let top = self.frames.len() - 1;
-        match &mut self.frames[top].slots[slot as usize] {
-            Zval::Ref(rc) => {
-                let mut inner = rc.borrow_mut();
-                array_pointer_apply(&mut inner, op)
-            }
+        let r = match &mut self.frames[top].slots[slot as usize] {
+            Zval::Ref(rc) => array_pointer_apply(&mut rc.borrow_mut(), op),
             other => array_pointer_apply(other, op),
-        }
+        };
+        if r.is_ok() { return r; }
+        let v = self.frames[top].slots[slot as usize].deref_clone(); // (lot 98) not an array: an object walks its properties
+        self.object_pointer(&v, op, r)
     }
     /// `array_walk(&$array, $callback, $arg = null)` (Session C): apply `$callback`
     /// to each element as `($value, $key[, $arg])`. When the callback's first

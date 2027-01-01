@@ -1121,6 +1121,20 @@ impl Props {
         self.live as usize + self.dyn_entries.len()
     }
 
+    /// (lot 98) How many positions the table has, absent declared slots included: the range of [`Self::raw_at`].
+    pub fn raw_len(&self) -> usize {
+        self.slots.len() + self.dyn_entries.len()
+    }
+
+    /// (lot 98) The entry at raw position `i`: a declared slot keeps its position while absent (`None`), like the
+    /// `INDIRECT` entry of Zend's property table.
+    pub fn raw_at(&self, i: usize) -> Option<(&[u8], Option<&Zval>)> {
+        match self.slots.get(i) {
+            Some(s) => Some((self.layout.keys[i].as_ref(), s.as_ref())),
+            None => self.dyn_entries.get(i - self.slots.len()).map(|(k, v)| (k.as_ref(), Some(v))),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.live == 0 && self.dyn_entries.is_empty()
     }

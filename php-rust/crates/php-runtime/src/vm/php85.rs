@@ -71,6 +71,8 @@ mod enum_serial;
 mod declare_link;
 #[path = "link_note.rs"]
 mod link_note;
+#[path = "object_pointer.rs"]
+pub(in crate::vm) mod object_pointer;
 #[path = "hook_reflect.rs"]
 pub(in crate::vm) mod hook_reflect;
 #[path = "dtor_nest.rs"]

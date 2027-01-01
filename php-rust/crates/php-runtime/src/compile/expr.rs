@@ -1259,7 +1259,7 @@ impl<'a> super::FnCompiler<'a> {
                         // temporary sits at the first element) — evaluate into
                         // a temp slot and call. The pointer-WRITING family
                         // (reset/end/next/prev) keeps the honest error.
-                        if canon.as_ref() == b"current" || canon.as_ref() == b"key" {
+                        if matches!(canon.as_ref(), b"current" | b"pos" | b"key") {
                             let tmp = self.alloc_temp();
                             self.expr(first)?;
                             // BindRefTo REPLACES the temp's binding — a plain

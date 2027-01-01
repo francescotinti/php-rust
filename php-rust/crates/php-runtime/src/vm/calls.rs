@@ -1584,15 +1584,15 @@ impl<'m> Vm<'m> {
                 }
                 if name.eq_ignore_ascii_case(b"array_multisort") { let r = self.named_multisort(args)?; let top = self.frames.len() - 1; self.frames[top].stack.push(r); return Ok(()); }
                 if let Some(canon) = host_builtin_ref_first(name) {
-                    if canon == b"current" || canon == b"key" {
+                    if canon == b"current" || canon == b"key" || canon == b"pos" {
                         let mut a0 = args
                             .into_iter()
                             .next()
                             .unwrap_or(Zval::Null)
                             .deref_clone();
                         let op =
-                            if canon == b"current" { PtrOp::Current } else { PtrOp::Key };
-                        let result = array_pointer_apply(&mut a0, op)?;
+                            if canon == b"current" { PtrOp::Current } else if canon == b"pos" { PtrOp::Pos } else { PtrOp::Key };
+                        let r = array_pointer_apply(&mut a0, op); let result = if r.is_ok() { r? } else { self.object_pointer(&a0, op, r)? }; // (lot 98)
                         let top = self.frames.len() - 1;
                         self.frames[top].stack.push(result);
                         return Ok(());
