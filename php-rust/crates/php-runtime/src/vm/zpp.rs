@@ -70,7 +70,7 @@ fn parse_type(ty: &str) -> Option<(TypeHint, Option<ScalarType>)> {
 }
 
 /// The bytes of a double-quoted default of the stub table (S-195 lot 90): `\n \r \t \v \f \0 \\ \"`.
-fn unescape(s: &[u8]) -> Vec<u8> {
+pub(in crate::vm) fn unescape(s: &[u8]) -> Vec<u8> {
     let (mut out, mut i) = (Vec::with_capacity(s.len()), 0);
     while i < s.len() {
         let c = match (s[i], s.get(i + 1)) {

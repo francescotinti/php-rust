@@ -36,7 +36,7 @@ use crate::hir::{
 mod stmt;
 mod class;
 mod curl_consts; mod std_consts;
-mod ret_self; mod dollar_brace; mod named_spread; pub(crate) use dollar_brace::take_before as compile_notes_before; pub(crate) use php85::sig_compat::take_doomed;
+mod ret_self; mod dollar_brace; mod named_spread; pub(crate) use dollar_brace::take_before as compile_notes_before; pub(crate) use php85::sig_compat::{table_row, take_doomed};
 mod anon_name; pub(crate) mod php85; mod override_attr; mod ast_export; mod list_ref; mod low_prec; mod compile_checks; mod compile_warns;
 mod expr;
 

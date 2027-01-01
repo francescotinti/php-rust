@@ -754,7 +754,7 @@ class ReflectionParameter implements Reflector {
             throw new ReflectionException('Internal error: Failed to retrieve the default value');
         }
         if ($this->__raw !== null) { // (lot 81) internal: the constant by its name, else the value the table carries
-            return $this->__defaultConst !== false && defined($this->__defaultConst) ? constant($this->__defaultConst) : unserialize(base64_decode($this->__default));
+            return $this->__defaultConst !== false && defined($this->__defaultConst) ? constant($this->__defaultConst) : (is_string($this->__default) ? unserialize(base64_decode($this->__default)) : $this->__default);
         }
         // A default that could not be evaluated surfaces its error here (lazily),
         // never at ReflectionParameter construction (PHP evaluates on demand).
@@ -1369,13 +1369,15 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         if ($this->isUserDefined()) {
             $s .= "  @@ " . $this->getFileName() . " " . $this->getStartLine() . " - " . $this->getEndLine() . "\n";
         }
-        if (!$this->isAbstract()) {
+        $known = isset($this->__info['tentativeType']); // (lot 98) a method of PHP's own table always shows the block
+        if ($known || !$this->isAbstract()) {
             $params = $this->getParameters();
             // The parameters/return block appears only when there is something in it.
-            if (count($params) > 0 || $this->hasReturnType()) {
+            if ($known || count($params) > 0 || $this->hasReturnType()) {
                 $s .= "\n  - Parameters [" . count($params) . "] {\n";
                 foreach ($params as $p) { $s .= "    " . $p . "\n"; }
                 $s .= "  }\n";
+                if ($this->hasTentativeReturnType()) { $s .= "  - Tentative return [ " . $this->getTentativeReturnType() . " ]\n"; }
                 if ($this->hasReturnType()) { $s .= "  - Return [ " . $this->getReturnType() . " ]\n"; }
             }
         }
@@ -1478,8 +1480,8 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
     public function isDeprecated() { return count($this->getAttributes('Deprecated')) > 0; }
     public function getStaticVariables() { return __reflect_static_vars($this->__cls, $this->name); }
     public function isGenerator() { return $this->__info['isGenerator'] ?? false; }
-    public function hasTentativeReturnType() { return false; }
-    public function getTentativeReturnType() { return null; }
+    public function hasTentativeReturnType() { return ($this->__info['tentativeType'] ?? false) !== false; } // (lot 98)
+    public function getTentativeReturnType() { return ReflectionNamedType::__fromInfo($this->__info['tentativeType'] ?? false); }
     public function isUserDefined() { return ($this->__info['file'] ?? false) !== false; }
     public function isInternal() { return ($this->__info['file'] ?? false) === false; }
     public function isDestructor() { return strcasecmp($this->name, '__destruct') === 0; }

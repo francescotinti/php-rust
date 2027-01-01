@@ -530,7 +530,10 @@ impl<'m> super::Vm<'m> {
         d.insert(Key::Str(PhpStr::new(b"final".to_vec())), Zval::Bool(is_final));
         d.insert(Key::Str(PhpStr::new(b"visibility".to_vec())), Zval::Str(PhpStr::new(vis.to_vec())));
         d.insert(Key::Str(PhpStr::new(b"abstract".to_vec())), Zval::Bool(is_abstract));
-        d.insert(Key::Str(PhpStr::new(b"declaringClass".to_vec())), Zval::Str(PhpStr::new(decl_name)));
+        d.insert(Key::Str(PhpStr::new(b"declaringClass".to_vec())), Zval::Str(PhpStr::new(decl_name.clone())));
+        if matches!(&m.func.file[..], b"prelude" | b"") {
+            Self::overlay_method(&mut d, &decl_name, &mname); // (lot 98)
+        }
         // file / startLine / endLine are added by build_func_descriptor (shared with
         // ReflectionFunction), with a declaration-line fallback for body-less methods.
         let out = Zval::Array(Rc::new(d));

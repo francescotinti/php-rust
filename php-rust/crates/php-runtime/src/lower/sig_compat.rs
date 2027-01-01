@@ -17,7 +17,7 @@ pub(in crate::lower) use inherit_checks::LinkMore;
 #[path = "tentative_return.rs"]
 mod tentative_return;
 pub(in crate::lower) use tentative_return::reset as tentative_reset;
-pub(crate) use tentative_return::take_doomed;
+pub(crate) use tentative_return::{table_row, take_doomed};
 
 fn ty_of(lo: &Lowerer, h: &Hint) -> Option<Ty> {
     fn union(lo: &Lowerer, h: &Hint, out: &mut Vec<Ty>) -> Option<()> {
