@@ -6869,3 +6869,45 @@ Generato con assistenza AI (Claude Opus 5.6).
   ridichiara (prima valore sbagliato, ora Error; Zend legge la privata); `define()` e poi `const` con attributi; `array_splice`
   con `$offset` array; `ARRAY_AS_PROPS` sotto `??`; `shuffle`/`end` sui tipi; frame `__settype`; `__toString` chiamato una volta sola
   per elemento negli ordinamenti; statica di una closure clonata; `mb_list_encodings`; `disable_functions`.
+
+## Lotto 97 — nove radici: proprietà con hook, `&__get`, costanti al primo `new`, riferimenti solitari, offset (pin G220 `279b64c10b13687b`, 01/01/2027)
+
+Generato con assistenza AI (Claude Opus 5.6).
+
+- **Origine**: piano approvato dall'utente l'01/01 («si»), comprese le Notice e gli Error nuovi delle radici 2 e 3.
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `0ca04d61` proprietà privata con hook ridichiarata da una sottoclasse: due proprietà, decide lo scope di chi legge.
+  - `5aa451d6` **comportamento** — `&__get` scritta attraverso il suo riferimento; `__get` per valore: «Indirect modification of
+    overloaded property»; legame per riferimento a una proprietà magica = Error; `unset($a->b->c)` passa dalla stessa via (radice 9 del piano).
+  - `50f11adf` **comportamento** — il primo `new` valuta costanti, default e statiche della classe; un errore lì ferma il `new`.
+  - `e3aa174b` **comportamento** — un riferimento tenuto dal solo array decade nelle builtin che copiano.
+  - `aebf03d1` **errori e avvisi nuovi** — offset rifiutati prima della conversione, `$GLOBALS[$k]`, scrittura oltre un `offsetGet` per valore.
+  - `ab2efb0d` hook generatori, argomento per nome di `parent::$p::set()`, due Fatal. `509bc3d9` `var_export`/`unserialize` e hook.
+  - `2d2bb3da` stesso metodo da due trait, `insteadof` ripetuto. `e7093e67` privata tipizzata del genitore fuori scope.
+  - `e05a9f9e` 153 denti + 153 sonde.
+- **Allargamenti oltre il piano** (tutti col comportamento dell'oracle): `call_user_func_array` consegna a `__call` i riferimenti dell'array;
+  `call_user_func_array($f, array_slice($args, n, $len))` è una forma unica che conserva i riferimenti, come la compila Zend (`WP_Hook`
+  ci conta); `&$this` in un array è un riferimento vero; `$o->p = &f()` avvisa dopo aver preso il bersaglio; oltre un ArrayAccess un
+  int verso `A|float` in modo stretto si allarga (dentro `aebf03d1`, **non** in un commit a sé come annunciato).
+- **Test esistenti toccati**: nessuno.
+- **Rilettura del diff con Fable 5.2** (un giro): **5 forme segnalate, 5 vere**, tutte curate prima dei cancelli (fra cui un
+  esaurimento dello stack in `var_export` su array che si contiene).
+- **Regressi introdotti e curati nel lotto**: batteria `lot11_eval_frame_no_class::ev_c` (traccia senza il frame di `eval()`); WordPress di
+  sviluppo 14 errori nuovi (`Tests_Query*`, riferimenti persi in `WP_Hook`); corpus `call_user_func_array_array_slice_type{,_strict}`.
+  Corretta la cura, mai il test.
+- **Corpus** (binario di sviluppo, stesso albero): Zend `total: 5305` 4.874 → **4.918** (231 falliti); `ext/spl` 105 falliti e
+  `ext/reflection` 70 falliti, invariati per nome (corsi prima dell'ultimo ritocco ai tipi di `array_slice`); zero nomi nuovi.
+- **Cancelli**: batteria rc 0 (7.036 passati); sonde G219→G220 0 morsi (7.283 sonde, 222.316 → 222.710 righe uguali); fin85 contro s192
+  rc 0, lo stesso unico morso di blocco già dichiarato (`p53_land_toplevel #41`); `TREE-EQUALS-PIN`.
+- **ORM** sul pin: «Tests: 3484, Assertions: 11994, Errors: 3, Failures: 6», nomi identici. **WordPress** sul pin: «Tests: 30472,
+  Assertions: 4558029, Failures: 17», 103 voci identiche a G219 nella stessa corsa.
+- **Costo** (pin nella stessa corsa, G219 → G220): ORM **+0,25 %** (269,266 → 269,952 G); WordPress **+0,10 %** (4017,101 → 4021,005 G).
+- **Attribuzione** (varianti di sviluppo, solo ORM, una corsa): radice 2 nulla (con e senza: 287,008 e 287,026 G); radice 4 +0,06 %;
+  radice 3 **non attribuibile** (toglierla fa salire il conto dello 0,48 %: disposizione del codice). Il conto vale quindi come
+  ordine di grandezza del rumore di compilazione; WordPress non è stato scomposto.
+- **Difetti visti e non curati**: `preg_match` su `&__get` (Deprecated in più); costruttore privato giudicato prima delle costanti;
+  `unserialize` non propaga l'errore di una costante, e `__wakeup` gira dopo il rifiuto di una virtuale; riferimenti solitari in
+  `array_diff`/`udiff`, spread, cast, `iterator_to_array`, `array_walk`, `array_column`; `get_object_vars`/`json_encode` di un hook
+  generatore; avvisi dentro i temporanei di `offsetGet`; sorgente tipizzata non iscritta attraverso `&__get`; `isset` e scritture composte
+  su `$GLOBALS[$n]`; frame di `call_user_func_array` con callback non valida; `$x = &A::h()`; `self::$inst = &$this`;
+  `$a->q ??= 3` con `&__get` e `__set`; offset su stringhe e `ArrayObject` come contenitori.
