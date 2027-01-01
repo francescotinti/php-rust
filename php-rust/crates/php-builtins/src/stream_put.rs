@@ -1,4 +1,4 @@
-//! S-195 lot 95 — the write path shared by `fwrite`, `fputcsv`, `fprintf` and `vfprintf`.
+//! S-195 lot 95 — the write path shared by `fwrite`, `fputcsv`, `fprintf` and `vfprintf`, and the reading of `data:` URIs.
 
 use php_types::{Diag, PhpError, Resource, StreamBackend, Zval};
 use std::cell::RefCell;
@@ -59,4 +59,15 @@ pub(crate) fn put(r: &Rc<RefCell<Resource>>, bytes: &[u8], ctx: &mut Ctx, fname:
 pub(crate) fn write_to_stream(r: &Rc<RefCell<Resource>>, bytes: &[u8], ctx: &mut Ctx, fname: &str) -> Result<Zval, PhpError> {
     put(r, bytes, ctx, fname)?;
     Ok(Zval::Long(bytes.len() as i64))
+}
+
+/// The payload of a `data:` URI, or `None` after the "Failed to open stream" warning.
+pub(crate) fn data_uri(uri: &[u8], fname: &str, ctx: &mut Ctx) -> Option<Vec<u8>> {
+    match php_types::data_uri_payload(uri) {
+        Ok(d) => Some(d),
+        Err(why) => {
+            ctx.diags.push(Diag::Warning(format!("{fname}({}): Failed to open stream: rfc2397: {why}", String::from_utf8_lossy(uri))));
+            None
+        }
+    }
 }

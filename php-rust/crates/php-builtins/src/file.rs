@@ -4,7 +4,7 @@
 //! resource-minting entry points (`fopen`/`opendir`/`tmpfile`) are
 //! evaluator-dispatched (they own the resource-id counter, D-51.3).
 
-use crate::stream_put::{put, write_to_stream};
+use crate::stream_put::{data_uri, put, write_to_stream};
 use std::cell::RefCell;
 use std::io::SeekFrom;
 use std::rc::Rc;
@@ -613,6 +613,11 @@ pub fn file_get_contents(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError>
     } else if name.as_bytes() == b"php://memory" || name.as_bytes() == b"php://temp" {
         // A fresh `php://memory`/`php://temp` is empty by construction.
         Vec::new()
+    } else if name.as_bytes().starts_with(b"data:") {
+        match data_uri(name.as_bytes(), "file_get_contents", ctx) {
+            Some(d) => d,
+            None => return Ok(Zval::Bool(false)),
+        }
     } else if let Some(rest) = name.as_bytes().strip_prefix(b"compress.zlib://".as_slice()) {
         // The zlib wrapper: decode every gzip member (plain files pass through).
         match crate::zlib::read_gz_file(rest) {
@@ -962,8 +967,14 @@ pub fn file(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
             .strip_prefix(b"compress.zlib://".as_slice())
             .and_then(crate::zlib::read_gz_file)
     };
+    let uri = { use std::os::unix::ffi::OsStrExt; p.as_os_str().as_bytes() };
     let data = if let Some(d) = cz {
         d
+    } else if uri.starts_with(b"data:") {
+        match data_uri(uri, "file", ctx) {
+            Some(d) => d,
+            None => return Ok(Zval::Bool(false)),
+        }
     } else {
         match std::fs::read(&p) {
             Ok(d) => d,
@@ -1030,7 +1041,16 @@ pub fn readfile(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
         }
     }
     let p = arg_os_path(argv, ctx);
-    match std::fs::read(&p) {
+    let uri = { use std::os::unix::ffi::OsStrExt; p.as_os_str().as_bytes() };
+    let read = if uri.starts_with(b"data:") {
+        match data_uri(uri, "readfile", ctx) {
+            Some(d) => Ok(d),
+            None => return Ok(Zval::Bool(false)),
+        }
+    } else {
+        std::fs::read(&p)
+    };
+    match read {
         Ok(d) => {
             let n = d.len();
             ctx.out.extend_from_slice(&d);

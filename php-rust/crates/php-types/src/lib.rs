@@ -36,7 +36,7 @@ pub use generator::{GenKey, GenState, GenStatus};
 pub use object::{hides_props, is_opaque_handle_class, mangle_prop_key, prop_display_name, unmangle_prop_key, GcMark, LazyKind, ObjRare, Object, ObjectInfo, PropVis, Props, PropsLayout, WalkMark};
 pub use object::{free_object_id, free_object_id_after, hold_object_id, release_held_object_id, reset_freed_object_ids, take_freed_object_id, take_freed_object_id_with};
 pub use stream::{
-    open_data_stream, open_file_stream, open_php_stream, DirHandle, ResKind, Resource, Stream, StreamBackend,
+    data_uri_payload, open_data_stream, open_file_stream, open_php_stream, DirHandle, ResKind, Resource, Stream, StreamBackend,
 };
 pub use zstr::{PhpStr, ZStr};
 pub use zval::{zcell, zcell_prop, ArgPlace, ArgPlaceBase, ArgPlaceStep, Closure, ClosureInfo, ClosureParam, ClosureRender, Zval};

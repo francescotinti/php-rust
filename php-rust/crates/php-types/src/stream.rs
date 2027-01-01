@@ -968,13 +968,46 @@ pub fn mode_caps(mode: &[u8]) -> Option<(bool, bool)> {
 /// Non-base64 payloads are urldecoded (`+` → space, like PHP's wrapper); an
 /// invalid base64 payload fails the open (PHP: "rfc2397: unable to decode").
 /// `path` is the full URI including the `data:` prefix (kept as the stream uri).
-pub fn open_data_stream(path: &[u8]) -> Option<Stream> {
-    let spec = path.strip_prefix(b"data:")?;
+pub fn open_data_stream(path: &[u8]) -> Result<Stream, &'static str> {
+    Ok(Stream {
+        backend: StreamBackend::Memory(Cursor::new(data_uri_payload(path)?)),
+        readable: true,
+        writable: false,
+        eof: false,
+        uri: path.to_vec(),
+        mode: b"rb".to_vec(),
+        eof_on_exhaust: false,
+        filters: None,
+    })
+}
+
+/// The bytes a `data:` URI carries, or the reason `php_stream_url_wrap_rfc2397` refuses it with.
+pub fn data_uri_payload(path: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let spec = path.strip_prefix(b"data:").unwrap_or(path);
     let spec = spec.strip_prefix(b"//").unwrap_or(spec);
-    let comma = spec.iter().position(|&b| b == b',')?;
+    let comma = spec.iter().position(|&b| b == b',').ok_or("no comma in URL")?;
     let (meta, payload) = (&spec[..comma], &spec[comma + 1..]);
-    let data = if meta.ends_with(b";base64") {
-        base64_decode_strict(payload)?
+    let mut base64 = false;
+    if !meta.is_empty() {
+        let mut parts = meta.split(|&b| b == b';');
+        let media = parts.next().unwrap_or_default();
+        // Parameters are allowed only after a media type, a bare `;base64` excepted.
+        if !media.contains(&b'/') && meta != b";base64" {
+            return Err("illegal media type");
+        }
+        let params: Vec<&[u8]> = parts.collect();
+        for (i, p) in params.iter().enumerate() {
+            if p.contains(&b'=') {
+                continue;
+            }
+            if *p != b"base64" || i + 1 != params.len() {
+                return Err("illegal parameter");
+            }
+            base64 = true;
+        }
+    }
+    Ok(if base64 {
+        base64_decode_strict(payload).ok_or("unable to decode")?
     } else {
         // urldecode: %XX plus `+` → space.
         let mut out = Vec::with_capacity(payload.len());
@@ -999,16 +1032,6 @@ pub fn open_data_stream(path: &[u8]) -> Option<Stream> {
             i += 1;
         }
         out
-    };
-    Some(Stream {
-        backend: StreamBackend::Memory(Cursor::new(data)),
-        readable: true,
-        writable: false,
-        eof: false,
-        uri: path.to_vec(),
-        mode: b"rb".to_vec(),
-        eof_on_exhaust: false,
-        filters: None,
     })
 }
 

@@ -10551,10 +10551,10 @@ impl<'m> Vm<'m> {
             .to_vec();
         if path.starts_with(b"data:") {
             return match php_types::open_data_stream(&path) {
-                Some(stream) => Ok(self.alloc_resource(stream)),
-                None => {
+                Ok(stream) => Ok(self.alloc_resource(stream)),
+                Err(why) => {
                     self.diags.push(Diag::Warning(format!(
-                        "fopen({}): Failed to open stream: rfc2397: unable to decode",
+                        "fopen({}): Failed to open stream: rfc2397: {why}",
                         String::from_utf8_lossy(&path)
                     )));
                     let line = self.cur_line(self.frames.len() - 1);
