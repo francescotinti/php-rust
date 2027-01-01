@@ -1,0 +1,2 @@
+<?php
+$ks=[null,1.5,[],new stdClass,STDERR,'x',7];foreach($ks as $i=>$k){echo "--$i\n";foreach(['r'=>function()use($k){$c=null;return $c[$k];},'i'=>function()use($k){$c=null;return isset($c[$k]);},'q'=>function()use($k){$c=null;return $c[$k]??'dflt';},'w'=>function()use($k){$c=null;$c[$k]=1;return is_array($c)?count($c):$c;},'u'=>function()use($k){$c=null;unset($c[$k]);return 'u';},'n'=>function()use($k){$c=null;$c[$k][1]=1;return 'n';}] as $n=>$f)try{echo $n,' ';var_dump($f());}catch(Error $e){echo get_class($e),' ',$e->getMessage(),"\n";}}

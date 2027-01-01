@@ -1,0 +1,2 @@
+<?php
+class A{private $p=1{get{echo 'Ag';return $this->p;} set{echo 'As';$this->p=$value;}} function t(){$this->p=5;$this->p.='x';$this->p++;echo $this->p;var_dump(isset($this->p));var_dump(empty($this->p));}} class B extends A{public $p=2{get{echo 'Bg';return $this->p;} set{echo 'Bs';$this->p=$value;}}} $b=new B;try{$b->t();}catch(Error $e){echo $e->getMessage();} $b->p=9;echo $b->p; var_dump($b);

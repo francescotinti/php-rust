@@ -1,0 +1,2 @@
+<?php
+class L{ public array $list; function __construct(){ unset($this->list); } function &__get($n){ $this->list=[1]; return $this->list; } } $l=new L; $r=&$l->list; $r[]=3; echo json_encode($l->list),"\n"; $l=new L; array_push($l->list,5); echo json_encode($l->list),"\n";$l=new L;foreach($l->list as &$v)$v=9;unset($v);echo json_encode($l->list);$l=new L;sort($l->list);echo json_encode($l->list);
