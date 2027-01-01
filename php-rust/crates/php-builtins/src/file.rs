@@ -4,6 +4,7 @@
 //! resource-minting entry points (`fopen`/`opendir`/`tmpfile`) are
 //! evaluator-dispatched (they own the resource-id counter, D-51.3).
 
+use crate::stream_put::{put, write_to_stream};
 use std::cell::RefCell;
 use std::io::SeekFrom;
 use std::rc::Rc;
@@ -97,47 +98,7 @@ pub fn fwrite(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
         let n = len.clamp(0, bytes.len() as i64) as usize;
         bytes = &bytes[..n];
     }
-    let mut res = r.borrow_mut();
-    let stream = res.as_stream_mut().expect("open stream checked in stream_arg");
-    if !stream.writable {
-        ctx.diags.push(Diag::Notice(format!(
-            "fwrite(): Write of {} bytes failed with errno=9 Bad file descriptor",
-            bytes.len()
-        )));
-        return Ok(Zval::Bool(false));
-    }
-    // Attached write filters transform the data first; fwrite still reports the
-    // SOURCE byte count (the transformed size lands in the backend/ftell).
-    let source_len = bytes.len();
-    let filtered;
-    let mut bytes: &[u8] = bytes;
-    if stream.has_write_filters() {
-        match stream.apply_write_filters(bytes) {
-            Ok(t) => {
-                filtered = t;
-                bytes = &filtered;
-            }
-            Err(()) => return Ok(Zval::Bool(false)),
-        }
-    }
-    // `php://stdout` lands in the evaluator's stdout stream but BYPASSES the
-    // ob_* stack, like PHP's stream layer (PHPUnit's printer relies on this
-    // while tests hold an output buffer): route it through the direct sink.
-    if matches!(stream.backend, StreamBackend::Stdout) {
-        ctx.direct_out.extend_from_slice(bytes);
-        return Ok(Zval::Long(source_len as i64));
-    }
-    // `php://output` instead IS the ob-visible program output, exactly like
-    // `echo` (symfony BinaryFileResponse::sendContent streams into it while
-    // its tests hold an ob_start() buffer).
-    if matches!(stream.backend, StreamBackend::Output) {
-        ctx.out.extend_from_slice(bytes);
-        return Ok(Zval::Long(source_len as i64));
-    }
-    match stream.write(bytes) {
-        Ok(n) => Ok(Zval::Long(if stream.filters.is_some() { source_len } else { n } as i64)),
-        Err(_) => Ok(Zval::Bool(false)),
-    }
+    put(r, bytes, ctx, "fwrite")
 }
 
 /// `stream_isatty($stream)`: whether the stream is connected to a terminal. The
@@ -1649,16 +1610,6 @@ pub fn get_resource_type(argv: &[Zval], _ctx: &mut Ctx) -> Result<Zval, PhpError
 
 // ---- step 53d: fprintf / vfprintf (sprintf engine → stream) ----
 
-/// Write `bytes` to a stream resource and return the byte count as a PHP int.
-/// (`fprintf`/`vfprintf` report the number of bytes written, like `printf`.)
-fn write_to_stream(r: &Rc<RefCell<Resource>>, bytes: &[u8]) -> Zval {
-    let n = bytes.len();
-    if let Some(stream) = r.borrow_mut().as_stream_mut() {
-        let _ = stream.write(bytes);
-    }
-    Zval::Long(n as i64)
-}
-
 /// `fprintf($stream, $format, ...$args)`: format like `sprintf` and write the
 /// result to the stream, returning the byte count (step 53d).
 pub fn fprintf(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
@@ -1673,7 +1624,7 @@ pub fn fprintf(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     let rest = &argv[1..];
     let fmt = crate::format::first_format(rest, "fprintf", ctx.diags)?;
     let bytes = crate::format::format_impl(&fmt, rest, ctx.diags)?;
-    Ok(write_to_stream(r, &bytes))
+    write_to_stream(r, &bytes, ctx, "fprintf")
 }
 
 /// `vfprintf($stream, $format, $args)`: like `fprintf` but the conversion args
@@ -1699,7 +1650,7 @@ pub fn vfprintf(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
         vals.push(v.clone());
     }
     let bytes = crate::format::format_impl(&fmt, &vals, ctx.diags)?;
-    Ok(write_to_stream(r, &bytes))
+    write_to_stream(r, &bytes, ctx, "vfprintf")
 }
 
 // ---- step 54d: CSV stream I/O (fgetcsv / fputcsv) ----
@@ -1730,11 +1681,7 @@ pub fn fputcsv(argv: &[Zval], ctx: &mut Ctx) -> Result<Zval, PhpError> {
     };
     let mut line = crate::csv::format_csv_line(&fields, sep, enc, esc);
     line.extend_from_slice(&eol);
-    let n = line.len();
-    if let Some(stream) = r.borrow_mut().as_stream_mut() {
-        let _ = stream.write(&line);
-    }
-    Ok(Zval::Long(n as i64))
+    put(r, &line, ctx, "fputcsv")
 }
 
 /// `fgetcsv($stream, $length=null, $sep=",", $enclosure="\"", $escape="\\")`:

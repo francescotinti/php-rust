@@ -43,6 +43,7 @@ mod pcntl;
 mod posix;
 mod search;
 mod serialize;
+mod stream_put;
 mod string;
 mod url;
 mod var;

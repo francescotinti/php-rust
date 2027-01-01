@@ -61,7 +61,7 @@ pub fn parse_csv_line(line: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> Vec<Vec
 /// record then continues on the next line of the stream (php_fgetcsv). Same walk as
 /// `parse_field`, without building the fields.
 pub fn open_enclosure(line: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> bool {
-    let mut i = 0;
+    let (mut i, esc) = (0, esc.filter(|&e| e != enc)); // (an enclosure is looked for before the escape)
     loop {
         if line.get(i) == Some(&enc) {
             i += 1;
@@ -98,7 +98,7 @@ pub fn open_enclosure(line: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> bool {
 
 /// Parse a single field starting at `i`; returns `(field_bytes, index_at_sep_or_end)`.
 fn parse_field(line: &[u8], mut i: usize, sep: u8, enc: u8, esc: Option<u8>) -> (Vec<u8>, usize) {
-    let mut field = Vec::new();
+    let (mut field, esc) = (Vec::new(), esc.filter(|&e| e != enc)); // (an enclosure is looked for before the escape)
     if line.get(i) == Some(&enc) {
         // Quoted field.
         i += 1;
@@ -153,27 +153,33 @@ pub fn fields_to_array(input: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> Zval 
 }
 
 /// Whether a field must be quoted on output: it contains the separator,
-/// enclosure, escape char, or whitespace / NUL (PHP `fputcsv` qualify set).
+/// enclosure, escape char, or whitespace (PHP `fputcsv` qualify set).
 fn needs_quote(field: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> bool {
     field.iter().any(|&b| {
         b == sep
             || b == enc
             || Some(b) == esc
-            || matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0)
+            || matches!(b, b' ' | b'\t' | b'\n' | b'\r')
     })
 }
 
-/// Render one field for `fputcsv`: quote it when required, doubling any embedded
-/// enclosure byte.
+/// Render one field for `fputcsv`: quote it when required, doubling an embedded
+/// enclosure byte unless the escape character comes right before it.
 pub fn format_csv_field(field: &[u8], sep: u8, enc: u8, esc: Option<u8>) -> Vec<u8> {
     if !needs_quote(field, sep, enc, esc) {
         return field.to_vec();
     }
     let mut out = Vec::with_capacity(field.len() + 2);
     out.push(enc);
+    let mut escaped = false;
     for &b in field {
-        if b == enc {
-            out.push(enc); // double it
+        if Some(b) == esc {
+            escaped = true;
+        } else {
+            if !escaped && b == enc {
+                out.push(enc); // double it
+            }
+            escaped = false;
         }
         out.push(b);
     }
