@@ -847,7 +847,7 @@ impl<'m> Vm<'m> {
             Some((cid, m)) => self.dispatch_static_call(baseline - 1, cid, &m, true, args, Vec::new(), None),
             None => match self.rel_callee(&callee) { Some((first, t, m)) => self.rel_call(&first, t, &m, args), None if matches!(&callee, Zval::Array(a) if matches!(a.iter().next(), Some((_, Zval::Closure(_))))) => self.via_method(|vm| vm.invoke_value(callee, args)), None => self.invoke_value(callee, args) }, // S-195 lot 32; (lot 61) `[$closure, '__invoke']`: no «called in»
         };
-        self.host_weak = false; self.cb_refs = false;
+        self.host_weak = false; self.cb_refs = false; self.magic_refs = 0;
         entered?; if names && self.frames.len() == baseline + 1 { self.cb_called_class(baseline); }
         if self.frames.len() == baseline {
             // No frame pushed: a value builtin (or a generator-function callable,

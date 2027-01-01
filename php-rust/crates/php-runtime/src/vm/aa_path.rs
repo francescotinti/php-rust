@@ -29,7 +29,7 @@ impl<'m> Vm<'m> {
     }
 
     /// The property a step names, and how many keys it takes.
-    fn step_name(step: &FieldStep, key: Option<&Zval>) -> (Vec<u8>, usize) {
+    pub(in crate::vm) fn step_name(step: &FieldStep, key: Option<&Zval>) -> (Vec<u8>, usize) {
         match (step, key) {
             (FieldStep::Prop(n), _) => (n.to_vec(), 0),
             (_, Some(k)) => (php_types::convert::to_zstr(k, &mut Default::default()).as_bytes().to_vec(), 1),
@@ -104,6 +104,9 @@ impl<'m> Vm<'m> {
             }
             s => {
                 let (name, used) = Self::step_name(s, keys.get(key));
+                if !self.is_lazy_value(&cur) {
+                    if let Some(got) = self.magic_fetch_w(top, &cur, &name)? { return self.rmw_rooted(top, got, steps, step + 1, keys, key + used, arg); } // (lot 97)
+                }
                 let what = format!("property {}::${}", class(&cur), String::from_utf8_lossy(&name));
                 (self.prop_read_sync(top, cur, &name)?.deref_clone(), used, what)
             }

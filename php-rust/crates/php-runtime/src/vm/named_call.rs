@@ -633,6 +633,7 @@ impl<'m> Vm<'m> {
         }
         self.warn_trampoline_byref(&callee, argv.len(), &arg_is_ref)?;
         if named.is_empty() {
+            self.magic_refs = self.frames.len(); // (only the callee entered from this depth)
             return self.call_callable_site(callee, argv);
         }
         // The same warning for a by-reference parameter reached by name.

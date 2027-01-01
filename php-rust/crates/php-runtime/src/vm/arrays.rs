@@ -742,6 +742,7 @@ enum UnsetWalk {
 pub(super) enum UnsetAa {
     Unset { obj: Zval, key: Zval },
     Descend { obj: Zval, key: Zval, rest: Vec<FieldStep>, keys: Vec<Zval> },
+    Prop { obj: Zval, name: Vec<u8>, rest: Vec<FieldStep>, keys: Vec<Zval> }, // (lot 97) a property step that is no plain slot: `Vm::unset_through`
     Dropped(Zval), // (S-195 cure 89) the element the walk removed: released by the drain, like any displaced value
     Refused(&'static str), // the plain walk met a string or a scalar: the drain throws this Error
 }
@@ -835,11 +836,15 @@ fn field_unset_prop_step(
     // a readonly / set-denied property errors on a non-object
     // value; an uninitialized slot is a silent no-op (Zend's
     // BP_VAR_UNSET read of an UNDEF slot).
-    if !rest_empty {
-        let state = prop_slot_state(obj.props.get(fs.prop_key(cid, name).as_ref()));
-        prop_indirect_guard(fs.classes, fs.scope, cid, name, state, false, true)?;
-    }
     let key = fs.prop_key(cid, name);
+    if !rest_empty {
+        let state = prop_slot_state(obj.props.get(key.as_ref()));
+        prop_indirect_guard(fs.classes, fs.scope, cid, name, state, false, true)?;
+        if !obj.props.contains(key.as_ref()) || !fs.prop_reachable(cid, name) || (fs.classes[cid].has_prop_hooks && fs.prop_hooked(cid, name)) {
+            *aa = Some(UnsetAa::Prop { obj: Zval::Object(Rc::clone(o)), name: name.to_vec(), rest: steps[i + 1..].to_vec(), keys: keys.collect() });
+            return Ok(UnsetWalk::Done);
+        }
+    }
     if rest_empty {
         // M-72.1 leaf-op parity with Op::PropUnset: enum-case → visibility →
         // asym set-visibility → readonly. (`__unset`/hook dispatch runs at
@@ -1953,37 +1958,13 @@ impl<'m> Vm<'m> {
                     ),
                     _ => None,
                 };
-                let cur = self.frames[top].class;
                 if self.classes[cid].has_prop_hooks && denied_vis.is_none() && self.prop_hooked_any(cid, &name) {
                     pending = self.hook_descend(&key_owned, AaMagicDescend { obj, name, rest, keys, value }, top, rebind, rw)?;
                     continue;
                 }
-                if self.magic_applies(&o, &name, cur, MagicKind::Get, b"__get").is_some() {
-                    // Guarded `__get`, then continue the write on its result:
-                    // an object is a handle (the write lands); anything else is
-                    // Zend's indirect-modification notice, then the write faults
-                    // or silently mutates the discarded temporary.
-                    // BORROW-OK: shared read pre-call (no guard, `__get` not entered).
-                    let oid = o.borrow().id;
-                    let gkey = (oid, MagicKind::Get, name.clone());
-                    let ins = self.magic_guard.insert(gkey.clone());
-                    let r = self.call_method_sync(
-                        obj.clone(),
-                        b"__get",
-                        vec![Zval::Str(PhpStr::new(name.clone()))],
-                    );
-                    if ins {
-                        self.magic_guard.remove(&gkey);
-                    }
-                    let mut val = r?.deref_clone();
-                    if !matches!(val, Zval::Object(_)) {
-                        self.diags.push(Diag::Notice(format!(
-                            "Indirect modification of overloaded property {cname}::${prop} has no effect"
-                        )));
-                        // Attribute to the assignment's own line: the drain may
-                        // outlive the op's flush point (mirrors BindRefTo).
-                        let line = self.cur_line(top);
-                        self.flush_diags(line)?;
+                if let Some(mut val) = self.magic_fetch_w(top, &obj, &name)? {
+                    // Guarded `__get`, then the write goes on through its result: a handle, the reference of a `&__get`, or a temporary (Zend's notice is out).
+                    if !matches!(val, Zval::Object(_) | Zval::Ref(_)) {
                         if let Some(next) = next_prop {
                             return Err(PhpError::Error(format!(
                                 "Attempt to {} property \"{}\" on {}",
@@ -1992,7 +1973,6 @@ impl<'m> Vm<'m> {
                                 val.type_name_for_error()
                             )));
                         }
-                        break;
                     }
                     let mut dropped = Vec::new();
                     let mut aa2 = None;
@@ -2115,6 +2095,7 @@ impl<'m> Vm<'m> {
             let recv = match &op {
                 UnsetAa::Dropped(v) => { self.gc_note(v); continue; }
                 UnsetAa::Refused(m) => return Err(super::null_offset::refusal(m)),
+                UnsetAa::Prop { .. } => { let UnsetAa::Prop { obj, name, rest, keys } = op else { unreachable!() }; pending = self.unset_through(top, obj, &name, &rest, keys)?; continue; }
                 UnsetAa::Unset { obj, .. } | UnsetAa::Descend { obj, .. } => obj,
             };
             if !self.object_implements(recv, b"arrayaccess") {
@@ -2158,7 +2139,7 @@ impl<'m> Vm<'m> {
                     field_unset(&mut val, &rest, &mut keys.into_iter(), fs, &mut aa2)?;
                     pending = aa2;
                 }
-                UnsetAa::Dropped(_) | UnsetAa::Refused(_) => unreachable!("released above"),
+                UnsetAa::Prop { .. } | UnsetAa::Dropped(_) | UnsetAa::Refused(_) => unreachable!("released above"),
             }
         }
         Ok(())

@@ -486,20 +486,8 @@ impl<'a> super::FnCompiler<'a> {
         // Aliasing a non-reference-returning function copies the value and raises a
         // notice (D-13.5). A by-ref callee that returned a non-place already raised
         // its own "returned by reference" notice from inside `f`, so suppress here.
-        // (lot 61) `$a[] =& f()`: the append may be refused ("next element is already occupied"), and Zend fetches the
-        // target before it speaks — a new element displaces nothing, so the notice can follow the bind.
-        let late = !callee_by_ref && matches!(steps.last(), Some(FieldStep::Append));
-        if !callee_by_ref && !late {
-            let k = self.konst(Const::Str(php_types::PhpStr::new(
-                &b"Only variables should be assigned by reference"[..],
-            )));
-            self.emit(Op::EmitNotice(k));
-        }
-        self.emit(Op::BindRefTo { base, steps: steps.into() });
-        if late {
-            let k = self.konst(Const::Str(php_types::PhpStr::new(&b"Only variables should be assigned by reference"[..])));
-            self.emit(Op::EmitNotice(k));
-        }
+        // (lots 61, 97) The notice follows the fetch of the target, which may refuse: `BindRefToChecked` speaks.
+        self.emit(if callee_by_ref { Op::BindRefTo { base, steps: steps.into() } } else { Op::BindRefToChecked { base, steps: steps.into() } });
         Ok(())
     }
 

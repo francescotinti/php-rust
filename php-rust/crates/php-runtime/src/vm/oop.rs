@@ -612,6 +612,11 @@ impl<'a> FieldScope<'a> {
     /// A leaf write on one must defer to the VM caller so the set hook (or the
     /// hooked-property write rules) dispatches — the walker itself only writes
     /// raw storage.
+    /// (lot 97) Not a property the scope may not touch.
+    pub(super) fn prop_reachable(&self, ocid: ClassId, name: &[u8]) -> bool {
+        !matches!(resolve_prop_access(self.classes, ocid, name, self.scope), PropAccess::Denied { .. })
+    }
+
     pub(super) fn prop_hooked(&self, ocid: ClassId, name: &[u8]) -> bool {
         super::php85::hook_view::hook_class(self.classes, ocid, name, self.scope).and_then(|c| prop_info(self.classes, c, name)).is_some_and(|pi| pi.hooks.is_some())
     }

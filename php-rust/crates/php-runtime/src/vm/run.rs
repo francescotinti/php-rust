@@ -3179,6 +3179,7 @@ impl<'m> super::Vm<'m> {
                     // A lazy base initializes/forwards; binding into a typed
                     // property validates the reference's value at bind time and
                     // registers the typed source (typed_properties_001).
+                    self.magic_bind_refused(top, *base, &steps, &keys)?; // (lot 97)
                     let lazy_root = self.field_lazy_root(*base, top, &steps, &keys, true)?;
                     {
                         let target = match &lazy_root {
@@ -3238,24 +3239,22 @@ impl<'m> super::Vm<'m> {
                         ));
                     }
                     let top_val = self.frames[top].stack.pop().expect("BindRefToChecked value");
+                    let keys = self.pop_field_keys(top, &steps);
+                    self.magic_bind_refused(top, *base, &steps, &keys)?; // (lot 97)
+                    let by_value = !matches!(top_val, Zval::Ref(_));
+                    let told = |vm: &mut Self| { vm.diags.push(Diag::Notice("Only variables should be assigned by reference".to_string())); vm.flush_now(top) };
+                    if by_value && steps.is_empty() { told(self)?; }
                     let cell = match top_val {
                         Zval::Ref(rc) => rc,
-                        other => {
-                            self.diags.push(Diag::Notice(
-                                "Only variables should be assigned by reference".to_string(),
-                            ));
-                            let line = self.cur_line(top);
-                            self.flush_diags(line)?;
-                            match (base, steps.is_empty().then(|| self.frames[top].slots.get(match base { FieldBase::Local(s) => *s as usize, _ => usize::MAX })).flatten()) { (_, Some(Zval::Ref(rc))) => { let rc = Rc::clone(rc); let _old = std::mem::replace(&mut *rc.borrow_mut(), other); rc } _ => php_types::zcell(other) } // (lot 41: a value is ASSIGNED — an alias the target already has stays)
-                        }
+                        other => match (base, steps.is_empty().then(|| self.frames[top].slots.get(match base { FieldBase::Local(s) => *s as usize, _ => usize::MAX })).flatten()) { (_, Some(Zval::Ref(rc))) => { let rc = Rc::clone(rc); let _old = std::mem::replace(&mut *rc.borrow_mut(), other); rc } _ => php_types::zcell(other) } // (lot 41: a value is ASSIGNED — an alias the target already has stays)
                     };
                     let value = cell.borrow().clone();
-                    let keys = self.pop_field_keys(top, &steps);
                     if steps.is_empty() {
                         let base_cell = field_base_mut(&mut self.frames, &mut self.superglobals, top, *base)?;
                         *base_cell = Zval::Ref(cell);
                     } else {
                         self.field_set_mode(*base, top, &steps, keys, Zval::Ref(cell), true, false)?;
+                        if by_value { told(self)?; } // (lot 97) once the target is fetched: it may be created, or refuse
                     }
                     self.frames[top].stack.push(value);
                 }
@@ -7423,18 +7422,9 @@ impl<'m> super::Vm<'m> {
                     .as_ref()
                     .is_some_and(|io| self.magic_guard.contains(&(io.borrow().id, MagicKind::Get, n.to_vec())));
                 if !inst_guard && self.magic_applies(&o, &n, cur, MagicKind::Get, b"__get").is_some() {
-                    let gkey = (oid, MagicKind::Get, n.to_vec());
-                    let ins = self.magic_guard.insert(gkey.clone());
-                    let r = self.call_method_sync(
-                        Zval::Object(Rc::clone(&o)),
-                        b"__get",
-                        vec![Zval::Str(PhpStr::new(n.to_vec()))],
-                    );
-                    if ins {
-                        self.magic_guard.remove(&gkey);
-                    }
-                    let v = r?;
-                    break 'makeref_magic Some(php_types::zcell_prop(v.deref_clone()));
+                    // (lot 97) a `&__get` hands out its reference
+                    let v = self.magic_fetch_w(top, &Zval::Object(Rc::clone(&o)), &n)?;
+                    break 'makeref_magic Some(match v { Some(Zval::Ref(rc)) => rc, v => php_types::zcell_prop(v.unwrap_or(Zval::Null)) });
                 }
                 // `__get` guard-suppressed on a forwarding PROXY WRAPPER
                 // with an absent slot: Zend's ptr-fetch falls back to a
@@ -7479,10 +7469,18 @@ impl<'m> super::Vm<'m> {
             if let Some(cell) = makeref_magic {
                 return Ok(cell);
             }
+            if steps.len() > 1 && lazy_root.is_none() {
+                if let Some(cell) = self.magic_path_cell(top, base, steps, &keys)? { return Ok(cell); } // (lot 97)
+            }
             // `&$o->undeclared` MATERIALIZES the property: on a class not
             // allowing dynamic props that is the creation deprecation
-            // (gh20854's `&__get` returning an absent `$this->x`).
-            if let [FieldStep::Prop(n)] = &steps[..] {
+            // (gh20854's `&__get` returning an absent `$this->x`; lot 97: `$this->$n` too).
+            let one: Option<Box<[u8]>> = match (&steps[..], &keys_first_backup) {
+                ([FieldStep::Prop(n)], _) => Some(n.clone()),
+                ([FieldStep::PropDyn], Some(k)) => Some(self.dyn_prop_name_value(k)?),
+                _ => None,
+            };
+            if let Some(n) = &one {
                 let target = match &lazy_root {
                     Some(r) => Some(r.clone()),
                     None => match base {

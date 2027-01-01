@@ -798,7 +798,7 @@ pub fn vm_new<'m>(
         gc_buf_head: 0, cb_log: (0, Vec::new()),
         gc_probe_mark: 0,
         dtor_floors: Vec::new(),
-        host_weak: false, cb_refs: false, lit_static: false, ce_name: None, zpp_off: false, ns_sites: Default::default(),
+        host_weak: false, cb_refs: false, magic_refs: 0, lit_static: false, ce_name: None, zpp_off: false, ns_sites: Default::default(),
         magic_memo: Default::default(),
         gc_cycle_roots: HashSet::default(),
         gc_ctr_roots: Vec::new(),
@@ -3350,7 +3350,7 @@ pub struct Vm<'m> {
     /// S-190 cursor: buffer length at the last Ret probe that scanned (`gc_probe`).
     gc_probe_mark: usize,
     dtor_floors: Vec<(usize, usize)>, // (lot 56) live destructor frames: frame index, first buffer slot noted since the launch (`vm/dtor_nest`)
-    zpp_off: bool, host_weak: bool, cb_refs: bool, lit_static: bool, ns_sites: std::collections::HashMap<(usize, usize), bool>, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
+    zpp_off: bool, host_weak: bool, cb_refs: bool, magic_refs: usize, lit_static: bool, ns_sites: std::collections::HashMap<(usize, usize), bool>, ce_name: Option<Zval>, native_calls: Vec<native_trace::NativeCall>, // S-194: the next entered callee is called by a host builtin (`array_map`…): weak argument typing
     magic_memo: std::cell::RefCell<Vec<gc_probe::MagicMemo>>, // S-192: per-class __destruct/__construct lookups
     /// Possible roots of *cyclic* garbage (mirrors Zend's root buffer feeding
     /// `gc_collect_cycles`): a candidate the sweep popped that was not
@@ -11688,7 +11688,7 @@ impl<'m> Vm<'m> {
                     // pushed by a dynamic call (SEND_VAR_EX).
                     let cf = &self.classes[cdefc].methods[cmidx].func;
                     let set_deref = deref && cf.by_ref && !cf.is_generator;
-                    self.push_magic_call(cdefc, cmidx, Some(this), cid, method, decay_args(args))?;
+                    let args = self.magic_args(args); self.push_magic_call(cdefc, cmidx, Some(this), cid, method, args)?;
                     if set_deref {
                         self.frames
                             .last_mut()
@@ -12065,12 +12065,12 @@ impl<'m> Vm<'m> {
                 // `__call`/`__callStatic($name, $args)` gets a value array — decay references pushed by a dynamic
                 // call (SEND_VAR_EX); named values ride string-keyed alongside.
                 let (args, named) = self.settled(args, named)?; if !named.is_empty() && (via_call.is_some() || resolve_method_runtime(&self.classes, start, b"__callStatic").is_some()) { named_call::magic_named_check(&named)?; }
-                if let Some((tv, oc, cdefc, cmidx)) = via_call {
-                    self.push_magic_call_named(cdefc, cmidx, Some(tv), oc, method, decay_args(args), named)?;
+                let args = self.magic_args(args); if let Some((tv, oc, cdefc, cmidx)) = via_call {
+                    self.push_magic_call_named(cdefc, cmidx, Some(tv), oc, method, args, named)?;
                 } else if let Some((cdefc, cmidx)) =
                     resolve_method_runtime(&self.classes, start, b"__callStatic")
                 {
-                    self.push_magic_call_named(cdefc, cmidx, None, static_class, method, decay_args(args), named)?;
+                    self.push_magic_call_named(cdefc, cmidx, None, static_class, method, args, named)?;
                 } else {
                     return Err(match resolved {
                         Some((defc, midx)) => method_access_error(
@@ -14244,7 +14244,7 @@ impl<'m> Vm<'m> {
         frame.class = Some(defc);
         frame.static_class = Some(lsb);
         frame.ret_cell = ret_cell;
-        frame.flags.set(FrameFlags::RET_BOOL, ret_bool);
+        frame.flags.set(FrameFlags::RET_BOOL, ret_bool); frame.flags.set(FrameFlags::RET_DEREF, callee.by_ref && matches!(kind, MagicKind::Get)); // (lot 97) a value read copies what a `&__get` returns
         let key = (oid, kind, name.to_vec());
         self.magic_guard.insert(key.clone());
         frame.ext_mut().guard_release.push(key);

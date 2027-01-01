@@ -15,8 +15,15 @@ impl<'m> Vm<'m> {
     pub(in crate::vm) fn magic_get_checked(&mut self, at: (ClassId, usize, u32), target: Zval, cid: ClassId, name: &[u8]) -> Result<Zval, PhpError> {
         let baseline = self.frames.len();
         self.push_magic_prop(at.0, at.1, at.2, MagicKind::Get, target, name, None, None, false)?;
-        let v = self.drive_to_return(baseline)?.deref_clone();
+        self.magic_get_judged(baseline, cid, name).map(|v| v.deref_clone())
+    }
+
+    /// Runs the `__get` frame just pushed and judges its value; the reference of a `&__get` comes back as it is.
+    pub(in crate::vm) fn magic_get_judged(&mut self, baseline: usize, cid: ClassId, name: &[u8]) -> Result<Zval, PhpError> {
+        let got = self.drive_to_return(baseline)?;
+        let v = got.deref_clone();
         match self.coerce_typed_prop_write(cid, name, v.clone()) {
+            Ok(w) if matches!(got, Zval::Ref(_)) => { if let Zval::Ref(c) = &got { *c.borrow_mut() = w; } Ok(got) }
             Err(PhpError::TypeError(m)) => {
                 // (strict mode, int answered for a union with float: the widened value was left in the stash)
                 if let Some(w) = self.widen_stash.take() { return Ok(w); }
