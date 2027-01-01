@@ -13,6 +13,17 @@ impl<'a> FnCompiler<'a> {
         self.emit(Op::CallHostBuiltin { name: b"__ce_operand"[..].into(), argc: 2 });
     }
 
+    /// A call by name. `f($a[])` towards a parameter taken by value: with `f` known Zend refuses the script, which is not run here
+    /// either (towards a method, known only when it runs, the same is an Error).
+    pub(in crate::compile) fn call(&mut self, name: &[u8], fallback: Option<&[u8]>, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> R<()> {
+        let at = self.ops.len();
+        self.call_known(name, fallback, args, named)?;
+        if fallback.is_none() && args.iter().any(|a| matches!(a.kind, ExprKind::AppendArg(_))) && self.ops[at..].iter().any(|o| matches!(o, Op::Fatal(_))) {
+            return Err(CompileError::Unsupported("expression AppendArg".into()));
+        }
+        Ok(())
+    }
+
     /// `C::m(...)` in a constant expression: `[C, 'm']` is judged first, for no closure of `__callStatic` is made there.
     pub(in crate::compile) fn const_callable(&mut self, e: &Expr) -> R<()> {
         self.expr(e)?;

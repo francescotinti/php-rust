@@ -25,6 +25,7 @@ impl<'a> super::FnCompiler<'a> {
                 let k = self.konst(Const::Str(php_types::PhpStr::new(s.clone())));
                 self.emit(Op::PushConst(k));
             }
+            ExprKind::AppendArg(_) => { let k = self.konst(Const::Str(php_types::PhpStr::new(b"Cannot use [] for reading".to_vec()))); self.emit(Op::Fatal(k)); } // (lot 96) `$a[]` towards a parameter taken by value
             ExprKind::Const { name, fallback } => {
                 // A *user* constant (engine constants are folded at lowering): read
                 // it from the VM's constant table at run time (B3). `fallback` is
@@ -957,7 +958,7 @@ impl<'a> super::FnCompiler<'a> {
     /// `define`-family / undefined) is out of slice, so the script falls back to
     /// the tree-walker. Named/spread arguments and user by-ref/variadic params are
     /// likewise deferred.
-    pub(super) fn call(
+    pub(super) fn call_known(
         &mut self,
         name: &[u8],
         fallback: Option<&[u8]>,
