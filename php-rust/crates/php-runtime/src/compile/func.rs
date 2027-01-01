@@ -182,6 +182,7 @@ pub(super) fn compile_body(
                     .as_ref()
                     .filter(|_| !p.variadic)
                     .and_then(|e| compile_default_thunk(e, ctx, cur_class))
+                    .map(|f| Func { doc: p.default_text.clone(), ..f }) // (lot 95: its text)
             })
             .collect(),
         // Constant-reference name of each default (for isDefaultValueConstant).
@@ -567,7 +568,7 @@ pub(super) fn compile_const_thunk(name: &[u8], value: &Expr, ctx: &ProgramCtx, d
 /// Compile a slice of HIR attributes into runtime [`CompiledAttribute`]s (the
 /// two-thunk `new`/`args` scheme), in `cur_class`'s context so a `self::CONST`
 /// in a method-attribute argument resolves. Shared by the function / method
-/// attribute reflection paths (class / property paths build them inline).
+/// class / property attribute reflection paths.
 pub(super) fn compile_attrs(
     attrs: &[crate::hir::HirAttribute],
     ctx: &ProgramCtx,
@@ -579,8 +580,9 @@ pub(super) fn compile_attrs(
         .map(|a| {
             let new_thunk = compile_const_thunk(&a.name, &a.new_expr, ctx, decl)
                 .unwrap_or_else(|e| const_stub(&a.name, &e));
-            let args_thunk = compile_const_thunk(&a.name, &a.args_expr, ctx, decl)
+            let mut args_thunk = compile_const_thunk(&a.name, &a.args_expr, ctx, decl)
                 .unwrap_or_else(|e| const_stub(&a.name, &e));
+            args_thunk.doc = a.args_text.clone(); // (lot 95)
             CompiledAttribute { name: a.name.clone(), new_thunk, args_thunk }
         })
         .collect()

@@ -298,6 +298,8 @@ pub struct HirAttribute {
     /// An array literal of the arguments (positional → int key, named → string
     /// key) — run by `getArguments()`.
     pub args_expr: Expr,
+    /// (lot 95) The arguments as `ReflectionAttribute::__toString()` prints them.
+    pub args_text: Option<Box<[u8]>>,
 }
 
 /// Backing scalar type of a backed enum (step 23, D-23.10).
@@ -542,6 +544,8 @@ pub struct Param {
     /// Default value expression, evaluated in the callee frame when the
     /// argument is omitted. `None` makes the parameter required.
     pub default: Option<Expr>,
+    /// (lot 95) The text of a default that stays an expression, for `ReflectionParameter::__toString()`.
+    pub default_text: Option<Box<[u8]>>,
     /// `true` for a `&$x` by-reference parameter: the matching argument must be
     /// a variable, whose storage cell is shared with this slot for the call.
     pub by_ref: bool,

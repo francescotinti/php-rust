@@ -29,6 +29,8 @@ mod const_ty;
 pub(in crate::lower) mod ce_prop;
 #[path = "ref_read.rs"]
 mod ref_read;
+#[path = "const_text.rs"]
+mod const_text;
 #[path = "trait_order.rs"]
 pub(in crate::lower) mod trait_order;
 

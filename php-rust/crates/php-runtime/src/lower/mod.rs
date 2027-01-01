@@ -1140,7 +1140,7 @@ struct Lowerer<'f> {
     /// is saved/restored around nested bodies, exactly like `fn_by_ref`.
     cur_class: Option<Box<[u8]>>,
     cur_function: Option<Box<[u8]>>,
-    cur_trait: Option<Box<[u8]>>, cur_parent: Option<Box<[u8]>>, // (lot 53) what `cur_class` extends: a `parent` type is that class
+    consts_seen: Vec<(Box<[u8]>, Box<[u8]>, php_types::Zval)>, cur_trait: Option<Box<[u8]>>, cur_parent: Option<Box<[u8]>>, // (lot 53) what `cur_class` extends: a `parent` type is that class
     /// The namespace currently being lowered, e.g. `b"Foo\\Bar"` (empty = global),
     /// step 50. Names are resolved against this at compile time: PHP namespaces are
     /// a pure compile-time name-resolution feature, so once every declaration and
@@ -1275,7 +1275,7 @@ impl<'f> Lowerer<'f> {
             traits: HashMap::default(),
             cur_class: None,
             cur_function: None,
-            cur_trait: None, cur_parent: None,
+            consts_seen: Vec::new(), cur_trait: None, cur_parent: None,
             cur_namespace: Vec::new(),
             use_classes: HashMap::default(),
             use_functions: HashMap::default(),

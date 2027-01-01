@@ -110,7 +110,20 @@ class ReflectionAttribute {
         if (is_object($v)) { return 'new \\' . get_class($v) . '()'; }
         return $v === null ? 'NULL' : var_export($v, true);
     }
+    // The arguments as written (the engine never evaluates them to print), null: print the values.
+    private function __text() {
+        if (isset($this->__paramfunc)) { return __reflect_attr_text('param', $this->__paramclass, $this->__paramfunc, $this->__parampos, $this->__index); }
+        if (isset($this->__classconst)) { return __reflect_attr_text('classconst', $this->__class, $this->__classconst, $this->__index); }
+        if (isset($this->__prop)) { return __reflect_attr_text('prop', $this->__class, $this->__prop, $this->__index); }
+        if (isset($this->__func)) { return __reflect_attr_text('func', $this->__func, $this->__index); }
+        if (isset($this->__method)) { return __reflect_attr_text('method', $this->__class, $this->__method, $this->__index); }
+        if (isset($this->__const)) { return __reflect_attr_text('const', $this->__const, $this->__index); }
+        if ($this->__closure_val !== null) { return __reflect_attr_text('closure', $this->__closure_val, $this->__index); }
+        return __reflect_attr_text('class', $this->__class, $this->__index);
+    }
     public function __toString(): string {
+        $t = $this->__text();
+        if ($t !== null) { return 'Attribute [ ' . $this->name . " ] {\n" . $t . "}\n"; }
         $args = $this->getArguments();
         if (!$args) { return 'Attribute [ ' . $this->name . " ]\n"; }
         $s = 'Attribute [ ' . $this->name . " ] {\n  - Arguments [" . count($args) . "] {\n"; $i = 0;
@@ -667,7 +680,7 @@ class ReflectionParameter implements Reflector {
     public $name;
     public $__pos; public $__optional; public $__variadic; public $__byref;
     public $__type; public $__hasDefault; public $__default;
-    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted; public $__raw;
+    public $__declClass; public $__declFunc; public $__defaultConst; public $__defaultError; public $__promoted; public $__raw; public $__text;
     public function __construct($function = null, int|string $param = null) {
         if (func_num_args() === 0) { return; } // internal factory path (__fromInfo)
         if (func_num_args() === 1) { throw new ArgumentCountError('ReflectionParameter::__construct() expects exactly 2 arguments, 1 given'); }
@@ -707,6 +720,7 @@ class ReflectionParameter implements Reflector {
         $this->__defaultConst = $p['defaultConstant'] ?? false;
         $this->__defaultError = $p['defaultError'] ?? false;
         $this->__promoted = $p['promoted'] ?? false;
+        $this->__text = $p['text'] ?? null; // (lot 95) a default that stays an expression, as Zend prints it
         $this->__raw = $p['raw'] ?? null; // (lot 81) the default of an internal function, as text
     }
     public function isPromoted() { return $this->__promoted; }
@@ -817,6 +831,7 @@ class ReflectionParameter implements Reflector {
             $v = $this->__default; $k = $this->__defaultConst;
             // (lot 80) a default that is a constant shows its name as compiled; a class constant of a named class is fully qualified
             if ($this->__raw !== null) { $d = $this->__raw; }
+            elseif ($this->__text !== null) { $d = $this->__text; }
             elseif ($k !== false) { $c = strstr($k, '::', true); $d = ($c === false || strpos($c, '\\') === false) ? $k : '\\' . $k; } // (a namespaced class: fully qualified)
             elseif ($v === null) { $d = 'NULL'; }
             elseif (is_object($v)) {

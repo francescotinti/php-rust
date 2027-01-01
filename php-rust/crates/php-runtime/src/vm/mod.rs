@@ -9140,7 +9140,7 @@ impl<'m> Vm<'m> {
                 Some(name) => Zval::Str(PhpStr::new(name.to_vec())),
                 None => Zval::Bool(false),
             };
-            put(&mut p, b"defaultConstant", default_const);
+            put(&mut p, b"defaultConstant", default_const); if let Some(t) = func.param_defaults.get(i).and_then(|o| o.as_ref()?.doc.as_deref()) { put(&mut p, b"text", Zval::Str(PhpStr::new(t.to_vec()))); } // (lot 95)
             put(&mut p, b"promoted", Zval::Bool(func.param_promoted.get(i).copied().unwrap_or(false)));
             put(&mut p, b"declClass", Zval::Str(PhpStr::new(owner_class.clone())));
             put(&mut p, b"declFunc", Zval::Str(PhpStr::new(owner_func.clone())));
@@ -15072,7 +15072,7 @@ host_builtins! {
     b"__reflect_object_bind" => vm.ho_reflect_object_bind(args),
     b"__reflect_object_dynprops" => vm.ho_reflect_object_dynprops(args),
     b"__reflect_object_instance" => vm.ho_reflect_object_instance(args),
-    b"__reflect_invoke" => vm.ho_reflect_invoke(args), b"__reflect_receiver" => Ok(vm.ho_reflect_receiver(&args)),
+    b"__reflect_invoke" => vm.ho_reflect_invoke(args), b"__reflect_receiver" => Ok(vm.ho_reflect_receiver(&args)), b"__reflect_attr_text" => vm.ho_reflect_attr_text(args),
     b"__reflect_class_modifiers" => vm.ho_reflect_class_modifiers(args),
     b"__reflect_new_no_ctor" => vm.ho_reflect_new_no_ctor(args),
     b"__reflect_new_lazy_ghost" => vm.ho_reflect_new_lazy_ghost(args),
@@ -18526,7 +18526,8 @@ fn unstringable(v: &Zval) -> Option<String> {
     }
 }
 
-fn apply_binop(op: BinOp, a: &Zval, b: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
+pub(crate) fn const_key(v: &Zval) -> Option<Key> { coerce_key_silent(v) } // (for `lower/const_text.rs`)
+pub(crate) fn apply_binop(op: BinOp, a: &Zval, b: &Zval, d: &mut Diags) -> Result<Zval, PhpError> {
     use BinOp::*;
     if matches!(op, Eq | NotEq | Lt | Le | Gt | Ge | Spaceship) && (is_objectish(a) || is_objectish(b)) {
         if let Some((x, y)) = ops::object_number_operands(a, b, d) { return apply_binop(op, &x, &y, d); }

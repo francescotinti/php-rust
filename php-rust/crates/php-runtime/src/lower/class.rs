@@ -177,7 +177,7 @@ impl<'f> Lowerer<'f> {
         static_props.extend(t_static);
         consts.extend(t_consts);
         in_progress.remove(key);
-        self.defer = saved_defer; let dep = self.trait_dep_args(&t.attribute_lists, line)?; let attributes = self.lower_attributes(&t.attribute_lists, line)?;
+        self.defer = saved_defer; let dep = self.trait_dep_args(&t.attribute_lists, line)?; let was = self.cur_trait.replace(t.name.value.into()); let attributes = self.lower_attributes(&t.attribute_lists, line)?; self.cur_trait = was;
         self.traits.insert(
             key.to_vec(),
             LoweredTrait {
@@ -579,7 +579,7 @@ impl<'f> Lowerer<'f> {
             // Interfaces carry class-target attributes like classes do —
             // Symfony's ErrorListener resolves #[WithHttpStatus]/#[WithLogLevel]
             // declared on an exception INTERFACE via ReflectionClass.
-            attributes: self.lower_attributes(&iface.attribute_lists, line)?,
+            attributes: self.attrs_in(Some(&join_ns(&self.cur_namespace, iface.name.value)), None, &iface.attribute_lists, line)?,
             uses_traits: Vec::new(),
             line,
             end_line: self.line_of_end(iface.span()),
@@ -682,7 +682,7 @@ impl<'f> Lowerer<'f> {
         // image carries `is_readonly`).
         self.check_readonly_extends(&decl, line)?;
         decl.is_final = class.modifiers.iter().any(|m| m.is_final());
-        decl.attributes = self.lower_attributes(&class.attribute_lists, line)?; if let Some(t) = decl.uses_traits.iter().find(|u| u.eq_ignore_ascii_case(&decl.name)).and_then(|u| self.traits.get(&u.to_ascii_lowercase()[..])) { decl.attributes = t.attributes.clone(); } // (lot 52) the entry built for a trait carries the trait's attributes
+        decl.attributes = self.attrs_in(Some(&decl.name), None, &class.attribute_lists, line)?; if let Some(t) = decl.uses_traits.iter().find(|u| u.eq_ignore_ascii_case(&decl.name)).and_then(|u| self.traits.get(&u.to_ascii_lowercase()[..])) { decl.attributes = t.attributes.clone(); } // (lot 52) the entry built for a trait carries the trait's attributes
         Ok(decl)
     }
 
@@ -700,6 +700,7 @@ impl<'f> Lowerer<'f> {
         for list in lists.iter() {
             for attr in list.attributes.iter() {
                 let name = self.resolve_class(&attr.name);
+                let args_text = attr.argument_list.as_ref().and_then(|l| self.attr_text(l));
                 let (args, named) = match &attr.argument_list {
                     Some(l) => self.lower_args(l, line)?,
                     None => (Vec::new(), Vec::new()),
@@ -726,7 +727,7 @@ impl<'f> Lowerer<'f> {
                     });
                 }
                 let args_expr = Expr { kind: ExprKind::Array(elems), line };
-                out.push(crate::hir::HirAttribute { name, new_expr, args_expr });
+                out.push(crate::hir::HirAttribute { name, new_expr, args_expr, args_text });
             }
         }
         Ok(out)
@@ -1088,7 +1089,7 @@ impl<'f> Lowerer<'f> {
         self.check_readonly_extends(&decl, line)?;
         // `new #[AllowDynamicProperties] class { … }`: class-target attributes
         // apply to anonymous classes too (the deprecation gate reads them).
-        decl.attributes = self.lower_attributes(&anon.attribute_lists, line)?;
+        decl.attributes = self.attrs_in(Some(&decl.name), None, &anon.attribute_lists, line)?;
         decl.is_final = anon.modifiers.iter().any(|m| m.is_final());
         self.anon_classes.push(decl);
         let (args, named) = match &anon.argument_list {
@@ -1216,7 +1217,7 @@ impl<'f> Lowerer<'f> {
             is_enum: true,
             enum_backing,
             enum_cases,
-            attributes: self.lower_attributes(&en.attribute_lists, line)?,
+            attributes: self.attrs_in(Some(&join_ns(&self.cur_namespace, en.name.value)), None, &en.attribute_lists, line)?,
             uses_traits,
             line,
             end_line: self.line_of_end(en.span()),
@@ -1238,6 +1239,7 @@ impl<'f> Lowerer<'f> {
         // item shares it (mirrors `lower_property`).
         let attributes = self.lower_attributes(&konst.attribute_lists, line)?;
         for (i, item) in konst.items.iter().enumerate() {
+            self.note_const(item.name.value, item.value);
             out.push(crate::hir::ClassConstDecl {
                 name: item.name.value.into(),
                 value: { let v = self.lower_expr(item.value)?; self.const_typed(konst.hint.as_ref(), item.name.value, Self::float_default(konst.hint.as_ref(), v)) },
@@ -1511,7 +1513,7 @@ impl<'f> Lowerer<'f> {
                     None => {
                         // Implicit `$value` parameter.
                         let slot = self.slot_for(b"value");
-                        vec![Param { slot, default: None, by_ref: false, variadic: false, hint: None, attributes: Vec::new(), reflect_type: None, promoted: false }]
+                        vec![Param { slot, default: None, default_text: None, by_ref: false, variadic: false, hint: None, attributes: Vec::new(), reflect_type: None, promoted: false }]
                     }
                 }
             } else {
@@ -1576,7 +1578,7 @@ impl<'f> Lowerer<'f> {
 
         let (params, body) = inner?;
         validate_goto(&body)?;
-        let file = self.unit_file();
+        let (file, attributes) = (self.unit_file(), self.attrs_in(None, Some(&hook_name), &hook.attribute_lists, line)?);
         Ok((
             FnDecl {
                 name: hook_name,
@@ -1592,7 +1594,7 @@ impl<'f> Lowerer<'f> {
                 ret_reflect_type: None,
                 defining_class: None,
                 closure_shift: 0, statics: (0, 0, 0),
-                attributes: self.lower_attributes(&hook.attribute_lists, line)?,
+                attributes,
                 line: self.line_of(hook.name.span),
                 end_line: self.line_of_end(hook.span()),
             },
@@ -1699,7 +1701,7 @@ impl<'f> Lowerer<'f> {
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
         let _ = class_line;
-        let attributes = self.lower_attributes(&method.attribute_lists, line)?;
+        let attributes = self.attrs_in(None, Some(&name), &method.attribute_lists, line)?;
         let file = self.unit_file();
         Ok(MethodDecl {
             visibility,
@@ -1767,7 +1769,7 @@ impl<'f> Lowerer<'f> {
             .return_type_hint
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
-        let attributes = self.lower_attributes(&func.attribute_lists, line)?;
+        let attributes = self.attrs_in(None, Some(&name), &func.attribute_lists, line)?;
         let file = self.unit_file();
         Ok(FnDecl {
             name,
@@ -1886,6 +1888,7 @@ impl<'f> Lowerer<'f> {
                 Some(d) => Some(Self::float_default_lit(p.hint.as_ref(), self.lower_expr(d.value)?)),
                 None => None,
             };
+            let default_text = p.default_value.as_ref().and_then(|d| self.default_text(d.value));
             // A typed parameter with a literal `null` default is implicitly
             // nullable (`T $x = null` behaves as `?T $x = null`): it accepts null
             // both at the binder and via Reflection's `allowsNull()` (PHP 8.0+).
@@ -1899,6 +1902,7 @@ impl<'f> Lowerer<'f> {
             params.push(Param {
                 slot,
                 default,
+                default_text,
                 by_ref,
                 variadic,
                 hint,
@@ -1974,7 +1978,7 @@ impl<'f> Lowerer<'f> {
             .return_type_hint
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
-        let attributes = self.lower_attributes(&closure.attribute_lists, line)?;
+        let attributes = self.attrs_in(None, Some(&cname), &closure.attribute_lists, line)?;
         let fn_idx =
             self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line); self.closures[fn_idx].doc = self.doc_for(closure.span().start.offset); // (lot 80)
         Ok(ExprKind::Closure {
@@ -1990,7 +1994,7 @@ impl<'f> Lowerer<'f> {
     /// closure's own synthetic name verbatim (no `()`), or the program file at
     /// top level. Computed BEFORE the body is lowered — it doubles as the
     /// body's `__FUNCTION__`/`__METHOD__` (step 49; PHP 8.4 naming).
-    fn closure_name(&self, line: Line) -> Box<[u8]> {
+    pub(super) fn closure_name(&self, line: Line) -> Box<[u8]> {
         let scope: Vec<u8> = match &self.cur_function {
             Some(f) if f.starts_with(b"{") => f.to_vec(),
             Some(f) => {
@@ -2148,7 +2152,7 @@ impl<'f> Lowerer<'f> {
             .return_type_hint
             .as_ref()
             .and_then(|r| lower_reflect_type(self, &r.hint));
-        let attributes = self.lower_attributes(&af.attribute_lists, line)?;
+        let attributes = self.attrs_in(None, Some(&cname), &af.attribute_lists, line)?;
         let fn_idx =
             self.push_closure(cname, params, body, local_scope.slots, by_ref, ret_hint, ret_reflect_type, is_generator, attributes, line); self.closures[fn_idx].doc = self.doc_for(af.span().start.offset); // (lot 80)
         // S-195: a `static fn` does not bind `$this`, like a `static function`

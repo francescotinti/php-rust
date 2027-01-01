@@ -251,7 +251,7 @@ impl<'m> super::Vm<'m> {
     /// The function owning a parameter-attribute handle `($class, $func, …)`, the class its thunks run in and, for a
     /// closure VALUE in `$func`, the module that compiled it (a closure has no name to be found by: its scope is the
     /// one it is bound to now).
-    fn param_owner(&self, args: &[Zval]) -> Option<(&'m Func, Option<ClassId>, Option<&'m Module>)> {
+    pub(in crate::vm) fn param_owner(&self, args: &[Zval]) -> Option<(&'m Func, Option<ClassId>, Option<&'m Module>)> {
         if let Some(Zval::Closure(cl)) = args.get(1).map(|v| v.deref_clone()) {
             let Some(name) = &cl.named else {
                 let (f, m) = self.closure_func_mod(&cl)?;

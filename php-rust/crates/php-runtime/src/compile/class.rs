@@ -343,17 +343,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
     // class's context — one that constructs `new Foo(args)` (newInstance), one that
     // builds the argument array (getArguments). A thunk that doesn't compile
     // becomes a fatal stub, hit only if reflected on.
-    let attributes = cd
-        .attributes
-        .iter()
-        .map(|a| {
-            let new_thunk = compile_const_thunk(&a.name, &a.new_expr, ctx, cid)
-                .unwrap_or_else(|e| const_stub(&a.name, &e));
-            let args_thunk = compile_const_thunk(&a.name, &a.args_expr, ctx, cid)
-                .unwrap_or_else(|e| const_stub(&a.name, &e));
-            CompiledAttribute { name: a.name.clone(), new_thunk, args_thunk }
-        })
-        .collect();
+    let attributes = compile_attrs(&cd.attributes, ctx, Some(cid));
 
     // Per-property attributes (`#[Attr] public int $x`), same two-thunk scheme,
     // keyed by the own property name (not flattened). Empty key absent.
@@ -362,17 +352,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         if p.attributes.is_empty() {
             continue;
         }
-        let attrs = p
-            .attributes
-            .iter()
-            .map(|a| {
-                let new_thunk = compile_const_thunk(&a.name, &a.new_expr, ctx, cid)
-                    .unwrap_or_else(|e| const_stub(&a.name, &e));
-                let args_thunk = compile_const_thunk(&a.name, &a.args_expr, ctx, cid)
-                    .unwrap_or_else(|e| const_stub(&a.name, &e));
-                CompiledAttribute { name: a.name.clone(), new_thunk, args_thunk }
-            })
-            .collect();
+        let attrs = compile_attrs(&p.attributes, ctx, Some(cid));
         prop_attributes.insert(p.name.clone(), attrs);
     }
 
