@@ -6953,8 +6953,8 @@ Generato con assistenza AI (Claude Fable 5.2; codice scritto da sotto-agenti Cla
   lungo scopriva la lista dei metodi di `ArrayIterator` in ordine diverso da PHP). Cancello non toccato: curata la radice vecchia
   (`7fc05c40`), poi 0 morsi. È l'unico regresso preso dai cancelli; batteria, corpus, ORM e WordPress non ne hanno visti.
 - **Test esistenti toccati**: nessuno.
-- **Corpus** (binario di sviluppo, stesso albero, zero nomi nuovi): Zend `total: 5305` 4.918 → **4.927** (222 falliti, 9 curati);
-  `ext/spl` 105 → **103** falliti; `ext/reflection` 70 → **61** falliti. Venti test in tutto.
+- **Corpus** (binario di sviluppo, stesso albero, zero nomi nuovi): Zend `total: 5305` 4.918 → **4.934** (222 falliti: 9 curati; 149 saltati: 7 che non compilavano ora passano);
+  `ext/spl` 105 → **103** falliti; `ext/reflection` 70 → **61** falliti. Ventisette test in tutto (il messaggio del commit di chiusura dice 4927: contava i soli falliti curati).
 - **Cancelli**: batteria rc 0 (7.152 passati); sonde G220→G221 0 morsi (7.399 sonde, 222.996 → 223.501 righe uguali); fin85 contro s192
   rc 0, 0 morsi; `TREE-EQUALS-PIN`.
 - **ORM** sul pin: «Tests: 3484, Assertions: 11994, Errors: 3, Failures: 6», nomi identici. **WordPress** sul pin: «Tests: 30472,
