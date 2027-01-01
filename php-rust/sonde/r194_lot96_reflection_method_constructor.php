@@ -1,0 +1,2 @@
+<?php
+class T{ function f(){} } foreach([true,1.5,null,[],new stdClass,"f","nope",""] as $m){ try{ $r=new ReflectionMethod("T",$m); echo $r->name,"\n"; }catch(Throwable $e){ echo get_class($e),": ",$e->getMessage(),"\n"; } } try{ new ReflectionMethod("T","f",1); }catch(Throwable $e){ echo get_class($e),": ",$e->getMessage(),"\n"; } class H{ public $p{ get=>1; } } echo (new ReflectionProperty("H","p"))->getHook(PropertyHookType::Get)->name,"\n"; echo (new ReflectionMethod("T::f"))->class,"\n"; var_dump((new ReflectionClass("Closure"))->getMethod("__invoke")->name);

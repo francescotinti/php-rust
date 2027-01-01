@@ -1,0 +1,2 @@
+<?php
+ini_set("log_errors","0"); set_exception_handler(function($e){ echo "H1 ",$e->getMessage(),"\n"; throw new Exception("inner"); }); register_shutdown_function(function(){ echo "sd\n"; throw new Exception("sdx"); }); throw new Exception("main");

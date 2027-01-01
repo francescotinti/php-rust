@@ -1,0 +1,2 @@
+<?php
+function t($f){ try{ var_dump($f()); }catch(Error $e){ echo $e->getMessage(),"\n"; } } class S{ function __construct(public $v){} function __toString(){ return $this->v; } } $o=new stdClass; foreach([2] as $f){ echo "-- $f\n"; t(fn()=>array_unique([$o],$f)); t(fn()=>array_unique([[1],$o,"a"],$f)); t(fn()=>count(array_unique([new S("a"),"a","A",new S("b")],$f))); t(fn()=>array_unique([fn()=>1,2],$f)); } t(fn()=>array_unique([])); t(fn()=>array_unique([null,"",false,0,"0"]));

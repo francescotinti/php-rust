@@ -1,0 +1,2 @@
+<?php
+class Foo{ static function __callStatic($n,$a){ return $n; } static function real(){ return 1; } private static function pv(){} } function f($x=Foo::zip(...)){ return $x; } try{ var_dump(f()()); }catch(Error $e){ echo $e->getMessage(),"\n"; } class C{ const X=Foo::pv(...); } try{ C::X; }catch(Error $e){ echo $e->getMessage(),"\n"; } const R=Foo::real(...); echo (R)(); class P{} function g($x=P::no(...)){} try{ g(); }catch(Error $e){ echo $e->getMessage(),"\n"; }

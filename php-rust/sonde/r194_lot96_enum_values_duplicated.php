@@ -1,0 +1,2 @@
+<?php
+const V=1; enum F:int{ case A=V; case B=2-1; case C=3; const X=5; static function s(){return 1;} function i(){return 2;} } function t($f){ try{ var_dump($f()); }catch(Throwable $e){ echo get_class($e),": ",$e->getMessage(),"\n"; } } t(fn()=>F::A); t(fn()=>F::A->value); t(fn()=>F::C); t(fn()=>F::from(1)); t(fn()=>F::tryFrom(9)); t(fn()=>F::cases()); t(fn()=>F::s()); t(fn()=>F::C->i()); t(fn()=>constant('F::A')); t(fn()=>(new ReflectionEnum('F'))->getCases()[0]->getBackingValue()); t(fn()=>unserialize('E:3:"F:A";')); t(fn()=>F::A instanceof F);

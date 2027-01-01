@@ -1,0 +1,2 @@
+<?php
+$e=new ReflectionZendExtension("Zend OPcache"); var_dump($e->getName(),$e->name,$e->getVersion(),$e->getAuthor(),$e->getURL(),$e->getCopyright(),(string)$e); foreach(["zend opcache","nope",""] as $n){ try{ $x=new ReflectionZendExtension($n); var_dump($x->name); }catch(Throwable $t){ echo get_class($t),$t->getMessage(),"\n"; } } foreach([1,null,[]] as $n){ try{ new ReflectionZendExtension($n); }catch(Throwable $t){ echo get_class($t),$t->getMessage(),"\n"; } }

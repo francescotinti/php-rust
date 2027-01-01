@@ -1,0 +1,2 @@
+<?php
+class A { private int $prop=1; private $h { get => 5; } protected $q=3; } class B extends A { public int $prop { get => parent::$prop::get(); } public $h { get => parent::$h::get(); } public $q { get => parent::$q::get(); set { parent::$q::set($value); } } } function t($f){ try{ var_dump($f()); }catch(Error $e){ echo get_class($e),$e->getMessage(),"\n"; } } $b=new B; t(fn()=>$b->prop); t(fn()=>$b->h); t(fn()=>$b->q); t(fn()=>$b->q=8);

@@ -1,0 +1,2 @@
+<?php
+function foo($i){ static $a = $i <= 2 ? foo($i+1) : "Done $i"; return $a; } var_dump(foo(0),foo(9)); class D{ function __construct(public $n){} function __destruct(){ echo "d{$this->n} "; } } function h($i){ static $o = $i<2 ? [h($i+1),new D("o$i")][1] : new D("i$i"); return $o; } var_dump(h(0)->n); function gen(){ static $q = yield 1; var_dump($q); } $x=gen(); $y=gen(); $x->current(); $y->current(); $x->send("x"); $y->send("y");

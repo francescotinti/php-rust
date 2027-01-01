@@ -1,0 +1,2 @@
+<?php
+const O=new ArrayObject(["a"=>1]); function f($x=O["a"]){ return $x; } try{ var_dump(f()); }catch(Error $e){ echo $e->getMessage(),"\n"; } class C{ const X=O["a"]; public $p=O["a"]; } try{ echo C::X; }catch(Error $e){ echo $e->getMessage(),"\n"; } try{ new C; }catch(Error $e){ echo $e->getMessage(),"\n"; } function h(){ static $s=O["a"]; return $s; } try{ var_dump(h()); }catch(Error $e){ echo $e->getMessage(),"\n"; } const S="abc"; const SS=S[1]; var_dump(SS); const N=null; const NN=N["x"]; var_dump(NN);

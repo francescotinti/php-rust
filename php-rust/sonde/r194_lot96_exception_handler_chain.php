@@ -1,0 +1,2 @@
+<?php
+ini_set("log_errors","0"); set_exception_handler(function($e){ echo "H1 ",$e->getMessage(),"\n"; set_exception_handler(function($e){ echo "H2 ",$e->getMessage()," ", $e->getPrevious()?->getMessage(),"\n"; throw new Exception("third"); }); throw new Exception("inner"); }); throw new Exception("main");

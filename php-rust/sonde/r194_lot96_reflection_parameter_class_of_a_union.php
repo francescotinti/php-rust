@@ -1,0 +1,2 @@
+<?php
+interface I{} class K implements I{ function a(I|K $a, null|string|K $b, int|string $c, ?I $d, self|int $e, Nope|K $f, I&K $g){} } function p($i){ try{ $c=@(new ReflectionParameter(["K","a"],$i))->getClass(); var_dump($c?->name); }catch(Throwable $e){ echo get_class($e),$e->getMessage(),"\n"; } } for($i=0;$i<7;$i++)p($i); var_dump(@(new ReflectionParameter("iterator_to_array",0))->getClass()->name);
