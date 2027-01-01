@@ -6916,3 +6916,65 @@ Generato con assistenza AI (Claude Opus 5.6).
   generatore; avvisi dentro i temporanei di `offsetGet`; sorgente tipizzata non iscritta attraverso `&__get`; `isset` e scritture composte
   su `$GLOBALS[$n]`; frame di `call_user_func_array` con callback non valida; `$x = &A::h()`; `self::$inst = &$this`;
   `$a->q ??= 3` con `&__get` e `__set`; offset su stringhe e `ArrayObject` come contenitori.
+
+## Lotto 98 — i prototipi dei metodi interni: avviso sui tipi di ritorno, Fatal di firma, Reflection (pin G221 `eca4dc7b573ecc2c`, 01/01/2027)
+
+Generato con assistenza AI (Claude Fable 5.2; codice scritto da sotto-agenti Claude Opus 5.6).
+
+- **Origine**: piano approvato dall'utente l'01/01 («approvo»), compresi il Deprecated nuovo (radice D) e il Fatal nuovo (radice E), con
+  l'ordine chiesto: tabella, poi D misurata da sola su ORM e WordPress, poi le altre.
+- **Metodo in prova** (accordo dell'01/01): Fable fa piano, schede, matrici, lettura dei diff, cancelli e commit; il codice lo scrive un
+  sotto-agente Opus 5.6 per radice, uno alla volta, da una scheda breve (`s195-attrezzi/lotto98/PREAMBOLO.md` + `brief-*.md`).
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `c4a663e3` **avviso nuovo, ritirabile** — radice D: «Return type of A::count() should either be compatible with Countable::count(): int,
+    or the #[\ReturnTypeWillChange] attribute should be used…», dalla tabella `vm/internal_methods.tsv` (2.201 metodi presi dall'oracle).
+    Porta con sé il giudice dei Fatal spento (`const FATALS = false`).
+  - `1a971736` **Fatal nuovo, ritirabile** — radice E: «Declaration of … must be compatible with …» e «Could not check compatibility …» contro
+    un prototipo interno; regole di static/abstract/visibilità/final. È la sola riga `FATALS = true`: si ritira rimettendola a `false`.
+  - `82abda1d` **avviso nuovo, ritirabile** — radice F: `reset`/`end`/`next`/`prev`/`current`/`key` su un oggetto: Deprecated, poi
+    percorrono le proprietà (posizione tenuta a parte nella VM, nessun campo nuovo sugli oggetti).
+  - `c07c0bfb` radice G: tipi composti in Reflection (DNF, null implicito, `iterable` dentro un'unione).
+  - `0cc2a87d` radice C: estensione nei testi di Reflection (`<internal:SPL>`), `ReflectionMethod::getExtensionName()`.
+  - `e257be1c` radice B: Reflection legge dalla tabella tipi di ritorno (provvisori e veri), tipi e default dei parametri, `final`.
+  - `7fc05c40` lista dei metodi di `ArrayIterator`/`ArrayObject` nell'ordine di PHP, senza gli aiutanti del motore (vedi «Morso»).
+  - `7bd5da5c` 116 denti + 116 sonde.
+- **Radice D da sola** (binario di sviluppo, prima delle altre): ORM e WordPress **zero avvisi** «Return type of…» (contatore provato su
+  una forma diretta), falliti identici per nome (WordPress 103 voci nella stessa corsa di G220). Costo alla pari, due binari di sviluppo
+  con e senza D, ORM: 287,284 → 286,231 G (**−0,37 %**, rumore). Il primo conto (+5,77 %) confrontava pin e sviluppo: non vale.
+- **Radice E da sola sopra D**: ORM e WordPress nessun Fatal, stessi nomi. Rete contro i falsi positivi: 150 classi astratte generate
+  che ridichiarano ogni metodo di una classe interna con la firma esatta dell'oracle — 111 accettate prima e dopo, le altre 39 già
+  rifiutate prima per altri motivi (stesso insieme).
+- **Allargamenti oltre il piano** (comportamento dell'oracle): `pos()` non esisteva, ora è l'alias di `current()` anche sugli array;
+  «Cannot make non abstract method … abstract» contro un metodo interno; le note dovute prima di un Fatal di collegamento non passano dal
+  gestore utente; una classe che ridichiara un metodo interno con una classe non ancora caricata nella firma fa partire l'autoload alla
+  dichiarazione; in Reflection `final`, obbligatorietà e valori di default dei parametri seguono la tabella; `natsort()`/`natcasesort()`
+  senza parametri; `ArrayObject::__clone`, `__offsetRef`, `__splBack` nascosti a Reflection; `static` ordinato dopo i tipi di classe.
+- **Morso del cancello sonde, curato nel lotto**: dopo la radice B `r26b_d01_ic_internal_stringable` mordeva due volte (l'export più
+  lungo scopriva la lista dei metodi di `ArrayIterator` in ordine diverso da PHP). Cancello non toccato: curata la radice vecchia
+  (`7fc05c40`), poi 0 morsi. È l'unico regresso preso dai cancelli; batteria, corpus, ORM e WordPress non ne hanno visti.
+- **Test esistenti toccati**: nessuno.
+- **Corpus** (binario di sviluppo, stesso albero, zero nomi nuovi): Zend `total: 5305` 4.918 → **4.927** (222 falliti, 9 curati);
+  `ext/spl` 105 → **103** falliti; `ext/reflection` 70 → **61** falliti. Venti test in tutto.
+- **Cancelli**: batteria rc 0 (7.152 passati); sonde G220→G221 0 morsi (7.399 sonde, 222.996 → 223.501 righe uguali); fin85 contro s192
+  rc 0, 0 morsi; `TREE-EQUALS-PIN`.
+- **ORM** sul pin: «Tests: 3484, Assertions: 11994, Errors: 3, Failures: 6», nomi identici. **WordPress** sul pin: «Tests: 30472,
+  Assertions: 4558029, Failures: 17», 103 voci identiche a G220 nella stessa corsa.
+- **Costo** (pin nella stessa corsa, G220 → G221): ORM **+0,21 %** (269,898 → 270,458 G); WordPress **+0,25 %** (4021,835 → 4031,832 G).
+  Non scomposto per radice: D da sola è nulla; il resto sta fra il giudice di E (ogni classe con un antenato interno) e Reflection.
+- **Conto del metodo** (da confrontare col lotto 97, stessa giornata): sei consegne a Opus, 94 minuti di lavoro degli agenti, circa
+  1,17 milioni di token dei sotto-agenti; nessuna radice rifatta; la rilettura dei diff non ha trovato difetti, i cancelli uno (il
+  morso). Lotto 97, metodo precedente: 3 regressi presi dai cancelli e 5 forme dalla rilettura. Durata a orologio: lotto 97 ~7 h 50
+  per 44 test, lotto 98 ~6 h 50 per 20 test (dentro ci sono la discussione sul metodo e la misura di D da sola, ~1 h 15): i due lotti
+  non sono di pari taglia, il confronto dei tempi non è conclusivo.
+- **Non verificato**: la punta con `FATALS = false` (lo stato del commit `c4a663e3`) non è stata compilata prima della chiusura.
+- **Difetti visti e non curati**: trait con metodo astratto come figlio (nessun avviso); tipo di ritorno con classe dichiarata più tardi
+  o da autoload che risulta incompatibile con un tipo provvisorio (l'oracle avvisa, phpr tace); ordine fra autoload e note quando la
+  classe ha anche una verifica aperta; file inclusi: note prima di un Fatal di collegamento a tempo di compilazione forse perse (non
+  sondato); antenati mancanti nel prelude (`RegexIterator` non è `FilterIterator`, `SplObjectStorage` non è `SeekableIterator`,
+  `Serializable`/`Reflector` assenti in alcuni): il giudice nuovo li supplisce con una tabellina, quello fra classi utente no;
+  `clone` di uno `stdClass` percorso non copia la posizione; eccezioni, `SimpleXMLElement`, `DateInterval`, `DatePeriod` tengono il
+  TypeError sui puntatori; blocco di memoria di un oggetto percorso e morto trattenuto fino a fine script; `iterable` solo negli
+  export di parametri e proprietà (PHP scrive `Traversable|array`), `getClass()`/`isArray()` deprecati su `iterable`; estensione
+  `random` assente dalla lista delle caricate; liste di interfacce di `ArrayObject`/`DateTimeZone`; `prototype Throwable`;
+  closure di funzioni interne ancora `<internal>`; `ReflectionFunction::hasTentativeReturnType()` assente; `get_class_methods()` e
+  `method_exists()` vedono ancora gli aiutanti; i 42 metodi con nomi o numero di parametri diversi da PHP restano come nel prelude.
