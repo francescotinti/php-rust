@@ -782,6 +782,12 @@ class ReflectionParameter implements Reflector {
     #[\Deprecated(message: "use ReflectionParameter::getType() instead", since: "8.0")]
     public function getClass() {
         $t = $this->__type;
+        if ($t !== false && ($t['kind'] ?? '') === 'union') { // (lot 96) scalars beside ONE class: that class
+            $of = [];
+            foreach ($t['types'] as $m) { if (isset($m['kind']) || !$m['builtin']) { $of[] = $m; } }
+            if (count($of) !== 1) { return null; }
+            $t = $of[0];
+        }
         if ($t === false || isset($t['kind']) || $t['builtin']) { return null; }
         $n = $t['name'];
         if ($this->__declFunc instanceof Closure && (strcasecmp($n, 'self') === 0 || strcasecmp($n, 'parent') === 0)) { // (lot 91) a closure answers from its scope class
