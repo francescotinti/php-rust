@@ -7963,7 +7963,7 @@ impl<'m> Vm<'m> {
         // dynamic-property creation (the walker defers only non-declared-slot
         // leaves, so no readonly / typed slot enforcement applies).
         let ocid = o.borrow().class_id as usize;
-        check_prop_access(&self.classes, cur, ocid, name)?; self.dyn_prop_born(&o, ocid, name, top)?; // (S-195 cure 86)
+        check_prop_access(&self.classes, cur, ocid, name)?; let ro = self.path_write_guard(&o, ocid, name, cur)?; self.dyn_prop_born(&o, ocid, name, top)?; // (S-195 cure 86)
         let key = match resolve_prop_access(&self.classes, ocid, name, cur) {
             PropAccess::Slot { key: k, .. } => k,
             _ => name,
@@ -7984,6 +7984,7 @@ impl<'m> Vm<'m> {
                 value = self.typed_ref_assign(&cell, value, strict)?;
             }
         }
+        if let Some(clone) = ro { field_plain::ro_mark_key(&o, key, clone); }
         if std::mem::discriminant(&value) != given { self.path_said = Some((top, value.clone())); } // (lot 95) the expression is worth what the property took: noted only when converted, so no object or reference is held
         if let Some(old) = write_property(&target, &key, value)? {
             self.gc_note(&old);

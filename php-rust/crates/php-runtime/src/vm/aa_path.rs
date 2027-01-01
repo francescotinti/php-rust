@@ -175,6 +175,26 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
+    /// A declared property written through a path or a run-time name obeys its set visibility and `readonly`, as the
+    /// direct form does. `Some(clone)`: a permitted first write, to be recorded once the value is accepted.
+    #[inline(never)]
+    pub(in crate::vm) fn path_write_guard(&self, o: &Rc<RefCell<Object>>, ocid: ClassId, name: &[u8], cur: Option<ClassId>) -> Result<Option<bool>, PhpError> {
+        let PropAccess::Slot { key, .. } = resolve_prop_access(&self.classes, ocid, name, cur) else { return Ok(None) };
+        if let Some(e) = asym_write_error(&self.classes, cur, ocid, name, "modify") {
+            return Err(e);
+        }
+        let Some(decl) = prop_readonly_decl(&self.classes, ocid, name) else { return Ok(None) };
+        let b = o.borrow();
+        if b.readonly_clone_writable(key) {
+            return Ok(Some(true));
+        }
+        let set_vis = prop_info(&self.classes, ocid, name).and_then(|pi| pi.set_visibility);
+        match readonly_write_error(&self.classes, cur, decl, name, b.is_readonly_init(key), set_vis) {
+            Some(e) => Err(e),
+            None => Ok(Some(false)),
+        }
+    }
+
     /// The read half of `$aa[k] OP= x`. An exception out of `offsetGet` leaves Zend with nothing to work on: it raises
     /// "Cannot use object of type E as array", with that exception as the previous one.
     pub(in crate::vm) fn aa_get_rmw(&mut self, obj: &Zval, key: &Zval) -> Result<Zval, PhpError> {
@@ -189,6 +209,27 @@ impl<'m> Vm<'m> {
                 Err(PhpError::Thrown(made))
             }
             r => Ok(r?.deref_clone()),
+        }
+    }
+
+    /// `unset($o->$name)` obeys what `unset($o->name)` does: hooks, visibility, set visibility, `readonly`.
+    #[inline(never)]
+    pub(in crate::vm) fn unset_dyn_guard(&mut self, o: &Rc<RefCell<Object>>, ocid: ClassId, name: &[u8]) -> Result<(), PhpError> {
+        let cur = self.frames[self.frames.len() - 1].class;
+        let refused = |what: &str, vm: &Self| PhpError::Error(format!("Cannot unset {what} property {}::${}", String::from_utf8_lossy(&vm.classes[ocid].name), String::from_utf8_lossy(name)));
+        if o.borrow().info.is_enum_case { return Err(refused("readonly", self)); }
+        if self.prop_hooked_any(ocid, name) { return Err(refused("hooked", self)); }
+        check_prop_access(&self.classes, cur, ocid, name)?;
+        if let Some(e) = asym_write_error(&self.classes, cur, ocid, name, "unset") { return Err(e); }
+        let Some(decl) = prop_readonly_decl(&self.classes, ocid, name) else { return Ok(()) };
+        let key = self.prop_storage_key(ocid, name, cur);
+        if o.borrow().readonly_clone_writable(&key) { o.borrow_mut().clear_readonly_init(&key); return Ok(()); }
+        let inited = o.borrow().is_readonly_init(&key);
+        let set_vis = prop_info(&self.classes, ocid, name).and_then(|pi| pi.set_visibility);
+        match readonly_write_error(&self.classes, cur, decl, name, inited, set_vis) {
+            Some(PhpError::Error(m)) => Err(PhpError::Error(m.replacen("Cannot modify", "Cannot unset", 1))),
+            Some(e) => Err(e),
+            None => Ok(()),
         }
     }
 

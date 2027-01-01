@@ -6856,12 +6856,11 @@ impl<'m> super::Vm<'m> {
                                     !(std::ptr::eq(t.obj.as_ptr(), op_ptr) && t.prop.as_ref() == &disp[..])
                                 });
                             }
+                            self.unset_dyn_guard(&o, ocid, &n)?;
                             if prop_type_decl(&self.classes, ocid, &n).is_some() {
                                 // BORROW-OK: scoped mut on the same fresh handle, op level.
-                                let displaced = o.borrow_mut().props.replace(&key, Zval::Undef);
-                                if let Some(d) = displaced {
-                                    self.gc_note(&d);
-                                }
+                                let displaced = o.borrow_mut().props.replace(&key, Zval::Undef); o.borrow_mut().mark_typed_unset(&key);
+                                if let Some(d) = displaced { self.gc_note(&d); }
                                 continue;
                             }
                         }
