@@ -87,9 +87,8 @@ impl<'f> Lowerer<'f> {
                 let mut items = Vec::new();
                 for it in node.items.iter() {
                     let name = join_ns(&self.cur_namespace, it.name.value);
-                    if !attrs.is_empty() {
-                        self.const_attributes.push((name.clone(), attrs.clone()));
-                    }
+                    // (lot 96: also when it has none, for a redeclaration that fails not to give it its own)
+                    self.const_attributes.push((name.clone(), attrs.clone()));
                     let value = self.lower_expr(it.value)?;
                     items.push((name, value));
                 }
