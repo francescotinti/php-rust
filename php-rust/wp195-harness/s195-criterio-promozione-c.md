@@ -6889,6 +6889,11 @@ Generato con assistenza AI (Claude Opus 5.6).
   `call_user_func_array($f, array_slice($args, n, $len))` è una forma unica che conserva i riferimenti, come la compila Zend (`WP_Hook`
   ci conta); `&$this` in un array è un riferimento vero; `$o->p = &f()` avvisa dopo aver preso il bersaglio; oltre un ArrayAccess un
   int verso `A|float` in modo stretto si allarga (dentro `aebf03d1`, **non** in un commit a sé come annunciato).
+- **Precisazione su `50f11adf`** (nota del side-agent, aggiunta dopo la chiusura): la valutazione scatta anche al primo accesso a una
+  **proprietà statica** (lettura, scrittura, `isset`, `??`, da una sottoclasse, da un metodo statico), non solo al `new`: con
+  `const BAD = NOPE`, `echo C::$s` prima stampava il valore, ora lancia «Undefined constant "NOPE"» anche se `BAD` non si legge. Non
+  scatta per un metodo statico che non tocca statiche né per un'altra costante. Dodici forme su G220, tutte uguali all'oracle (su
+  G219 nove diverse). ORM e WordPress sul pin: falliti identici per nome; il costo sta nei totali qui sotto, non scomposto.
 - **Test esistenti toccati**: nessuno.
 - **Rilettura del diff con Fable 5.2** (un giro): **5 forme segnalate, 5 vere**, tutte curate prima dei cancelli (fra cui un
   esaurimento dello stack in `var_export` su array che si contiene).
