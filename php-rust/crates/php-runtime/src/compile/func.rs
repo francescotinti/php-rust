@@ -428,6 +428,7 @@ fn compile_hook_body(fd: &crate::hir::FnDecl, ctx: &ProgramCtx, cid: ClassId) ->
 /// a `self::CONST` default resolves.
 pub(super) fn compile_prop_init(items: &[(Box<[u8]>, &Expr, ClassId)], ctx: &ProgramCtx, cid: ClassId) -> R<Func> {
     let mut c = FnCompiler::new(ctx, 0, Some(cid), false, &[]);
+    c.cexpr = true;
     for (name, expr, decl) in items {
         c.cur_class = Some(*decl); // (lot 44: an inherited default keeps the `self` of the class that wrote it)
         c.emit(Op::This);
@@ -530,6 +531,7 @@ pub(super) fn compile_default_thunk(value: &Expr, ctx: &ProgramCtx, cur_class: O
 pub(super) fn compile_const_thunk(name: &[u8], value: &Expr, ctx: &ProgramCtx, decl_class: ClassId) -> R<Func> {
     let mut c = FnCompiler::new(ctx, 0, Some(decl_class), false, &[]);
     c.in_const = true;
+    c.cexpr = true;
     c.expr(value)?;
     c.emit(Op::Ret);
     Ok(Func {

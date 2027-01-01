@@ -18,6 +18,8 @@ mod assert_gate;
 mod undef_const;
 #[path = "ret_ref_typed.rs"]
 mod ret_ref_typed;
+#[path = "const_operand.rs"]
+mod const_operand;
 
 /// The static-property NAME for the rmw/read wrappers: a compile-time literal
 /// (`self::$arr[k]`) or an expression resolved at run time

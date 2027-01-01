@@ -266,6 +266,7 @@ impl<'a> super::FnCompiler<'a> {
                     // (int keys renumbered, string keys preserved; Traversables too).
                     if let ExprKind::Spread(src) = &el.value.kind {
                         self.expr(src)?;
+                        self.const_operand(src, true);
                         self.emit(Op::ArrayAppendSpread);
                         continue;
                     }
@@ -305,6 +306,7 @@ impl<'a> super::FnCompiler<'a> {
                 // Part of an access chain: `$o?->m()['x']` skips the fetch too.
                 let root = self.chain_enter();
                 self.expr(base)?;
+                self.const_operand(base, false);
                 self.chain_pause(|s| s.expr(index))?;
                 self.emit(if self.in_list_assign { Op::FetchDimList } else { Op::FetchDim });
                 self.chain_exit(root);
@@ -419,7 +421,7 @@ impl<'a> super::FnCompiler<'a> {
                     // warn when `$a` is an undefined variable / missing key /
                     // unset dynamic property — `??` suppresses those notices all
                     // the way down the access chain (bug: base used a plain read).
-                    self.coalesce_load(base)?;
+                    self.coalesce_load(base)?; self.const_operand(base, false);
                     self.expr(index)?;
                     self.emit(Op::CoalesceFetchDim);
                     let to_end = self.emit(Op::JumpIfNotNull(Addr::MAX));
@@ -568,6 +570,7 @@ impl<'a> super::FnCompiler<'a> {
             }
             ExprKind::InstanceOf { expr, class } => self.instance_of(expr, class)?,
             ExprKind::StaticCall { class, method, args, named } => {
+                if self.cexpr && method.starts_with(b"fromCallable\0") { self.const_callable(&args[0])?; }
                 // `Closure::bind`/`fromCallable` are built-in statics with no compiled
                 // class — must be handled before the runtime-class routing (a missing
                 // `Closure` class would otherwise look "unknown").

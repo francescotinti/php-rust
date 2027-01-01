@@ -144,6 +144,40 @@ impl<'m> Vm<'m> {
         Ok(obj)
     }
 
+    /// The hidden `__ce_operand` (lot 96): `[operand, spread]` of an `[…]` or a `...` in a constant expression, where Zend runs
+    /// neither `offsetGet` nor an iterator.
+    pub(in crate::vm) fn ho_ce_operand(&mut self, mut args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let what = args.pop();
+        let spread = matches!(what, Some(Zval::Bool(true)));
+        let v = args.pop().unwrap_or(Zval::Null).deref_clone();
+        if matches!(what, Some(Zval::Null)) {
+            return self.ce_callable(v);
+        }
+        match &v {
+            Zval::Array(_) => Ok(v),
+            _ if spread => Err(PhpError::Error("Only arrays can be unpacked in constant expression".to_string())),
+            Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_) => Err(PhpError::Error("Cannot use [] on objects in constant expression".to_string())),
+            _ => Ok(v),
+        }
+    }
+
+    fn ce_callable(&mut self, v: Zval) -> Result<Zval, PhpError> {
+        self.callable_class_autoload(&v)?;
+        if let Zval::Array(a) = &v {
+            let parts: Vec<Zval> = a.iter().map(|(_, v)| v.deref_clone()).collect();
+            if let [c @ Zval::Str(_), Zval::Str(m)] = &parts[..] {
+                let missing = self.class_id_from_value(c).filter(|c| {
+                    let here = self.frames.last().and_then(|f| f.class);
+                    !super::resolve_method_runtime(&self.classes, *c, m.as_bytes()).is_some_and(|(d, i)| super::oop::method_visible_from(&self.classes, here, self.classes[d].methods[i].visibility, d, m.as_bytes()))
+                });
+                if missing.is_some_and(|c| super::resolve_method_runtime(&self.classes, c, b"__callStatic").is_some()) {
+                    return Err(PhpError::Error("Creating a callable for the magic __callStatic() method is not supported in constant expressions".to_string()));
+                }
+            }
+        }
+        Ok(Zval::Null)
+    }
+
     /// The hidden `__ce_hold` (lot 42): the object of a `?->{…}` in a constant expression. The judgement waits for
     /// the name (`__ce_name` with an argument), which a null object never evaluates.
     pub(in crate::vm) fn ho_ce_hold(&mut self, mut args: Vec<Zval>) -> Zval {

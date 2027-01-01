@@ -632,7 +632,7 @@ struct FnCompiler<'a> {
     /// True only for the top-level script body: a destruction sweep
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
-    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool, /** (lot 67) a by-value `function f(): T` */ val_typed: bool, /** (lot 61) the receiver of a `?->m()` under `??` is read in silence */ quiet_recv: bool, /** (lot 61) inside a `const X = …;` statement */ gconst: bool,
+    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool, /** (lot 67) a by-value `function f(): T` */ val_typed: bool, /** (lot 61) the receiver of a `?->m()` under `??` is read in silence */ quiet_recv: bool, /** (lot 61) inside a `const X = …;` statement */ gconst: bool, /** (lot 96) inside a constant expression of any kind */ cexpr: bool,
     /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
     /// bare `return;`) then raises the "Only variable references should be returned
     /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
@@ -733,7 +733,7 @@ impl<'a> FnCompiler<'a> {
             cur_class,
             closure_scope: false,
             closure_shift: 0, static_shift: 0,
-            is_main, in_const: false, ref_typed: false, val_typed: false, quiet_recv: false, gconst: false,
+            is_main, in_const: false, ref_typed: false, val_typed: false, quiet_recv: false, gconst: false, cexpr: false,
             returns_ref: false, gen_ref: false,
             slot_names,
             n_locals,
@@ -915,7 +915,7 @@ impl<'a> FnCompiler<'a> {
         for p in params {
             let Some(default) = &p.default else { continue };
             let fill = self.emit(Op::FillDefault { slot: p.slot, skip: Addr::MAX });
-            self.expr(default)?;
+            self.cexpr = true; self.expr(default)?; self.cexpr = false;
             self.emit(Op::StoreSlot(p.slot));
             // A scalar-hinted default is coerced to its type (`float $n = 0` →
             // 0.0, D-NEW-6); an unhinted / non-scalar param keeps the value.
@@ -1096,7 +1096,7 @@ impl<'a> FnCompiler<'a> {
             }
             StmtKind::ConstDecl(items) => {
                 for (name, value) in items {
-                    self.gconst = true; self.expr(value)?; self.gconst = false;
+                    self.gconst = true; self.cexpr = true; self.expr(value)?; self.gconst = false; self.cexpr = false;
                     self.emit(Op::DefineConst { name: name.clone().into() });
                 }
             }
@@ -1589,7 +1589,7 @@ impl<'a> FnCompiler<'a> {
             ExprKind::StaticProp { class, name } => self.sp_get_silent(class, &assign::SpName::Lit(name.clone()))?,
             ExprKind::StaticPropDyn { class, name } => self.sp_get_silent(class, &assign::SpName::Dyn((**name).clone()))?,
             ExprKind::Index { base, index } => {
-                self.coalesce_load(base)?;
+                self.coalesce_load(base)?; self.const_operand(base, false);
                 self.expr(index)?;
                 self.emit(Op::CoalesceFetchDim);
             }
