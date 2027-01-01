@@ -584,7 +584,7 @@ class ReflectionClass implements Reflector {
     public function inNamespace() { return strpos($this->name, '\\') !== false; }
     public function getMethod(string $name) { return $this->name === 'Closure' && strcasecmp($name, '__invoke') === 0 ? $this->__ci() : new ReflectionMethod($this->name, $name); }
     // (lot 81) `Closure::__invoke` as the class alone has it: no parameters (a ReflectionObject has the closure's own).
-    public function __ci() { return new ReflectionMethod('Closure', ['__invoke', ReflectionMethod::__engineInfo(null, 'Closure', '__invoke', true), null]); }
+    public function __ci() { return ReflectionMethod::__made('Closure', '__invoke', ReflectionMethod::__engineInfo(null, 'Closure', '__invoke', true), null); }
     public function getConstructor() {
         return method_exists($this->name, '__construct')
             ? new ReflectionMethod($this->name, '__construct') : null;
@@ -1380,13 +1380,19 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         }
         return $s . "}\n";
     }
-    public function __construct(object|string $objectOrMethod, $method = null) {
+    // (lot 96) A method the engine describes by itself: no lookup, no constructor.
+    public static function __made($class, $name, $info, $hook) {
+        __FiberExit::$made = [$name, $info, $hook, $class, $class];
+        return new ReflectionMethod($class);
+    }
+    public function __construct(object|string $objectOrMethod, ?string $method = null) {
+        if (__FiberExit::$made !== null) { [$this->name, $this->__info, $this->__hook, $this->__cls, $this->class] = __FiberExit::$made; __FiberExit::$made = null; return; }
         $objectOrClass = $objectOrMethod;
         if ($method === null) {
             if (func_num_args() === 1) {
                 __deprecated_from_caller('Calling ReflectionMethod::__construct() with 1 argument is deprecated, use ReflectionMethod::createFromMethodName() instead');
-                if (!is_object($objectOrClass) && strpos($objectOrClass, '::') === false) { throw new ReflectionException('ReflectionMethod::__construct(): Argument #1 ($objectOrMethod) must be a valid method name'); }
             }
+            if (!is_object($objectOrClass) && strpos($objectOrClass, '::') === false) { throw new ReflectionException('ReflectionMethod::__construct(): Argument #1 ($objectOrMethod) must be a valid method name'); }
             if (is_object($objectOrClass)) { throw new ValueError('ReflectionMethod::__construct(): Argument #2 ($method) cannot be null when argument #1 ($objectOrMethod) is an object'); }
         }
         // A class-name string autoloads (Zend does; the info lookup below is
@@ -1398,7 +1404,6 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
             $objectOrClass = $parts[0]; $method = $parts[1];
         }
         $this->__cls = is_object($objectOrClass) ? get_class($objectOrClass) : $objectOrClass;
-        if (is_array($method)) { [$this->name, $this->__info, $this->__hook] = $method; $this->class = $this->__cls; return; }
         if (is_string($objectOrClass) && !class_exists($objectOrClass, false) && !interface_exists($objectOrClass, false) && !trait_exists($objectOrClass, false)) { throw new ReflectionException('Class "' . $objectOrClass . '" does not exist'); }
         $this->name = $method;
         $this->__info = is_string($method) && ($method[0] ?? '') === '$' ? false : __reflect_method_info($this->__cls, $method);
@@ -1521,8 +1526,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract {
         $info['returnType'] = $kind === 'set' ? ['name' => 'void', 'builtin' => true, 'nullable' => false] : $ptype;
         // The implicit `$value` of a set hook has the property's type (an explicit parameter always states its own).
         if ($kind === 'set' && isset($info['params'][0]) && $info['params'][0]['type'] === false) { $info['params'][0]['type'] = $ptype; }
-        $r = new ReflectionMethod($info['declaringClass'], ['$' . $prop . '::' . $kind, $info, [$prop, $kind]]);
-        return $r;
+        return ReflectionMethod::__made($info['declaringClass'], '$' . $prop . '::' . $kind, $info, [$prop, $kind]);
     }
     // The object an instance method is invoked on must be one of the declaring class (never so for a trait's).
     private function __receiver($object) {
