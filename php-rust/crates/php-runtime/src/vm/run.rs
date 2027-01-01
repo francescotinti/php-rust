@@ -704,6 +704,7 @@ impl<'m> super::Vm<'m> {
                 stored = self.typed_ref_assign(&cell, stored, strict)?;
             }
         }
+        let v = stored.clone();
         let old = store_slot(&mut self.frames[top].slots[s as usize], stored);
         self.gc_note(&old);
         Ok(v)
@@ -1689,6 +1690,7 @@ impl<'m> super::Vm<'m> {
                             let strict = self.frames[top].module.strict;
                             let v = self.frames[top].stack.pop().expect("StoreSlot value");
                             let v = self.typed_ref_assign(&cell, v, strict)?;
+                            if ip > 0 && matches!(func.ops[ip - 1], Op::Dup) { if let Some(d) = self.frames[top].stack.last_mut() { *d = v.clone(); } } // (lot 95) the expression is worth what was stored
                             self.frames[top].stack.push(v);
                         }
                     }
@@ -2674,6 +2676,7 @@ impl<'m> super::Vm<'m> {
                     let v = self.read_dim_is(&base, &key)?; self.frames[top].stack.push(v);
                 }
                 Op::AssignPath { base, nkeys, append } => {
+                    if !self.typed_refs.is_empty() && !*append { self.dim_typed(*base, top, *nkeys as usize)?; } // (lot 95) an element that is a typed reference
                     if !*append && *nkeys == 1 && self.dim1_assign_fast(*base, top) { continue; } // S-194 P2
                     let value = self.frames[top].stack.pop().expect("AssignPath value");
                     let mut keys = self.pop_keys(top, *nkeys);
@@ -2760,6 +2763,7 @@ impl<'m> super::Vm<'m> {
                     let mut keys = self.pop_keys(top, *nkeys);
                     let mut key = keys.pop().expect("AssignOpPath key");
                     self.rw_path(*base, top, &mut keys, &mut key)?;
+                    if !self.typed_refs.is_empty() { if let Some(v) = self.dim_typed_rmw(*base, top, &keys, &key, RmwArg::Bin(*op, &rhs))? { self.frames[top].stack.push(v); continue; } }
                     let last = self.concat_last(*base, top, &keys, key, *op, rhs)?;
                     let result = self.path_op(*base, top, keys, last)?;
                     self.frames[top].stack.push(result); super::scalar_ref::f2a_said(0);
@@ -2768,6 +2772,7 @@ impl<'m> super::Vm<'m> {
                     let mut keys = self.pop_keys(top, *nkeys);
                     let mut key = keys.pop().expect("IncDecPath key");
                     self.rw_path(*base, top, &mut keys, &mut key)?;
+                    if !self.typed_refs.is_empty() { if let Some(v) = self.dim_typed_rmw(*base, top, &keys, &key, RmwArg::IncDec { inc: *inc, pre: *pre })? { self.frames[top].stack.push(v); continue; } }
                     let result = self.path_op(*base, top, keys, Last::IncDec { key, inc: *inc, pre: *pre })?;
                     self.frames[top].stack.push(result); super::scalar_ref::f2a_said(0);
                 }

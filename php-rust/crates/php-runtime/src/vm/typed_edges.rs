@@ -53,6 +53,55 @@ impl<'m> Vm<'m> {
         )))
     }
 
+    /// (lot 95) `$a[k]… = v` (`[k.., v]` on the stack) on an element that is a reference held by a typed property: the value is judged
+    /// and converted first, and the converted one is what the expression is worth.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn dim_typed(&mut self, base: DimBase, top: usize, nkeys: usize) -> Result<(), PhpError> {
+        let stack = &self.frames[top].stack;
+        let from = stack.len() - 1 - nkeys;
+        let keys: Vec<Zval> = stack[from..stack.len() - 1].to_vec();
+        let Some(cell) = self.dim_cell(base, top, keys.iter()) else { return Ok(()) };
+        let strict = self.frames[top].module.strict;
+        let v = self.frames[top].stack.last().cloned().expect("AssignPath value");
+        let v = self.typed_ref_assign(&cell, v, strict)?;
+        *self.frames[top].stack.last_mut().expect("AssignPath value") = v;
+        Ok(())
+    }
+
+    /// The reference an element path ends on, if it is one.
+    fn dim_cell<'k>(&self, base: DimBase, top: usize, keys: impl Iterator<Item = &'k Zval>) -> Option<Rc<RefCell<Zval>>> {
+        let mut at = self.base_cell(base, top).clone();
+        for k in keys {
+            at = match at.deref_clone() {
+                Zval::Array(a) => a.get(&coerce_key_silent(k)?).cloned()?,
+                _ => return None,
+            };
+        }
+        match at {
+            Zval::Ref(cell) => Some(cell),
+            _ => None,
+        }
+    }
+
+    /// (lot 95) `$a[k] .= x`, `$a[k]++` on such an element: the RESULT is judged and converted. `None`: another element.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn dim_typed_rmw(&mut self, base: DimBase, top: usize, keys: &[Zval], key: &Zval, arg: super::arrays::RmwArg) -> Result<Option<Zval>, PhpError> {
+        let Some(cell) = self.dim_cell(base, top, keys.iter().chain(std::iter::once(key))).filter(|c| self.typed_ref_live(c)) else { return Ok(None) };
+        let old = cell.borrow().clone();
+        let (new, out) = self.rmw_apply(old.clone(), &arg)?;
+        if let super::arrays::RmwArg::IncDec { inc, .. } = arg {
+            if matches!((&old, &new), (Zval::Long(_), Zval::Double(_))) { self.incdec_ref_range(Zval::Ref(Rc::clone(&cell)), inc)?; }
+        }
+        self.flush_now(top)?;
+        let strict = self.frames[top].module.strict;
+        let new = self.typed_ref_assign(&cell, new, strict)?;
+        let old = std::mem::replace(&mut *cell.borrow_mut(), new.clone());
+        self.gc_note(&old);
+        Ok(Some(if matches!(arg, super::arrays::RmwArg::IncDec { pre: false, .. }) { out } else { new }))
+    }
+
     /// The write half of `++$o->p` / `$o->p--` on a declared property.
     pub(in crate::vm) fn incdec_prop_typed(&mut self, ocid: ClassId, name: &[u8], old: &Zval, inc: bool, new: Zval, obj: &Zval) -> Result<Zval, PhpError> {
         if matches!(new, Zval::Double(_)) {
