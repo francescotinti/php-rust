@@ -4395,7 +4395,7 @@ impl<'m> super::Vm<'m> {
         match crate::unserialize::parse_prefix(bytes.as_bytes()) {
             Some((s, used)) => { let late = self.unser_escaped_noted();
                 let v = self.vm_ser_to_zval(s)?; self.diags.extend(late);
-                if let Some(at) = self.unser_fail.take() {
+                if let Some(at) = self.unser_fail.take().map(|at| super::php85::hook_view::unser_fail_at(at, bytes.as_bytes())) {
                     self.diags.push(Diag::Warning(format!("unserialize(): Error at offset {at} of {nbytes} bytes")));
                     return Ok(Zval::Bool(false));
                 }

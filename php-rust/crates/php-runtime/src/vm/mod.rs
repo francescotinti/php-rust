@@ -10410,6 +10410,7 @@ impl<'m> Vm<'m> {
             // VM stores protected properties under the plain name. (A private
             // `\0Class\0name` matches the VM storage key as-is.)
             let k: Vec<u8> = self.unser_key(rc, cid, k); // (lot 64: vm/dyn_props)
+            if self.unser_virtual(cid, &k) { return; }
             if prop_readonly_decl(&self.classes, cid, &k).is_some() {
                 rc.borrow_mut().rare_mut().readonly_init.push(k.as_slice().into());
             }
