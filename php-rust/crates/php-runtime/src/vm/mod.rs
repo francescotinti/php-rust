@@ -841,7 +841,7 @@ pub fn vm_new<'m>(
         stream_wrappers: std::collections::HashMap::new(),
         filtered_streams: Vec::new(),
         json_active: Vec::new(),
-        enum_cache: HashMap::default(),
+        enum_cache: HashMap::default(), enum_ok: Default::default(),
         constants: Default::default(),
         mb_regex: crate::mbregex::MbRegexState::default(),
         strtok: None,
@@ -3551,7 +3551,7 @@ pub struct Vm<'m> {
     json_active: Vec<usize>,
     /// Interned enum case singletons, keyed by (enum class id, case index), so
     /// `E::Case === E::Case` (Session A). Materialised lazily on first `E::Case`.
-    enum_cache: HashMap<(ClassId, u32), Rc<RefCell<Object>>>,
+    enum_cache: HashMap<(ClassId, u32), Rc<RefCell<Object>>>, enum_ok: std::collections::HashSet<ClassId>, // (lot 96) backed enums whose table of values stands
     /// User-defined constants from `define()` (B3), mirror of
     /// `eval::Evaluator::constants`. Read by [`Op::ConstFetch`] and `constant()`;
     /// engine constants (`PHP_INT_MAX`, …) are folded at lowering and not stored here.
@@ -3943,7 +3943,7 @@ impl<'m> Vm<'m> {
         self.next_dom = 1;
         self.preg_cache.clear();
         self.json_active.clear();
-        self.enum_cache.clear();
+        self.enum_cache.clear(); self.enum_ok.clear();
         // AMEND-3: Clear iof_cache per-request (Hejlsberg E-B2: epoch reset)
         self.iof_cache.borrow_mut().clear(); self.hint_memo.borrow_mut().clear();
 
@@ -11972,7 +11972,7 @@ impl<'m> Vm<'m> {
         // only on a backed one.
         if matches!(self.classes[start].instantiable, Instantiable::Enum) {
             if method.eq_ignore_ascii_case(b"cases") {
-                let v = self.vm_enum_cases(start);
+                self.enum_checked(start, false)?; let v = self.vm_enum_cases(start);
                 self.frames[top].stack.push(v);
                 return Ok(());
             }
@@ -13458,7 +13458,7 @@ impl<'m> Vm<'m> {
                 other => return Err(type_err("string|int", &other.type_name_for_error())),
             }
         };
-        let n = self.classes[cid].enum_cases.len();
+        self.enum_checked(cid, true)?; let n = self.classes[cid].enum_cases.len();
         for i in 0..n {
             let case = self.enum_case(cid, i as u32);
             let hit = case

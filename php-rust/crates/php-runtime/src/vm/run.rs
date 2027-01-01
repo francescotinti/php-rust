@@ -6098,7 +6098,7 @@ impl<'m> super::Vm<'m> {
                         let v = self.run_value_thunk(thunk, Some(decl))?;
                         self.frames[top].stack.push(v);
                     } else if let Some(ci) = self.enum_case_idx(cid, &name) {
-                        self.enum_case_deprecated(cid, ci, top)?; let case = self.enum_case(cid, ci as u32);
+                        self.enum_checked(cid, true)?; self.enum_case_deprecated(cid, ci, top)?; let case = self.enum_case(cid, ci as u32);
                         self.frames[top].stack.push(Zval::Object(case));
                     } else {
                         return Err(PhpError::Error(format!(
@@ -6142,7 +6142,7 @@ impl<'m> super::Vm<'m> {
                             .iter()
                             .position(|c| c.name.as_ref() == name.as_ref())
                         {
-                            self.enum_case_deprecated(start, ci, top)?; let obj = self.enum_case(start, ci as u32);
+                            self.enum_checked(start, true)?; self.enum_case_deprecated(start, ci, top)?; let obj = self.enum_case(start, ci as u32);
                             self.frames[top].stack.push(Zval::Object(obj));
                             continue;
                         }
@@ -6196,7 +6196,7 @@ impl<'m> super::Vm<'m> {
                                 .iter()
                                 .position(|c| c.name.as_ref() == name.as_ref())
                             {
-                                self.enum_case_deprecated(cid, ci, top)?; let obj = self.enum_case(cid, ci as u32);
+                                self.enum_checked(cid, true)?; self.enum_case_deprecated(cid, ci, top)?; let obj = self.enum_case(cid, ci as u32);
                                 self.frames[top].stack.push(Zval::Object(obj));
                                 continue;
                             }
@@ -6230,7 +6230,7 @@ impl<'m> super::Vm<'m> {
                     self.frames[top].stack.push(Zval::Str(PhpStr::new(name)));
                 }
                 Op::EnumCase { class, case } => {
-                    let class = &self.rb(*class);
+                    let class = &self.rb(*class); self.enum_checked(*class, true)?;
                     let obj = self.enum_case(*class, *case);
                     self.frames[top].stack.push(Zval::Object(obj));
                 }
