@@ -1751,6 +1751,7 @@ impl<'m> super::Vm<'m> {
                         Some(cid) => self.closure_static_set(cid, *id, cell),
                         None => self.statics[*id as usize].replace(cell),
                     };
+                    let old = old.and_then(|first| match self.frames[top].closure_id() { Some(cid) => self.closure_static_set(cid, *id, first), None => self.statics[*id as usize].replace(first) }); // (lot 96) initialised meanwhile by a recursive call: that value stays
                     if let Some(cell) = old {
                         // OBS-10 (INV-RECV-1, FUORI perimetro move: observes
                         // the replaced static cell, never the moved handle).
