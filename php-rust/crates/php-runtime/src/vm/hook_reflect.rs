@@ -91,12 +91,13 @@ impl<'m> Vm<'m> {
         }
         let Some(get) = self.prop_hook(cid, name, false) else { return Ok(None) };
         let backed = self.classes[cid].prop_info.get(name).and_then(|pi| pi.hooks.as_ref()).is_none_or(|h| h.backed);
-        if !backed && self.prop_hook(cid, name, true).is_none() {
-            return Err(PhpError::Error(format!("Property {}::${} is read-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(name))));
-        }
         let baseline = self.frames.len();
         self.push_hook(get, Zval::Object(o.clone()), oid, name, None);
-        Ok(Some(self.drive_to_return(baseline)?.deref_clone()))
+        let old = self.drive_to_return(baseline)?.deref_clone();
+        if !backed && self.prop_hook(cid, name, true).is_none() { // (lot 95: after the `get`, as Zend writes back)
+            return Err(PhpError::Error(format!("Property {}::${} is read-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(name))));
+        }
+        Ok(Some(old))
     }
 
     /// What serves the read of `$o->p++` / `--$o->p` before the property itself is looked at (S-195 lot 54): a `get`

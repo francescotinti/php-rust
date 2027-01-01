@@ -552,10 +552,7 @@ fn field_write_prop_step(
     // protocol / no-autoviv semantics) — defer the remaining path. Enum
     // cases keep their dedicated immutability error below; lazy wrappers
     // keep the legacy by-name raw walk (their realization has its own
-    // machinery). A *hooked backed* property on a non-leaf step descends
-    // into the raw backing store without invoking its hook — PRE-EXISTING
-    // behaviour (the old by-name get/get_mut path did the same), unchanged
-    // by L-LO1 (az. rev. S-132 #5).
+    // machinery).
     if !rest.is_empty() && !is_enum && !is_lazy {
         // Az. rev. S-132 #2: the slot fast path and the name path must agree
         // on presence whenever the resolve stamped a slot index (ties the
@@ -570,6 +567,8 @@ fn field_write_prop_step(
                 "L-LO1: slot {si} presence diverges from contains(key0) on class {cid}",
             );
         }
+        if fs.classes[cid].has_prop_hooks && fs.prop_hooked(cid, name) { // (lot 95) a hook serves the step: the VM runs it
+            drop(obj); *aa = Some(AaOp::MagicDescend(AaMagicDescend { obj: Zval::Object(o), name: name.to_vec(), rest: rest.to_vec(), keys: keys.collect(), value })); return Ok(WriteWalk::Done); }
         let child = match slot0 {
             Some(si) => obj.props.get_slot_mut(si),
             None => obj.props.get_mut(key0.as_ref()),
@@ -1955,6 +1954,10 @@ impl<'m> Vm<'m> {
                     _ => None,
                 };
                 let cur = self.frames[top].class;
+                if self.classes[cid].has_prop_hooks && denied_vis.is_none() && self.prop_hooked_any(cid, &name) {
+                    pending = self.hook_descend(&key_owned, AaMagicDescend { obj, name, rest, keys, value }, top, rebind, rw)?;
+                    continue;
+                }
                 if self.magic_applies(&o, &name, cur, MagicKind::Get, b"__get").is_some() {
                     // Guarded `__get`, then continue the write on its result:
                     // an object is a handle (the write lands); anything else is

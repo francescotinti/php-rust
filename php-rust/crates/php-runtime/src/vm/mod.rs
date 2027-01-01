@@ -14671,14 +14671,11 @@ impl<'m> Vm<'m> {
         if self.hook_guarded(oid, &name) {
             return Ok(None);
         }
-        let Some(func) = self.prop_hook(cid, &name, false).filter(|f| f.by_ref) else {
+        // (lot 95) A by-value `get` serves a longer path when what it returns is an object: `$o->hooked->p = v`.
+        let Some(func) = self.prop_hook(cid, &name, false).filter(|f| f.by_ref || steps.len() > 1) else {
             return Ok(None);
         };
-        let baseline = self.frames.len();
-        self.push_hook(func, target, oid, &name, None);
-        self.frames.last_mut().expect("hook frame just pushed").flags.set(FrameFlags::RET_DEREF, false);
-        let v = self.drive_to_return(baseline)?;
-        Ok(Some(match v {
+        Ok(Some(match self.hook_fetch_w(func, target, oid, cid, &name)? {
             Zval::Ref(rc) => rc,
             other => php_types::zcell(other),
         }))

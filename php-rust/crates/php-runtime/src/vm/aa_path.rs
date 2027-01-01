@@ -5,7 +5,7 @@
 //! on from what it got. Here the walk does the same: the fetched value becomes the root of the rest of the path.
 
 use super::*;
-use crate::vm::arrays::RmwArg;
+use crate::vm::arrays::{field_write, AaMagicDescend, AaOp, RmwArg};
 
 /// Where the RW walk ([`Vm::rw_walk`]) could not go on over raw storage: the value reached, the step it was about to
 /// take, and that step's position among the keys.
@@ -189,6 +189,51 @@ impl<'m> Vm<'m> {
                 Err(PhpError::Thrown(made))
             }
             r => Ok(r?.deref_clone()),
+        }
+    }
+
+    /// The `get` hook of a property a write path goes through: the reference of an `&get`, or the object a by-value one
+    /// returns; any other value cannot be written through.
+    pub(in crate::vm) fn hook_fetch_w(&mut self, func: &'m Func, target: Zval, oid: u32, cid: ClassId, name: &[u8]) -> Result<Zval, PhpError> {
+        let baseline = self.frames.len();
+        self.push_hook(func, target, oid, name, None);
+        if func.by_ref { self.frames.last_mut().expect("hook frame just pushed").flags.set(FrameFlags::RET_DEREF, false); }
+        let v = self.drive_to_return(baseline)?;
+        if !func.by_ref && !matches!(v, Zval::Object(_)) {
+            return Err(PhpError::Error(format!("Indirect modification of {}::${} is not allowed", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(name))));
+        }
+        Ok(v)
+    }
+
+    pub(in crate::vm) fn prop_hooked_any(&self, cid: ClassId, name: &[u8]) -> bool {
+        self.prop_hook(cid, name, false).or_else(|| self.prop_hook(cid, name, true)).is_some()
+    }
+
+    /// The rest of a write path from a hooked property on: what the hook returns, or the raw slot (then taken out of the
+    /// object while the walk is on). Returns the dispatch the walk parked, if any.
+    pub(in crate::vm) fn hook_descend(&mut self, key: &[u8], d: AaMagicDescend, top: usize, rebind: bool, rw: bool) -> Result<Option<AaOp>, PhpError> {
+        let AaMagicDescend { obj, name, rest, keys, value } = d;
+        let Some(o) = deref_object(&obj) else { return Ok(None) };
+        let (mut val, back) = match self.hook_step_w(&obj, &name)? {
+            Some(v) => (v, false),
+            None => (o.borrow_mut().props.get_mut(key).map_or(Zval::Null, |v| std::mem::replace(v, Zval::Null)), true),
+        };
+        let (mut dropped, mut aa) = (Vec::new(), None);
+        let fs = FieldScope { classes: &self.classes, scope: self.frames[top].class };
+        let r = field_write(&mut val, &rest, &mut keys.into_iter(), fs, value, &mut self.diags, &mut dropped, &mut aa, rebind, rw);
+        if back { o.borrow_mut().props.set(key, val); }
+        for d in &dropped { self.gc_note(d); }
+        r.map(|()| aa)
+    }
+
+    /// A step of a write path parked by the walker on a property with a `get` hook. `Some(value)`: go on from it.
+    /// `None`: the hook is not to run here (its own body, or no `get`): the raw slot is what the path goes through.
+    pub(in crate::vm) fn hook_step_w(&mut self, obj: &Zval, name: &[u8]) -> Result<Option<Zval>, PhpError> {
+        let Some(o) = deref_object(obj) else { return Ok(None) };
+        let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
+        match self.prop_hook(cid, name, false) {
+            Some(f) if !self.hook_guarded(oid, name) => self.hook_fetch_w(f, obj.clone(), oid, cid, name).map(Some),
+            _ => Ok(None),
         }
     }
 

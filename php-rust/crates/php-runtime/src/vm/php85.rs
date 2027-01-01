@@ -584,6 +584,9 @@ impl<'m> Vm<'m> {
         if let Some(name) = name {
             let recv = if steps.len() == 1 { Some(root.deref_clone()) } else { walk(self, &steps[..steps.len() - 1], &keys[..nk]).map(|v| v.deref_clone()) };
             if let Some(Zval::Object(o)) = &recv {
+                if self.classes[o.borrow().class_id as usize].has_prop_hooks {
+                    if let Some(v) = self.hook_old(&Zval::Object(Rc::clone(o)), &name)? { return Ok(v); } // (lot 95)
+                }
                 let cur = self.frames[top].class;
                 if self.magic_applies(o, &name, cur, MagicKind::Get, b"__get").is_some() {
                     return self.prop_read_sync(top, Zval::Object(Rc::clone(o)), &name);
