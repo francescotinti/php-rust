@@ -5128,6 +5128,8 @@ impl<'m> super::Vm<'m> {
                     let target = self.lazy_prop_access(obj.deref_clone(), &name, cur, Some(false), (MagicKind::Get, b"__get"))?;
                     let mut key: Cow<[u8]> = Cow::Borrowed(&name[..]);
                     if let Zval::Object(o) = &target {
+                        let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
+                        if let Some(func) = self.prop_hook(cid, &name, false).filter(|_| !self.hook_guarded(oid, &name)) { self.push_hook(func, target.clone(), oid, &name, None); continue; } // (lot 95)
                         if let Some((defc, midx, oid)) =
                             self.magic_applies(o, &name, cur, MagicKind::Get, b"__get")
                         {
@@ -5417,8 +5419,7 @@ impl<'m> super::Vm<'m> {
                         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
                         if !self.hook_guarded(oid, &name) {
                             if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
-                                self.push_hook(func, target.clone(), oid, &name, None);
-                                self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
+                                self.hook_gate(top, func, &target, oid, &name)?; // (lot 95) one call answers and gives the value
                                 continue;
                             }
                             if self.virtual_hooked_for(cur, cid, &name, false) { return Err(PhpError::Error(format!("Property {}::${} is write-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name)))); }

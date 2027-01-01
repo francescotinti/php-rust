@@ -170,6 +170,36 @@ impl<'m> Vm<'m> {
         Ok(true)
     }
 
+    /// `$o->p ?? d`, `$o->p->q ?? d`, `$o->p ??= d` on a property with a `get` hook (lot 95). They compile to "fetch
+    /// gate, then a read" and the hook ran twice, or the silent read took the backing value: as in [`Self::hook_empty`]
+    /// the hook runs here once, and when the ops after the gate are the read of the same property what it returned is
+    /// that read's result — null is "not set".
+    #[cold]
+    #[inline(never)]
+    pub(in crate::vm) fn hook_gate(&mut self, top: usize, func: &'m Func, target: &Zval, oid: u32, name: &[u8]) -> Result<(), PhpError> {
+        let baseline = self.frames.len();
+        self.push_hook(func, target.clone(), oid, name, None);
+        let v = self.drive_to_return(baseline)?.deref_clone();
+        let f = &mut self.frames[top];
+        let (ip, ops) = (f.ip, &f.func.ops);
+        let reads = |at: usize| matches!(ops.get(at), Some(Op::PropGetSilent { name: n } | Op::PropGet { name: n, .. }) if &n[..] == name);
+        if !matches!(v, Zval::Null | Zval::Undef) && matches!(ops.get(ip), Some(Op::JumpIfFalse(_))) {
+            if reads(ip + 1) {
+                f.stack.pop(); // the object kept for the read
+                f.stack.push(v);
+                f.ip = ip + 2;
+                return Ok(());
+            }
+            if matches!(ops.get(ip + 1), Some(Op::Dup)) && reads(ip + 2) {
+                f.stack.push(v);
+                f.ip = ip + 3;
+                return Ok(());
+            }
+        }
+        f.stack.push(Zval::Bool(!matches!(v, Zval::Null | Zval::Undef)));
+        Ok(())
+    }
+
     /// A typed static property declared without a default that nothing has written yet (S-195 lot 54): Reflection
     /// reports it uninitialized, leaves it out of `getStaticProperties()` and refuses to read it.
     pub(in crate::vm) fn static_born_uninit(&self, cid: ClassId, name: &[u8]) -> bool {

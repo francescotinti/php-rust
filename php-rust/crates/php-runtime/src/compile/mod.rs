@@ -1604,26 +1604,32 @@ impl<'a> FnCompiler<'a> {
                 // `__isset` says the property exists) — same gate the top-level
                 // `$o->p ?? d` uses.
                 self.coalesce_load(object)?; let skip = nullsafe.then(|| self.emit(Op::JumpIfNull(Addr::MAX))); // [obj] ((lot 61) `?->`: a null object is the answer, in silence)
-                self.emit(Op::Dup); // [obj, obj]
-                // Fetch gate (BP_VAR_IS): `__get` without `__isset` serves the
-                // base (`WP_Block->attributes['k'] ?? d`).
-                self.emit(Op::PropIssetFetchGate { name: name.clone().into() }); // [obj, isset]
-                let to_null = self.emit(Op::JumpIfFalse(Addr::MAX)); // unset → null; [obj]
-                self.emit(Op::PropGetSilent { name: name.clone().into() }); // [value]
-                let to_end = self.emit(Op::Jump(Addr::MAX));
-                let null_at = self.here();
-                self.patch(to_null, Op::JumpIfFalse(null_at));
-                self.emit(Op::Pop); // drop the kept object
-                let k = self.konst(Const::Null);
-                self.emit(Op::PushConst(k)); // [null]
-                let end = self.here(); if let Some(s) = skip { self.patch(s, Op::JumpIfNull(end)); }
-                self.patch(to_end, Op::Jump(end));
+                self.quiet_prop(name);
+                if let Some(s) = skip { let end = self.here(); self.patch(s, Op::JumpIfNull(end)); }
             }
             _ => {
                 self.quiet_recv = matches!(&a.kind, ExprKind::MethodCall { nullsafe: true, object, .. } if matches!(object.kind, ExprKind::Var(_))); self.expr(a)?;
             }
         }
         Ok(())
+    }
+
+    /// `[obj] -> [value or null]`: a property read for `??`, in silence.
+    fn quiet_prop(&mut self, name: &[u8]) {
+        self.emit(Op::Dup); // [obj, obj]
+        // Fetch gate (BP_VAR_IS): `__get` without `__isset` serves the
+        // base (`WP_Block->attributes['k'] ?? d`).
+        self.emit(Op::PropIssetFetchGate { name: name.into() }); // [obj, isset]
+        let to_null = self.emit(Op::JumpIfFalse(Addr::MAX)); // unset → null; [obj]
+        self.emit(Op::PropGetSilent { name: name.into() }); // [value]
+        let to_end = self.emit(Op::Jump(Addr::MAX));
+        let null_at = self.here();
+        self.patch(to_null, Op::JumpIfFalse(null_at));
+        self.emit(Op::Pop); // drop the kept object
+        let k = self.konst(Const::Null);
+        self.emit(Op::PushConst(k)); // [null]
+        let end = self.here();
+        self.patch(to_end, Op::Jump(end));
     }
 
     /// Open a nullsafe chain context if none is active; returns whether this

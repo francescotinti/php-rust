@@ -964,12 +964,8 @@ impl<'a> super::FnCompiler<'a> {
                 }
             }
             let steps: Box<[FieldStep]> = steps.into();
-            for t in temps.iter().flatten() {
-                self.emit(Op::LoadSlot(*t));
-            }
-            self.emit(Op::FieldIsset { base, steps: steps.clone().into() });
-            let to_assign = self.emit(Op::JumpIfFalse(Addr::MAX));
-            // Set: read the existing leaf (base value, then walk the steps).
+            // Read the existing leaf as `??` does (base value, then every step asked once, in silence): not null, it is the
+            // result (lot 95: a probe followed by a second read asked an ArrayAccess or `__get` twice).
             match base {
                 FieldBase::Local(s) => self.emit(Op::LoadSlot(s)),
                 FieldBase::Global(s) => self.emit(Op::LoadGlobal(s)),
@@ -980,30 +976,26 @@ impl<'a> super::FnCompiler<'a> {
             for step in steps.iter() {
                 let t = ti.next().expect("temps parallel to steps");
                 match step {
-                    FieldStep::Prop(n) => {
-                        self.emit(Op::PropGet { name: n.clone().into(), ic: PropIc::default() });
-                    }
+                    FieldStep::Prop(n) => self.quiet_prop(n),
                     FieldStep::PropDyn => {
                         self.emit(Op::LoadSlot(t.expect("dyn step has temp")));
-                        self.emit(Op::PropGetDynamic);
+                        self.emit(Op::PropGetDynamicSilent);
                     }
                     FieldStep::Index => {
                         self.emit(Op::LoadSlot(t.expect("index step has temp")));
-                        self.emit(Op::FetchDim);
+                        self.emit(Op::CoalesceFetchDim);
                     }
                     FieldStep::Append => unreachable!("filtered above"),
                 }
             }
-            let to_end = self.emit(Op::Jump(Addr::MAX));
-            let assign_at = self.here();
-            self.patch(to_assign, Op::JumpIfFalse(assign_at));
+            let to_end = self.emit(Op::JumpIfNotNull(Addr::MAX));
             for t in temps.iter().flatten() {
                 self.emit(Op::LoadSlot(*t));
             }
             self.expr(rhs)?;
             self.emit(Op::FieldAssign { base, steps: steps.into(), ic: PropIc::default() });
             let end = self.here();
-            self.patch(to_end, Op::Jump(end));
+            self.patch(to_end, Op::JumpIfNotNull(end));
             for _ in temps.iter().flatten() {
                 self.free_temp();
             }
