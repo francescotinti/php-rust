@@ -342,6 +342,7 @@ class ReflectionClass implements Reflector {
             throw new ReflectionException('Access to non-public constructor of class ' . $this->name);
         }
         if ($ctor === null && $args !== []) { throw new ReflectionException('Class ' . $this->name . ' does not have a constructor, so you cannot pass any constructor arguments'); }
+        if ($args !== []) { __reflect_ctor_byref($this->name, $args); }
     }
     public function newInstanceWithoutConstructor() {
         // Internal final classes cannot skip their constructor (Zend rejects

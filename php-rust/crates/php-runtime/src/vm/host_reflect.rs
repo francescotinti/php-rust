@@ -639,6 +639,40 @@ impl<'m> super::Vm<'m> {
         a.insert(Key::Str(PhpStr::new(b"readonly".to_vec())), Zval::Bool(is_readonly));
         Ok(Zval::Array(Rc::new(a)))
     }
+    /// `__reflect_ctor_byref($class, $args)` (lot 95): `newInstance()` and `newInstanceArgs()` pass values, so a
+    /// by-reference parameter of the constructor warns, unless the element given is itself a reference.
+    pub(super) fn ho_reflect_ctor_byref(&mut self, args: &[Zval]) -> Result<Zval, PhpError> {
+        let (Some(Zval::Str(c)), Some(Zval::Array(given))) = (args.first().map(|v| v.deref_clone()), args.get(1).map(|v| v.deref_clone())) else { return Ok(Zval::Null) };
+        let Some(&cid) = self.class_index.get(&c.as_bytes().to_ascii_lowercase()[..]) else { return Ok(Zval::Null) };
+        let Some((d, i)) = resolve_method_runtime(&self.classes, cid, b"__construct") else { return Ok(Zval::Null) };
+        let f = &self.classes[d].methods[i].func;
+        if !f.param_by_ref.iter().any(|&r| r) {
+            return Ok(Zval::Null);
+        }
+        let shown = String::from_utf8_lossy(&self.classes[d].name).into_owned();
+        let pack = f.variadic_slot.map(|v| v as usize);
+        let mut says = Vec::new();
+        for (n, (k, v)) in given.iter().enumerate() {
+            if matches!(v, Zval::Ref(_)) {
+                continue;
+            }
+            let at = match k {
+                Key::Int(_) => pack.filter(|&p| n >= p).or(Some(n)),
+                Key::Str(s) => f.param_names.iter().position(|p| p[..] == *s.as_bytes()).or(pack),
+            };
+            let Some(at) = at.filter(|&a| f.param_by_ref.get(a).copied().unwrap_or(false)) else { continue };
+            says.push(if Some(at) == pack {
+                format!("{shown}::__construct(): Argument #{} must be passed by reference, value given", n + 1)
+            } else {
+                format!("{shown}::__construct(): Argument #{} (${}) must be passed by reference, value given", at + 1, String::from_utf8_lossy(&f.param_names[at]))
+            });
+        }
+        let line = self.cur_line(self.frames.len() - 1);
+        for m in says {
+            self.raise_diagnostic(2, &m, line)?;
+        }
+        Ok(Zval::Null)
+    }
     /// `__reflect_receiver($object, $class, $method)` (S-195 lot 50): whether `ReflectionMethod::invoke()` may run the
     /// method on `$object` — `true`, or the message of Zend's ReflectionException. The object of an instance method
     /// must be one of the class that DECLARES it (never so for a method read from a trait's own entry).

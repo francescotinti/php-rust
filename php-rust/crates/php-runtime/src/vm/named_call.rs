@@ -271,11 +271,25 @@ impl<'m> Vm<'m> {
         }
     }
 
+    /// (lot 95) `ReflectionMethod::invokeArgs()` refuses an abstract method before it counts its arguments.
+    #[cold]
+    fn abstract_invoke(&mut self) -> Option<PhpError> {
+        let this = deref_object(self.frames.last()?.this.as_ref()?)?;
+        let (info, cls, name) = { let b = this.borrow(); (b.props.get(b"__info")?.deref_clone(), b.props.get(b"__cls")?.deref_clone(), b.props.get(b"name")?.deref_clone()) };
+        let Zval::Array(a) = info else { return None };
+        if !matches!(a.get(&Key::Str(PhpStr::new(b"abstract".to_vec()))).map(|v| v.deref_clone()), Some(Zval::Bool(true))) { return None; }
+        let text = |v: &Zval| if let Zval::Str(s) = v { String::from_utf8_lossy(s.as_bytes()).into_owned() } else { String::new() };
+        let msg = format!("Trying to invoke abstract method {}::{}()", text(&cls), text(&name));
+        let cid = self.class_index.get(&b"reflectionexception"[..]).copied()?;
+        self.synthesize_throwable_at(cid, &msg, None).ok().map(PhpError::Thrown)
+    }
+
     /// `Op::CheckArity`'s "Too few arguments", made while the callee's frame is the top one like the hole above: through a
     /// host function (`call_user_func_array`, a callback) it keeps the callee's line and frame.
     #[cold]
     #[inline(never)]
     pub(super) fn too_few(&mut self, msg: String) -> PhpError {
+        if msg.starts_with("ReflectionMethod::invokeArgs()") { if let Some(e) = self.abstract_invoke() { return e; } }
         if self.frames.last().is_none_or(|f| f.func.file.as_ref() == b"prelude") { return PhpError::ArgumentCountError(msg); } // a prelude function stands for an internal one: located by the unwind, as before
         let Some(cid) = self.class_index.get(&b"argumentcounterror"[..]).copied() else { return PhpError::ArgumentCountError(msg) };
         match self.synthesize_throwable_at(cid, &msg, None) {
