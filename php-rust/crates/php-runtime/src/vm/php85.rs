@@ -69,6 +69,8 @@ pub(in crate::vm) mod zend_test;
 mod enum_serial;
 #[path = "declare_link.rs"]
 mod declare_link;
+#[path = "link_note.rs"]
+mod link_note;
 #[path = "hook_reflect.rs"]
 pub(in crate::vm) mod hook_reflect;
 #[path = "dtor_nest.rs"]

@@ -24,6 +24,7 @@ impl<'f> Lowerer<'f> {
                 let bare = matches!(s, Statement::Expression(es) if matches!(es.expression, Expression::Variable(Variable::Direct(_))));
                 if super::php85::ticks::get() == 0 { out.push(st) } else if !bare { super::php85::ticks::split_echo(st, &mut out) }
             }
+            self.link_notes(s, &mut out); // (lot 98: the deprecations of linking the class just declared)
             // declare(ticks): a tick after every statement but blocks and labels (S-195 lot 18).
             if super::php85::ticks::get() > 0
                 && self.unit_file().as_ref() != &b"prelude"[..] // the prelude is seeded while a unit is being lowered

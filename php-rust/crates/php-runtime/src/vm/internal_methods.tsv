@@ -1,0 +1,2201 @@
+AllowDynamicProperties::__construct		-
+AppendIterator::__construct		-
+AppendIterator::append		T:void	iteratorIterator
+AppendIterator::rewind		T:void
+AppendIterator::valid		T:bool
+AppendIterator::current		T:mixed
+AppendIterator::next		T:void
+AppendIterator::getIteratorIndex		T:?int
+AppendIterator::getArrayIterator		T:ArrayIterator
+ArrayAccess::offsetExists	a	T:bool	offsetmixed
+ArrayAccess::offsetGet	a	T:mixed	offsetmixed
+ArrayAccess::offsetSet	a	T:void	offsetmixed	valuemixed
+ArrayAccess::offsetUnset	a	T:void	offsetmixed
+ArrayIterator::__construct		-	oDarrayobject|array[]	oDflagsint0
+ArrayIterator::offsetExists		T:bool	keymixed
+ArrayIterator::offsetGet		T:mixed	keymixed
+ArrayIterator::offsetSet		T:void	keymixed	valuemixed
+ArrayIterator::offsetUnset		T:void	keymixed
+ArrayIterator::append		T:void	valuemixed
+ArrayIterator::getArrayCopy		T:array
+ArrayIterator::count		T:int
+ArrayIterator::getFlags		T:int
+ArrayIterator::setFlags		T:void	flagsint
+ArrayIterator::asort		T:true	oDflagsintSORT_REGULAR
+ArrayIterator::ksort		T:true	oDflagsintSORT_REGULAR
+ArrayIterator::uasort		T:true	callbackcallable
+ArrayIterator::uksort		T:true	callbackcallable
+ArrayIterator::natsort		T:true
+ArrayIterator::natcasesort		T:true
+ArrayIterator::unserialize		T:void	datastring
+ArrayIterator::serialize		T:string
+ArrayIterator::__serialize		T:array
+ArrayIterator::__unserialize		T:void	dataarray
+ArrayIterator::rewind		T:void
+ArrayIterator::current		T:mixed
+ArrayIterator::key		T:string|int|null
+ArrayIterator::next		T:void
+ArrayIterator::valid		T:bool
+ArrayIterator::seek		T:void	offsetint
+ArrayIterator::__debugInfo		T:array
+ArrayObject::__construct		-	oDarrayobject|array[]	oDflagsint0	oDiteratorClassstringArrayIterator::class
+ArrayObject::offsetExists		T:bool	keymixed
+ArrayObject::offsetGet		T:mixed	keymixed
+ArrayObject::offsetSet		T:void	keymixed	valuemixed
+ArrayObject::offsetUnset		T:void	keymixed
+ArrayObject::append		T:void	valuemixed
+ArrayObject::getArrayCopy		T:array
+ArrayObject::count		T:int
+ArrayObject::getFlags		T:int
+ArrayObject::setFlags		T:void	flagsint
+ArrayObject::asort		T:true	oDflagsintSORT_REGULAR
+ArrayObject::ksort		T:true	oDflagsintSORT_REGULAR
+ArrayObject::uasort		T:true	callbackcallable
+ArrayObject::uksort		T:true	callbackcallable
+ArrayObject::natsort		T:true
+ArrayObject::natcasesort		T:true
+ArrayObject::unserialize		T:void	datastring
+ArrayObject::serialize		T:string
+ArrayObject::__serialize		T:array
+ArrayObject::__unserialize		T:void	dataarray
+ArrayObject::getIterator		T:Iterator
+ArrayObject::exchangeArray		T:array	arrayobject|array
+ArrayObject::setIteratorClass		T:void	iteratorClassstring
+ArrayObject::getIteratorClass		T:string
+ArrayObject::__debugInfo		T:array
+Attribute::__construct		-	oDflagsintAttribute::TARGET_ALL
+BackedEnum::from	sa	R:static	valuestring|int
+BackedEnum::tryFrom	sa	R:?static	valuestring|int
+BcMath\Number::__construct		-	numstring|int
+BcMath\Number::add		R:BcMath\Number	numBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::sub		R:BcMath\Number	numBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::mul		R:BcMath\Number	numBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::div		R:BcMath\Number	numBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::mod		R:BcMath\Number	numBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::divmod		R:array	numBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::powmod		R:BcMath\Number	exponentBcMath\Number|string|int	modulusBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::pow		R:BcMath\Number	exponentBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::sqrt		R:BcMath\Number	oDscale?intnull
+BcMath\Number::floor		R:BcMath\Number
+BcMath\Number::ceil		R:BcMath\Number
+BcMath\Number::round		R:BcMath\Number	oDprecisionint0	oDmodeRoundingModeRoundingMode::HalfAwayFromZero
+BcMath\Number::compare		R:int	numBcMath\Number|string|int	oDscale?intnull
+BcMath\Number::__toString		R:string
+BcMath\Number::__serialize		R:array
+BcMath\Number::__unserialize		R:void	dataarray
+CURLFile::__construct		-	filenamestring	oDmime_type?stringnull	oDposted_filename?stringnull
+CURLFile::getFilename		T:string
+CURLFile::getMimeType		T:string
+CURLFile::getPostFilename		T:string
+CURLFile::setMimeType		T:void	mime_typestring
+CURLFile::setPostFilename		T:void	posted_filenamestring
+CURLStringFile::__construct		-	datastring	postnamestring	oDmimestring"application/octet-stream"
+CachingIterator::__construct		-	iteratorIterator	oDflagsintCachingIterator::CALL_TOSTRING
+CachingIterator::rewind		T:void
+CachingIterator::valid		T:bool
+CachingIterator::next		T:void
+CachingIterator::hasNext		T:bool
+CachingIterator::__toString		R:string
+CachingIterator::getFlags		T:int
+CachingIterator::setFlags		T:void	flagsint
+CachingIterator::offsetGet		T:mixed	key
+CachingIterator::offsetSet		T:void	key	valuemixed
+CachingIterator::offsetUnset		T:void	key
+CachingIterator::offsetExists		T:bool	key
+CachingIterator::getCache		T:array
+CachingIterator::count		T:int
+CallbackFilterIterator::__construct		-	iteratorIterator	callbackcallable
+CallbackFilterIterator::accept		T:bool
+Closure::__construct	V	-
+Closure::bind	s	R:?Closure	closureClosure	newThis?object	oDnewScopeobject|string|null"static"
+Closure::bindTo		R:?Closure	newThis?object	oDnewScopeobject|string|null"static"
+Closure::call		R:mixed	newThisobject	ovargsmixed
+Closure::fromCallable	s	R:Closure	callbackcallable
+Closure::getCurrent	s	R:Closure
+Closure::__invoke		-
+Collator::__construct		-	localestring
+Collator::create	s	T:?Collator	localestring
+Collator::compare		T:int|false	string1string	string2string
+Collator::sort		T:bool	rarrayarray	oDflagsintCollator::SORT_REGULAR
+Collator::sortWithSortKeys		T:bool	rarrayarray
+Collator::asort		T:bool	rarrayarray	oDflagsintCollator::SORT_REGULAR
+Collator::getAttribute		T:int|false	attributeint
+Collator::setAttribute		T:bool	attributeint	valueint
+Collator::getStrength		T:int
+Collator::setStrength		T:true	strengthint
+Collator::getLocale		T:string|false	typeint
+Collator::getErrorCode		T:int|false
+Collator::getErrorMessage		T:string|false
+Collator::getSortKey		T:string|false	stringstring
+Countable::count	a	T:int
+DOMAttr::__construct		-	namestring	oDvaluestring""
+DOMAttr::isId		T:bool
+DOMCdataSection::__construct		-	datastring
+DOMCharacterData::appendData		T:true	datastring
+DOMCharacterData::substringData		-	offsetint	countint
+DOMCharacterData::insertData		T:bool	offsetint	datastring
+DOMCharacterData::deleteData		T:bool	offsetint	countint
+DOMCharacterData::replaceData		T:bool	offsetint	countint	datastring
+DOMCharacterData::replaceWith		R:void	ovnodes
+DOMCharacterData::remove		R:void
+DOMCharacterData::before		R:void	ovnodes
+DOMCharacterData::after		R:void	ovnodes
+DOMChildNode::remove	a	R:void
+DOMChildNode::before	a	R:void	ovnodes
+DOMChildNode::after	a	R:void	ovnodes
+DOMChildNode::replaceWith	a	R:void	ovnodes
+DOMComment::__construct		-	oDdatastring""
+DOMDocument::__construct		-	oDversionstring"1.0"	oDencodingstring""
+DOMDocument::createAttribute		-	localNamestring
+DOMDocument::createAttributeNS		-	namespace?string	qualifiedNamestring
+DOMDocument::createCDATASection		-	datastring
+DOMDocument::createComment		T:DOMComment	datastring
+DOMDocument::createDocumentFragment		T:DOMDocumentFragment
+DOMDocument::createElement		-	localNamestring	oDvaluestring""
+DOMDocument::createElementNS		-	namespace?string	qualifiedNamestring	oDvaluestring""
+DOMDocument::createEntityReference		-	namestring
+DOMDocument::createProcessingInstruction		-	targetstring	oDdatastring""
+DOMDocument::createTextNode		T:DOMText	datastring
+DOMDocument::getElementById		T:?DOMElement	elementIdstring
+DOMDocument::getElementsByTagName		T:DOMNodeList	qualifiedNamestring
+DOMDocument::getElementsByTagNameNS		T:DOMNodeList	namespace?string	localNamestring
+DOMDocument::importNode		-	nodeDOMNode	oDdeepboolfalse
+DOMDocument::load		T:bool	filenamestring	oDoptionsint0
+DOMDocument::loadXML		T:bool	sourcestring	oDoptionsint0
+DOMDocument::normalizeDocument		T:void
+DOMDocument::registerNodeClass		T:true	baseClassstring	extendedClass?string
+DOMDocument::save		T:int|false	filenamestring	oDoptionsint0
+DOMDocument::loadHTML		T:bool	sourcestring	oDoptionsint0
+DOMDocument::loadHTMLFile		T:bool	filenamestring	oDoptionsint0
+DOMDocument::saveHTML		T:string|false	oDnode?DOMNodenull
+DOMDocument::saveHTMLFile		T:int|false	filenamestring
+DOMDocument::saveXML		T:string|false	oDnode?DOMNodenull	oDoptionsint0
+DOMDocument::schemaValidate		T:bool	filenamestring	oDflagsint0
+DOMDocument::schemaValidateSource		T:bool	sourcestring	oDflagsint0
+DOMDocument::relaxNGValidate		T:bool	filenamestring
+DOMDocument::relaxNGValidateSource		T:bool	sourcestring
+DOMDocument::validate		T:bool
+DOMDocument::xinclude		T:int|false	oDoptionsint0
+DOMDocument::adoptNode		T:DOMNode|false	nodeDOMNode
+DOMDocument::append		R:void	ovnodes
+DOMDocument::prepend		R:void	ovnodes
+DOMDocument::replaceChildren		R:void	ovnodes
+DOMDocumentFragment::__construct		-
+DOMDocumentFragment::appendXML		T:bool	datastring
+DOMDocumentFragment::append		R:void	ovnodes
+DOMDocumentFragment::prepend		R:void	ovnodes
+DOMDocumentFragment::replaceChildren		R:void	ovnodes
+DOMElement::__construct		-	qualifiedNamestring	oDvalue?stringnull	oDnamespacestring""
+DOMElement::getAttribute		T:string	qualifiedNamestring
+DOMElement::getAttributeNames		R:array
+DOMElement::getAttributeNS		T:string	namespace?string	localNamestring
+DOMElement::getAttributeNode		-	qualifiedNamestring
+DOMElement::getAttributeNodeNS		-	namespace?string	localNamestring
+DOMElement::getElementsByTagName		T:DOMNodeList	qualifiedNamestring
+DOMElement::getElementsByTagNameNS		T:DOMNodeList	namespace?string	localNamestring
+DOMElement::hasAttribute		T:bool	qualifiedNamestring
+DOMElement::hasAttributeNS		T:bool	namespace?string	localNamestring
+DOMElement::removeAttribute		T:bool	qualifiedNamestring
+DOMElement::removeAttributeNS		T:void	namespace?string	localNamestring
+DOMElement::removeAttributeNode		-	attrDOMAttr
+DOMElement::setAttribute		-	qualifiedNamestring	valuestring
+DOMElement::setAttributeNS		T:void	namespace?string	qualifiedNamestring	valuestring
+DOMElement::setAttributeNode		-	attrDOMAttr
+DOMElement::setAttributeNodeNS		-	attrDOMAttr
+DOMElement::setIdAttribute		T:void	qualifiedNamestring	isIdbool
+DOMElement::setIdAttributeNS		T:void	namespacestring	qualifiedNamestring	isIdbool
+DOMElement::setIdAttributeNode		T:void	attrDOMAttr	isIdbool
+DOMElement::toggleAttribute		R:bool	qualifiedNamestring	oDforce?boolnull
+DOMElement::remove		R:void
+DOMElement::before		R:void	ovnodes
+DOMElement::after		R:void	ovnodes
+DOMElement::replaceWith		R:void	ovnodes
+DOMElement::append		R:void	ovnodes
+DOMElement::prepend		R:void	ovnodes
+DOMElement::replaceChildren		R:void	ovnodes
+DOMElement::insertAdjacentElement		R:?DOMElement	wherestring	elementDOMElement
+DOMElement::insertAdjacentText		R:void	wherestring	datastring
+DOMEntityReference::__construct		-	namestring
+DOMImplementation::hasFeature		T:bool	featurestring	versionstring
+DOMImplementation::createDocumentType		-	qualifiedNamestring	oDpublicIdstring""	oDsystemIdstring""
+DOMImplementation::createDocument		T:DOMDocument	oDnamespace?stringnull	oDqualifiedNamestring""	oDdoctype?DOMDocumentTypenull
+DOMNameSpaceNode::__sleep		R:array
+DOMNameSpaceNode::__wakeup		R:void
+DOMNamedNodeMap::getNamedItem		T:?DOMNode	qualifiedNamestring
+DOMNamedNodeMap::getNamedItemNS		T:?DOMNode	namespace?string	localNamestring
+DOMNamedNodeMap::item		T:?DOMNode	indexint
+DOMNamedNodeMap::count		T:int
+DOMNamedNodeMap::getIterator		R:Iterator
+DOMNode::appendChild		-	nodeDOMNode
+DOMNode::C14N		T:string|false	oDexclusiveboolfalse	oDwithCommentsboolfalse	oDxpath?arraynull	oDnsPrefixes?arraynull
+DOMNode::C14NFile		T:int|false	uristring	oDexclusiveboolfalse	oDwithCommentsboolfalse	oDxpath?arraynull	oDnsPrefixes?arraynull
+DOMNode::cloneNode		-	oDdeepboolfalse
+DOMNode::getLineNo		T:int
+DOMNode::getNodePath		T:?string
+DOMNode::hasAttributes		T:bool
+DOMNode::hasChildNodes		T:bool
+DOMNode::insertBefore		-	nodeDOMNode	oDchild?DOMNodenull
+DOMNode::isDefaultNamespace		T:bool	namespacestring
+DOMNode::isSameNode		T:bool	otherNodeDOMNode
+DOMNode::isEqualNode		R:bool	otherNode?DOMNode
+DOMNode::isSupported		T:bool	featurestring	versionstring
+DOMNode::lookupNamespaceURI		T:?string	prefix?string
+DOMNode::lookupPrefix		T:?string	namespacestring
+DOMNode::normalize		T:void
+DOMNode::removeChild		-	childDOMNode
+DOMNode::replaceChild		-	nodeDOMNode	childDOMNode
+DOMNode::contains		R:bool	otherDOMNode|DOMNameSpaceNode|null
+DOMNode::getRootNode		R:DOMNode	oDoptions?arraynull
+DOMNode::compareDocumentPosition		R:int	otherDOMNode
+DOMNode::__sleep		R:array
+DOMNode::__wakeup		R:void
+DOMNodeList::count		T:int
+DOMNodeList::getIterator		R:Iterator
+DOMNodeList::item		-	indexint
+DOMParentNode::append	a	R:void	ovnodes
+DOMParentNode::prepend	a	R:void	ovnodes
+DOMParentNode::replaceChildren	a	R:void	ovnodes
+DOMProcessingInstruction::__construct		-	namestring	oDvaluestring""
+DOMText::__construct		-	oDdatastring""
+DOMText::isWhitespaceInElementContent		T:bool
+DOMText::isElementContentWhitespace		T:bool
+DOMText::splitText		-	offsetint
+DOMXPath::__construct		-	documentDOMDocument	oDregisterNodeNSbooltrue
+DOMXPath::evaluate		T:mixed	expressionstring	oDcontextNode?DOMNodenull	oDregisterNodeNSbooltrue
+DOMXPath::query		T:mixed	expressionstring	oDcontextNode?DOMNodenull	oDregisterNodeNSbooltrue
+DOMXPath::registerNamespace		T:bool	prefixstring	namespacestring
+DOMXPath::registerPhpFunctions		T:void	oDrestrictarray|string|nullnull
+DOMXPath::registerPhpFunctionNS		R:void	namespaceURIstring	namestring	callablecallable
+DOMXPath::quote	s	R:string	strstring
+DateInterval::__construct		-	durationstring
+DateInterval::createFromDateString	s	T:DateInterval	datetimestring
+DateInterval::format		T:string	formatstring
+DateInterval::__serialize		R:array
+DateInterval::__unserialize		R:void	dataarray
+DateInterval::__wakeup	d	T:void
+DateInterval::__set_state	s	T:DateInterval	arrayarray
+DatePeriod::createFromISO8601String	s	R:static	specificationstring	oDoptionsint0
+DatePeriod::__construct		-	start	ointerval	oend	ooptions
+DatePeriod::getStartDate		T:DateTimeInterface
+DatePeriod::getEndDate		T:?DateTimeInterface
+DatePeriod::getDateInterval		T:DateInterval
+DatePeriod::getRecurrences		T:?int
+DatePeriod::__serialize		R:array
+DatePeriod::__unserialize		R:void	dataarray
+DatePeriod::__wakeup	d	T:void
+DatePeriod::__set_state	s	T:DatePeriod	arrayarray
+DatePeriod::getIterator		R:Iterator
+DateTime::__construct		-	oDdatetimestring"now"	oDtimezone?DateTimeZonenull
+DateTime::__serialize		R:array
+DateTime::__unserialize		R:void	dataarray
+DateTime::__wakeup	d	T:void
+DateTime::__set_state	s	T:DateTime	arrayarray
+DateTime::createFromImmutable	s	T:static	objectDateTimeImmutable
+DateTime::createFromInterface	s	R:DateTime	objectDateTimeInterface
+DateTime::createFromFormat	s	T:DateTime|false	formatstring	datetimestring	oDtimezone?DateTimeZonenull
+DateTime::createFromTimestamp	s	T:static	timestampint|float
+DateTime::getLastErrors	s	T:array|false
+DateTime::format		T:string	formatstring
+DateTime::modify		T:DateTime	modifierstring
+DateTime::add		T:DateTime	intervalDateInterval
+DateTime::sub		T:DateTime	intervalDateInterval
+DateTime::getTimezone		T:DateTimeZone|false
+DateTime::setTimezone		T:DateTime	timezoneDateTimeZone
+DateTime::getOffset		T:int
+DateTime::getMicrosecond		R:int
+DateTime::setTime		T:DateTime	hourint	minuteint	oDsecondint0	oDmicrosecondint0
+DateTime::setDate		T:DateTime	yearint	monthint	dayint
+DateTime::setISODate		T:DateTime	yearint	weekint	oDdayOfWeekint1
+DateTime::setTimestamp		T:DateTime	timestampint
+DateTime::setMicrosecond		R:static	microsecondint
+DateTime::getTimestamp		T:int
+DateTime::diff		T:DateInterval	targetObjectDateTimeInterface	oDabsoluteboolfalse
+DateTimeImmutable::__construct		-	oDdatetimestring"now"	oDtimezone?DateTimeZonenull
+DateTimeImmutable::__serialize		R:array
+DateTimeImmutable::__unserialize		R:void	dataarray
+DateTimeImmutable::__wakeup	d	T:void
+DateTimeImmutable::__set_state	s	T:DateTimeImmutable	arrayarray
+DateTimeImmutable::createFromFormat	s	T:DateTimeImmutable|false	formatstring	datetimestring	oDtimezone?DateTimeZonenull
+DateTimeImmutable::createFromTimestamp	s	T:static	timestampint|float
+DateTimeImmutable::getLastErrors	s	T:array|false
+DateTimeImmutable::format		T:string	formatstring
+DateTimeImmutable::getTimezone		T:DateTimeZone|false
+DateTimeImmutable::getOffset		T:int
+DateTimeImmutable::getTimestamp		T:int
+DateTimeImmutable::getMicrosecond		R:int
+DateTimeImmutable::diff		T:DateInterval	targetObjectDateTimeInterface	oDabsoluteboolfalse
+DateTimeImmutable::modify		T:DateTimeImmutable	modifierstring
+DateTimeImmutable::add		T:DateTimeImmutable	intervalDateInterval
+DateTimeImmutable::sub		T:DateTimeImmutable	intervalDateInterval
+DateTimeImmutable::setTimezone		T:DateTimeImmutable	timezoneDateTimeZone
+DateTimeImmutable::setTime		T:DateTimeImmutable	hourint	minuteint	oDsecondint0	oDmicrosecondint0
+DateTimeImmutable::setDate		T:DateTimeImmutable	yearint	monthint	dayint
+DateTimeImmutable::setISODate		T:DateTimeImmutable	yearint	weekint	oDdayOfWeekint1
+DateTimeImmutable::setTimestamp		T:DateTimeImmutable	timestampint
+DateTimeImmutable::setMicrosecond		R:static	microsecondint
+DateTimeImmutable::createFromMutable	s	T:static	objectDateTime
+DateTimeImmutable::createFromInterface	s	R:DateTimeImmutable	objectDateTimeInterface
+DateTimeInterface::format	a	T:string	formatstring
+DateTimeInterface::getTimezone	a	T:DateTimeZone|false
+DateTimeInterface::getOffset	a	T:int
+DateTimeInterface::getTimestamp	a	T:int
+DateTimeInterface::getMicrosecond	a	R:int
+DateTimeInterface::diff	a	T:DateInterval	targetObjectDateTimeInterface	oDabsoluteboolfalse
+DateTimeInterface::__wakeup	ad	T:void
+DateTimeInterface::__serialize	a	R:array
+DateTimeInterface::__unserialize	a	R:void	dataarray
+DateTimeZone::__construct		-	timezonestring
+DateTimeZone::getName		T:string
+DateTimeZone::getOffset		T:int	datetimeDateTimeInterface
+DateTimeZone::getTransitions		T:array|false	oDtimestampBeginintPHP_INT_MIN	oDtimestampEndint2147483647
+DateTimeZone::getLocation		T:array|false
+DateTimeZone::listAbbreviations	s	T:array
+DateTimeZone::listIdentifiers	s	T:array	oDtimezoneGroupintDateTimeZone::ALL	oDcountryCode?stringnull
+DateTimeZone::__serialize		R:array
+DateTimeZone::__unserialize		R:void	dataarray
+DateTimeZone::__wakeup	d	T:void
+DateTimeZone::__set_state	s	T:DateTimeZone	arrayarray
+Deprecated::__construct		-	oDmessage?stringnull	oDsince?stringnull
+Directory::close		R:void
+Directory::rewind		R:void
+Directory::read		R:string|false
+DirectoryIterator::__construct		-	directorystring
+DirectoryIterator::getFilename		T:string
+DirectoryIterator::getExtension		T:string
+DirectoryIterator::getBasename		T:string	oDsuffixstring""
+DirectoryIterator::isDot		T:bool
+DirectoryIterator::rewind		T:void
+DirectoryIterator::valid		T:bool
+DirectoryIterator::key		T:mixed
+DirectoryIterator::current		T:mixed
+DirectoryIterator::next		T:void
+DirectoryIterator::seek		T:void	offsetint
+DirectoryIterator::__toString		R:string
+Dom\AdjacentPosition::cases	s	R:array
+Dom\AdjacentPosition::from	s	R:static	valuestring|int
+Dom\AdjacentPosition::tryFrom	s	R:?static	valuestring|int
+Dom\Attr::isId		R:bool
+Dom\Attr::rename		R:void	namespaceURI?string	qualifiedNamestring
+Dom\CharacterData::substringData		R:string	offsetint	countint
+Dom\CharacterData::appendData		R:void	datastring
+Dom\CharacterData::insertData		R:void	offsetint	datastring
+Dom\CharacterData::deleteData		R:void	offsetint	countint
+Dom\CharacterData::replaceData		R:void	offsetint	countint	datastring
+Dom\CharacterData::remove		R:void
+Dom\CharacterData::before		R:void	ovnodesDom\Node|string
+Dom\CharacterData::after		R:void	ovnodesDom\Node|string
+Dom\CharacterData::replaceWith		R:void	ovnodesDom\Node|string
+Dom\ChildNode::remove	a	R:void
+Dom\ChildNode::before	a	R:void	ovnodesDom\Node|string
+Dom\ChildNode::after	a	R:void	ovnodesDom\Node|string
+Dom\ChildNode::replaceWith	a	R:void	ovnodesDom\Node|string
+Dom\Document::getElementsByTagName		R:Dom\HTMLCollection	qualifiedNamestring
+Dom\Document::getElementsByTagNameNS		R:Dom\HTMLCollection	namespace?string	localNamestring
+Dom\Document::getElementsByClassName		R:Dom\HTMLCollection	classNamesstring
+Dom\Document::createElement		R:Dom\Element	localNamestring
+Dom\Document::createElementNS		R:Dom\Element	namespace?string	qualifiedNamestring
+Dom\Document::createDocumentFragment		R:Dom\DocumentFragment
+Dom\Document::createTextNode		R:Dom\Text	datastring
+Dom\Document::createCDATASection		R:Dom\CDATASection	datastring
+Dom\Document::createComment		R:Dom\Comment	datastring
+Dom\Document::createProcessingInstruction		R:Dom\ProcessingInstruction	targetstring	datastring
+Dom\Document::importNode		R:Dom\Node	node?Dom\Node	oDdeepboolfalse
+Dom\Document::adoptNode		R:Dom\Node	nodeDom\Node
+Dom\Document::createAttribute		R:Dom\Attr	localNamestring
+Dom\Document::createAttributeNS		R:Dom\Attr	namespace?string	qualifiedNamestring
+Dom\Document::getElementById		R:?Dom\Element	elementIdstring
+Dom\Document::registerNodeClass		R:void	baseClassstring	extendedClass?string
+Dom\Document::schemaValidate		R:bool	filenamestring	oDflagsint0
+Dom\Document::schemaValidateSource		R:bool	sourcestring	oDflagsint0
+Dom\Document::relaxNgValidate		R:bool	filenamestring
+Dom\Document::relaxNgValidateSource		R:bool	sourcestring
+Dom\Document::append		R:void	ovnodesDom\Node|string
+Dom\Document::prepend		R:void	ovnodesDom\Node|string
+Dom\Document::replaceChildren		R:void	ovnodesDom\Node|string
+Dom\Document::importLegacyNode		R:Dom\Node	nodeDOMNode	oDdeepboolfalse
+Dom\Document::querySelector		R:?Dom\Element	selectorsstring
+Dom\Document::querySelectorAll		R:Dom\NodeList	selectorsstring
+Dom\DocumentFragment::appendXml		R:bool	datastring
+Dom\DocumentFragment::append		R:void	ovnodesDom\Node|string
+Dom\DocumentFragment::prepend		R:void	ovnodesDom\Node|string
+Dom\DocumentFragment::replaceChildren		R:void	ovnodesDom\Node|string
+Dom\DocumentFragment::querySelector		R:?Dom\Element	selectorsstring
+Dom\DocumentFragment::querySelectorAll		R:Dom\NodeList	selectorsstring
+Dom\DocumentType::remove		R:void
+Dom\DocumentType::before		R:void	ovnodesDom\Node|string
+Dom\DocumentType::after		R:void	ovnodesDom\Node|string
+Dom\DocumentType::replaceWith		R:void	ovnodesDom\Node|string
+Dom\DtdNamedNodeMap::item		R:Dom\Entity|Dom\Notation|null	indexint
+Dom\DtdNamedNodeMap::getNamedItem		R:Dom\Entity|Dom\Notation|null	qualifiedNamestring
+Dom\DtdNamedNodeMap::getNamedItemNS		R:Dom\Entity|Dom\Notation|null	namespace?string	localNamestring
+Dom\DtdNamedNodeMap::count		R:int
+Dom\DtdNamedNodeMap::getIterator		R:Iterator
+Dom\Element::hasAttributes		R:bool
+Dom\Element::getAttributeNames		R:array
+Dom\Element::getAttribute		R:?string	qualifiedNamestring
+Dom\Element::getAttributeNS		R:?string	namespace?string	localNamestring
+Dom\Element::setAttribute		R:void	qualifiedNamestring	valuestring
+Dom\Element::setAttributeNS		R:void	namespace?string	qualifiedNamestring	valuestring
+Dom\Element::removeAttribute		R:void	qualifiedNamestring
+Dom\Element::removeAttributeNS		R:void	namespace?string	localNamestring
+Dom\Element::toggleAttribute		R:bool	qualifiedNamestring	oDforce?boolnull
+Dom\Element::hasAttribute		R:bool	qualifiedNamestring
+Dom\Element::hasAttributeNS		R:bool	namespace?string	localNamestring
+Dom\Element::getAttributeNode		R:?Dom\Attr	qualifiedNamestring
+Dom\Element::getAttributeNodeNS		R:?Dom\Attr	namespace?string	localNamestring
+Dom\Element::setAttributeNode		R:?Dom\Attr	attrDom\Attr
+Dom\Element::setAttributeNodeNS		R:?Dom\Attr	attrDom\Attr
+Dom\Element::removeAttributeNode		R:Dom\Attr	attrDom\Attr
+Dom\Element::getElementsByTagName		R:Dom\HTMLCollection	qualifiedNamestring
+Dom\Element::getElementsByTagNameNS		R:Dom\HTMLCollection	namespace?string	localNamestring
+Dom\Element::getElementsByClassName		R:Dom\HTMLCollection	classNamesstring
+Dom\Element::insertAdjacentElement		R:?Dom\Element	whereDom\AdjacentPosition	elementDom\Element
+Dom\Element::insertAdjacentText		R:void	whereDom\AdjacentPosition	datastring
+Dom\Element::insertAdjacentHTML		R:void	whereDom\AdjacentPosition	stringstring
+Dom\Element::setIdAttribute		R:void	qualifiedNamestring	isIdbool
+Dom\Element::setIdAttributeNS		R:void	namespace?string	qualifiedNamestring	isIdbool
+Dom\Element::setIdAttributeNode		R:void	attrDom\Attr	isIdbool
+Dom\Element::remove		R:void
+Dom\Element::before		R:void	ovnodesDom\Node|string
+Dom\Element::after		R:void	ovnodesDom\Node|string
+Dom\Element::replaceWith		R:void	ovnodesDom\Node|string
+Dom\Element::append		R:void	ovnodesDom\Node|string
+Dom\Element::prepend		R:void	ovnodesDom\Node|string
+Dom\Element::replaceChildren		R:void	ovnodesDom\Node|string
+Dom\Element::querySelector		R:?Dom\Element	selectorsstring
+Dom\Element::querySelectorAll		R:Dom\NodeList	selectorsstring
+Dom\Element::closest		R:?Dom\Element	selectorsstring
+Dom\Element::matches		R:bool	selectorsstring
+Dom\Element::getInScopeNamespaces		R:array
+Dom\Element::getDescendantNamespaces		R:array
+Dom\Element::rename		R:void	namespaceURI?string	qualifiedNamestring
+Dom\HTMLCollection::item		R:?Dom\Element	indexint
+Dom\HTMLCollection::namedItem		R:?Dom\Element	keystring
+Dom\HTMLCollection::count		R:int
+Dom\HTMLCollection::getIterator		R:Iterator
+Dom\HTMLDocument::createEmpty	s	R:Dom\HTMLDocument	oDencodingstring"UTF-8"
+Dom\HTMLDocument::createFromFile	s	R:Dom\HTMLDocument	pathstring	oDoptionsint0	oDoverrideEncoding?stringnull
+Dom\HTMLDocument::createFromString	s	R:Dom\HTMLDocument	sourcestring	oDoptionsint0	oDoverrideEncoding?stringnull
+Dom\HTMLDocument::saveXml		R:string|false	oDnode?Dom\Nodenull	oDoptionsint0
+Dom\HTMLDocument::saveXmlFile		R:int|false	filenamestring	oDoptionsint0
+Dom\HTMLDocument::saveHtml		R:string	oDnode?Dom\Nodenull
+Dom\HTMLDocument::saveHtmlFile		R:int|false	filenamestring
+Dom\Implementation::createDocumentType		R:Dom\DocumentType	qualifiedNamestring	publicIdstring	systemIdstring
+Dom\Implementation::createDocument		R:Dom\XMLDocument	namespace?string	qualifiedNamestring	oDdoctype?Dom\DocumentTypenull
+Dom\Implementation::createHTMLDocument		R:Dom\HTMLDocument	oDtitle?stringnull
+Dom\NamedNodeMap::item		R:?Dom\Attr	indexint
+Dom\NamedNodeMap::getNamedItem		R:?Dom\Attr	qualifiedNamestring
+Dom\NamedNodeMap::getNamedItemNS		R:?Dom\Attr	namespace?string	localNamestring
+Dom\NamedNodeMap::count		R:int
+Dom\NamedNodeMap::getIterator		R:Iterator
+Dom\NamespaceInfo::__construct	V	-
+Dom\Node::__construct	fV	-
+Dom\Node::getRootNode		R:Dom\Node	oDoptionsarray[]
+Dom\Node::hasChildNodes		R:bool
+Dom\Node::normalize		R:void
+Dom\Node::cloneNode		R:Dom\Node	oDdeepboolfalse
+Dom\Node::isEqualNode		R:bool	otherNode?Dom\Node
+Dom\Node::isSameNode		R:bool	otherNode?Dom\Node
+Dom\Node::compareDocumentPosition		R:int	otherDom\Node
+Dom\Node::contains		R:bool	other?Dom\Node
+Dom\Node::lookupPrefix		R:?string	namespace?string
+Dom\Node::lookupNamespaceURI		R:?string	prefix?string
+Dom\Node::isDefaultNamespace		R:bool	namespace?string
+Dom\Node::insertBefore		R:Dom\Node	nodeDom\Node	child?Dom\Node
+Dom\Node::appendChild		R:Dom\Node	nodeDom\Node
+Dom\Node::replaceChild		R:Dom\Node	nodeDom\Node	childDom\Node
+Dom\Node::removeChild		R:Dom\Node	childDom\Node
+Dom\Node::getLineNo		R:int
+Dom\Node::getNodePath		R:string
+Dom\Node::C14N		R:string|false	oDexclusiveboolfalse	oDwithCommentsboolfalse	oDxpath?arraynull	oDnsPrefixes?arraynull
+Dom\Node::C14NFile		R:int|false	uristring	oDexclusiveboolfalse	oDwithCommentsboolfalse	oDxpath?arraynull	oDnsPrefixes?arraynull
+Dom\Node::__sleep		R:array
+Dom\Node::__wakeup		R:void
+Dom\NodeList::count		R:int
+Dom\NodeList::getIterator		R:Iterator
+Dom\NodeList::item		R:?Dom\Node	indexint
+Dom\ParentNode::append	a	R:void	ovnodesDom\Node|string
+Dom\ParentNode::prepend	a	R:void	ovnodesDom\Node|string
+Dom\ParentNode::replaceChildren	a	R:void	ovnodesDom\Node|string
+Dom\ParentNode::querySelector	a	R:?Dom\Element	selectorsstring
+Dom\ParentNode::querySelectorAll	a	R:Dom\NodeList	selectorsstring
+Dom\Text::splitText		R:Dom\Text	offsetint
+Dom\TokenList::__construct	V	-
+Dom\TokenList::item		R:?string	indexint
+Dom\TokenList::contains		R:bool	tokenstring
+Dom\TokenList::add		R:void	ovtokensstring
+Dom\TokenList::remove		R:void	ovtokensstring
+Dom\TokenList::toggle		R:bool	tokenstring	oDforce?boolnull
+Dom\TokenList::replace		R:bool	tokenstring	newTokenstring
+Dom\TokenList::supports		R:bool	tokenstring
+Dom\TokenList::count		R:int
+Dom\TokenList::getIterator		R:Iterator
+Dom\XMLDocument::createEmpty	s	R:Dom\XMLDocument	oDversionstring"1.0"	oDencodingstring"UTF-8"
+Dom\XMLDocument::createFromFile	s	R:Dom\XMLDocument	pathstring	oDoptionsint0	oDoverrideEncoding?stringnull
+Dom\XMLDocument::createFromString	s	R:Dom\XMLDocument	sourcestring	oDoptionsint0	oDoverrideEncoding?stringnull
+Dom\XMLDocument::createEntityReference		R:Dom\EntityReference	namestring
+Dom\XMLDocument::validate		R:bool
+Dom\XMLDocument::xinclude		R:int	oDoptionsint0
+Dom\XMLDocument::saveXml		R:string|false	oDnode?Dom\Nodenull	oDoptionsint0
+Dom\XMLDocument::saveXmlFile		R:int|false	filenamestring	oDoptionsint0
+Dom\XPath::__construct		-	documentDom\Document	oDregisterNodeNSbooltrue
+Dom\XPath::evaluate		R:Dom\NodeList|string|float|bool|null	expressionstring	oDcontextNode?Dom\Nodenull	oDregisterNodeNSbooltrue
+Dom\XPath::query		R:Dom\NodeList	expressionstring	oDcontextNode?Dom\Nodenull	oDregisterNodeNSbooltrue
+Dom\XPath::registerNamespace		R:bool	prefixstring	namespacestring
+Dom\XPath::registerPhpFunctions		R:void	oDrestrictarray|string|nullnull
+Dom\XPath::registerPhpFunctionNS		R:void	namespaceURIstring	namestring	callablecallable
+Dom\XPath::quote	s	R:string	strstring
+EmptyIterator::current		T:never
+EmptyIterator::next		T:void
+EmptyIterator::key		T:never
+EmptyIterator::valid		T:false
+EmptyIterator::rewind		T:void
+Error::__clone	V	R:void
+Error::__construct		-	oDmessagestring""	oDcodeint0	oDprevious?Throwablenull
+Error::__wakeup		T:void
+Error::getMessage	f	R:string
+Error::getCode	f	-
+Error::getFile	f	R:string
+Error::getLine	f	R:int
+Error::getTrace	f	R:array
+Error::getPrevious	f	R:?Throwable
+Error::getTraceAsString	f	R:string
+Error::__toString		R:string
+ErrorException::__construct		-	oDmessagestring""	oDcodeint0	oDseverityintE_ERROR	oDfilename?stringnull	oDline?intnull	oDprevious?Throwablenull
+ErrorException::getSeverity	f	R:int
+Exception::__clone	V	R:void
+Exception::__construct		-	oDmessagestring""	oDcodeint0	oDprevious?Throwablenull
+Exception::__wakeup		T:void
+Exception::getMessage	f	R:string
+Exception::getCode	f	-
+Exception::getFile	f	R:string
+Exception::getLine	f	R:int
+Exception::getTrace	f	R:array
+Exception::getPrevious	f	R:?Throwable
+Exception::getTraceAsString	f	R:string
+Exception::__toString		R:string
+FFI::cdef	s	R:FFI	oDcodestring""	oDlib?stringnull
+FFI::load	s	R:?FFI	filenamestring
+FFI::scope	s	R:FFI	namestring
+FFI::new	s	R:FFI\CData	typeFFI\CType|string	oDownedbooltrue	oDpersistentboolfalse
+FFI::free	s	R:void	RptrFFI\CData
+FFI::cast	s	R:FFI\CData	typeFFI\CType|string	Rptr
+FFI::type	s	R:FFI\CType	typestring
+FFI::typeof	s	R:FFI\CType	RptrFFI\CData
+FFI::arrayType	s	R:FFI\CType	typeFFI\CType	dimensionsarray
+FFI::addr	s	R:FFI\CData	RptrFFI\CData
+FFI::sizeof	s	R:int	RptrFFI\CData|FFI\CType
+FFI::alignof	s	R:int	RptrFFI\CData|FFI\CType
+FFI::memcpy	s	R:void	RtoFFI\CData	Rfrom	sizeint
+FFI::memcmp	s	R:int	Rptr1	Rptr2	sizeint
+FFI::memset	s	R:void	RptrFFI\CData	valueint	sizeint
+FFI::string	s	R:string	RptrFFI\CData	oDsize?intnull
+FFI::isNull	s	R:bool	RptrFFI\CData
+FFI\CType::getName		R:string
+FFI\CType::getKind		R:int
+FFI\CType::getSize		R:int
+FFI\CType::getAlignment		R:int
+FFI\CType::getAttributes		R:int
+FFI\CType::getEnumKind		R:int
+FFI\CType::getArrayElementType		R:FFI\CType
+FFI\CType::getArrayLength		R:int
+FFI\CType::getPointerType		R:FFI\CType
+FFI\CType::getStructFieldNames		R:array
+FFI\CType::getStructFieldOffset		R:int	namestring
+FFI\CType::getStructFieldType		R:FFI\CType	namestring
+FFI\CType::getFuncABI		R:int
+FFI\CType::getFuncReturnType		R:FFI\CType
+FFI\CType::getFuncParameterCount		R:int
+FFI\CType::getFuncParameterType		R:FFI\CType	indexint
+Fiber::__construct		-	callbackcallable
+Fiber::start		R:mixed	ovargsmixed
+Fiber::resume		R:mixed	oDvaluemixednull
+Fiber::throw		R:mixed	exceptionThrowable
+Fiber::isStarted		R:bool
+Fiber::isSuspended		R:bool
+Fiber::isRunning		R:bool
+Fiber::isTerminated		R:bool
+Fiber::getReturn		R:mixed
+Fiber::getCurrent	s	R:?Fiber
+Fiber::suspend	s	R:mixed	oDvaluemixednull
+FiberError::__construct		-
+FilesystemIterator::__construct		-	directorystring	oDflagsintFilesystemIterator::KEY_AS_PATHNAME | FilesystemIterator::CURRENT_AS_FILEINFO | FilesystemIterator::SKIP_DOTS
+FilesystemIterator::rewind		T:void
+FilesystemIterator::key		T:string
+FilesystemIterator::current		T:SplFileInfo|FilesystemIterator|string
+FilesystemIterator::getFlags		T:int
+FilesystemIterator::setFlags		T:void	flagsint
+FilterIterator::accept	a	T:bool
+FilterIterator::__construct		-	iteratorIterator
+FilterIterator::rewind		T:void
+FilterIterator::next		T:void
+GMP::__construct		-	oDnumstring|int0	oDbaseint0
+GMP::__serialize		R:array
+GMP::__unserialize		R:void	dataarray
+Generator::rewind		R:void
+Generator::valid		R:bool
+Generator::current		R:mixed
+Generator::key		R:mixed
+Generator::next		R:void
+Generator::send		R:mixed	valuemixed
+Generator::throw		R:mixed	exceptionThrowable
+Generator::getReturn		R:mixed
+Generator::__debugInfo		R:array
+GlobIterator::__construct		-	patternstring	oDflagsintFilesystemIterator::KEY_AS_PATHNAME | FilesystemIterator::CURRENT_AS_FILEINFO
+GlobIterator::count		T:int
+HashContext::__construct	V	-
+HashContext::__serialize		R:array
+HashContext::__unserialize		R:void	dataarray
+HashContext::__debugInfo		R:array
+InfiniteIterator::__construct		-	iteratorIterator
+InfiniteIterator::next		T:void
+InternalIterator::__construct	V	-
+InternalIterator::current		R:mixed
+InternalIterator::key		R:mixed
+InternalIterator::next		R:void
+InternalIterator::valid		R:bool
+InternalIterator::rewind		R:void
+IntlBreakIterator::createCharacterInstance	s	T:?IntlBreakIterator	oDlocale?stringnull
+IntlBreakIterator::createCodePointInstance	s	T:IntlCodePointBreakIterator
+IntlBreakIterator::createLineInstance	s	T:?IntlBreakIterator	oDlocale?stringnull
+IntlBreakIterator::createSentenceInstance	s	T:?IntlBreakIterator	oDlocale?stringnull
+IntlBreakIterator::createTitleInstance	s	T:?IntlBreakIterator	oDlocale?stringnull
+IntlBreakIterator::createWordInstance	s	T:?IntlBreakIterator	oDlocale?stringnull
+IntlBreakIterator::__construct	V	-
+IntlBreakIterator::current		T:int
+IntlBreakIterator::first		T:int
+IntlBreakIterator::following		T:int	offsetint
+IntlBreakIterator::getErrorCode		T:int
+IntlBreakIterator::getErrorMessage		T:string
+IntlBreakIterator::getLocale		T:string|false	typeint
+IntlBreakIterator::getPartsIterator		T:IntlPartsIterator	oDtypestringIntlPartsIterator::KEY_SEQUENTIAL
+IntlBreakIterator::getText		T:?string
+IntlBreakIterator::isBoundary		T:bool	offsetint
+IntlBreakIterator::last		T:int
+IntlBreakIterator::next		T:int	oDoffset?intnull
+IntlBreakIterator::preceding		T:int	offsetint
+IntlBreakIterator::previous		T:int
+IntlBreakIterator::setText		T:bool	textstring
+IntlBreakIterator::getIterator		R:Iterator
+IntlCalendar::__construct	V	-
+IntlCalendar::createInstance	s	T:?IntlCalendar	oDtimezoneIntlTimeZone|DateTimeZone|string|nullnull	oDlocale?stringnull
+IntlCalendar::equals		T:bool	otherIntlCalendar
+IntlCalendar::fieldDifference		T:int|false	timestampfloat	fieldint
+IntlCalendar::add		T:bool	fieldint	valueint
+IntlCalendar::after		T:bool	otherIntlCalendar
+IntlCalendar::before		T:bool	otherIntlCalendar
+IntlCalendar::clear		T:true	oDfield?intnull
+IntlCalendar::fromDateTime	s	T:?IntlCalendar	datetimeDateTime|string	oDlocale?stringnull
+IntlCalendar::get		T:int|false	fieldint
+IntlCalendar::getActualMaximum		T:int|false	fieldint
+IntlCalendar::getActualMinimum		T:int|false	fieldint
+IntlCalendar::getAvailableLocales	s	T:array
+IntlCalendar::getDayOfWeekType		T:int|false	dayOfWeekint
+IntlCalendar::getErrorCode		T:int|false
+IntlCalendar::getErrorMessage		T:string|false
+IntlCalendar::getFirstDayOfWeek		T:int|false
+IntlCalendar::getGreatestMinimum		T:int|false	fieldint
+IntlCalendar::getKeywordValuesForLocale	s	T:IntlIterator|false	keywordstring	localestring	onlyCommonbool
+IntlCalendar::getLeastMaximum		T:int|false	fieldint
+IntlCalendar::getLocale		T:string|false	typeint
+IntlCalendar::getMaximum		T:int|false	fieldint
+IntlCalendar::getMinimalDaysInFirstWeek		T:int|false
+IntlCalendar::setMinimalDaysInFirstWeek		T:true	daysint
+IntlCalendar::getMinimum		T:int|false	fieldint
+IntlCalendar::getNow	s	T:float
+IntlCalendar::getRepeatedWallTimeOption		T:int
+IntlCalendar::getSkippedWallTimeOption		T:int
+IntlCalendar::getTime		T:float|false
+IntlCalendar::getTimeZone		T:IntlTimeZone|false
+IntlCalendar::getType		T:string
+IntlCalendar::getWeekendTransition		T:int|false	dayOfWeekint
+IntlCalendar::inDaylightTime		T:bool
+IntlCalendar::isEquivalentTo		T:bool	otherIntlCalendar
+IntlCalendar::isLenient		T:bool
+IntlCalendar::isWeekend		T:bool	oDtimestamp?floatnull
+IntlCalendar::roll		T:bool	fieldint	value
+IntlCalendar::isSet		T:bool	fieldint
+IntlCalendar::set		T:true	yearint	monthint	odayOfMonthint	ohourint	ominuteint	osecondint
+IntlCalendar::setDate		R:void	yearint	monthint	dayOfMonthint
+IntlCalendar::setDateTime		R:void	yearint	monthint	dayOfMonthint	hourint	minuteint	oDsecond?intnull
+IntlCalendar::setFirstDayOfWeek		T:true	dayOfWeekint
+IntlCalendar::setLenient		T:true	lenientbool
+IntlCalendar::setRepeatedWallTimeOption		T:true	optionint
+IntlCalendar::setSkippedWallTimeOption		T:true	optionint
+IntlCalendar::setTime		T:bool	timestampfloat
+IntlCalendar::setTimeZone		T:bool	timezoneIntlTimeZone|DateTimeZone|string|null
+IntlCalendar::toDateTime		T:DateTime|false
+IntlChar::hasBinaryProperty	s	T:?bool	codepointstring|int	propertyint
+IntlChar::charAge	s	T:?array	codepointstring|int
+IntlChar::charDigitValue	s	T:?int	codepointstring|int
+IntlChar::charDirection	s	T:?int	codepointstring|int
+IntlChar::charFromName	s	T:?int	namestring	oDtypeintIntlChar::UNICODE_CHAR_NAME
+IntlChar::charMirror	s	T:string|int|null	codepointstring|int
+IntlChar::charName	s	T:?string	codepointstring|int	oDtypeintIntlChar::UNICODE_CHAR_NAME
+IntlChar::charType	s	T:?int	codepointstring|int
+IntlChar::chr	s	T:?string	codepointstring|int
+IntlChar::digit	s	T:int|false|null	codepointstring|int	oDbaseint10
+IntlChar::enumCharNames	s	T:bool	startstring|int	endstring|int	callbackcallable	oDtypeintIntlChar::UNICODE_CHAR_NAME
+IntlChar::enumCharTypes	s	T:void	callbackcallable
+IntlChar::foldCase	s	T:string|int|null	codepointstring|int	oDoptionsintIntlChar::FOLD_CASE_DEFAULT
+IntlChar::forDigit	s	T:int	digitint	oDbaseint10
+IntlChar::getBidiPairedBracket	s	T:string|int|null	codepointstring|int
+IntlChar::getBlockCode	s	T:?int	codepointstring|int
+IntlChar::getCombiningClass	s	T:?int	codepointstring|int
+IntlChar::getFC_NFKC_Closure	s	T:string|false|null	codepointstring|int
+IntlChar::getIntPropertyMaxValue	s	T:int	propertyint
+IntlChar::getIntPropertyMinValue	s	T:int	propertyint
+IntlChar::getIntPropertyValue	s	T:?int	codepointstring|int	propertyint
+IntlChar::getNumericValue	s	T:?float	codepointstring|int
+IntlChar::getPropertyEnum	s	T:int	aliasstring
+IntlChar::getPropertyName	s	T:string|false	propertyint	oDtypeintIntlChar::LONG_PROPERTY_NAME
+IntlChar::getPropertyValueEnum	s	T:int	propertyint	namestring
+IntlChar::getPropertyValueName	s	T:string|false	propertyint	valueint	oDtypeintIntlChar::LONG_PROPERTY_NAME
+IntlChar::getUnicodeVersion	s	T:array
+IntlChar::isalnum	s	T:?bool	codepointstring|int
+IntlChar::isalpha	s	T:?bool	codepointstring|int
+IntlChar::isbase	s	T:?bool	codepointstring|int
+IntlChar::isblank	s	T:?bool	codepointstring|int
+IntlChar::iscntrl	s	T:?bool	codepointstring|int
+IntlChar::isdefined	s	T:?bool	codepointstring|int
+IntlChar::isdigit	s	T:?bool	codepointstring|int
+IntlChar::isgraph	s	T:?bool	codepointstring|int
+IntlChar::isIDIgnorable	s	T:?bool	codepointstring|int
+IntlChar::isIDPart	s	T:?bool	codepointstring|int
+IntlChar::isIDStart	s	T:?bool	codepointstring|int
+IntlChar::isISOControl	s	T:?bool	codepointstring|int
+IntlChar::isJavaIDPart	s	T:?bool	codepointstring|int
+IntlChar::isJavaIDStart	s	T:?bool	codepointstring|int
+IntlChar::isJavaSpaceChar	s	T:?bool	codepointstring|int
+IntlChar::islower	s	T:?bool	codepointstring|int
+IntlChar::isMirrored	s	T:?bool	codepointstring|int
+IntlChar::isprint	s	T:?bool	codepointstring|int
+IntlChar::ispunct	s	T:?bool	codepointstring|int
+IntlChar::isspace	s	T:?bool	codepointstring|int
+IntlChar::istitle	s	T:?bool	codepointstring|int
+IntlChar::isUAlphabetic	s	T:?bool	codepointstring|int
+IntlChar::isULowercase	s	T:?bool	codepointstring|int
+IntlChar::isupper	s	T:?bool	codepointstring|int
+IntlChar::isUUppercase	s	T:?bool	codepointstring|int
+IntlChar::isUWhiteSpace	s	T:?bool	codepointstring|int
+IntlChar::isWhitespace	s	T:?bool	codepointstring|int
+IntlChar::isxdigit	s	T:?bool	codepointstring|int
+IntlChar::ord	s	T:?int	characterstring|int
+IntlChar::tolower	s	T:string|int|null	codepointstring|int
+IntlChar::totitle	s	T:string|int|null	codepointstring|int
+IntlChar::toupper	s	T:string|int|null	codepointstring|int
+IntlCodePointBreakIterator::getLastCodePoint		T:int
+IntlDateFormatter::__construct		-	locale?string	oDdateTypeintIntlDateFormatter::FULL	oDtimeTypeintIntlDateFormatter::FULL	oDtimezoneIntlTimeZone|DateTimeZone|string|nullnull	oDcalendarnull	oDpattern?stringnull
+IntlDateFormatter::create	s	T:?IntlDateFormatter	locale?string	oDdateTypeintIntlDateFormatter::FULL	oDtimeTypeintIntlDateFormatter::FULL	oDtimezoneIntlTimeZone|DateTimeZone|string|nullnull	oDcalendarIntlCalendar|int|nullnull	oDpattern?stringnull
+IntlDateFormatter::getDateType		T:int|false
+IntlDateFormatter::getTimeType		T:int|false
+IntlDateFormatter::getCalendar		T:int|false
+IntlDateFormatter::setCalendar		T:bool	calendarIntlCalendar|int|null
+IntlDateFormatter::getTimeZoneId		T:string|false
+IntlDateFormatter::getCalendarObject		T:IntlCalendar|false|null
+IntlDateFormatter::getTimeZone		T:IntlTimeZone|false
+IntlDateFormatter::setTimeZone		T:bool	timezoneIntlTimeZone|DateTimeZone|string|null
+IntlDateFormatter::setPattern		T:bool	patternstring
+IntlDateFormatter::getPattern		T:string|false
+IntlDateFormatter::getLocale		T:string|false	oDtypeintULOC_ACTUAL_LOCALE
+IntlDateFormatter::setLenient		T:void	lenientbool
+IntlDateFormatter::isLenient		T:bool
+IntlDateFormatter::format		T:string|false	datetime
+IntlDateFormatter::formatObject	s	T:string|false	datetime	oDformatnull	oDlocale?stringnull
+IntlDateFormatter::parse		T:int|float|false	stringstring	orDoffsetnull
+IntlDateFormatter::parseToCalendar		R:int|float|false	stringstring	orDoffsetnull
+IntlDateFormatter::localtime		T:array|false	stringstring	orDoffsetnull
+IntlDateFormatter::getErrorCode		T:int
+IntlDateFormatter::getErrorMessage		T:string
+IntlDatePatternGenerator::__construct		-	oDlocale?stringnull
+IntlDatePatternGenerator::create	s	R:?IntlDatePatternGenerator	oDlocale?stringnull
+IntlDatePatternGenerator::getBestPattern		R:string|false	skeletonstring
+IntlGregorianCalendar::createFromDate	s	R:static	yearint	monthint	dayOfMonthint
+IntlGregorianCalendar::createFromDateTime	s	R:static	yearint	monthint	dayOfMonthint	hourint	minuteint	oDsecond?intnull
+IntlGregorianCalendar::__construct		-	otimezoneOrYear	olocaleOrMonth	oday	ohour	ominute	osecond
+IntlGregorianCalendar::setGregorianChange		T:bool	timestampfloat
+IntlGregorianCalendar::getGregorianChange		T:float
+IntlGregorianCalendar::isLeapYear		T:bool	yearint
+IntlIterator::current		T:mixed
+IntlIterator::key		T:mixed
+IntlIterator::next		T:void
+IntlIterator::rewind		T:void
+IntlIterator::valid		T:bool
+IntlListFormatter::__construct		-	localestring	oDtypeintIntlListFormatter::TYPE_AND	oDwidthintIntlListFormatter::WIDTH_WIDE
+IntlListFormatter::format		R:string|false	stringsarray
+IntlListFormatter::getErrorCode		R:int
+IntlListFormatter::getErrorMessage		R:string
+IntlPartsIterator::getBreakIterator		T:IntlBreakIterator
+IntlPartsIterator::getRuleStatus		T:int
+IntlRuleBasedBreakIterator::__construct		-	rulesstring	oDcompiledboolfalse
+IntlRuleBasedBreakIterator::getBinaryRules		T:string|false
+IntlRuleBasedBreakIterator::getRules		T:string|false
+IntlRuleBasedBreakIterator::getRuleStatus		T:int
+IntlRuleBasedBreakIterator::getRuleStatusVec		T:array|false
+IntlTimeZone::__construct	V	-
+IntlTimeZone::countEquivalentIDs	s	T:int|false	timezoneIdstring
+IntlTimeZone::createDefault	s	T:IntlTimeZone
+IntlTimeZone::createEnumeration	s	T:IntlIterator|false	oDcountryOrRawOffsetstring|int|nullnull
+IntlTimeZone::createTimeZone	s	T:?IntlTimeZone	timezoneIdstring
+IntlTimeZone::createTimeZoneIDEnumeration	s	T:IntlIterator|false	typeint	oDregion?stringnull	oDrawOffset?intnull
+IntlTimeZone::fromDateTimeZone	s	T:?IntlTimeZone	timezoneDateTimeZone
+IntlTimeZone::getCanonicalID	s	T:string|false	timezoneIdstring	orDisSystemIdnull
+IntlTimeZone::getDisplayName		T:string|false	oDdstboolfalse	oDstyleintIntlTimeZone::DISPLAY_LONG	oDlocale?stringnull
+IntlTimeZone::getDSTSavings		T:int
+IntlTimeZone::getEquivalentID	s	T:string|false	timezoneIdstring	offsetint
+IntlTimeZone::getErrorCode		T:int|false
+IntlTimeZone::getErrorMessage		T:string|false
+IntlTimeZone::getGMT	s	T:IntlTimeZone
+IntlTimeZone::getIanaID	s	R:string|false	timezoneIdstring
+IntlTimeZone::getID		T:string|false
+IntlTimeZone::getOffset		T:bool	timestampfloat	localbool	rrawOffset	rdstOffset
+IntlTimeZone::getRawOffset		T:int
+IntlTimeZone::getRegion	s	T:string|false	timezoneIdstring
+IntlTimeZone::getTZDataVersion	s	T:string|false
+IntlTimeZone::getUnknown	s	T:IntlTimeZone
+IntlTimeZone::getWindowsID	s	T:string|false	timezoneIdstring
+IntlTimeZone::getIDForWindowsID	s	T:string|false	timezoneIdstring	oDregion?stringnull
+IntlTimeZone::hasSameRules		T:bool	otherIntlTimeZone
+IntlTimeZone::toDateTimeZone		T:DateTimeZone|false
+IntlTimeZone::useDaylightTime		T:bool
+Iterator::current	a	T:mixed
+Iterator::next	a	T:void
+Iterator::key	a	T:mixed
+Iterator::valid	a	T:bool
+Iterator::rewind	a	T:void
+IteratorAggregate::getIterator	a	T:Traversable
+IteratorIterator::__construct		-	iteratorTraversable	oDclass?stringnull
+IteratorIterator::getInnerIterator		T:?Iterator
+IteratorIterator::rewind		T:void
+IteratorIterator::valid		T:bool
+IteratorIterator::key		T:mixed
+IteratorIterator::current		T:mixed
+IteratorIterator::next		T:void
+JsonSerializable::jsonSerialize	a	T:mixed
+LimitIterator::__construct		-	iteratorIterator	oDoffsetint0	oDlimitint-1
+LimitIterator::rewind		T:void
+LimitIterator::valid		T:bool
+LimitIterator::next		T:void
+LimitIterator::seek		T:int	offsetint
+LimitIterator::getPosition		T:int
+Locale::getDefault	s	T:string
+Locale::setDefault	s	T:true	localestring
+Locale::getPrimaryLanguage	s	T:?string	localestring
+Locale::getScript	s	T:?string	localestring
+Locale::getRegion	s	T:?string	localestring
+Locale::getKeywords	s	T:array|false|null	localestring
+Locale::getDisplayScript	s	T:string|false	localestring	oDdisplayLocale?stringnull
+Locale::getDisplayRegion	s	T:string|false	localestring	oDdisplayLocale?stringnull
+Locale::getDisplayName	s	T:string|false	localestring	oDdisplayLocale?stringnull
+Locale::getDisplayLanguage	s	T:string|false	localestring	oDdisplayLocale?stringnull
+Locale::getDisplayVariant	s	T:string|false	localestring	oDdisplayLocale?stringnull
+Locale::composeLocale	s	T:string|false	subtagsarray
+Locale::parseLocale	s	T:?array	localestring
+Locale::getAllVariants	s	T:?array	localestring
+Locale::filterMatches	s	T:?bool	languageTagstring	localestring	oDcanonicalizeboolfalse
+Locale::lookup	s	T:?string	languageTagarray	localestring	oDcanonicalizeboolfalse	oDdefaultLocale?stringnull
+Locale::canonicalize	s	T:?string	localestring
+Locale::acceptFromHttp	s	T:string|false	headerstring
+Locale::isRightToLeft	s	R:bool	localestring
+Locale::addLikelySubtags	s	R:string|false	localestring
+Locale::minimizeSubtags	s	R:string|false	localestring
+MessageFormatter::__construct		-	localestring	patternstring
+MessageFormatter::create	s	T:?MessageFormatter	localestring	patternstring
+MessageFormatter::format		T:string|false	valuesarray
+MessageFormatter::formatMessage	s	T:string|false	localestring	patternstring	valuesarray
+MessageFormatter::parse		T:array|false	stringstring
+MessageFormatter::parseMessage	s	T:array|false	localestring	patternstring	messagestring
+MessageFormatter::setPattern		T:bool	patternstring
+MessageFormatter::getPattern		T:string|false
+MessageFormatter::getLocale		T:string
+MessageFormatter::getErrorCode		T:int
+MessageFormatter::getErrorMessage		T:string
+MultipleIterator::__construct		-	oDflagsintMultipleIterator::MIT_NEED_ALL | MultipleIterator::MIT_KEYS_NUMERIC
+MultipleIterator::getFlags		T:int
+MultipleIterator::setFlags		T:void	flagsint
+MultipleIterator::attachIterator		T:void	iteratorIterator	oDinfostring|int|nullnull
+MultipleIterator::detachIterator		T:void	iteratorIterator
+MultipleIterator::containsIterator		T:bool	iteratorIterator
+MultipleIterator::countIterators		T:int
+MultipleIterator::rewind		T:void
+MultipleIterator::valid		T:bool
+MultipleIterator::key		T:array
+MultipleIterator::current		T:array
+MultipleIterator::next		T:void
+MultipleIterator::__debugInfo		T:array
+NoDiscard::__construct		-	oDmessage?stringnull
+NoRewindIterator::__construct		-	iteratorIterator
+NoRewindIterator::rewind		T:void
+NoRewindIterator::valid		T:bool
+NoRewindIterator::key		T:mixed
+NoRewindIterator::current		T:mixed
+NoRewindIterator::next		T:void
+Normalizer::normalize	s	T:string|false	stringstring	oDformintNormalizer::FORM_C
+Normalizer::isNormalized	s	T:bool	stringstring	oDformintNormalizer::FORM_C
+Normalizer::getRawDecomposition	s	T:?string	stringstring	oDformintNormalizer::FORM_C
+NumberFormatter::__construct		-	localestring	styleint	oDpattern?stringnull
+NumberFormatter::create	s	T:?NumberFormatter	localestring	styleint	oDpattern?stringnull
+NumberFormatter::format		T:string|false	numint|float	oDtypeintNumberFormatter::TYPE_DEFAULT
+NumberFormatter::parse		T:int|float|false	stringstring	oDtypeintNumberFormatter::TYPE_DOUBLE	orDoffsetnull
+NumberFormatter::formatCurrency		T:string|false	amountfloat	currencystring
+NumberFormatter::parseCurrency		T:float|false	stringstring	rcurrency	orDoffsetnull
+NumberFormatter::setAttribute		T:bool	attributeint	valueint|float
+NumberFormatter::getAttribute		T:int|float|false	attributeint
+NumberFormatter::setTextAttribute		T:bool	attributeint	valuestring
+NumberFormatter::getTextAttribute		T:string|false	attributeint
+NumberFormatter::setSymbol		T:bool	symbolint	valuestring
+NumberFormatter::getSymbol		T:string|false	symbolint
+NumberFormatter::setPattern		T:bool	patternstring
+NumberFormatter::getPattern		T:string|false
+NumberFormatter::getLocale		T:string|false	oDtypeintULOC_ACTUAL_LOCALE
+NumberFormatter::getErrorCode		T:int
+NumberFormatter::getErrorMessage		T:string
+OuterIterator::getInnerIterator	a	T:?Iterator
+Override::__construct		-
+PDO::__construct		-	dsnstring	oDusername?stringnull	oDpassword?stringnull	oDoptions?arraynull
+PDO::connect	s	R:static	dsnstring	oDusername?stringnull	oDpassword?stringnull	oDoptions?arraynull
+PDO::beginTransaction		T:bool
+PDO::commit		T:bool
+PDO::errorCode		T:?string
+PDO::errorInfo		T:array
+PDO::exec		T:int|false	statementstring
+PDO::getAttribute		T:mixed	attributeint
+PDO::getAvailableDrivers	s	T:array
+PDO::inTransaction		T:bool
+PDO::lastInsertId		T:string|false	oDname?stringnull
+PDO::prepare		T:PDOStatement|false	querystring	oDoptionsarray[]
+PDO::query		T:PDOStatement|false	querystring	oDfetchMode?intnull	ovfetchModeArgsmixed
+PDO::quote		T:string|false	stringstring	oDtypeintPDO::PARAM_STR
+PDO::rollBack		T:bool
+PDO::setAttribute		T:bool	attributeint	valuemixed
+PDOStatement::bindColumn		T:bool	columnstring|int	rvarmixed	oDtypeintPDO::PARAM_STR	oDmaxLengthint0	oDdriverOptionsmixednull
+PDOStatement::bindParam		T:bool	paramstring|int	rvarmixed	oDtypeintPDO::PARAM_STR	oDmaxLengthint0	oDdriverOptionsmixednull
+PDOStatement::bindValue		T:bool	paramstring|int	valuemixed	oDtypeintPDO::PARAM_STR
+PDOStatement::closeCursor		T:bool
+PDOStatement::columnCount		T:int
+PDOStatement::debugDumpParams		T:?bool
+PDOStatement::errorCode		T:?string
+PDOStatement::errorInfo		T:array
+PDOStatement::execute		T:bool	oDparams?arraynull
+PDOStatement::fetch		T:mixed	oDmodeintPDO::FETCH_DEFAULT	oDcursorOrientationintPDO::FETCH_ORI_NEXT	oDcursorOffsetint0
+PDOStatement::fetchAll		T:array	oDmodeintPDO::FETCH_DEFAULT	ovargsmixed
+PDOStatement::fetchColumn		T:mixed	oDcolumnint0
+PDOStatement::fetchObject		T:object|false	oDclass?string"stdClass"	oDconstructorArgsarray[]
+PDOStatement::getAttribute		T:mixed	nameint
+PDOStatement::getColumnMeta		T:array|false	columnint
+PDOStatement::nextRowset		T:bool
+PDOStatement::rowCount		T:int
+PDOStatement::setAttribute		T:bool	attributeint	valuemixed
+PDOStatement::setFetchMode		T:true	modeint	ovargsmixed
+PDOStatement::getIterator		R:Iterator
+ParentIterator::__construct		-	iteratorRecursiveIterator
+ParentIterator::accept		T:bool
+Pcntl\QosClass::cases	s	R:array
+Pdo\Mysql::getWarningCount		R:int
+Pdo\Pgsql::escapeIdentifier		R:string	inputstring
+Pdo\Pgsql::copyFromArray		R:bool	tableNamestring	rowsarray	oDseparatorstring"\t"	oDnullAsstring"\\\\N"	oDfields?stringnull
+Pdo\Pgsql::copyFromFile		R:bool	tableNamestring	filenamestring	oDseparatorstring"\t"	oDnullAsstring"\\\\N"	oDfields?stringnull
+Pdo\Pgsql::copyToArray		R:array|false	tableNamestring	oDseparatorstring"\t"	oDnullAsstring"\\\\N"	oDfields?stringnull
+Pdo\Pgsql::copyToFile		R:bool	tableNamestring	filenamestring	oDseparatorstring"\t"	oDnullAsstring"\\\\N"	oDfields?stringnull
+Pdo\Pgsql::lobCreate		R:string|false
+Pdo\Pgsql::lobOpen		-	oidstring	oDmodestring"rb"
+Pdo\Pgsql::lobUnlink		R:bool	oidstring
+Pdo\Pgsql::getNotify		R:array|false	oDfetchModeintPDO::FETCH_DEFAULT	oDtimeoutMillisecondsint0
+Pdo\Pgsql::getPid		R:int
+Pdo\Pgsql::setNoticeCallback		R:void	callback?callable
+Pdo\Sqlite::createAggregate		R:bool	namestring	stepcallable	finalizecallable	oDnumArgsint-1
+Pdo\Sqlite::createCollation		R:bool	namestring	callbackcallable
+Pdo\Sqlite::createFunction		R:bool	function_namestring	callbackcallable	oDnum_argsint-1	oDflagsint0
+Pdo\Sqlite::loadExtension		R:void	namestring
+Pdo\Sqlite::openBlob		-	tablestring	columnstring	rowidint	oDdbname?string"main"	oDflagsintPdo\Sqlite::OPEN_READONLY
+Pdo\Sqlite::setAuthorizer		R:void	callback?callable
+Phar::__construct		-	filenamestring	oDflagsintFilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS	oDalias?stringnull
+Phar::__destruct		-
+Phar::addEmptyDir		T:void	directorystring
+Phar::addFile		T:void	filenamestring	oDlocalName?stringnull
+Phar::addFromString		T:void	localNamestring	contentsstring
+Phar::buildFromDirectory		T:array	directorystring	oDpatternstring""
+Phar::buildFromIterator		T:array	iteratorTraversable	oDbaseDirectory?stringnull
+Phar::compressFiles		T:void	compressionint
+Phar::decompressFiles		T:true
+Phar::compress		T:?Phar	compressionint	oDextension?stringnull
+Phar::decompress		T:?Phar	oDextension?stringnull
+Phar::convertToExecutable		T:?Phar	oDformat?intnull	oDcompression?intnull	oDextension?stringnull
+Phar::convertToData		T:?PharData	oDformat?intnull	oDcompression?intnull	oDextension?stringnull
+Phar::copy		T:true	fromstring	tostring
+Phar::count		T:int	oDmodeintCOUNT_NORMAL
+Phar::delete		T:true	localNamestring
+Phar::delMetadata		T:true
+Phar::extractTo		T:bool	directorystring	oDfilesarray|string|nullnull	oDoverwriteboolfalse
+Phar::getAlias		T:?string
+Phar::getPath		T:string
+Phar::getMetadata		T:mixed	oDunserializeOptionsarray[]
+Phar::getModified		T:bool
+Phar::getSignature		T:array|false
+Phar::getStub		T:string
+Phar::getVersion		T:string
+Phar::hasMetadata		T:bool
+Phar::isBuffering		T:bool
+Phar::isCompressed		T:int|false
+Phar::isFileFormat		T:bool	formatint
+Phar::isWritable		T:bool
+Phar::offsetExists		T:bool	localName
+Phar::offsetGet		T:SplFileInfo	localName
+Phar::offsetSet		T:void	localName	value
+Phar::offsetUnset		T:void	localName
+Phar::setAlias		T:true	aliasstring
+Phar::setDefaultStub		T:true	oDindex?stringnull	oDwebIndex?stringnull
+Phar::setMetadata		T:void	metadatamixed
+Phar::setSignatureAlgorithm		T:void	algoint	oDprivateKey?stringnull
+Phar::setStub		T:true	stub	olengthint
+Phar::startBuffering		T:void
+Phar::stopBuffering		T:void
+Phar::apiVersion	sf	R:string
+Phar::canCompress	sf	R:bool	oDcompressionint0
+Phar::canWrite	sf	R:bool
+Phar::createDefaultStub	sf	R:string	oDindex?stringnull	oDwebIndex?stringnull
+Phar::getSupportedCompression	sf	R:array
+Phar::getSupportedSignatures	sf	R:array
+Phar::interceptFileFuncs	sf	R:void
+Phar::isValidPharFilename	sf	R:bool	filenamestring	oDexecutablebooltrue
+Phar::loadPhar	sf	R:bool	filenamestring	oDalias?stringnull
+Phar::mapPhar	sf	R:bool	oDalias?stringnull	oDoffsetint0
+Phar::running	sf	R:string	oDreturnPharbooltrue
+Phar::mount	sf	R:void	pharPathstring	externalPathstring
+Phar::mungServer	sf	R:void	variablesarray
+Phar::unlinkArchive	sf	R:true	filenamestring
+Phar::webPhar	sf	R:void	oDalias?stringnull	oDindex?stringnull	oDfileNotFoundScript?stringnull	oDmimeTypesarray[]	oDrewrite?callablenull
+PharData::__construct		-	filenamestring	oDflagsintFilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS	oDalias?stringnull	oDformatint0
+PharData::__destruct		-
+PharData::addEmptyDir		T:void	directorystring
+PharData::addFile		T:void	filenamestring	oDlocalName?stringnull
+PharData::addFromString		T:void	localNamestring	contentsstring
+PharData::buildFromDirectory		T:array	directorystring	oDpatternstring""
+PharData::buildFromIterator		T:array	iteratorTraversable	oDbaseDirectory?stringnull
+PharData::compressFiles		T:void	compressionint
+PharData::decompressFiles		T:true
+PharData::compress		T:?PharData	compressionint	oDextension?stringnull
+PharData::decompress		T:?PharData	oDextension?stringnull
+PharData::convertToExecutable		T:?Phar	oDformat?intnull	oDcompression?intnull	oDextension?stringnull
+PharData::convertToData		T:?PharData	oDformat?intnull	oDcompression?intnull	oDextension?stringnull
+PharData::copy		T:true	fromstring	tostring
+PharData::count		T:int	oDmodeintCOUNT_NORMAL
+PharData::delete		T:true	localNamestring
+PharData::delMetadata		T:true
+PharData::extractTo		T:bool	directorystring	oDfilesarray|string|nullnull	oDoverwriteboolfalse
+PharData::getAlias		T:?string
+PharData::getPath		T:string
+PharData::getMetadata		T:mixed	oDunserializeOptionsarray[]
+PharData::getModified		T:bool
+PharData::getSignature		T:array|false
+PharData::getStub		T:string
+PharData::getVersion		T:string
+PharData::hasMetadata		T:bool
+PharData::isBuffering		T:bool
+PharData::isCompressed		T:int|false
+PharData::isFileFormat		T:bool	formatint
+PharData::isWritable		T:bool
+PharData::offsetExists		T:bool	localName
+PharData::offsetGet		T:SplFileInfo	localName
+PharData::offsetSet		T:void	localName	value
+PharData::offsetUnset		T:void	localName
+PharData::setAlias		T:bool	aliasstring
+PharData::setDefaultStub		T:bool	oDindex?stringnull	oDwebIndex?stringnull
+PharData::setMetadata		T:void	metadatamixed
+PharData::setSignatureAlgorithm		T:void	algoint	oDprivateKey?stringnull
+PharData::setStub		R:true	stub	olengthint
+PharData::startBuffering		T:void
+PharData::stopBuffering		T:void
+PharData::apiVersion	sf	R:string
+PharData::canCompress	sf	R:bool	oDcompressionint0
+PharData::canWrite	sf	R:bool
+PharData::createDefaultStub	sf	R:string	oDindex?stringnull	oDwebIndex?stringnull
+PharData::getSupportedCompression	sf	R:array
+PharData::getSupportedSignatures	sf	R:array
+PharData::interceptFileFuncs	sf	R:void
+PharData::isValidPharFilename	sf	R:bool	filenamestring	oDexecutablebooltrue
+PharData::loadPhar	sf	R:bool	filenamestring	oDalias?stringnull
+PharData::mapPhar	sf	R:bool	oDalias?stringnull	oDoffsetint0
+PharData::running	sf	R:string	oDreturnPharbooltrue
+PharData::mount	sf	R:void	pharPathstring	externalPathstring
+PharData::mungServer	sf	R:void	variablesarray
+PharData::unlinkArchive	sf	R:true	filenamestring
+PharData::webPhar	sf	R:void	oDalias?stringnull	oDindex?stringnull	oDfileNotFoundScript?stringnull	oDmimeTypesarray[]	oDrewrite?callablenull
+PharFileInfo::__construct		-	filenamestring
+PharFileInfo::__destruct		-
+PharFileInfo::chmod		T:void	permsint
+PharFileInfo::compress		T:true	compressionint
+PharFileInfo::decompress		T:true
+PharFileInfo::delMetadata		T:true
+PharFileInfo::getCompressedSize		T:int
+PharFileInfo::getCRC32		T:int
+PharFileInfo::getContent		T:string
+PharFileInfo::getMetadata		T:mixed	oDunserializeOptionsarray[]
+PharFileInfo::getPharFlags		T:int
+PharFileInfo::hasMetadata		T:bool
+PharFileInfo::isCompressed		T:bool	oDcompression?intnull
+PharFileInfo::isCRCChecked		T:bool
+PharFileInfo::setMetadata		T:void	metadatamixed
+PhpToken::tokenize	s	R:array	codestring	oDflagsint0
+PhpToken::__construct	f	-	idint	textstring	oDlineint-1	oDposint-1
+PhpToken::is		R:bool	kind
+PhpToken::isIgnorable		R:bool
+PhpToken::getTokenName		R:?string
+PhpToken::__toString		R:string
+PropertyHookType::cases	s	R:array
+PropertyHookType::from	s	R:static	valuestring|int
+PropertyHookType::tryFrom	s	R:?static	valuestring|int
+Random\Engine::generate	a	R:string
+Random\Engine\Mt19937::__construct		-	oDseed?intnull	oDmodeintMT_RAND_MT19937
+Random\Engine\Mt19937::generate		R:string
+Random\Engine\Mt19937::__serialize		R:array
+Random\Engine\Mt19937::__unserialize		R:void	dataarray
+Random\Engine\Mt19937::__debugInfo		R:array
+Random\Engine\PcgOneseq128XslRr64::__construct		-	oDseedstring|int|nullnull
+Random\Engine\PcgOneseq128XslRr64::generate		R:string
+Random\Engine\PcgOneseq128XslRr64::jump		R:void	advanceint
+Random\Engine\PcgOneseq128XslRr64::__serialize		R:array
+Random\Engine\PcgOneseq128XslRr64::__unserialize		R:void	dataarray
+Random\Engine\PcgOneseq128XslRr64::__debugInfo		R:array
+Random\Engine\Secure::generate		R:string
+Random\Engine\Xoshiro256StarStar::__construct		-	oDseedstring|int|nullnull
+Random\Engine\Xoshiro256StarStar::generate		R:string
+Random\Engine\Xoshiro256StarStar::jump		R:void
+Random\Engine\Xoshiro256StarStar::jumpLong		R:void
+Random\Engine\Xoshiro256StarStar::__serialize		R:array
+Random\Engine\Xoshiro256StarStar::__unserialize		R:void	dataarray
+Random\Engine\Xoshiro256StarStar::__debugInfo		R:array
+Random\IntervalBoundary::cases	s	R:array
+Random\Randomizer::__construct		-	oDengine?Random\Enginenull
+Random\Randomizer::nextInt		R:int
+Random\Randomizer::nextFloat		R:float
+Random\Randomizer::getFloat		R:float	minfloat	maxfloat	oDboundaryRandom\IntervalBoundaryRandom\IntervalBoundary::ClosedOpen
+Random\Randomizer::getInt		R:int	minint	maxint
+Random\Randomizer::getBytes		R:string	lengthint
+Random\Randomizer::getBytesFromString		R:string	stringstring	lengthint
+Random\Randomizer::shuffleArray		R:array	arrayarray
+Random\Randomizer::shuffleBytes		R:string	bytesstring
+Random\Randomizer::pickArrayKeys		R:array	arrayarray	numint
+Random\Randomizer::__serialize		R:array
+Random\Randomizer::__unserialize		R:void	dataarray
+RecursiveArrayIterator::hasChildren		T:bool
+RecursiveArrayIterator::getChildren		T:?RecursiveArrayIterator
+RecursiveCachingIterator::__construct		-	iteratorIterator	oDflagsintRecursiveCachingIterator::CALL_TOSTRING
+RecursiveCachingIterator::hasChildren		T:bool
+RecursiveCachingIterator::getChildren		T:?RecursiveCachingIterator
+RecursiveCallbackFilterIterator::__construct		-	iteratorRecursiveIterator	callbackcallable
+RecursiveCallbackFilterIterator::hasChildren		T:bool
+RecursiveCallbackFilterIterator::getChildren		T:RecursiveCallbackFilterIterator
+RecursiveDirectoryIterator::__construct		-	directorystring	oDflagsintFilesystemIterator::KEY_AS_PATHNAME | FilesystemIterator::CURRENT_AS_FILEINFO
+RecursiveDirectoryIterator::hasChildren		T:bool	oDallowLinksboolfalse
+RecursiveDirectoryIterator::getChildren		T:RecursiveDirectoryIterator
+RecursiveDirectoryIterator::getSubPath		T:string
+RecursiveDirectoryIterator::getSubPathname		T:string
+RecursiveFilterIterator::__construct		-	iteratorRecursiveIterator
+RecursiveFilterIterator::hasChildren		T:bool
+RecursiveFilterIterator::getChildren		T:?RecursiveFilterIterator
+RecursiveIterator::hasChildren	a	T:bool
+RecursiveIterator::getChildren	a	T:?RecursiveIterator
+RecursiveIteratorIterator::__construct		-	iteratorTraversable	oDmodeintRecursiveIteratorIterator::LEAVES_ONLY	oDflagsint0
+RecursiveIteratorIterator::rewind		T:void
+RecursiveIteratorIterator::valid		T:bool
+RecursiveIteratorIterator::key		T:mixed
+RecursiveIteratorIterator::current		T:mixed
+RecursiveIteratorIterator::next		T:void
+RecursiveIteratorIterator::getDepth		T:int
+RecursiveIteratorIterator::getSubIterator		T:?RecursiveIterator	oDlevel?intnull
+RecursiveIteratorIterator::getInnerIterator		T:RecursiveIterator
+RecursiveIteratorIterator::beginIteration		T:void
+RecursiveIteratorIterator::endIteration		T:void
+RecursiveIteratorIterator::callHasChildren		T:bool
+RecursiveIteratorIterator::callGetChildren		T:?RecursiveIterator
+RecursiveIteratorIterator::beginChildren		T:void
+RecursiveIteratorIterator::endChildren		T:void
+RecursiveIteratorIterator::nextElement		T:void
+RecursiveIteratorIterator::setMaxDepth		T:void	oDmaxDepthint-1
+RecursiveIteratorIterator::getMaxDepth		T:int|false
+RecursiveRegexIterator::__construct		-	iteratorRecursiveIterator	patternstring	oDmodeintRecursiveRegexIterator::MATCH	oDflagsint0	oDpregFlagsint0
+RecursiveRegexIterator::accept		T:bool
+RecursiveRegexIterator::hasChildren		T:bool
+RecursiveRegexIterator::getChildren		T:RecursiveRegexIterator
+RecursiveTreeIterator::__construct		-	iteratorRecursiveIterator|IteratorAggregate	oDflagsintRecursiveTreeIterator::BYPASS_KEY	oDcachingIteratorFlagsintCachingIterator::CATCH_GET_CHILD	oDmodeintRecursiveTreeIterator::SELF_FIRST
+RecursiveTreeIterator::key		T:mixed
+RecursiveTreeIterator::current		T:mixed
+RecursiveTreeIterator::getPrefix		T:string
+RecursiveTreeIterator::setPostfix		T:void	postfixstring
+RecursiveTreeIterator::setPrefixPart		T:void	partint	valuestring
+RecursiveTreeIterator::getEntry		T:string
+RecursiveTreeIterator::getPostfix		T:string
+Reflection::getModifierNames	s	T:array	modifiersint
+ReflectionAttribute::getName		R:string
+ReflectionAttribute::getTarget		R:int
+ReflectionAttribute::isRepeated		R:bool
+ReflectionAttribute::getArguments		R:array
+ReflectionAttribute::newInstance		R:object
+ReflectionAttribute::__toString		R:string
+ReflectionAttribute::__clone	V	R:void
+ReflectionAttribute::__construct	V	-
+ReflectionClass::__clone	V	R:void
+ReflectionClass::__construct		-	objectOrClassobject|string
+ReflectionClass::__toString		R:string
+ReflectionClass::getName		T:string
+ReflectionClass::isInternal		T:bool
+ReflectionClass::isUserDefined		T:bool
+ReflectionClass::isAnonymous		T:bool
+ReflectionClass::isInstantiable		T:bool
+ReflectionClass::isCloneable		T:bool
+ReflectionClass::getFileName		T:string|false
+ReflectionClass::getStartLine		T:int|false
+ReflectionClass::getEndLine		T:int|false
+ReflectionClass::getDocComment		T:string|false
+ReflectionClass::getConstructor		T:?ReflectionMethod
+ReflectionClass::hasMethod		T:bool	namestring
+ReflectionClass::getMethod		T:ReflectionMethod	namestring
+ReflectionClass::getMethods		T:array	oDfilter?intnull
+ReflectionClass::hasProperty		T:bool	namestring
+ReflectionClass::getProperty		T:ReflectionProperty	namestring
+ReflectionClass::getProperties		T:array	oDfilter?intnull
+ReflectionClass::hasConstant		T:bool	namestring
+ReflectionClass::getConstants		T:array	oDfilter?intnull
+ReflectionClass::getReflectionConstants		T:array	oDfilter?intnull
+ReflectionClass::getConstant		T:mixed	namestring
+ReflectionClass::getReflectionConstant		T:ReflectionClassConstant|false	namestring
+ReflectionClass::getInterfaces		T:array
+ReflectionClass::getInterfaceNames		T:array
+ReflectionClass::isInterface		T:bool
+ReflectionClass::getTraits		T:array
+ReflectionClass::getTraitNames		T:array
+ReflectionClass::getTraitAliases		T:array
+ReflectionClass::isTrait		T:bool
+ReflectionClass::isEnum		R:bool
+ReflectionClass::isAbstract		T:bool
+ReflectionClass::isFinal		T:bool
+ReflectionClass::isReadOnly		R:bool
+ReflectionClass::getModifiers		T:int
+ReflectionClass::isInstance		T:bool	objectobject
+ReflectionClass::newInstance		T:object	ovargsmixed
+ReflectionClass::newInstanceWithoutConstructor		T:object
+ReflectionClass::newInstanceArgs		T:?object	oDargsarray[]
+ReflectionClass::newLazyGhost		R:object	initializercallable	oDoptionsint0
+ReflectionClass::newLazyProxy		R:object	factorycallable	oDoptionsint0
+ReflectionClass::resetAsLazyGhost		R:void	objectobject	initializercallable	oDoptionsint0
+ReflectionClass::resetAsLazyProxy		R:void	objectobject	factorycallable	oDoptionsint0
+ReflectionClass::initializeLazyObject		R:object	objectobject
+ReflectionClass::isUninitializedLazyObject		R:bool	objectobject
+ReflectionClass::markLazyObjectAsInitialized		R:object	objectobject
+ReflectionClass::getLazyInitializer		R:?callable	objectobject
+ReflectionClass::getParentClass		T:ReflectionClass|false
+ReflectionClass::isSubclassOf		T:bool	classReflectionClass|string
+ReflectionClass::getStaticProperties		T:array
+ReflectionClass::getStaticPropertyValue		T:mixed	namestring	odefaultmixed
+ReflectionClass::setStaticPropertyValue		T:void	namestring	valuemixed
+ReflectionClass::getDefaultProperties		T:array
+ReflectionClass::isIterable		T:bool
+ReflectionClass::isIterateable		T:bool
+ReflectionClass::implementsInterface		T:bool	interfaceReflectionClass|string
+ReflectionClass::getExtension		T:?ReflectionExtension
+ReflectionClass::getExtensionName		T:string|false
+ReflectionClass::inNamespace		T:bool
+ReflectionClass::getNamespaceName		T:string
+ReflectionClass::getShortName		T:string
+ReflectionClass::getAttributes		R:array	oDname?stringnull	oDflagsint0
+ReflectionClassConstant::__clone	V	R:void
+ReflectionClassConstant::__construct		-	classobject|string	constantstring
+ReflectionClassConstant::__toString		R:string
+ReflectionClassConstant::getName		T:string
+ReflectionClassConstant::getValue		T:mixed
+ReflectionClassConstant::isPublic		T:bool
+ReflectionClassConstant::isPrivate		T:bool
+ReflectionClassConstant::isProtected		T:bool
+ReflectionClassConstant::isFinal		R:bool
+ReflectionClassConstant::getModifiers		T:int
+ReflectionClassConstant::getDeclaringClass		T:ReflectionClass
+ReflectionClassConstant::getDocComment		T:string|false
+ReflectionClassConstant::getAttributes		R:array	oDname?stringnull	oDflagsint0
+ReflectionClassConstant::isEnumCase		R:bool
+ReflectionClassConstant::isDeprecated		R:bool
+ReflectionClassConstant::hasType		R:bool
+ReflectionClassConstant::getType		R:?ReflectionType
+ReflectionConstant::__construct		-	namestring
+ReflectionConstant::getName		R:string
+ReflectionConstant::getNamespaceName		R:string
+ReflectionConstant::getShortName		R:string
+ReflectionConstant::getValue		R:mixed
+ReflectionConstant::isDeprecated		R:bool
+ReflectionConstant::getFileName		R:string|false
+ReflectionConstant::getExtension		R:?ReflectionExtension
+ReflectionConstant::getExtensionName		R:string|false
+ReflectionConstant::__toString		R:string
+ReflectionConstant::getAttributes		R:array	oDname?stringnull	oDflagsint0
+ReflectionEnum::__construct		-	objectOrClassobject|string
+ReflectionEnum::hasCase		R:bool	namestring
+ReflectionEnum::getCase		R:ReflectionEnumUnitCase	namestring
+ReflectionEnum::getCases		R:array
+ReflectionEnum::isBacked		R:bool
+ReflectionEnum::getBackingType		R:?ReflectionNamedType
+ReflectionEnumBackedCase::__construct		-	classobject|string	constantstring
+ReflectionEnumBackedCase::getBackingValue		R:string|int
+ReflectionEnumUnitCase::__construct		-	classobject|string	constantstring
+ReflectionEnumUnitCase::getEnum		R:ReflectionEnum
+ReflectionEnumUnitCase::getValue		R:UnitEnum
+ReflectionExtension::__clone	V	R:void
+ReflectionExtension::__construct		-	namestring
+ReflectionExtension::__toString		R:string
+ReflectionExtension::getName		T:string
+ReflectionExtension::getVersion		T:?string
+ReflectionExtension::getFunctions		T:array
+ReflectionExtension::getConstants		T:array
+ReflectionExtension::getINIEntries		T:array
+ReflectionExtension::getClasses		T:array
+ReflectionExtension::getClassNames		T:array
+ReflectionExtension::getDependencies		T:array
+ReflectionExtension::info		T:void
+ReflectionExtension::isPersistent		T:bool
+ReflectionExtension::isTemporary		T:bool
+ReflectionFiber::__construct		-	fiberFiber
+ReflectionFiber::getFiber		R:Fiber
+ReflectionFiber::getExecutingFile		R:?string
+ReflectionFiber::getExecutingLine		R:?int
+ReflectionFiber::getCallable		R:callable
+ReflectionFiber::getTrace		R:array	oDoptionsintDEBUG_BACKTRACE_PROVIDE_OBJECT
+ReflectionFunction::__construct		-	functionClosure|string
+ReflectionFunction::__toString		R:string
+ReflectionFunction::isAnonymous		R:bool
+ReflectionFunction::isDisabled	d	T:bool
+ReflectionFunction::invoke		T:mixed	ovargsmixed
+ReflectionFunction::invokeArgs		T:mixed	argsarray
+ReflectionFunction::getClosure		T:Closure
+ReflectionFunctionAbstract::__clone	V	R:void
+ReflectionFunctionAbstract::inNamespace		T:bool
+ReflectionFunctionAbstract::isClosure		T:bool
+ReflectionFunctionAbstract::isDeprecated		T:bool
+ReflectionFunctionAbstract::isInternal		T:bool
+ReflectionFunctionAbstract::isUserDefined		T:bool
+ReflectionFunctionAbstract::isGenerator		T:bool
+ReflectionFunctionAbstract::isVariadic		T:bool
+ReflectionFunctionAbstract::isStatic		T:bool
+ReflectionFunctionAbstract::getClosureThis		T:?object
+ReflectionFunctionAbstract::getClosureScopeClass		T:?ReflectionClass
+ReflectionFunctionAbstract::getClosureCalledClass		T:?ReflectionClass
+ReflectionFunctionAbstract::getClosureUsedVariables		R:array
+ReflectionFunctionAbstract::getDocComment		T:string|false
+ReflectionFunctionAbstract::getEndLine		T:int|false
+ReflectionFunctionAbstract::getExtension		T:?ReflectionExtension
+ReflectionFunctionAbstract::getExtensionName		T:string|false
+ReflectionFunctionAbstract::getFileName		T:string|false
+ReflectionFunctionAbstract::getName		T:string
+ReflectionFunctionAbstract::getNamespaceName		T:string
+ReflectionFunctionAbstract::getNumberOfParameters		T:int
+ReflectionFunctionAbstract::getNumberOfRequiredParameters		T:int
+ReflectionFunctionAbstract::getParameters		T:array
+ReflectionFunctionAbstract::getShortName		T:string
+ReflectionFunctionAbstract::getStartLine		T:int|false
+ReflectionFunctionAbstract::getStaticVariables		T:array
+ReflectionFunctionAbstract::returnsReference		T:bool
+ReflectionFunctionAbstract::hasReturnType		T:bool
+ReflectionFunctionAbstract::getReturnType		T:?ReflectionType
+ReflectionFunctionAbstract::hasTentativeReturnType		R:bool
+ReflectionFunctionAbstract::getTentativeReturnType		R:?ReflectionType
+ReflectionFunctionAbstract::getAttributes		R:array	oDname?stringnull	oDflagsint0
+ReflectionGenerator::__construct		-	generatorGenerator
+ReflectionGenerator::getExecutingLine		R:int
+ReflectionGenerator::getExecutingFile		R:string
+ReflectionGenerator::getTrace		R:array	oDoptionsintDEBUG_BACKTRACE_PROVIDE_OBJECT
+ReflectionGenerator::getFunction		R:ReflectionFunctionAbstract
+ReflectionGenerator::getThis		R:?object
+ReflectionGenerator::getExecutingGenerator		R:Generator
+ReflectionGenerator::isClosed		R:bool
+ReflectionIntersectionType::getTypes		R:array
+ReflectionMethod::__construct		-	objectOrMethodobject|string	oDmethod?stringnull
+ReflectionMethod::createFromMethodName	s	R:static	methodstring
+ReflectionMethod::__toString		R:string
+ReflectionMethod::isPublic		T:bool
+ReflectionMethod::isPrivate		T:bool
+ReflectionMethod::isProtected		T:bool
+ReflectionMethod::isAbstract		T:bool
+ReflectionMethod::isFinal		T:bool
+ReflectionMethod::isConstructor		T:bool
+ReflectionMethod::isDestructor		T:bool
+ReflectionMethod::getClosure		T:Closure	oDobject?objectnull
+ReflectionMethod::getModifiers		T:int
+ReflectionMethod::invoke		T:mixed	object?object	ovargsmixed
+ReflectionMethod::invokeArgs		T:mixed	object?object	argsarray
+ReflectionMethod::getDeclaringClass		T:ReflectionClass
+ReflectionMethod::getPrototype		T:ReflectionMethod
+ReflectionMethod::hasPrototype		R:bool
+ReflectionMethod::setAccessible	d	T:void	accessiblebool
+ReflectionNamedType::getName		T:string
+ReflectionNamedType::isBuiltin		T:bool
+ReflectionObject::__construct		-	objectobject
+ReflectionParameter::__clone	V	R:void
+ReflectionParameter::__construct		-	function	paramstring|int
+ReflectionParameter::__toString		R:string
+ReflectionParameter::getName		T:string
+ReflectionParameter::isPassedByReference		T:bool
+ReflectionParameter::canBePassedByValue		T:bool
+ReflectionParameter::getDeclaringFunction		T:ReflectionFunctionAbstract
+ReflectionParameter::getDeclaringClass		T:?ReflectionClass
+ReflectionParameter::getClass	d	T:?ReflectionClass
+ReflectionParameter::hasType		T:bool
+ReflectionParameter::getType		T:?ReflectionType
+ReflectionParameter::isArray	d	T:bool
+ReflectionParameter::isCallable	d	T:bool
+ReflectionParameter::allowsNull		T:bool
+ReflectionParameter::getPosition		T:int
+ReflectionParameter::isOptional		T:bool
+ReflectionParameter::isDefaultValueAvailable		T:bool
+ReflectionParameter::getDefaultValue		T:mixed
+ReflectionParameter::isDefaultValueConstant		T:bool
+ReflectionParameter::getDefaultValueConstantName		T:?string
+ReflectionParameter::isVariadic		T:bool
+ReflectionParameter::isPromoted		R:bool
+ReflectionParameter::getAttributes		R:array	oDname?stringnull	oDflagsint0
+ReflectionProperty::__clone	V	R:void
+ReflectionProperty::__construct		-	classobject|string	propertystring
+ReflectionProperty::__toString		R:string
+ReflectionProperty::getName		T:string
+ReflectionProperty::getMangledName		R:string
+ReflectionProperty::getValue		T:mixed	oDobject?objectnull
+ReflectionProperty::setValue		T:void	objectOrValuemixed	ovaluemixed
+ReflectionProperty::getRawValue		R:mixed	objectobject
+ReflectionProperty::setRawValue		R:void	objectobject	valuemixed
+ReflectionProperty::setRawValueWithoutLazyInitialization		R:void	objectobject	valuemixed
+ReflectionProperty::skipLazyInitialization		R:void	objectobject
+ReflectionProperty::isLazy		R:bool	objectobject
+ReflectionProperty::isInitialized		T:bool	oDobject?objectnull
+ReflectionProperty::isPublic		T:bool
+ReflectionProperty::isPrivate		T:bool
+ReflectionProperty::isProtected		T:bool
+ReflectionProperty::isPrivateSet		R:bool
+ReflectionProperty::isProtectedSet		R:bool
+ReflectionProperty::isStatic		T:bool
+ReflectionProperty::isReadOnly		R:bool
+ReflectionProperty::isDefault		T:bool
+ReflectionProperty::isDynamic		R:bool
+ReflectionProperty::isAbstract		R:bool
+ReflectionProperty::isVirtual		R:bool
+ReflectionProperty::isPromoted		R:bool
+ReflectionProperty::getModifiers		T:int
+ReflectionProperty::getDeclaringClass		T:ReflectionClass
+ReflectionProperty::getDocComment		T:string|false
+ReflectionProperty::setAccessible	d	T:void	accessiblebool
+ReflectionProperty::getType		T:?ReflectionType
+ReflectionProperty::getSettableType		R:?ReflectionType
+ReflectionProperty::hasType		T:bool
+ReflectionProperty::hasDefaultValue		R:bool
+ReflectionProperty::getDefaultValue		T:mixed
+ReflectionProperty::getAttributes		R:array	oDname?stringnull	oDflagsint0
+ReflectionProperty::hasHooks		R:bool
+ReflectionProperty::getHooks		R:array
+ReflectionProperty::hasHook		R:bool	typePropertyHookType
+ReflectionProperty::getHook		R:?ReflectionMethod	typePropertyHookType
+ReflectionProperty::isFinal		R:bool
+ReflectionReference::fromArrayElement	s	R:?ReflectionReference	arrayarray	keystring|int
+ReflectionReference::getId		R:string
+ReflectionReference::__clone	V	R:void
+ReflectionReference::__construct	V	-
+ReflectionType::__clone	V	R:void
+ReflectionType::allowsNull		T:bool
+ReflectionType::__toString		R:string
+ReflectionUnionType::getTypes		R:array
+ReflectionZendExtension::__clone	V	R:void
+ReflectionZendExtension::__construct		-	namestring
+ReflectionZendExtension::__toString		R:string
+ReflectionZendExtension::getName		T:string
+ReflectionZendExtension::getVersion		T:string
+ReflectionZendExtension::getAuthor		T:string
+ReflectionZendExtension::getURL		T:string
+ReflectionZendExtension::getCopyright		T:string
+RegexIterator::__construct		-	iteratorIterator	patternstring	oDmodeintRegexIterator::MATCH	oDflagsint0	oDpregFlagsint0
+RegexIterator::accept		T:bool
+RegexIterator::getMode		T:int
+RegexIterator::setMode		T:void	modeint
+RegexIterator::getFlags		T:int
+RegexIterator::setFlags		T:void	flagsint
+RegexIterator::getRegex		T:string
+RegexIterator::getPregFlags		T:int
+RegexIterator::setPregFlags		T:void	pregFlagsint
+ResourceBundle::__construct		-	locale?string	bundle?string	oDfallbackbooltrue
+ResourceBundle::create	s	T:?ResourceBundle	locale?string	bundle?string	oDfallbackbooltrue
+ResourceBundle::get		T:ResourceBundle|array|string|int|null	indexstring|int	oDfallbackbooltrue
+ResourceBundle::count		T:int
+ResourceBundle::getLocales	s	T:array|false	bundlestring
+ResourceBundle::getErrorCode		T:int
+ResourceBundle::getErrorMessage		T:string
+ResourceBundle::getIterator		R:Iterator
+ReturnTypeWillChange::__construct		-
+RoundingMode::cases	s	R:array
+SNMP::__construct		-	versionint	hostnamestring	communitystring	oDtimeoutint-1	oDretriesint-1
+SNMP::close		T:bool
+SNMP::setSecurity		T:bool	securityLevelstring	oDauthProtocolstring""	oDauthPassphrasestring""	oDprivacyProtocolstring""	oDprivacyPassphrasestring""	oDcontextNamestring""	oDcontextEngineIdstring""
+SNMP::get		T:mixed	objectIdarray|string	oDpreserveKeysboolfalse
+SNMP::getnext		T:mixed	objectIdarray|string
+SNMP::walk		T:array|false	objectIdarray|string	oDsuffixAsKeyboolfalse	oDmaxRepetitionsint-1	oDnonRepeatersint-1
+SNMP::set		T:bool	objectIdarray|string	typearray|string	valuearray|string
+SNMP::getErrno		T:int
+SNMP::getError		T:string
+SQLite3::__construct		-	filenamestring	oDflagsintSQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE	oDencryptionKeystring""
+SQLite3::open		T:void	filenamestring	oDflagsintSQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE	oDencryptionKeystring""
+SQLite3::close		T:bool
+SQLite3::version	s	T:array
+SQLite3::lastInsertRowID		T:int
+SQLite3::lastErrorCode		T:int
+SQLite3::lastExtendedErrorCode		T:int
+SQLite3::lastErrorMsg		T:string
+SQLite3::changes		T:int
+SQLite3::busyTimeout		T:bool	millisecondsint
+SQLite3::loadExtension		T:bool	namestring
+SQLite3::backup		T:bool	destinationSQLite3	oDsourceDatabasestring"main"	oDdestinationDatabasestring"main"
+SQLite3::escapeString	s	T:string	stringstring
+SQLite3::prepare		T:SQLite3Stmt|false	querystring
+SQLite3::exec		T:bool	querystring
+SQLite3::query		T:SQLite3Result|false	querystring
+SQLite3::querySingle		T:mixed	querystring	oDentireRowboolfalse
+SQLite3::createFunction		T:bool	namestring	callbackcallable	oDargCountint-1	oDflagsint0
+SQLite3::createAggregate		T:bool	namestring	stepCallbackcallable	finalCallbackcallable	oDargCountint-1
+SQLite3::createCollation		T:bool	namestring	callbackcallable
+SQLite3::openBlob		-	tablestring	columnstring	rowidint	oDdatabasestring"main"	oDflagsintSQLITE3_OPEN_READONLY
+SQLite3::enableExceptions		T:bool	oDenableboolfalse
+SQLite3::enableExtendedResultCodes		T:bool	oDenablebooltrue
+SQLite3::setAuthorizer		T:bool	callback?callable
+SQLite3Result::__construct	V	-
+SQLite3Result::numColumns		T:int
+SQLite3Result::columnName		T:string|false	columnint
+SQLite3Result::columnType		T:int|false	columnint
+SQLite3Result::fetchArray		T:array|false	oDmodeintSQLITE3_BOTH
+SQLite3Result::fetchAll		R:array|false	oDmodeintSQLITE3_BOTH
+SQLite3Result::reset		T:bool
+SQLite3Result::finalize		T:true
+SQLite3Stmt::__construct	V	-	sqlite3SQLite3	querystring
+SQLite3Stmt::bindParam		T:bool	paramstring|int	rvarmixed	oDtypeintSQLITE3_TEXT
+SQLite3Stmt::bindValue		T:bool	paramstring|int	valuemixed	oDtypeintSQLITE3_TEXT
+SQLite3Stmt::clear		T:bool
+SQLite3Stmt::close		T:true
+SQLite3Stmt::execute		T:SQLite3Result|false
+SQLite3Stmt::getSQL		T:string|false	oDexpandboolfalse
+SQLite3Stmt::paramCount		T:int
+SQLite3Stmt::readOnly		T:bool
+SQLite3Stmt::reset		T:bool
+SQLite3Stmt::busy		R:bool
+SQLite3Stmt::explain		R:int
+SQLite3Stmt::setExplain		R:bool	modeint
+SeekableIterator::seek	a	T:void	offsetint
+SensitiveParameter::__construct		-
+SensitiveParameterValue::__construct		-	valuemixed
+SensitiveParameterValue::getValue		R:mixed
+SensitiveParameterValue::__debugInfo		R:array
+Serializable::serialize	a	-
+Serializable::unserialize	a	-	datastring
+SessionHandler::open		T:bool	pathstring	namestring
+SessionHandler::close		T:bool
+SessionHandler::read		T:string|false	idstring
+SessionHandler::write		T:bool	idstring	datastring
+SessionHandler::destroy		T:bool	idstring
+SessionHandler::gc		T:int|false	max_lifetimeint
+SessionHandler::create_sid		T:string
+SessionHandlerInterface::open	a	T:bool	pathstring	namestring
+SessionHandlerInterface::close	a	T:bool
+SessionHandlerInterface::read	a	T:string|false	idstring
+SessionHandlerInterface::write	a	T:bool	idstring	datastring
+SessionHandlerInterface::destroy	a	T:bool	idstring
+SessionHandlerInterface::gc	a	T:int|false	max_lifetimeint
+SessionIdInterface::create_sid	a	T:string
+SessionUpdateTimestampHandlerInterface::validateId	a	T:bool	idstring
+SessionUpdateTimestampHandlerInterface::updateTimestamp	a	T:bool	idstring	datastring
+SimpleXMLElement::xpath		T:array|false|null	expressionstring
+SimpleXMLElement::registerXPathNamespace		T:bool	prefixstring	namespacestring
+SimpleXMLElement::asXML		T:string|bool	oDfilename?stringnull
+SimpleXMLElement::saveXML		T:string|bool	oDfilename?stringnull
+SimpleXMLElement::getNamespaces		T:array	oDrecursiveboolfalse
+SimpleXMLElement::getDocNamespaces		T:array|false	oDrecursiveboolfalse	oDfromRootbooltrue
+SimpleXMLElement::children		T:?SimpleXMLElement	oDnamespaceOrPrefix?stringnull	oDisPrefixboolfalse
+SimpleXMLElement::attributes		T:?SimpleXMLElement	oDnamespaceOrPrefix?stringnull	oDisPrefixboolfalse
+SimpleXMLElement::__construct		-	datastring	oDoptionsint0	oDdataIsURLboolfalse	oDnamespaceOrPrefixstring""	oDisPrefixboolfalse
+SimpleXMLElement::addChild		T:?SimpleXMLElement	qualifiedNamestring	oDvalue?stringnull	oDnamespace?stringnull
+SimpleXMLElement::addAttribute		T:void	qualifiedNamestring	valuestring	oDnamespace?stringnull
+SimpleXMLElement::getName		T:string
+SimpleXMLElement::__toString		R:string
+SimpleXMLElement::__debugInfo		R:?array
+SimpleXMLElement::count		T:int
+SimpleXMLElement::rewind		T:void
+SimpleXMLElement::valid		T:bool
+SimpleXMLElement::current		T:SimpleXMLElement
+SimpleXMLElement::key		T:string
+SimpleXMLElement::next		T:void
+SimpleXMLElement::hasChildren		T:bool
+SimpleXMLElement::getChildren		T:?SimpleXMLElement
+SoapClient::__construct		-	wsdl?string	oDoptionsarray[]
+SoapClient::__call		T:mixed	namestring	argsarray
+SoapClient::__soapCall		T:mixed	namestring	argsarray	oDoptions?arraynull	oDinputHeadersnull	orDoutputHeadersnull
+SoapClient::__getFunctions		T:?array
+SoapClient::__getTypes		T:?array
+SoapClient::__getLastRequest		T:?string
+SoapClient::__getLastResponse		T:?string
+SoapClient::__getLastRequestHeaders		T:?string
+SoapClient::__getLastResponseHeaders		T:?string
+SoapClient::__doRequest		T:?string	requeststring	locationstring	actionstring	versionint	oDoneWayboolfalse	oDuriParserClass?stringnull
+SoapClient::__setCookie		T:void	namestring	oDvalue?stringnull
+SoapClient::__getCookies		T:array
+SoapClient::__setSoapHeaders		T:bool	oDheadersnull
+SoapClient::__setLocation		T:?string	oDlocation?stringnull
+SoapFault::__construct		-	codearray|string|null	stringstring	oDactor?stringnull	oDdetailsmixednull	oDname?stringnull	oDheaderFaultmixednull	oDlangstring""
+SoapFault::__toString		R:string
+SoapHeader::__construct		-	namespacestring	namestring	odatamixed	oDmustUnderstandboolfalse	oDactorstring|int|nullnull
+SoapParam::__construct		-	datamixed	namestring
+SoapServer::__construct		-	wsdl?string	oDoptionsarray[]
+SoapServer::fault		T:void	codestring	stringstring	oDactorstring""	oDdetailsmixednull	oDnamestring""	oDlangstring""
+SoapServer::addSoapHeader		T:void	headerSoapHeader
+SoapServer::setPersistence		T:void	modeint
+SoapServer::setClass		T:void	classstring	ovargsmixed
+SoapServer::setObject		T:void	objectobject
+SoapServer::getFunctions		T:array
+SoapServer::addFunction		T:void	functions
+SoapServer::handle		T:void	oDrequest?stringnull
+SoapServer::__getLastResponse		R:?string
+SoapVar::__construct		-	datamixed	encoding?int	oDtypeName?stringnull	oDtypeNamespace?stringnull	oDnodeName?stringnull	oDnodeNamespace?stringnull
+SplDoublyLinkedList::add		T:void	indexint	valuemixed
+SplDoublyLinkedList::pop		T:mixed
+SplDoublyLinkedList::shift		T:mixed
+SplDoublyLinkedList::push		T:void	valuemixed
+SplDoublyLinkedList::unshift		T:void	valuemixed
+SplDoublyLinkedList::top		T:mixed
+SplDoublyLinkedList::bottom		T:mixed
+SplDoublyLinkedList::__debugInfo		T:array
+SplDoublyLinkedList::count		T:int
+SplDoublyLinkedList::isEmpty		T:bool
+SplDoublyLinkedList::setIteratorMode		T:int	modeint
+SplDoublyLinkedList::getIteratorMode		T:int
+SplDoublyLinkedList::offsetExists		T:bool	index
+SplDoublyLinkedList::offsetGet		T:mixed	index
+SplDoublyLinkedList::offsetSet		T:void	index	valuemixed
+SplDoublyLinkedList::offsetUnset		T:void	index
+SplDoublyLinkedList::rewind		T:void
+SplDoublyLinkedList::current		T:mixed
+SplDoublyLinkedList::key		T:int
+SplDoublyLinkedList::prev		T:void
+SplDoublyLinkedList::next		T:void
+SplDoublyLinkedList::valid		T:bool
+SplDoublyLinkedList::unserialize		T:void	datastring
+SplDoublyLinkedList::serialize		T:string
+SplDoublyLinkedList::__serialize		T:array
+SplDoublyLinkedList::__unserialize		T:void	dataarray
+SplFileInfo::__construct		-	filenamestring
+SplFileInfo::getPath		T:string
+SplFileInfo::getFilename		T:string
+SplFileInfo::getExtension		T:string
+SplFileInfo::getBasename		T:string	oDsuffixstring""
+SplFileInfo::getPathname		T:string
+SplFileInfo::getPerms		T:int|false
+SplFileInfo::getInode		T:int|false
+SplFileInfo::getSize		T:int|false
+SplFileInfo::getOwner		T:int|false
+SplFileInfo::getGroup		T:int|false
+SplFileInfo::getATime		T:int|false
+SplFileInfo::getMTime		T:int|false
+SplFileInfo::getCTime		T:int|false
+SplFileInfo::getType		T:string|false
+SplFileInfo::isWritable		T:bool
+SplFileInfo::isReadable		T:bool
+SplFileInfo::isExecutable		T:bool
+SplFileInfo::isFile		T:bool
+SplFileInfo::isDir		T:bool
+SplFileInfo::isLink		T:bool
+SplFileInfo::getLinkTarget		T:string|false
+SplFileInfo::getRealPath		T:string|false
+SplFileInfo::getFileInfo		T:SplFileInfo	oDclass?stringnull
+SplFileInfo::getPathInfo		T:?SplFileInfo	oDclass?stringnull
+SplFileInfo::openFile		T:SplFileObject	oDmodestring"r"	oDuseIncludePathboolfalse	oDcontextnull
+SplFileInfo::setFileClass		T:void	oDclassstringSplFileObject::class
+SplFileInfo::setInfoClass		T:void	oDclassstringSplFileInfo::class
+SplFileInfo::__toString		R:string
+SplFileInfo::__debugInfo		T:array
+SplFileInfo::_bad_state_ex	fd	R:void
+SplFileObject::__construct		-	filenamestring	oDmodestring"r"	oDuseIncludePathboolfalse	oDcontextnull
+SplFileObject::rewind		T:void
+SplFileObject::eof		T:bool
+SplFileObject::valid		T:bool
+SplFileObject::fgets		T:string
+SplFileObject::fread		T:string|false	lengthint
+SplFileObject::fgetcsv		T:array|false	oDseparatorstring","	oDenclosurestring"\""	oDescapestring"\\"
+SplFileObject::fputcsv		T:int|false	fieldsarray	oDseparatorstring","	oDenclosurestring"\""	oDescapestring"\\"	oDeolstring"\n"
+SplFileObject::setCsvControl		T:void	oDseparatorstring","	oDenclosurestring"\""	oDescapestring"\\"
+SplFileObject::getCsvControl		T:array
+SplFileObject::flock		T:bool	operationint	orDwouldBlocknull
+SplFileObject::fflush		T:bool
+SplFileObject::ftell		T:int|false
+SplFileObject::fseek		T:int	offsetint	oDwhenceintSEEK_SET
+SplFileObject::fgetc		T:string|false
+SplFileObject::fpassthru		T:int
+SplFileObject::fscanf		T:array|int|null	formatstring	orvvarsmixed
+SplFileObject::fwrite		T:int|false	datastring	oDlength?intnull
+SplFileObject::fstat		T:array
+SplFileObject::ftruncate		T:bool	sizeint
+SplFileObject::current		T:array|string|false
+SplFileObject::key		T:int
+SplFileObject::next		T:void
+SplFileObject::setFlags		T:void	flagsint
+SplFileObject::getFlags		T:int
+SplFileObject::setMaxLineLen		T:void	maxLengthint
+SplFileObject::getMaxLineLen		T:int
+SplFileObject::hasChildren		T:false
+SplFileObject::getChildren		T:null
+SplFileObject::seek		T:void	lineint
+SplFileObject::getCurrentLine		T:string
+SplFileObject::__toString		R:string
+SplFixedArray::__construct		-	oDsizeint0
+SplFixedArray::__wakeup	d	T:void
+SplFixedArray::__serialize		R:array
+SplFixedArray::__unserialize		R:void	dataarray
+SplFixedArray::count		T:int
+SplFixedArray::toArray		T:array
+SplFixedArray::fromArray	s	T:SplFixedArray	arrayarray	oDpreserveKeysbooltrue
+SplFixedArray::getSize		T:int
+SplFixedArray::setSize		T:true	sizeint
+SplFixedArray::offsetExists		T:bool	index
+SplFixedArray::offsetGet		T:mixed	index
+SplFixedArray::offsetSet		T:void	index	valuemixed
+SplFixedArray::offsetUnset		T:void	index
+SplFixedArray::getIterator		R:Iterator
+SplFixedArray::jsonSerialize		R:array
+SplHeap::extract		T:mixed
+SplHeap::insert		T:true	valuemixed
+SplHeap::top		T:mixed
+SplHeap::count		T:int
+SplHeap::isEmpty		T:bool
+SplHeap::rewind		T:void
+SplHeap::current		T:mixed
+SplHeap::key		T:int
+SplHeap::next		T:void
+SplHeap::valid		T:bool
+SplHeap::recoverFromCorruption		T:true
+SplHeap::compare	aP	T:int	value1mixed	value2mixed
+SplHeap::isCorrupted		T:bool
+SplHeap::__debugInfo		T:array
+SplHeap::__serialize		T:array
+SplHeap::__unserialize		T:void	dataarray
+SplMaxHeap::compare	P	T:int	value1mixed	value2mixed
+SplMinHeap::compare	P	T:int	value1mixed	value2mixed
+SplObjectStorage::attach	d	T:void	objectobject	oDinfomixednull
+SplObjectStorage::detach	d	T:void	objectobject
+SplObjectStorage::contains	d	T:bool	objectobject
+SplObjectStorage::addAll		T:int	storageSplObjectStorage
+SplObjectStorage::removeAll		T:int	storageSplObjectStorage
+SplObjectStorage::removeAllExcept		T:int	storageSplObjectStorage
+SplObjectStorage::getInfo		T:mixed
+SplObjectStorage::setInfo		T:void	infomixed
+SplObjectStorage::count		T:int	oDmodeintCOUNT_NORMAL
+SplObjectStorage::rewind		T:void
+SplObjectStorage::valid		T:bool
+SplObjectStorage::key		T:int
+SplObjectStorage::current		T:object
+SplObjectStorage::next		T:void
+SplObjectStorage::seek		R:void	offsetint
+SplObjectStorage::unserialize		T:void	datastring
+SplObjectStorage::serialize		T:string
+SplObjectStorage::offsetExists		T:bool	object
+SplObjectStorage::offsetGet		T:mixed	object
+SplObjectStorage::offsetSet		T:void	object	oDinfomixednull
+SplObjectStorage::offsetUnset		T:void	object
+SplObjectStorage::getHash		T:string	objectobject
+SplObjectStorage::__serialize		T:array
+SplObjectStorage::__unserialize		T:void	dataarray
+SplObjectStorage::__debugInfo		T:array
+SplObserver::update	a	T:void	subjectSplSubject
+SplPriorityQueue::compare		T:int	priority1mixed	priority2mixed
+SplPriorityQueue::insert		T:true	valuemixed	prioritymixed
+SplPriorityQueue::setExtractFlags		T:int	flagsint
+SplPriorityQueue::top		T:mixed
+SplPriorityQueue::extract		T:mixed
+SplPriorityQueue::count		T:int
+SplPriorityQueue::isEmpty		T:bool
+SplPriorityQueue::rewind		T:void
+SplPriorityQueue::current		T:mixed
+SplPriorityQueue::key		T:int
+SplPriorityQueue::next		T:void
+SplPriorityQueue::valid		T:bool
+SplPriorityQueue::recoverFromCorruption		T:true
+SplPriorityQueue::isCorrupted		T:bool
+SplPriorityQueue::getExtractFlags		T:int
+SplPriorityQueue::__debugInfo		T:array
+SplPriorityQueue::__serialize		T:array
+SplPriorityQueue::__unserialize		T:void	dataarray
+SplQueue::enqueue		T:void	valuemixed
+SplQueue::dequeue		T:mixed
+SplSubject::attach	a	T:void	observerSplObserver
+SplSubject::detach	a	T:void	observerSplObserver
+SplSubject::notify	a	T:void
+SplTempFileObject::__construct		-	oDmaxMemoryint2 * 1024 * 1024
+Spoofchecker::__construct		-
+Spoofchecker::isSuspicious		T:bool	stringstring	orDerrorCodenull
+Spoofchecker::areConfusable		T:bool	string1string	string2string	orDerrorCodenull
+Spoofchecker::setAllowedLocales		T:void	localesstring
+Spoofchecker::setChecks		T:void	checksint
+Spoofchecker::setRestrictionLevel		T:void	levelint
+Spoofchecker::setAllowedChars		R:void	patternstring	oDpatternOptionsint0
+Stringable::__toString	a	R:string
+Throwable::getMessage	a	R:string
+Throwable::getCode	a	-
+Throwable::getFile	a	R:string
+Throwable::getLine	a	R:int
+Throwable::getTrace	a	R:array
+Throwable::getPrevious	a	R:?Throwable
+Throwable::getTraceAsString	a	R:string
+Transliterator::__construct	fV	-
+Transliterator::create	s	T:?Transliterator	idstring	oDdirectionintTransliterator::FORWARD
+Transliterator::createFromRules	s	T:?Transliterator	rulesstring	oDdirectionintTransliterator::FORWARD
+Transliterator::createInverse		T:?Transliterator
+Transliterator::listIDs	s	T:array|false
+Transliterator::transliterate		T:string|false	stringstring	oDstartint0	oDendint-1
+Transliterator::getErrorCode		T:int
+Transliterator::getErrorMessage		T:string
+UConverter::__construct		-	oDdestination_encoding?stringnull	oDsource_encoding?stringnull
+UConverter::convert		T:string|false	strstring	oDreverseboolfalse
+UConverter::fromUCallback		T:array|string|int|null	reasonint	sourcearray	codePointint	rerror
+UConverter::getAliases	s	T:array|false|null	namestring
+UConverter::getAvailable	s	T:array
+UConverter::getDestinationEncoding		T:string|false|null
+UConverter::getDestinationType		T:int|false|null
+UConverter::getErrorCode		T:int
+UConverter::getErrorMessage		T:?string
+UConverter::getSourceEncoding		T:string|false|null
+UConverter::getSourceType		T:int|false|null
+UConverter::getStandards	s	T:?array
+UConverter::getSubstChars		T:string|false|null
+UConverter::reasonText	s	T:string	reasonint
+UConverter::setDestinationEncoding		T:bool	encodingstring
+UConverter::setSourceEncoding		T:bool	encodingstring
+UConverter::setSubstChars		T:bool	charsstring
+UConverter::toUCallback		T:array|string|int|null	reasonint	sourcestring	codeUnitsstring	rerror
+UConverter::transcode	s	T:string|false	strstring	toEncodingstring	fromEncodingstring	oDoptions?arraynull
+UnitEnum::cases	sa	R:array
+Uri\Rfc3986\Uri::parse	s	R:?static	uristring	oDbaseUrl?Uri\Rfc3986\Urinull
+Uri\Rfc3986\Uri::__construct		-	uristring	oDbaseUrl?Uri\Rfc3986\Urinull
+Uri\Rfc3986\Uri::getScheme		R:?string
+Uri\Rfc3986\Uri::getRawScheme		R:?string
+Uri\Rfc3986\Uri::withScheme		R:static	scheme?string
+Uri\Rfc3986\Uri::getUserInfo		R:?string
+Uri\Rfc3986\Uri::getRawUserInfo		R:?string
+Uri\Rfc3986\Uri::withUserInfo		R:static	userinfo?string
+Uri\Rfc3986\Uri::getUsername		R:?string
+Uri\Rfc3986\Uri::getRawUsername		R:?string
+Uri\Rfc3986\Uri::getPassword		R:?string
+Uri\Rfc3986\Uri::getRawPassword		R:?string
+Uri\Rfc3986\Uri::getHost		R:?string
+Uri\Rfc3986\Uri::getRawHost		R:?string
+Uri\Rfc3986\Uri::withHost		R:static	host?string
+Uri\Rfc3986\Uri::getPort		R:?int
+Uri\Rfc3986\Uri::withPort		R:static	port?int
+Uri\Rfc3986\Uri::getPath		R:string
+Uri\Rfc3986\Uri::getRawPath		R:string
+Uri\Rfc3986\Uri::withPath		R:static	pathstring
+Uri\Rfc3986\Uri::getQuery		R:?string
+Uri\Rfc3986\Uri::getRawQuery		R:?string
+Uri\Rfc3986\Uri::withQuery		R:static	query?string
+Uri\Rfc3986\Uri::getFragment		R:?string
+Uri\Rfc3986\Uri::getRawFragment		R:?string
+Uri\Rfc3986\Uri::withFragment		R:static	fragment?string
+Uri\Rfc3986\Uri::equals		R:bool	uriUri\Rfc3986\Uri	oDcomparisonModeUri\UriComparisonModeUri\UriComparisonMode::ExcludeFragment
+Uri\Rfc3986\Uri::toString		R:string
+Uri\Rfc3986\Uri::toRawString		R:string
+Uri\Rfc3986\Uri::resolve		R:static	uristring
+Uri\Rfc3986\Uri::__serialize		R:array
+Uri\Rfc3986\Uri::__unserialize		R:void	dataarray
+Uri\Rfc3986\Uri::__debugInfo		R:array
+Uri\UriComparisonMode::cases	s	R:array
+Uri\WhatWg\InvalidUrlException::__construct		-	oDmessagestring""	oDerrorsarray[]	oDcodeint0	oDprevious?Throwablenull
+Uri\WhatWg\Url::parse	s	R:?static	uristring	oDbaseUrl?Uri\WhatWg\Urlnull	orDerrorsnull
+Uri\WhatWg\Url::__construct		-	uristring	oDbaseUrl?Uri\WhatWg\Urlnull	orDsoftErrorsnull
+Uri\WhatWg\Url::getScheme		R:string
+Uri\WhatWg\Url::withScheme		R:static	schemestring
+Uri\WhatWg\Url::getUsername		R:?string
+Uri\WhatWg\Url::withUsername		R:static	username?string
+Uri\WhatWg\Url::getPassword		R:?string
+Uri\WhatWg\Url::withPassword		R:static	password?string
+Uri\WhatWg\Url::getAsciiHost		R:?string
+Uri\WhatWg\Url::getUnicodeHost		R:?string
+Uri\WhatWg\Url::withHost		R:static	host?string
+Uri\WhatWg\Url::getPort		R:?int
+Uri\WhatWg\Url::withPort		R:static	port?int
+Uri\WhatWg\Url::getPath		R:string
+Uri\WhatWg\Url::withPath		R:static	pathstring
+Uri\WhatWg\Url::getQuery		R:?string
+Uri\WhatWg\Url::withQuery		R:static	query?string
+Uri\WhatWg\Url::getFragment		R:?string
+Uri\WhatWg\Url::withFragment		R:static	fragment?string
+Uri\WhatWg\Url::equals		R:bool	urlUri\WhatWg\Url	oDcomparisonModeUri\UriComparisonModeUri\UriComparisonMode::ExcludeFragment
+Uri\WhatWg\Url::toAsciiString		R:string
+Uri\WhatWg\Url::toUnicodeString		R:string
+Uri\WhatWg\Url::resolve		R:static	uristring	orDsoftErrorsnull
+Uri\WhatWg\Url::__serialize		R:array
+Uri\WhatWg\Url::__unserialize		R:void	dataarray
+Uri\WhatWg\Url::__debugInfo		R:array
+Uri\WhatWg\UrlValidationError::__construct		-	contextstring	typeUri\WhatWg\UrlValidationErrorType	failurebool
+Uri\WhatWg\UrlValidationErrorType::cases	s	R:array
+WeakMap::offsetGet		R:mixed	object
+WeakMap::offsetSet		R:void	object	valuemixed
+WeakMap::offsetExists		R:bool	object
+WeakMap::offsetUnset		R:void	object
+WeakMap::count		R:int
+WeakMap::getIterator		R:Iterator
+WeakReference::__construct		-
+WeakReference::create	s	R:WeakReference	objectobject
+WeakReference::get		R:?object
+XMLReader::close		T:true
+XMLReader::getAttribute		T:?string	namestring
+XMLReader::getAttributeNo		T:?string	indexint
+XMLReader::getAttributeNs		T:?string	namestring	namespacestring
+XMLReader::getParserProperty		T:bool	propertyint
+XMLReader::isValid		T:bool
+XMLReader::lookupNamespace		T:?string	prefixstring
+XMLReader::moveToAttribute		T:bool	namestring
+XMLReader::moveToAttributeNo		T:bool	indexint
+XMLReader::moveToAttributeNs		T:bool	namestring	namespacestring
+XMLReader::moveToElement		T:bool
+XMLReader::moveToFirstAttribute		T:bool
+XMLReader::moveToNextAttribute		T:bool
+XMLReader::read		T:bool
+XMLReader::next		T:bool	oDname?stringnull
+XMLReader::open	s	-	uristring	oDencoding?stringnull	oDflagsint0
+XMLReader::fromUri	s	R:static	uristring	oDencoding?stringnull	oDflagsint0
+XMLReader::fromStream	s	R:static	stream	oDencoding?stringnull	oDflagsint0	oDdocumentUri?stringnull
+XMLReader::readInnerXml		T:string
+XMLReader::readOuterXml		T:string
+XMLReader::readString		T:string
+XMLReader::setSchema		T:bool	filename?string
+XMLReader::setParserProperty		T:bool	propertyint	valuebool
+XMLReader::setRelaxNGSchema		T:bool	filename?string
+XMLReader::setRelaxNGSchemaSource		T:bool	source?string
+XMLReader::XML	s	-	sourcestring	oDencoding?stringnull	oDflagsint0
+XMLReader::fromString	s	R:static	sourcestring	oDencoding?stringnull	oDflagsint0
+XMLReader::expand		T:DOMNode|false	oDbaseNode?DOMNodenull
+XMLWriter::openUri		T:bool	uristring
+XMLWriter::toUri	s	R:static	uristring
+XMLWriter::openMemory		T:bool
+XMLWriter::toMemory	s	R:static
+XMLWriter::toStream	s	R:static	stream
+XMLWriter::setIndent		T:bool	enablebool
+XMLWriter::setIndentString		T:bool	indentationstring
+XMLWriter::startComment		T:bool
+XMLWriter::endComment		T:bool
+XMLWriter::startAttribute		T:bool	namestring
+XMLWriter::endAttribute		T:bool
+XMLWriter::writeAttribute		T:bool	namestring	valuestring
+XMLWriter::startAttributeNs		T:bool	prefix?string	namestring	namespace?string
+XMLWriter::writeAttributeNs		T:bool	prefix?string	namestring	namespace?string	valuestring
+XMLWriter::startElement		T:bool	namestring
+XMLWriter::endElement		T:bool
+XMLWriter::fullEndElement		T:bool
+XMLWriter::startElementNs		T:bool	prefix?string	namestring	namespace?string
+XMLWriter::writeElement		T:bool	namestring	oDcontent?stringnull
+XMLWriter::writeElementNs		T:bool	prefix?string	namestring	namespace?string	oDcontent?stringnull
+XMLWriter::startPi		T:bool	targetstring
+XMLWriter::endPi		T:bool
+XMLWriter::writePi		T:bool	targetstring	contentstring
+XMLWriter::startCdata		T:bool
+XMLWriter::endCdata		T:bool
+XMLWriter::writeCdata		T:bool	contentstring
+XMLWriter::text		T:bool	contentstring
+XMLWriter::writeRaw		T:bool	contentstring
+XMLWriter::startDocument		T:bool	oDversion?string"1.0"	oDencoding?stringnull	oDstandalone?stringnull
+XMLWriter::endDocument		T:bool
+XMLWriter::writeComment		T:bool	contentstring
+XMLWriter::startDtd		T:bool	qualifiedNamestring	oDpublicId?stringnull	oDsystemId?stringnull
+XMLWriter::endDtd		T:bool
+XMLWriter::writeDtd		T:bool	namestring	oDpublicId?stringnull	oDsystemId?stringnull	oDcontent?stringnull
+XMLWriter::startDtdElement		T:bool	qualifiedNamestring
+XMLWriter::endDtdElement		T:bool
+XMLWriter::writeDtdElement		T:bool	namestring	contentstring
+XMLWriter::startDtdAttlist		T:bool	namestring
+XMLWriter::endDtdAttlist		T:bool
+XMLWriter::writeDtdAttlist		T:bool	namestring	contentstring
+XMLWriter::startDtdEntity		T:bool	namestring	isParambool
+XMLWriter::endDtdEntity		T:bool
+XMLWriter::writeDtdEntity		T:bool	namestring	contentstring	oDisParamboolfalse	oDpublicId?stringnull	oDsystemId?stringnull	oDnotationData?stringnull
+XMLWriter::outputMemory		T:string	oDflushbooltrue
+XMLWriter::flush		T:string|int	oDemptybooltrue
+XSLTProcessor::importStylesheet		T:bool	stylesheetobject
+XSLTProcessor::transformToDoc		T:object|false	documentobject	oDreturnClass?stringnull
+XSLTProcessor::transformToUri		T:int	documentobject	uristring
+XSLTProcessor::transformToXml		T:string|false|null	documentobject
+XSLTProcessor::setParameter		T:bool	namespacestring	namearray|string	oDvalue?stringnull
+XSLTProcessor::getParameter		T:string|false	namespacestring	namestring
+XSLTProcessor::removeParameter		T:bool	namespacestring	namestring
+XSLTProcessor::hasExsltSupport		T:bool
+XSLTProcessor::registerPHPFunctions		T:void	oDfunctionsarray|string|nullnull
+XSLTProcessor::registerPHPFunctionNS		R:void	namespaceURIstring	namestring	callablecallable
+XSLTProcessor::setProfiling		T:true	filename?string
+XSLTProcessor::setSecurityPrefs		T:int	preferencesint
+XSLTProcessor::getSecurityPrefs		T:int
+ZipArchive::open		T:int|bool	filenamestring	oDflagsint0
+ZipArchive::setPassword		T:bool	passwordstring
+ZipArchive::close		T:bool
+ZipArchive::count		T:int
+ZipArchive::getStatusString		T:string
+ZipArchive::clearError		R:void
+ZipArchive::addEmptyDir		T:bool	dirnamestring	oDflagsint0
+ZipArchive::addFromString		T:bool	namestring	contentstring	oDflagsintZipArchive::FL_OVERWRITE
+ZipArchive::addFile		T:bool	filepathstring	oDentrynamestring""	oDstartint0	oDlengthintZipArchive::LENGTH_TO_END	oDflagsintZipArchive::FL_OVERWRITE
+ZipArchive::replaceFile		T:bool	filepathstring	indexint	oDstartint0	oDlengthintZipArchive::LENGTH_TO_END	oDflagsint0
+ZipArchive::addGlob		T:array|false	patternstring	oDflagsint0	oDoptionsarray[]
+ZipArchive::addPattern		T:array|false	patternstring	oDpathstring"."	oDoptionsarray[]
+ZipArchive::renameIndex		T:bool	indexint	new_namestring
+ZipArchive::renameName		T:bool	namestring	new_namestring
+ZipArchive::setArchiveComment		T:bool	commentstring
+ZipArchive::getArchiveComment		T:string|false	oDflagsint0
+ZipArchive::setArchiveFlag		R:bool	flagint	valueint
+ZipArchive::getArchiveFlag		R:int	flagint	oDflagsint0
+ZipArchive::setCommentIndex		T:bool	indexint	commentstring
+ZipArchive::setCommentName		T:bool	namestring	commentstring
+ZipArchive::setMtimeIndex		T:bool	indexint	timestampint	oDflagsint0
+ZipArchive::setMtimeName		T:bool	namestring	timestampint	oDflagsint0
+ZipArchive::getCommentIndex		T:string|false	indexint	oDflagsint0
+ZipArchive::getCommentName		T:string|false	namestring	oDflagsint0
+ZipArchive::deleteIndex		T:bool	indexint
+ZipArchive::deleteName		T:bool	namestring
+ZipArchive::statName		T:array|false	namestring	oDflagsint0
+ZipArchive::statIndex		T:array|false	indexint	oDflagsint0
+ZipArchive::locateName		T:int|false	namestring	oDflagsint0
+ZipArchive::getNameIndex		T:string|false	indexint	oDflagsint0
+ZipArchive::unchangeArchive		T:bool
+ZipArchive::unchangeAll		T:bool
+ZipArchive::unchangeIndex		T:bool	indexint
+ZipArchive::unchangeName		T:bool	namestring
+ZipArchive::extractTo		T:bool	pathtostring	oDfilesarray|string|nullnull
+ZipArchive::getFromName		T:string|false	namestring	oDlenint0	oDflagsint0
+ZipArchive::getFromIndex		T:string|false	indexint	oDlenint0	oDflagsint0
+ZipArchive::getStreamIndex		-	indexint	oDflagsint0
+ZipArchive::getStreamName		-	namestring	oDflagsint0
+ZipArchive::getStream		-	namestring
+ZipArchive::setExternalAttributesName		T:bool	namestring	opsysint	attrint	oDflagsint0
+ZipArchive::setExternalAttributesIndex		T:bool	indexint	opsysint	attrint	oDflagsint0
+ZipArchive::getExternalAttributesName		T:bool	namestring	ropsys	rattr	oDflagsint0
+ZipArchive::getExternalAttributesIndex		T:bool	indexint	ropsys	rattr	oDflagsint0
+ZipArchive::setCompressionName		T:bool	namestring	methodint	oDcompflagsint0
+ZipArchive::setCompressionIndex		T:bool	indexint	methodint	oDcompflagsint0
+ZipArchive::setEncryptionName		T:bool	namestring	methodint	oDpassword?stringnull
+ZipArchive::setEncryptionIndex		T:bool	indexint	methodint	oDpassword?stringnull
+ZipArchive::registerProgressCallback		T:bool	ratefloat	callbackcallable
+ZipArchive::registerCancelCallback		T:bool	callbackcallable
+ZipArchive::isCompressionMethodSupported	s	R:bool	methodint	oDencbooltrue
+ZipArchive::isEncryptionMethodSupported	s	R:bool	methodint	oDencbooltrue
+finfo::__construct		-	oDflagsintFILEINFO_NONE	oDmagic_database?stringnull
+finfo::file		T:string|false	filenamestring	oDflagsintFILEINFO_NONE	oDcontextnull
+finfo::buffer		T:string|false	stringstring	oDflagsintFILEINFO_NONE	oDcontextnull
+finfo::set_flags		T:true	flagsint
+mysqli::__construct		-	oDhostname?stringnull	oDusername?stringnull	oDpassword?stringnull	oDdatabase?stringnull	oDport?intnull	oDsocket?stringnull
+mysqli::autocommit		T:bool	enablebool
+mysqli::begin_transaction		T:bool	oDflagsint0	oDname?stringnull
+mysqli::change_user		T:bool	usernamestring	passwordstring	database?string
+mysqli::character_set_name		T:string
+mysqli::close		T:true
+mysqli::commit		T:bool	oDflagsint0	oDname?stringnull
+mysqli::connect		T:bool	oDhostname?stringnull	oDusername?stringnull	oDpassword?stringnull	oDdatabase?stringnull	oDport?intnull	oDsocket?stringnull
+mysqli::dump_debug_info		T:bool
+mysqli::debug		T:true	optionsstring
+mysqli::get_charset		T:?object
+mysqli::execute_query		R:mysqli_result|bool	querystring	oDparams?arraynull
+mysqli::get_client_info	d	T:string
+mysqli::get_connection_stats		T:array
+mysqli::get_server_info		T:string
+mysqli::get_warnings		T:mysqli_warning|false
+mysqli::init	d	-
+mysqli::kill	d	T:bool	process_idint
+mysqli::multi_query		T:bool	querystring
+mysqli::more_results		T:bool
+mysqli::next_result		T:bool
+mysqli::ping	d	T:bool
+mysqli::poll	s	T:int|false	rread?array	rerror?array	rrejectarray	secondsint	oDmicrosecondsint0
+mysqli::prepare		T:mysqli_stmt|false	querystring
+mysqli::query		T:mysqli_result|bool	querystring	oDresult_modeintMYSQLI_STORE_RESULT
+mysqli::real_connect		T:bool	oDhostname?stringnull	oDusername?stringnull	oDpassword?stringnull	oDdatabase?stringnull	oDport?intnull	oDsocket?stringnull	oDflagsint0
+mysqli::real_escape_string		T:string	stringstring
+mysqli::reap_async_query		T:mysqli_result|bool
+mysqli::escape_string		T:string	stringstring
+mysqli::real_query		T:bool	querystring
+mysqli::release_savepoint		T:bool	namestring
+mysqli::rollback		T:bool	oDflagsint0	oDname?stringnull
+mysqli::savepoint		T:bool	namestring
+mysqli::select_db		T:bool	databasestring
+mysqli::set_charset		T:bool	charsetstring
+mysqli::options		T:bool	optionint	value
+mysqli::set_opt		T:bool	optionint	value
+mysqli::ssl_set		T:true	key?string	certificate?string	ca_certificate?string	ca_path?string	cipher_algos?string
+mysqli::stat		T:string|false
+mysqli::stmt_init		T:mysqli_stmt|false
+mysqli::store_result		T:mysqli_result|false	oDmodeint0
+mysqli::thread_safe		T:bool
+mysqli::use_result		T:mysqli_result|false
+mysqli::refresh	d	T:bool	flagsint
+mysqli_result::__construct		-	mysqlmysqli	oDresult_modeintMYSQLI_STORE_RESULT
+mysqli_result::close		T:void
+mysqli_result::free		T:void
+mysqli_result::data_seek		T:bool	offsetint
+mysqli_result::fetch_field		T:object|false
+mysqli_result::fetch_fields		T:array
+mysqli_result::fetch_field_direct		T:object|false	indexint
+mysqli_result::fetch_all		T:array	oDmodeintMYSQLI_NUM
+mysqli_result::fetch_array		T:array|false|null	oDmodeintMYSQLI_BOTH
+mysqli_result::fetch_assoc		T:array|false|null
+mysqli_result::fetch_object		T:object|false|null	oDclassstring"stdClass"	oDconstructor_argsarray[]
+mysqli_result::fetch_row		T:array|false|null
+mysqli_result::fetch_column		R:string|int|float|false|null	oDcolumnint0
+mysqli_result::field_seek		T:true	indexint
+mysqli_result::free_result		T:void
+mysqli_result::getIterator		R:Iterator
+mysqli_sql_exception::getSqlState		R:string
+mysqli_stmt::__construct		-	mysqlmysqli	oDquery?stringnull
+mysqli_stmt::attr_get		T:int	attributeint
+mysqli_stmt::attr_set		T:bool	attributeint	valueint
+mysqli_stmt::bind_param		T:bool	typesstring	orvvarsmixed
+mysqli_stmt::bind_result		T:bool	orvvarsmixed
+mysqli_stmt::close		T:true
+mysqli_stmt::data_seek		T:void	offsetint
+mysqli_stmt::execute		T:bool	oDparams?arraynull
+mysqli_stmt::fetch		T:?bool
+mysqli_stmt::get_warnings		T:mysqli_warning|false
+mysqli_stmt::result_metadata		T:mysqli_result|false
+mysqli_stmt::more_results		T:bool
+mysqli_stmt::next_result		T:bool
+mysqli_stmt::num_rows		T:string|int
+mysqli_stmt::send_long_data		T:bool	param_numint	datastring
+mysqli_stmt::free_result		T:void
+mysqli_stmt::reset		T:bool
+mysqli_stmt::prepare		T:bool	querystring
+mysqli_stmt::store_result		T:bool
+mysqli_stmt::get_result		T:mysqli_result|false
+mysqli_warning::__construct	V	-
+mysqli_warning::next		R:bool
+php_user_filter::filter		T:int	in	out	rconsumed	closingbool
+php_user_filter::onCreate		T:bool
+php_user_filter::onClose		T:void
+tidy::__construct		-	oDfilename?stringnull	oDconfigarray|string|nullnull	oDencoding?stringnull	oDuseIncludePathboolfalse
+tidy::getOpt		T:string|int|bool	optionstring
+tidy::cleanRepair		T:bool
+tidy::parseFile		T:bool	filenamestring	oDconfigarray|string|nullnull	oDencoding?stringnull	oDuseIncludePathboolfalse
+tidy::parseString		T:bool	stringstring	oDconfigarray|string|nullnull	oDencoding?stringnull
+tidy::repairString	s	T:string|false	stringstring	oDconfigarray|string|nullnull	oDencoding?stringnull
+tidy::repairFile	s	T:string|false	filenamestring	oDconfigarray|string|nullnull	oDencoding?stringnull	oDuseIncludePathboolfalse
+tidy::diagnose		T:bool
+tidy::getRelease		T:string
+tidy::getConfig		T:array
+tidy::getStatus		T:int
+tidy::getHtmlVer		T:int
+tidy::getOptDoc		T:string|false	optionstring
+tidy::isXhtml		T:bool
+tidy::isXml		T:bool
+tidy::root		T:?tidyNode
+tidy::head		T:?tidyNode
+tidy::html		T:?tidyNode
+tidy::body		T:?tidyNode
+tidyNode::__construct	V	-
+tidyNode::hasChildren		R:bool
+tidyNode::hasSiblings		R:bool
+tidyNode::isComment		R:bool
+tidyNode::isHtml		R:bool
+tidyNode::isText		R:bool
+tidyNode::isJste		R:bool
+tidyNode::isAsp		R:bool
+tidyNode::isPhp		R:bool
+tidyNode::getParent		R:?tidyNode
+tidyNode::getPreviousSibling		R:?tidyNode
+tidyNode::getNextSibling		R:?tidyNode

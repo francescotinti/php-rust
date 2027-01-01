@@ -100,8 +100,10 @@ impl<'f> Lowerer<'f> {
     }
 
     /// Everything the linking of class name checks, in Zend's order: properties, constants, methods (each against
-    /// its prototype: static, abstract, visibility, then the signature), abstract methods left.
-    pub(super) fn link_judge(&self, name: &[u8], parent: Option<ClassId>, interfaces: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse], fin: bool, more: &LinkMore) -> Result<(), (String, Line)> {
+    /// its prototype: static, abstract, visibility, then the signature), abstract methods left. inner is the Fatal
+    /// against an internal prototype, judged says that the methods were reached without another.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn link_judge(&self, name: &[u8], parent: Option<ClassId>, interfaces: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse], fin: bool, more: &LinkMore, inner: Option<&(String, Line)>, judged: &mut bool) -> Result<(), (String, Line)> {
         let &(props, statics, consts, reqs, concrete, kind, line, backed) = more;
         // (The prelude declares the internal classes: the engine's own rules made them.)
         if &*self.unit_file() == b"prelude" {
@@ -142,6 +144,10 @@ impl<'f> Lowerer<'f> {
             (Some((_, m, l)), None) => return Err((m, l)),
             (None, Some(s)) => return Err(s),
             (None, None) => {}
+        }
+        *judged = true;
+        if let Some(e) = inner {
+            return Err(e.clone());
         }
         if concrete && whole {
             let hooks = self.hooks_left(parent, &fresh, props, statics);

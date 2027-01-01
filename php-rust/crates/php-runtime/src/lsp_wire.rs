@@ -117,6 +117,40 @@ pub fn check_pair(
     }
 }
 
+/// What the prototype of an internal method says of the method that redeclares it: a Deprecated, or a Fatal (which
+/// may be an open verdict, see [OPEN]).
+pub enum Internal {
+    Note(String),
+    Fatal(String),
+}
+
+/// The child against the prototype of an INTERNAL method (lot 98): a Deprecated when all that does not fit is a
+/// tentative return type and the child has no #[\ReturnTypeWillChange], the Fatal of any other pair otherwise.
+pub fn check_internal(child: &MethodModel, cs: &Scope, parent: &MethodModel, ps: &Scope, ancestors: &dyn Fn(&str) -> Option<(String, HashSet<String>)>) -> Option<Internal> {
+    let mut all = vec![cs.class.clone(), ps.class.clone()];
+    for (m, s) in [(child, cs), (parent, ps)] {
+        m.params.iter().filter_map(|p| p.ty.as_ref()).chain(m.ret.as_ref()).for_each(|t| names(t, s, &mut all));
+    }
+    // (Of a class in the making only part is known: a «no» proves nothing.)
+    if all.iter().any(|n| in_making(n).is_some()) {
+        return None;
+    }
+    let map = world(all, ancestors);
+    let none = HashSet::new();
+    let g = Graph { map: &map, cur_lc: String::new(), cur_ancestors: &none };
+    match perform_impl_check(child, cs, parent, ps, &g) {
+        Compat::ReturnOnly if parent.tentative_return => (!child.rtwc).then(|| {
+            Internal::Note(format!(
+                "Return type of {} should either be compatible with {}, or the #[\\ReturnTypeWillChange] attribute should be used to temporarily suppress the notice",
+                method_sig(&cs.class, child, cs),
+                method_sig(&ps.class, parent, ps)
+            ))
+        }),
+        // Parameters, a real return type, a class that is not available: the Fatals of the user-to-user rule.
+        _ => check_pair(&cs.class, child, cs, &ps.class, parent, ps, ancestors).err().map(Internal::Fatal),
+    }
+}
+
 /// Leads a verdict left open: `\x03name\x03name\x03message`, the classes to load before judging again and what
 /// Zend says when they stay unknown.
 pub const OPEN: char = '\u{3}';

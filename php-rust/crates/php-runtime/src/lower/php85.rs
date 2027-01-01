@@ -14,7 +14,7 @@ pub(in crate::lower) mod ticks;
 #[path = "arg_var_dyn.rs"]
 mod arg_var_dyn;
 #[path = "sig_compat.rs"]
-mod sig_compat;
+pub(super) mod sig_compat;
 #[path = "zend_test.rs"]
 pub(in crate::lower) mod zend_test;
 #[path = "trait_checks.rs"]

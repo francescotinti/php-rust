@@ -14,6 +14,10 @@ use std::rc::Rc;
 #[path = "inherit_checks.rs"]
 mod inherit_checks;
 pub(in crate::lower) use inherit_checks::LinkMore;
+#[path = "tentative_return.rs"]
+mod tentative_return;
+pub(in crate::lower) use tentative_return::reset as tentative_reset;
+pub(crate) use tentative_return::take_doomed;
 
 fn ty_of(lo: &Lowerer, h: &Hint) -> Option<Ty> {
     fn union(lo: &Lowerer, h: &Hint, out: &mut Vec<Ty>) -> Option<()> {
@@ -160,6 +164,7 @@ impl<'f> Lowerer<'f> {
         m.is_final = is_final;
         m.is_abstract = matches!(method.body, MethodBody::Abstract(_));
         m.by_ref_return = method.ampersand.is_some();
+        m.rtwc = method.attribute_lists.iter().flat_map(|l| l.attributes.iter()).any(|a| self.resolve_class(&a.name).eq_ignore_ascii_case(b"returntypewillchange"));
         m.ret = match &method.return_type_hint {
             Some(r) => Some(ty_of(self, &r.hint)?),
             // Zend's implicit `: string`.
@@ -246,10 +251,22 @@ impl<'f> Lowerer<'f> {
     /// The methods class `name` declares (its own, the ones its traits bring, its abstract signatures) against
     /// their prototypes. A prototype that is private, or whose class is not lowered yet, raises nothing.
     pub(in crate::lower) fn check_signatures(&self, name: &[u8], parent: Option<ClassId>, interfaces: &[ClassId], methods: [&[MethodDecl]; 2], uses: &[&TraitUse], fin: bool, more: LinkMore) -> Result<(), LowerError> {
-        let Err((message, line)) = self.link_judge(name, parent, interfaces, methods, uses, fin, &more) else { return Ok(()) };
+        // (lot 98) The internal prototypes speak when the methods are judged, after the properties and the constants.
+        let (notes, inner) = self.internal_verdicts(name, parent, interfaces, methods, fin);
+        let (inner, at_file) = inner.map_or((None, Box::default()), |(m, f, l)| (Some((m, l)), f));
+        let mut judged = false;
+        let mut found = self.link_judge(name, parent, interfaces, methods, uses, fin, &more, inner.as_ref(), &mut judged).err();
+        if found.as_ref().is_some_and(|(m, _)| m.strip_prefix(lsp::wire::OPEN).is_some_and(|o| self.open_verdict(name, o).is_none())) {
+            (found, judged) = (inner, true);
+        }
+        let linked = |notes| {
+            self.note_tentative(name, parent, interfaces, methods, uses, more.6, notes);
+            Ok(())
+        };
+        let Some((message, line)) = found else { return linked(notes) };
         if let Some(open) = message.strip_prefix(lsp::wire::OPEN) {
             // Zend autoloads what it could not resolve when the declaration executes, and judges again there.
-            let Some(message) = self.open_verdict(name, open) else { return Ok(()) };
+            let Some(message) = self.open_verdict(name, open) else { return linked(notes) };
             if self.deferrable(name) {
                 return Err(LowerError::UndefinedClass { name: name.into(), kind: MissingSym::Class, line });
             }
@@ -262,7 +279,13 @@ impl<'f> Lowerer<'f> {
             return Err(LowerError::UndefinedClass { name: name.into(), kind: MissingSym::Class, line });
         }
         // Linked when the class is compiled: what compiling its body deprecated is already out.
-        dollar_brace::fatal_horizon(methods.iter().flat_map(|l| l.iter()).map(|m| m.decl.end_line).max().unwrap_or(0) + 1);
+        let end = methods.iter().flat_map(|l| l.iter()).map(|m| m.decl.end_line).max().unwrap_or(0);
+        dollar_brace::fatal_horizon(end + 1);
+        if judged && self.deferrable(name) {
+            notes.into_iter().for_each(|(m, _, l)| dollar_brace::note_compile(end, l, false, m));
+        } else if judged {
+            tentative_return::doom(notes, at_file);
+        }
         Err(LowerError::Fatal { message, line })
     }
 

@@ -1096,7 +1096,7 @@ impl<'f> Lowerer<'f> {
             Some(list) => self.lower_args(list, line)?,
             None => (Vec::new(), Vec::new()),
         };
-        Ok(ExprKind::New { class: ClassRef::Named(name), args, named })
+        Ok(self.link_anon(name, args, named, line))
     }
 
     /// Lower one `enum E [: int|string] { case ...; methods; consts }` into a

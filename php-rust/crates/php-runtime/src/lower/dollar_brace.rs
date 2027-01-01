@@ -53,6 +53,7 @@ pub(crate) fn take_before(line: Line) -> Vec<(Line, bool, String)> {
 pub(super) fn reset() {
     HORIZON.with(|h| h.set(0));
     NOTES.with(|n| n.borrow_mut().clear());
+    php85::sig_compat::tentative_reset();
 }
 
 /// The unit's top-level statements, preceded by what compiling it deprecated (in source order).
