@@ -60,8 +60,7 @@ impl<'m> Vm<'m> {
     pub(in crate::vm) fn dim_typed(&mut self, base: DimBase, top: usize, nkeys: usize) -> Result<(), PhpError> {
         let stack = &self.frames[top].stack;
         let from = stack.len() - 1 - nkeys;
-        let keys: Vec<Zval> = stack[from..stack.len() - 1].to_vec();
-        let Some(cell) = self.dim_cell(base, top, keys.iter()) else { return Ok(()) };
+        let Some(cell) = self.dim_cell(base, top, stack[from..stack.len() - 1].iter()) else { return Ok(()) };
         let strict = self.frames[top].module.strict;
         let v = self.frames[top].stack.last().cloned().expect("AssignPath value");
         let v = self.typed_ref_assign(&cell, v, strict)?;
@@ -69,19 +68,22 @@ impl<'m> Vm<'m> {
         Ok(())
     }
 
-    /// The reference an element path ends on, if it is one.
-    fn dim_cell<'k>(&self, base: DimBase, top: usize, keys: impl Iterator<Item = &'k Zval>) -> Option<Rc<RefCell<Zval>>> {
-        let mut at = self.base_cell(base, top).clone();
-        for k in keys {
-            at = match at.deref_clone() {
-                Zval::Array(a) => a.get(&coerce_key_silent(k)?).cloned()?,
-                _ => return None,
+    /// The reference an element path ends on, if it is one. It borrows its way down: every element write asks (lot 96).
+    fn dim_cell<'k>(&self, base: DimBase, top: usize, mut keys: impl Iterator<Item = &'k Zval>) -> Option<Rc<RefCell<Zval>>> {
+        fn walk<'k>(at: &Zval, keys: &mut impl Iterator<Item = &'k Zval>) -> Option<Rc<RefCell<Zval>>> {
+            let Some(k) = keys.next() else {
+                return if let Zval::Ref(cell) = at { Some(Rc::clone(cell)) } else { None };
             };
+            match at {
+                Zval::Array(a) => walk(a.get(&coerce_key_silent(k)?)?, keys),
+                Zval::Ref(c) => match &*c.try_borrow().ok()? {
+                    Zval::Array(a) => walk(a.get(&coerce_key_silent(k)?)?, keys),
+                    _ => None,
+                },
+                _ => None,
+            }
         }
-        match at {
-            Zval::Ref(cell) => Some(cell),
-            _ => None,
-        }
+        walk(self.base_cell(base, top), &mut keys)
     }
 
     /// (lot 95) `$a[k] .= x`, `$a[k]++` on such an element: the RESULT is judged and converted. `None`: another element.

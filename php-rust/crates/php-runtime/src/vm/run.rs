@@ -5417,6 +5417,7 @@ impl<'m> super::Vm<'m> {
                     // The `??`/`??=` fetch gate: PropIsset semantics, plus the
                     // BP_VAR_IS fallback — no `__isset` but an applicable
                     // `__get` answers true (the follow-up PropGet routes to it).
+                    if self.gate_plain(top, name) { continue; }
                     let obj = self.frames[top].stack.pop().expect("PropIssetFetchGate object");
                     let cur = self.frames[top].class;
                     let target = self.lazy_prop_access(obj.deref_clone(), &name, cur, Some(false), (MagicKind::Isset, b"__isset"))?;

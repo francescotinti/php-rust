@@ -82,6 +82,48 @@ impl<'m> Vm<'m> {
         write_property(recv, key, value)
     }
 
+    /// (lot 96) `[obj, obj]` at the fetch gate of `??` / `??=`, the property a plain one: it is read here, once, and the frame
+    /// goes on past the read the gate guards (the shapes of [`Self::hook_gate`]). `false`: nothing was touched.
+    #[inline(never)]
+    pub(super) fn gate_plain(&mut self, top: usize, name: &[u8]) -> bool {
+        let f = &self.frames[top];
+        let Some(Zval::Object(o)) = f.stack.last() else { return false };
+        let v = {
+            let Ok(obj) = o.try_borrow() else { return false };
+            let cid = obj.class_id as usize;
+            if obj.lazy.is_some() || obj.proxy_instance.is_some() || self.classes[cid].has_prop_hooks {
+                return false;
+            }
+            let v = match resolve_prop_access(&self.classes, cid, name, f.class) {
+                PropAccess::Slot { key, slot } => slot.and_then(|i| obj.props.get_slot(i)).or_else(|| obj.props.get(key)),
+                PropAccess::Dynamic => obj.props.get(name),
+                PropAccess::Denied { .. } => None,
+            };
+            match v {
+                None | Some(Zval::Undef) => return false,
+                Some(v) => v.deref_clone(),
+            }
+        };
+        let (ip, ops) = (f.ip, &f.func.ops);
+        let reads = |at: usize| matches!(ops.get(at), Some(Op::PropGetSilent { name: n } | Op::PropGet { name: n, .. }) if n[..] == *name);
+        let set = !matches!(v, Zval::Null | Zval::Undef);
+        let guarded = set && matches!(ops.get(ip), Some(Op::JumpIfFalse(_)));
+        let over = guarded && reads(ip + 1);
+        let kept = guarded && !over && matches!(ops.get(ip + 1), Some(Op::Dup)) && reads(ip + 2);
+        let f = &mut self.frames[top];
+        f.stack.pop();
+        if over {
+            *f.stack.last_mut().expect("the object kept for the read") = v;
+            f.ip = ip + 2;
+        } else if kept {
+            f.stack.push(v);
+            f.ip = ip + 3;
+        } else {
+            f.stack.push(Zval::Bool(set));
+        }
+        true
+    }
+
     /// Some(verdict) = the Bool the op pushes (isset: set; empty: empty); None = not decided here.
     pub(super) fn field_is_plain(&self, base: FieldBase, top: usize, steps: &[FieldStep], keys: &[Zval], empty_mode: bool) -> Option<bool> {
         let cell = match base {
