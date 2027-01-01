@@ -5944,6 +5944,7 @@ impl<'m> super::Vm<'m> {
                     })?;
                     let oid = object_id(&recv);
                     let start = self.target_class_id(*target, top).map_err(|e| match e { PhpError::Error(m) if m.starts_with("Cannot access \"parent\" when current") => PhpError::Error(m.replacen("access", "use", 1)), e => e })?;
+                    if prop_info(&self.classes, start, &prop).is_some_and(|i| i.visibility == Visibility::Private && self.frames[top].class != Some(i.declaring_class)) { return Err(PhpError::Error(format!("Cannot access private property {}::${}", String::from_utf8_lossy(&self.classes[start].name), String::from_utf8_lossy(&prop)))); } // (lot 96)
                     // A user `get`/`set` hook on the named class runs as a frame.
                     // Extra arguments are ignored — it is an ordinary user function.
                     if let Some(func) = self.prop_hook(start, &prop, *set) {
