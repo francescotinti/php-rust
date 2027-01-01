@@ -32,13 +32,16 @@ enum PropertyHookType: string { case Get = 'get'; case Set = 'set'; }
 class ReflectionZendExtension implements Reflector {
     public function __clone() { throw new Error('Trying to clone an uncloneable object of class ' . static::class); }
     public $name;
-    public function __construct($name) { $this->name = $name; }
-    public function __toString() { return ''; }
+    public function __construct(string $name) {
+        if ($name !== 'Zend OPcache') { throw new ReflectionException('Zend Extension "' . $name . '" does not exist'); } // (the only one phpr declares)
+        $this->name = $name;
+    }
+    public function __toString(): string { return "Zend Extension [ {$this->name} " . PHP_VERSION . " Copyright (c) by Zend Technologies <http://www.zend.com/> ]\n"; }
     public function getName() { return $this->name; }
-    public function getVersion() { return ''; }
-    public function getAuthor() { return ''; }
-    public function getURL() { return ''; }
-    public function getCopyright() { return ''; }
+    public function getVersion() { return PHP_VERSION; }
+    public function getAuthor() { return 'Zend Technologies'; }
+    public function getURL() { return 'http://www.zend.com/'; }
+    public function getCopyright() { return 'Copyright (c)'; }
 }
 class ReflectionAttribute {
     const IS_INSTANCEOF = 2;
