@@ -12339,7 +12339,7 @@ impl<'m> Vm<'m> {
             // through to the ordinary undefined-property read.
             None => {
                 let ocid = b.class_id as usize;
-                drop(b);
+                drop(b); if matches!(resolve_prop_access(&self.classes, ocid, name, self.frames.last().and_then(|f| f.class)), PropAccess::Dynamic) { return None; } // (lot 97) a parent's private out of scope
                 let (decl, _) = prop_type_decl(&self.classes, ocid, name)?;
                 return Some(PhpError::Error(format!(
                     "Typed property {}::${} must not be accessed before initialization",
