@@ -1061,7 +1061,7 @@ pub fn run_module_with_hir<'m>(
         // there (no fatal banner; PHP exits cleanly); otherwise it is the fatal.
         // A link-time fatal is Zend's compile-time kind: never a throwable, so
         // it bypasses the exception handler and renders a plain banner below.
-        Err(e) if !is_link_fatal && vm.handle_uncaught_exception(&e) => (None, Zval::Null),
+        Err(e) if !is_link_fatal => (vm.uncaught_to_handler(&e), Zval::Null),
         Err(e) => (Some(e), Zval::Null),
     };
     // Flush any diagnostics still staged, then render the uncaught fatal at the

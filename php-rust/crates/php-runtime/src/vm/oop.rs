@@ -1199,8 +1199,8 @@ impl<'m> Vm<'m> {
                     self.late_exit = Some(code);
                     break;
                 }
-                Err(e) if self.handle_uncaught_exception(&e) => {}
                 Err(e) => {
+                    let Some(e) = self.uncaught_to_handler(&e) else { continue };
                     let line = self.fatal_line;
                     let _ = self.flush_diags(line);
                     self.render_fatal(&e, line);
@@ -1377,8 +1377,8 @@ impl<'m> Vm<'m> {
         self.frames.truncate(1);
         match e {
             PhpError::Exit(code) => self.late_exit = Some(code),
-            e if self.handle_uncaught_exception(&e) => return false,
             e => {
+                let Some(e) = self.uncaught_to_handler(&e) else { return false };
                 let line = self.fatal_line;
                 let _ = self.flush_diags(line);
                 self.render_fatal(&e, line);

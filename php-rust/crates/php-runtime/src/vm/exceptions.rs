@@ -803,25 +803,40 @@ impl<'m> Vm<'m> {
     /// throwables through the same path as the CLI main (a script with a
     /// set_exception_handler must not grow a banner over HTTP).
     pub fn handle_uncaught_exception(&mut self, e: &PhpError) -> bool {
-        let Some(handler) = self.exception_handlers.last().cloned() else {
-            return false;
+        self.uncaught_to_handler(e).is_none()
+    }
+
+    /// [`Self::handle_uncaught_exception`], `None`, or the error nobody handled. No handler is active while the handler runs: one
+    /// it installs receives what it throws, and after a throw nobody handled none is left (lot 96; Zend's zend_user_exception_handler).
+    pub(super) fn uncaught_to_handler(&mut self, e: &PhpError) -> Option<PhpError> {
+        let mut e = e.clone();
+        for _ in 0..MAX_CALL_DEPTH {
+        let handler = match self.exception_handlers.last() {
+            None | Some(Zval::Null) => return Some(e),
+            Some(h) => h.clone(),
         };
-        let Some(obj) = self.error_to_throwable(e) else {
-            return false;
+        let Some(obj) = self.error_to_throwable(&e) else {
+            return Some(e);
         };
+        self.exception_handlers.push(Zval::Null);
         let line = self.fatal_line;
         // Reached only after `final_flush` is set, so routing is skipped and this
         // never errs; the now-fallible signature is discharged with `let _`.
         let _ = self.flush_diags(line);
         match self.call_callable(handler, vec![obj]) {
-            Ok(_) => true,
+            Ok(_) => {
+                if matches!(self.exception_handlers.last(), Some(Zval::Null)) { self.exception_handlers.pop(); }
+                return None;
+            }
             // (S-195 cure 94) `exit` inside the handler ends the script there, with its code: handled.
             Err(PhpError::Exit(code)) => {
                 self.late_exit = Some(code);
-                true
+                return None;
             }
-            Err(_) => false,
+            Err(thrown) => e = thrown,
         }
+        }
+        Some(PhpError::Error(format!("Maximum call stack depth of {MAX_CALL_DEPTH} exceeded"))) // (each handler puts back the one before)
     }
 
     /// Build a Throwable object of `cid` carrying `message`, used to materialise
