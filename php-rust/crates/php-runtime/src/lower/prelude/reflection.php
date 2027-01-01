@@ -611,8 +611,9 @@ class ReflectionClass implements Reflector {
         return $out;
     }
     public function hasMethod($name) {
-        if (method_exists($this->name, $name) || ReflectionMethod::__engineInfo(null, $this->name, $name) !== false || (strcasecmp($this->name, 'Closure') === 0 && strcasecmp($name, '__invoke') === 0)) { return true; }
-        for ($c = get_parent_class($this->name); $c !== false; $c = get_parent_class($c)) { if (method_exists($c, $name)) { return true; } } // (lot 91) an ancestor's private method counts
+        // (lot 98) A name in "__" may be the engine's own: the info host does not know it then.
+        if (method_exists($this->name, $name) && (strncmp($name, '__', 2) !== 0 || __reflect_method_info($this->name, $name) !== false) || ReflectionMethod::__engineInfo(null, $this->name, $name) !== false || (strcasecmp($this->name, 'Closure') === 0 && strcasecmp($name, '__invoke') === 0)) { return true; }
+        for ($c = get_parent_class($this->name); $c !== false; $c = get_parent_class($c)) { if (method_exists($c, $name) && (strncmp($name, '__', 2) !== 0 || __reflect_method_info($c, $name) !== false)) { return true; } } // (lot 91) an ancestor's private method counts
         return false;
     }
 }

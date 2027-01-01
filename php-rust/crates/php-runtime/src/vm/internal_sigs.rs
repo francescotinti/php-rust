@@ -107,6 +107,13 @@ impl Vm<'_> {
         }
     }
 
+    /// (lot 98) Method name of class cid is the prelude's own machinery (`__offsetRef`), not a method of PHP: reflection
+    /// has no such method. Asked of the two array classes only.
+    pub(in crate::vm) fn engine_method(&self, cid: ClassId, name: &[u8]) -> bool {
+        let c = &self.classes[cid];
+        name.starts_with(b"__") && matches!(&c.name[..], b"ArrayIterator" | b"ArrayObject") && &c.file[..] == b"prelude" && crate::lower::table_row(&c.name, name).is_none()
+    }
+
     /// The names of the non-variadic parameters of the internal function `name`, in order (S-195 lot 82: a call
     /// by name to a builtin the stub table of `zpp` does not have).
     pub(in crate::vm) fn internal_param_names(name: &[u8]) -> Option<Vec<&'static str>> {

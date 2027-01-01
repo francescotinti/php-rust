@@ -516,6 +516,9 @@ impl<'m> super::Vm<'m> {
         }
         #[cfg(feature = "gc-census")]
         super::gc_census::reflect_miss();
+        if self.engine_method(decl, &mname) {
+            return Ok(Zval::Bool(false)); // (lot 98)
+        }
         let is_static = m.is_static;
         let is_final = m.is_final;
         let vis: &[u8] = match m.visibility {
@@ -906,7 +909,7 @@ impl<'m> super::Vm<'m> {
                 while let Some((c, depth)) = queue.pop() {
                     let cls = &self.classes[c];
                     for m in cls.methods.iter().chain(cls.abstract_sigs.iter()) {
-                        if depth > 0 && matches!(m.visibility, crate::hir::Visibility::Private) {
+                        if depth > 0 && matches!(m.visibility, crate::hir::Visibility::Private) || self.engine_method(c, &m.name) {
                             continue;
                         }
                         if seen.insert(m.name.to_ascii_lowercase()) {

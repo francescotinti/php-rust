@@ -1146,6 +1146,8 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
     private $__keys = [];
     private $__pos = 0;
     private $__o = null; private $__w = false; private $__lock = false;
+    private $__flags = 0;
+    // (lot 98) The methods of PHP in PHP's order, then the engine's own, which reflection does not show.
     public function __construct($array = [], $flags = 0) {
         if (is_object($array)) {
             __deprecated_from_caller('ArrayIterator::__construct(): Using an object as a backing array for ArrayIterator is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($array, get_class($this));
@@ -1156,27 +1158,6 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         // Built on an ArrayObject / ArrayIterator without flags of its own: it takes theirs.
         $this->__flags = func_num_args() < 2 && ($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array->getFlags() : self::__cfl($flags);
     }
-    // (S-195 lot 91) `foreach ($this as &$v)`: the engine walks the table itself, by reference, moving the position.
-    private function &__refwalk() { $this->__pos = 0; if ($this->__o !== null) { foreach ($this->__o as $k => &$v) { yield $k => $v; $this->__pos++; } } else { foreach ($this->__storage as $k => &$v) { yield $k => $v; $this->__pos++; } } }
-    // (S-195 lot 72) the sort family, the flags: they were "Call to undefined method".
-    private $__flags = 0;
-    private static function __n($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("ArrayIterator::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
-    private static function __cfl($f) { $o = $f; if (is_string($f)) { $f = $f + 0; } if (is_float($f) && (!is_finite($f) || $f >= 9.2233720368547758E18 || $f < -9.2233720368547758E18)) { throw new TypeError('ArrayIterator::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($o) . ' given'); } return (int) $f; }
-    private static function __fl($fn, $a) { $f = $a[0] ?? SORT_REGULAR; if (is_int($f)) { return $f; } if (is_bool($f) || is_float($f) || (is_string($f) && is_numeric($f))) { return (int) $f; } throw new TypeError("ArrayIterator::$fn(): Argument #1 (\$flags) must be of type int, " . get_debug_type($f) . ' given'); }
-    public function asort(...$a) { $a = self::__n('asort', $a, 0, 1); $r = $this->__aiSort('asort', self::__fl('asort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function ksort(...$a) { $a = self::__n('ksort', $a, 0, 1); $r = $this->__aiSort('ksort', self::__fl('ksort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function uasort(...$a) { $a = self::__n('uasort', $a, 1, 1); $r = $this->__aiSort('uasort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function uksort(...$a) { $a = self::__n('uksort', $a, 1, 1); $r = $this->__aiSort('uksort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function natsort(...$a) { $a = self::__n('natsort', $a, 0, 0); $r = $this->__aiSort('natsort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function natcasesort(...$a) { $a = self::__n('natcasesort', $a, 0, 0); $r = $this->__aiSort('natcasesort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function getFlags() { return $this->__flags; }
-    public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
-    public function rewind() { $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); $this->__pos = 0; }
-    public function valid() { return $this->__pos < count($this->__keys); }
-    public function current() { if (!isset($this->__keys[$this->__pos])) { return null; } if ($this->__o !== null) { return __spl_ht_of($this->__o)[$this->__keys[$this->__pos]] ?? null; } return $this->__storage[$this->__keys[$this->__pos]]; } // (lot 91) past the end: NULL, silently
-    public function key() { return $this->__keys[$this->__pos] ?? null; }
-    public function next() { $this->__pos++; }
-    public function seek(int $offset) { if ($offset < 0 || $offset >= count($this->__keys)) { throw new OutOfBoundsException("Seek position $offset is out of range"); } $this->__pos = $offset; }
     // (lot 94) Called by name it answers for the key, a null value included; `isset($o[$k])` wants one that is not null.
     public function offsetExists($key) {
         $dim = __dim_isset();
@@ -1195,9 +1176,6 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         __warning_from_caller('Undefined array key ' . (is_int(array_key_first([$k => 0])) ? $k : '"' . $k . '"'));
         return null;
     }
-    public function &__offsetRef($key) { if (!is_int($key) && !is_string($key) && $key !== null) { $d = null; $key = __spl_key($key, 'ArrayIterator', 0, $d); } if ($this->__w) { $this->__aiW(); $v = $key === null ? null : (__spl_ht_of($this->__o)[$key] ?? null); return $v; } if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
-    // A sort in progress forbids every change; an object behind this one takes the write in its property table.
-    private function __aiW() { if ($this->__lock) { throw new Error('Modification of ArrayObject during sorting is prohibited'); } }
     public function offsetSet($key, $value) {
         if ($this->__w) { $this->__aiW(); $d = null; __spl_ht_put($this->__o, $key === null ? null : __spl_key($key, 'ArrayIterator', 0, $d), $value, $key === null); return; }
         if ($key === null) { $this->__storage[] = $value; return; }
@@ -1208,30 +1186,18 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         try { unset($this->__storage[$key]); } catch (TypeError $e) { throw new TypeError('Cannot unset offset of type ' . get_debug_type($key) . ' on ArrayIterator'); }
         self::__aiGone($key);
     }
-    // (lot 93) Zend walks the live table: a deleted element leaves the walk at once, and when it was the current one
-    // the position is already on the next.
-    private function __aiGone($key) {
-        try { $k = array_key_first([$key => 0]); } catch (Throwable $e) { return; }
-        $i = ($this->__keys[$this->__pos] ?? null) === $k ? $this->__pos : array_search($k, $this->__keys, true);
-        if ($i === false || array_key_exists($k, $this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage)) { return; }
-        array_splice($this->__keys, $i, 1);
-        if ($i < $this->__pos) { $this->__pos--; }
-    }
-    public function count() { return $this->__o !== null ? count(__spl_ht_of($this->__o, true)) : count($this->__storage); }
-    public function getArrayCopy() { return $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage; }
     public function append($value) { if ($this->__w) { $this->__aiW(); __spl_ht_put($this->__o, null, $value, true); return; } $this->__storage[] = $value; }
-    public function __splBack() { return $this->__o ?? $this->__storage; }
-    public function __debugInfo() { $r = __spl_members($this); $r["\0ArrayIterator\0storage"] = $this->__o ?? $this->__storage; return $r; }
-    private function __aiSort($fn, $a) {
-        $s = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
-        $this->__lock = true; $this->__w = true;
-        try {
-            switch ($fn) { case 'asort': $r = asort($s, $a); break; case 'ksort': $r = ksort($s, $a); break; case 'uasort': $r = uasort($s, $a); break; case 'uksort': $r = uksort($s, $a); break; case 'natsort': $r = natsort($s); break; default: $r = natcasesort($s); }
-        } finally { $this->__lock = false; $this->__w = $this->__o !== null; }
-        if ($this->__o === null) { $this->__storage = $s; }
-        return $r;
-    }
-    public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
+    public function getArrayCopy() { return $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage; }
+    public function count() { return $this->__o !== null ? count(__spl_ht_of($this->__o, true)) : count($this->__storage); }
+    public function getFlags() { return $this->__flags; }
+    public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
+    // (S-195 lot 72) the sort family, the flags: they were "Call to undefined method".
+    public function asort(...$a) { $a = self::__n('asort', $a, 0, 1); $r = $this->__aiSort('asort', self::__fl('asort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function ksort(...$a) { $a = self::__n('ksort', $a, 0, 1); $r = $this->__aiSort('ksort', self::__fl('ksort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function uasort(...$a) { $a = self::__n('uasort', $a, 1, 1); $r = $this->__aiSort('uasort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function uksort(...$a) { $a = self::__n('uksort', $a, 1, 1); $r = $this->__aiSort('uksort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function natsort() { $r = $this->__aiSort('natsort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function natcasesort() { $r = $this->__aiSort('natcasesort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
     public function unserialize($data) {
         $this->__aiW();
         $data = (string) $data; $n = strlen($data);
@@ -1261,6 +1227,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         else { $this->__o = null; $this->__storage = $st; $this->__w = false; }
         foreach (__spl_members($this, $m[0]) as $__k => $__v) { $this->$__k = $__v; }
     }
+    public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
     public function __serialize() { return [$this->__flags & 65535, $this->__o ?? $this->__storage, __spl_members($this), null]; }
     public function __unserialize(array $data) {
         $__m = $data[2] ?? null; $__ic = $data[3] ?? null;
@@ -1271,6 +1238,40 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         else { $this->__o = null; $this->__storage = $data[1]; $this->__w = false; }
         $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); $this->__pos = 0;
         foreach (__spl_members($this, $__m) as $__k => $__v) { $this->$__k = $__v; }
+    }
+    public function rewind() { $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); $this->__pos = 0; }
+    public function current() { if (!isset($this->__keys[$this->__pos])) { return null; } if ($this->__o !== null) { return __spl_ht_of($this->__o)[$this->__keys[$this->__pos]] ?? null; } return $this->__storage[$this->__keys[$this->__pos]]; } // (lot 91) past the end: NULL, silently
+    public function key() { return $this->__keys[$this->__pos] ?? null; }
+    public function next() { $this->__pos++; }
+    public function valid() { return $this->__pos < count($this->__keys); }
+    public function seek(int $offset) { if ($offset < 0 || $offset >= count($this->__keys)) { throw new OutOfBoundsException("Seek position $offset is out of range"); } $this->__pos = $offset; }
+    public function __debugInfo() { $r = __spl_members($this); $r["\0ArrayIterator\0storage"] = $this->__o ?? $this->__storage; return $r; }
+    // (S-195 lot 91) `foreach ($this as &$v)`: the engine walks the table itself, by reference, moving the position.
+    private function &__refwalk() { $this->__pos = 0; if ($this->__o !== null) { foreach ($this->__o as $k => &$v) { yield $k => $v; $this->__pos++; } } else { foreach ($this->__storage as $k => &$v) { yield $k => $v; $this->__pos++; } } }
+    private static function __n($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("ArrayIterator::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
+    private static function __cfl($f) { $o = $f; if (is_string($f)) { $f = $f + 0; } if (is_float($f) && (!is_finite($f) || $f >= 9.2233720368547758E18 || $f < -9.2233720368547758E18)) { throw new TypeError('ArrayIterator::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($o) . ' given'); } return (int) $f; }
+    private static function __fl($fn, $a) { $f = $a[0] ?? SORT_REGULAR; if (is_int($f)) { return $f; } if (is_bool($f) || is_float($f) || (is_string($f) && is_numeric($f))) { return (int) $f; } throw new TypeError("ArrayIterator::$fn(): Argument #1 (\$flags) must be of type int, " . get_debug_type($f) . ' given'); }
+    public function &__offsetRef($key) { if (!is_int($key) && !is_string($key) && $key !== null) { $d = null; $key = __spl_key($key, 'ArrayIterator', 0, $d); } if ($this->__w) { $this->__aiW(); $v = $key === null ? null : (__spl_ht_of($this->__o)[$key] ?? null); return $v; } if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
+    // A sort in progress forbids every change; an object behind this one takes the write in its property table.
+    private function __aiW() { if ($this->__lock) { throw new Error('Modification of ArrayObject during sorting is prohibited'); } }
+    // (lot 93) Zend walks the live table: a deleted element leaves the walk at once, and when it was the current one
+    // the position is already on the next.
+    private function __aiGone($key) {
+        try { $k = array_key_first([$key => 0]); } catch (Throwable $e) { return; }
+        $i = ($this->__keys[$this->__pos] ?? null) === $k ? $this->__pos : array_search($k, $this->__keys, true);
+        if ($i === false || array_key_exists($k, $this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage)) { return; }
+        array_splice($this->__keys, $i, 1);
+        if ($i < $this->__pos) { $this->__pos--; }
+    }
+    public function __splBack() { return $this->__o ?? $this->__storage; }
+    private function __aiSort($fn, $a) {
+        $s = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
+        $this->__lock = true; $this->__w = true;
+        try {
+            switch ($fn) { case 'asort': $r = asort($s, $a); break; case 'ksort': $r = ksort($s, $a); break; case 'uasort': $r = uasort($s, $a); break; case 'uksort': $r = uksort($s, $a); break; case 'natsort': $r = natsort($s); break; default: $r = natcasesort($s); }
+        } finally { $this->__lock = false; $this->__w = $this->__o !== null; }
+        if ($this->__o === null) { $this->__storage = $s; }
+        return $r;
     }
 }
 // `RecursiveArrayIterator`: ArrayIterator whose array/object elements are
@@ -1293,45 +1294,10 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     const STD_PROP_LIST = 1; const ARRAY_AS_PROPS = 2;
     private $__storage = [];
     private $__o = null; private $__w = false; private $__lock = false;
-    public function __clone() { if ($this->__o !== null) { $this->__storage = __spl_ht_of($this->__o); $this->__o = null; $this->__w = false; } }
-    public function __construct($array = [], $flags = 0, $iteratorClass = 'ArrayIterator') { if (func_num_args() > 3) { throw new ArgumentCountError('ArrayObject::__construct() expects at most 3 arguments, ' . func_num_args() . ' given'); } if (!is_array($array) && !is_object($array)) { throw new TypeError('ArrayObject::__construct(): Argument #1 ($array) must be of type array, ' . (is_bool($array) ? ($array ? 'true' : 'false') : get_debug_type($array)) . ' given'); } if (is_array($flags) || is_object($flags) || (is_string($flags) && !is_numeric($flags))) { throw new TypeError('ArrayObject::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($flags) . ' given'); } $__ic = (is_scalar($iteratorClass) || $iteratorClass instanceof Stringable) ? (string)$iteratorClass : null; if ($__ic === null || !is_a($__ic, 'ArrayIterator', true)) { throw new TypeError('ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, ' . ($__ic ?? get_debug_type($iteratorClass)) . ' given'); } if (is_object($array)) { __deprecated_from_caller('ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($array, get_class($this)); $this->__o = $array; $this->__w = true; } else { $this->__storage = $array; } $this->__flags = func_num_args() < 2 && ($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array->getFlags() : self::__cfl($flags); if (strcasecmp($__ic, 'ArrayIterator') !== 0) { $this->__ic = (new ReflectionClass($__ic))->getName(); } }
-    // (S-195 lot 91) `foreach ($this as &$v)`: the engine walks the table itself, by reference (spl_array_get_iterator).
-    private function &__refwalk() { if ($this->__o !== null) { foreach ($this->__o as $k => &$v) { yield $k => $v; } } else { foreach ($this->__storage as $k => &$v) { yield $k => $v; } } }
-    public function getIterator() {
-        $a = $this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage;
-        if ($this->__ic === 'ArrayIterator') { return new ArrayIterator($a, $this->__flags); }
-        $it = (new ReflectionClass($this->__ic))->newInstanceWithoutConstructor(); // Zend does not run the constructor either
-        $it->__unserialize([$this->__flags & 65535, $a, [], null]);
-        return $it;
-    }
-    // (S-195 lot 72) the sort family, the flags, exchangeArray() and the iterator class: they were "Call to undefined method".
     private $__flags = 0;
-    private static function __n($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("ArrayObject::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
-    private static function __cfl($f) { $o = $f; if (is_string($f)) { $f = $f + 0; } if (is_float($f) && (!is_finite($f) || $f >= 9.2233720368547758E18 || $f < -9.2233720368547758E18)) { throw new TypeError('ArrayObject::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($o) . ' given'); } return (int) $f; }
-    private static function __fl($fn, $a) { $f = $a[0] ?? SORT_REGULAR; if (is_int($f)) { return $f; } if (is_bool($f) || is_float($f) || (is_string($f) && is_numeric($f))) { return (int) $f; } throw new TypeError("ArrayObject::$fn(): Argument #1 (\$flags) must be of type int, " . get_debug_type($f) . ' given'); }
-    public function asort(...$a) { $a = self::__n('asort', $a, 0, 1); return $this->__aoSort('asort', self::__fl('asort', $a)); }
-    public function ksort(...$a) { $a = self::__n('ksort', $a, 0, 1); return $this->__aoSort('ksort', self::__fl('ksort', $a)); }
-    public function uasort(...$a) { $a = self::__n('uasort', $a, 1, 1); return $this->__aoSort('uasort', $a[0]); }
-    public function uksort(...$a) { $a = self::__n('uksort', $a, 1, 1); return $this->__aoSort('uksort', $a[0]); }
-    public function natsort(...$a) { $a = self::__n('natsort', $a, 0, 0); return $this->__aoSort('natsort', null); }
-    public function natcasesort(...$a) { $a = self::__n('natcasesort', $a, 0, 0); return $this->__aoSort('natcasesort', null); }
-    public function getFlags() { return $this->__flags; }
-    public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
     private $__ic = 'ArrayIterator';
-    private static function __itc($fn, $c) { $s = (is_scalar($c) || $c instanceof Stringable) ? (string) $c : null; if ($s === null || !is_a($s, 'ArrayIterator', true)) { throw new TypeError("ArrayObject::$fn(): Argument #1 (\$iteratorClass) must be a class name derived from ArrayIterator, " . ($s ?? get_debug_type($c)) . ' given'); } return strcasecmp($s, 'ArrayIterator') === 0 ? 'ArrayIterator' : (new ReflectionClass($s))->getName(); }
-    public function getIteratorClass() { return $this->__ic; }
-    public function setIteratorClass(...$a) { $a = self::__n('setIteratorClass', $a, 1, 1); $this->__ic = self::__itc('setIteratorClass', $a[0]); }
-    public function exchangeArray(...$a) {
-        $a = self::__n('exchangeArray', $a, 1, 1);
-        $n = $a[0];
-        if (!is_array($n) && !is_object($n)) { throw new TypeError('ArrayObject::exchangeArray(): Argument #1 ($array) must be of type array, ' . (is_bool($n) ? ($n ? 'true' : 'false') : get_debug_type($n)) . ' given'); }
-        if (is_object($n)) { __deprecated_from_caller('ArrayObject::exchangeArray(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($n, get_class($this)); }
-        $this->__aoW();
-        $old = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
-        if (is_object($n)) { $this->__o = $n; $this->__storage = []; $this->__w = true; } else { $this->__o = null; $this->__storage = $n; $this->__w = false; }
-        return $old;
-    }
-
+    // (lot 98) The methods of PHP in PHP's order, then the engine's own, which reflection does not show.
+    public function __construct($array = [], $flags = 0, $iteratorClass = 'ArrayIterator') { if (func_num_args() > 3) { throw new ArgumentCountError('ArrayObject::__construct() expects at most 3 arguments, ' . func_num_args() . ' given'); } if (!is_array($array) && !is_object($array)) { throw new TypeError('ArrayObject::__construct(): Argument #1 ($array) must be of type array, ' . (is_bool($array) ? ($array ? 'true' : 'false') : get_debug_type($array)) . ' given'); } if (is_array($flags) || is_object($flags) || (is_string($flags) && !is_numeric($flags))) { throw new TypeError('ArrayObject::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($flags) . ' given'); } $__ic = (is_scalar($iteratorClass) || $iteratorClass instanceof Stringable) ? (string)$iteratorClass : null; if ($__ic === null || !is_a($__ic, 'ArrayIterator', true)) { throw new TypeError('ArrayObject::__construct(): Argument #3 ($iteratorClass) must be a class name derived from ArrayIterator, ' . ($__ic ?? get_debug_type($iteratorClass)) . ' given'); } if (is_object($array)) { __deprecated_from_caller('ArrayObject::__construct(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($array, get_class($this)); $this->__o = $array; $this->__w = true; } else { $this->__storage = $array; } $this->__flags = func_num_args() < 2 && ($array instanceof ArrayObject || $array instanceof ArrayIterator) ? $array->getFlags() : self::__cfl($flags); if (strcasecmp($__ic, 'ArrayIterator') !== 0) { $this->__ic = (new ReflectionClass($__ic))->getName(); } }
     // (lot 94) Called by name it answers for the key, a null value included; `isset($o[$k])` wants one that is not null.
     public function offsetExists($key) {
         $dim = __dim_isset();
@@ -1350,9 +1316,6 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         __warning_from_caller('Undefined array key ' . (is_int(array_key_first([$k => 0])) ? $k : '"' . $k . '"'));
         return null;
     }
-    public function &__offsetRef($key) { if (!is_int($key) && !is_string($key) && $key !== null) { $d = null; $key = __spl_key($key, 'ArrayObject', 0, $d); } if ($this->__w) { $this->__aoW(); $v = $key === null ? null : (__spl_ht_of($this->__o)[$key] ?? null); return $v; } if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
-    // A sort in progress forbids every change; an object behind this one takes the write in its property table.
-    private function __aoW() { if ($this->__lock) { throw new Error('Modification of ArrayObject during sorting is prohibited'); } }
     public function offsetSet($key, $value) {
         if ($this->__w) { $this->__aoW(); $d = null; __spl_ht_put($this->__o, $key === null ? null : __spl_key($key, 'ArrayObject', 0, $d), $value, $key === null); return; }
         if ($key === null) { $this->__storage[] = $value; return; }
@@ -1362,21 +1325,18 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         if ($this->__w) { $this->__aoW(); $d = null; __spl_ht_del($this->__o, __spl_key($key, 'ArrayObject', 2, $d)); return; }
         try { unset($this->__storage[$key]); } catch (TypeError $e) { throw new TypeError('Cannot unset offset of type ' . get_debug_type($key) . ' on ArrayObject'); }
     }
-    public function count() { return $this->__o !== null ? count(__spl_ht_of($this->__o, true)) : count($this->__storage); }
-    public function getArrayCopy() { return $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage; }
     public function append($value) { if ($this->__w) { $this->__aoW(); __spl_ht_put($this->__o, null, $value, true); return; } $this->__storage[] = $value; }
-    public function __splBack() { return $this->__o ?? $this->__storage; }
-    public function __debugInfo() { $r = __spl_members($this); $r["\0ArrayObject\0storage"] = $this->__o ?? $this->__storage; return $r; }
-    private function __aoSort($fn, $a) {
-        $s = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
-        $this->__lock = true; $this->__w = true;
-        try {
-            switch ($fn) { case 'asort': $r = asort($s, $a); break; case 'ksort': $r = ksort($s, $a); break; case 'uasort': $r = uasort($s, $a); break; case 'uksort': $r = uksort($s, $a); break; case 'natsort': $r = natsort($s); break; default: $r = natcasesort($s); }
-        } finally { $this->__lock = false; $this->__w = $this->__o !== null; }
-        if ($this->__o === null) { $this->__storage = $s; }
-        return $r;
-    }
-    public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
+    public function getArrayCopy() { return $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage; }
+    public function count() { return $this->__o !== null ? count(__spl_ht_of($this->__o, true)) : count($this->__storage); }
+    public function getFlags() { return $this->__flags; }
+    public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
+    // (S-195 lot 72) the sort family, the flags, exchangeArray() and the iterator class: they were "Call to undefined method".
+    public function asort(...$a) { $a = self::__n('asort', $a, 0, 1); return $this->__aoSort('asort', self::__fl('asort', $a)); }
+    public function ksort(...$a) { $a = self::__n('ksort', $a, 0, 1); return $this->__aoSort('ksort', self::__fl('ksort', $a)); }
+    public function uasort(...$a) { $a = self::__n('uasort', $a, 1, 1); return $this->__aoSort('uasort', $a[0]); }
+    public function uksort(...$a) { $a = self::__n('uksort', $a, 1, 1); return $this->__aoSort('uksort', $a[0]); }
+    public function natsort() { return $this->__aoSort('natsort', null); }
+    public function natcasesort() { return $this->__aoSort('natcasesort', null); }
     public function unserialize($data) {
         $this->__aoW();
         $data = (string) $data; $n = strlen($data);
@@ -1406,6 +1366,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         else { $this->__o = null; $this->__storage = $st; $this->__w = false; }
         foreach (__spl_members($this, $m[0]) as $__k => $__v) { $this->$__k = $__v; }
     }
+    public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
     public function __serialize() { return [$this->__flags & 65535, $this->__o ?? $this->__storage, __spl_members($this), $this->__ic === 'ArrayIterator' ? null : $this->__ic]; }
     public function __unserialize(array $data) {
         $__m = $data[2] ?? null; $__ic = $data[3] ?? null;
@@ -1418,6 +1379,46 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         if ($__ic !== null && !class_exists($__ic)) { throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$__ic'; no such class exists"); }
         if ($__ic !== null && !is_a($__ic, 'Iterator', true)) { throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$__ic'; this class does not implement the Iterator interface"); }
         if ($__ic !== null) { $this->__ic = (new ReflectionClass($__ic))->getName(); }
+    }
+    public function getIterator() {
+        $a = $this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage;
+        if ($this->__ic === 'ArrayIterator') { return new ArrayIterator($a, $this->__flags); }
+        $it = (new ReflectionClass($this->__ic))->newInstanceWithoutConstructor(); // Zend does not run the constructor either
+        $it->__unserialize([$this->__flags & 65535, $a, [], null]);
+        return $it;
+    }
+    public function exchangeArray(...$a) {
+        $a = self::__n('exchangeArray', $a, 1, 1);
+        $n = $a[0];
+        if (!is_array($n) && !is_object($n)) { throw new TypeError('ArrayObject::exchangeArray(): Argument #1 ($array) must be of type array, ' . (is_bool($n) ? ($n ? 'true' : 'false') : get_debug_type($n)) . ' given'); }
+        if (is_object($n)) { __deprecated_from_caller('ArrayObject::exchangeArray(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); __spl_array_backing($n, get_class($this)); }
+        $this->__aoW();
+        $old = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
+        if (is_object($n)) { $this->__o = $n; $this->__storage = []; $this->__w = true; } else { $this->__o = null; $this->__storage = $n; $this->__w = false; }
+        return $old;
+    }
+    public function setIteratorClass(...$a) { $a = self::__n('setIteratorClass', $a, 1, 1); $this->__ic = self::__itc('setIteratorClass', $a[0]); }
+    public function getIteratorClass() { return $this->__ic; }
+    public function __debugInfo() { $r = __spl_members($this); $r["\0ArrayObject\0storage"] = $this->__o ?? $this->__storage; return $r; }
+    public function __clone() { if ($this->__o !== null) { $this->__storage = __spl_ht_of($this->__o); $this->__o = null; $this->__w = false; } }
+    // (S-195 lot 91) `foreach ($this as &$v)`: the engine walks the table itself, by reference (spl_array_get_iterator).
+    private function &__refwalk() { if ($this->__o !== null) { foreach ($this->__o as $k => &$v) { yield $k => $v; } } else { foreach ($this->__storage as $k => &$v) { yield $k => $v; } } }
+    private static function __n($fn, $a, $min, $max) { $n = count($a); if ($n < $min || $n > $max) { $w = $n < $min ? $min : $max; throw new ArgumentCountError("ArrayObject::$fn() expects " . ($min === $max ? 'exactly' : ($n < $min ? 'at least' : 'at most')) . " $w argument" . ($w === 1 ? '' : 's') . ", $n given"); } return array_values($a); }
+    private static function __cfl($f) { $o = $f; if (is_string($f)) { $f = $f + 0; } if (is_float($f) && (!is_finite($f) || $f >= 9.2233720368547758E18 || $f < -9.2233720368547758E18)) { throw new TypeError('ArrayObject::__construct(): Argument #2 ($flags) must be of type int, ' . get_debug_type($o) . ' given'); } return (int) $f; }
+    private static function __fl($fn, $a) { $f = $a[0] ?? SORT_REGULAR; if (is_int($f)) { return $f; } if (is_bool($f) || is_float($f) || (is_string($f) && is_numeric($f))) { return (int) $f; } throw new TypeError("ArrayObject::$fn(): Argument #1 (\$flags) must be of type int, " . get_debug_type($f) . ' given'); }
+    private static function __itc($fn, $c) { $s = (is_scalar($c) || $c instanceof Stringable) ? (string) $c : null; if ($s === null || !is_a($s, 'ArrayIterator', true)) { throw new TypeError("ArrayObject::$fn(): Argument #1 (\$iteratorClass) must be a class name derived from ArrayIterator, " . ($s ?? get_debug_type($c)) . ' given'); } return strcasecmp($s, 'ArrayIterator') === 0 ? 'ArrayIterator' : (new ReflectionClass($s))->getName(); }
+    public function &__offsetRef($key) { if (!is_int($key) && !is_string($key) && $key !== null) { $d = null; $key = __spl_key($key, 'ArrayObject', 0, $d); } if ($this->__w) { $this->__aoW(); $v = $key === null ? null : (__spl_ht_of($this->__o)[$key] ?? null); return $v; } if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
+    // A sort in progress forbids every change; an object behind this one takes the write in its property table.
+    private function __aoW() { if ($this->__lock) { throw new Error('Modification of ArrayObject during sorting is prohibited'); } }
+    public function __splBack() { return $this->__o ?? $this->__storage; }
+    private function __aoSort($fn, $a) {
+        $s = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;
+        $this->__lock = true; $this->__w = true;
+        try {
+            switch ($fn) { case 'asort': $r = asort($s, $a); break; case 'ksort': $r = ksort($s, $a); break; case 'uasort': $r = uasort($s, $a); break; case 'uksort': $r = uksort($s, $a); break; case 'natsort': $r = natsort($s); break; default: $r = natcasesort($s); }
+        } finally { $this->__lock = false; $this->__w = $this->__o !== null; }
+        if ($this->__o === null) { $this->__storage = $s; }
+        return $r;
     }
 }
 // `IteratorIterator` wraps any Traversable as a concrete `Iterator`, resolving an
