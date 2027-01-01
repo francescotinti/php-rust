@@ -55,6 +55,13 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
             } else {
                 p.name.clone()
             };
+            // (lot 97) a private property of an ancestor is not redeclared: neither its hooks nor its storage are inherited.
+            if (p.get_hook.is_some() || p.set_hook.is_some() || !prop_hooks.is_empty())
+                && chain.iter().take_while(|&&y| y != x).filter_map(|&y| ctx.classes[y].props.iter().find(|q| q.name == p.name)).last().is_some_and(|q| q.visibility == Visibility::Private)
+            {
+                prop_hooks.remove(&p.name);
+                backed_seen.remove(&p.name);
+            }
             let was_backed = flat_defaults.iter().any(|(k, _, _, _, _)| k.as_ref() == p.name.as_ref()); // S-195 lot 36: storage inherited from a plain ancestor stays
             // `abstract public $x { get; }`: a contract with no body and no storage (S-195 lot 48: it was taken for a
             // plain property, and the virtual property implementing it became backed and writable).
@@ -467,7 +474,7 @@ pub(super) fn compile_class(cid: ClassId, cd: &ClassDecl, ctx: &ProgramCtx) -> C
         uses_traits: cd.uses_traits.clone(),
         uninit_props,
         ok,
-        has_prop_hooks: prop_info.values().any(|pi| pi.hooks.is_some()),
+        has_prop_hooks: chain.iter().any(|&x| ctx.classes[x].props.iter().any(|p| p.get_hook.is_some() || p.set_hook.is_some())),
         all_props_public: prop_info.values().all(|pi| pi.visibility == Visibility::Public),
         plain_set_props: prop_info.values().all(|pi| {
             pi.visibility == Visibility::Public

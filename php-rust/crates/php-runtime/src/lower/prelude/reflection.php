@@ -1667,7 +1667,7 @@ class ReflectionProperty implements Reflector {
         if ($object === null) { throw new TypeError('ReflectionProperty::getValue(): Argument #1 ($object) must be provided for instance properties'); }
         $c = $this->class; if (!($object instanceof $c)) { throw new ReflectionException('Given object is not an instance of the class this property was declared in'); }
         // (lot 54) a hooked property is read through its `get` hook; only getRawValue() reaches the backing value
-        if (is_object($object) && $this->hasHook('get')) { return __reflect_hook_invoke($object, get_class($object), $this->name, 'get'); }
+        if (is_object($object) && $this->hasHook('get')) { return __reflect_hook_invoke($object, $this->isPrivate() ? $this->class : get_class($object), $this->name, 'get'); }
         return __reflect_prop_get($this->class, $this->name, $object);
     }
     public function setValue($object, $value = null) {
@@ -1690,7 +1690,7 @@ class ReflectionProperty implements Reflector {
         if (isset($this->__info['enumType'])) { throw new Error('Cannot modify readonly property ' . $this->class . '::$' . $this->name); }
         // (lot 54) written through the `set` hook; a virtual property that has none is read-only
         if (is_object($object) && $this->hasHooks()) {
-            if ($this->hasHook('set')) { __reflect_hook_invoke($object, get_class($object), $this->name, 'set', $value); return; }
+            if ($this->hasHook('set')) { __reflect_hook_invoke($object, $this->isPrivate() ? $this->class : get_class($object), $this->name, 'set', $value); return; }
             if ($this->isVirtual()) { throw new Error('Property ' . $this->class . '::$' . $this->name . ' is read-only'); }
         }
         __reflect_prop_set($this->class, $this->name, $object, $value);

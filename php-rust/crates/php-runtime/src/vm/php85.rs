@@ -13,7 +13,7 @@ pub(crate) static ANY_STATIC_TYPED: std::sync::atomic::AtomicBool = std::sync::a
 #[path = "static_typed.rs"]
 mod static_typed;
 #[path = "aa_path.rs"]
-pub(in crate::vm) mod aa_path;
+pub(in crate::vm) mod aa_path; #[path = "hook_view.rs"] pub(in crate::vm) mod hook_view;
 #[path = "attr_text.rs"]
 pub(crate) mod attr_text;
 #[path = "ctor_pending.rs"]

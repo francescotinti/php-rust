@@ -9730,7 +9730,7 @@ impl<'m> Vm<'m> {
             // A hooked property (backed or virtual) surfaces through its `get`
             // hook; a plain property reads from the instance store. An
             // uninitialised typed property (neither hooked nor stored) is omitted.
-            if let Some(func) = slot.is_some().then(|| self.prop_hook(cid, name, false)).flatten() {
+            if let Some(func) = slot.is_some().then(|| self.vars_hook(cid, name, cur)).flatten() {
                 let baseline = self.frames.len();
                 self.push_hook(func, Zval::Object(o.clone()), oid, name, None);
                 let val = self.drive_to_return(baseline)?;
@@ -14260,7 +14260,7 @@ impl<'m> Vm<'m> {
         if !self.classes[cid].has_prop_hooks {
             return None;
         }
-        let h = self.classes[cid].prop_info.get(name)?.hooks.as_ref()?;
+        let h = self.classes[self.hook_view(cid, name)?].prop_info.get(name)?.hooks.as_ref()?;
         if set {
             h.set.as_ref()
         } else {
@@ -14273,7 +14273,7 @@ impl<'m> Vm<'m> {
     fn hook_guarded(&self, oid: u32, name: &[u8]) -> bool {
         // The guard set is empty except while a hook/magic frame is live — skip
         // the key allocation on the (hot) common path.
-        !self.magic_guard.is_empty() && self.magic_guard.contains(&(oid, MagicKind::Hook, name.to_vec()))
+        !self.magic_guard.is_empty() && self.magic_guard.contains(&self.hook_key(oid, name, self.frames.last().and_then(|f| f.class)))
     }
 
     /// Whether `name` on `cid` is a *virtual* hooked property — it has hooks but
@@ -14285,9 +14285,8 @@ impl<'m> Vm<'m> {
         if !self.classes[cid].has_prop_hooks {
             return false;
         }
-        self.classes[cid]
-            .prop_info
-            .get(name)
+        self.hook_view(cid, name)
+            .and_then(|c| self.classes[c].prop_info.get(name))
             .and_then(|pi| pi.hooks.as_ref())
             .map_or(false, |h| !h.backed)
     }
@@ -14305,7 +14304,7 @@ impl<'m> Vm<'m> {
         // instance), while late static binding stays the object's runtime class —
         // mirroring `push_magic_prop`. The hook body's bytecode is relative to the
         // declaring class's module.
-        let decl = prop_info(&self.classes, lsb, name).map(|pi| pi.declaring_class).unwrap_or(lsb);
+        let decl = self.hook_decl(lsb, name, func);
         let is_set = set_value.is_some();
         let mut frame = Frame::new(func, self.class_mod(decl));
         frame.argc = func.n_params;
@@ -14374,7 +14373,7 @@ impl<'m> Vm<'m> {
         // Explicit `parent::$name::get()` is a value context: deref a `&get`
         // hook's returned cell (mirrors `push_hook`).
         frame.flags.set(FrameFlags::RET_DEREF, func.by_ref && !is_set);
-        let key = (oid, MagicKind::Hook, name.to_vec());
+        let key = self.hook_key(oid, name, Some(decl));
         if self.magic_guard.insert(key.clone()) {
             frame.ext_mut().guard_release.push(key);
         }

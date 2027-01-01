@@ -86,11 +86,12 @@ impl<'m> Vm<'m> {
     pub(in crate::vm) fn hook_old(&mut self, obj: &Zval, name: &[u8]) -> Result<Option<Zval>, PhpError> {
         let Some(o) = deref_object(obj) else { return Ok(None) };
         let (oid, cid) = { let b = o.borrow(); (b.id, b.class_id as usize) };
-        if self.classes[cid].prop_info.get(name).is_none_or(|pi| pi.hooks.is_none()) || self.hook_guarded(oid, name) {
+        let Some(view) = self.hook_view(cid, name) else { return Ok(None) }; // (lot 97)
+        if self.classes[view].prop_info.get(name).is_none_or(|pi| pi.hooks.is_none()) || self.hook_guarded(oid, name) {
             return Ok(None);
         }
         let Some(get) = self.prop_hook(cid, name, false) else { return Ok(None) };
-        let backed = self.classes[cid].prop_info.get(name).and_then(|pi| pi.hooks.as_ref()).is_none_or(|h| h.backed);
+        let backed = self.classes[view].prop_info.get(name).and_then(|pi| pi.hooks.as_ref()).is_none_or(|h| h.backed);
         let baseline = self.frames.len();
         self.push_hook(get, Zval::Object(o.clone()), oid, name, None);
         let old = self.drive_to_return(baseline)?.deref_clone();

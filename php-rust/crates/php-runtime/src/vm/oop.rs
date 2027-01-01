@@ -613,7 +613,7 @@ impl<'a> FieldScope<'a> {
     /// hooked-property write rules) dispatches — the walker itself only writes
     /// raw storage.
     pub(super) fn prop_hooked(&self, ocid: ClassId, name: &[u8]) -> bool {
-        prop_info(self.classes, ocid, name).is_some_and(|pi| pi.hooks.is_some())
+        super::php85::hook_view::hook_class(self.classes, ocid, name, self.scope).and_then(|c| prop_info(self.classes, c, name)).is_some_and(|pi| pi.hooks.is_some())
     }
 
     /// Whether `name` is a declared TYPED property on `ocid`: a leaf write
