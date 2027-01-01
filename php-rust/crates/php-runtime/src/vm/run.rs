@@ -5386,7 +5386,7 @@ impl<'m> super::Vm<'m> {
                         if !self.hook_guarded(oid, &name) {
                             if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
                                 self.push_hook(func, target.clone(), oid, &name, None);
-                                self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
+                                self.hook_isset(func, top);
                                 continue;
                             }
                             if self.virtual_hooked_for(cur, cid, &name, false) { return Err(PhpError::Error(format!("Property {}::${} is write-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name)))); }
@@ -5516,7 +5516,7 @@ impl<'m> super::Vm<'m> {
                             if let Some(func) = self.prop_hook_for(cur, cid, &name, false)? {
                                 if self.hook_empty(top, func, &target, oid, &name)? { continue; } // (lot 54) `empty()`: one call decides
                                 self.push_hook(func, target.clone(), oid, &name, None);
-                                self.frames.last_mut().unwrap().flags.set(FrameFlags::RET_ISSET, true);
+                                self.hook_isset(func, top);
                                 continue;
                             }
                             if self.virtual_hooked_for(cur, cid, &name, false) { return Err(PhpError::Error(format!("Property {}::${} is write-only", String::from_utf8_lossy(&self.classes[cid].name), String::from_utf8_lossy(&name)))); }

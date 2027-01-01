@@ -31,6 +31,36 @@ impl<'m> Vm<'m> {
         hooked.then(|| self.prop_hook_in(hook_class(&self.classes, cid, name, cur)?, name)).flatten()
     }
 
+    /// A generator hook runs its body after the call that made it returned: reading its own property there reaches the slot.
+    pub(in crate::vm) fn in_hook_generator(&self, oid: u32, name: &[u8]) -> bool {
+        self.frames.last().is_some_and(|f| {
+            f.func.is_generator
+                && f.func.name.strip_prefix(b"$").and_then(|n| n.strip_suffix(b"::get").or_else(|| n.strip_suffix(b"::set"))) == Some(name)
+                && f.this.as_ref().is_some_and(|t| object_id(t) == oid)
+        })
+    }
+
+    /// `isset($o->p)` over the `get` hook just called: its return is judged; the generator one hands back is set.
+    pub(in crate::vm) fn hook_isset(&mut self, func: &Func, top: usize) {
+        if func.is_generator {
+            *self.frames[top].stack.last_mut().expect("the generator") = Zval::Bool(true);
+        } else {
+            self.frames.last_mut().expect("hook frame just pushed").flags.set(FrameFlags::RET_ISSET, true);
+        }
+    }
+
+    /// The hidden `__hook_arg(prop, name, value)`: the named argument of `parent::$prop::set(name: value)`.
+    pub(in crate::vm) fn ho_hook_arg(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
+        let [Zval::Str(prop), Zval::Str(name), value] = &args[..] else { return Ok(Zval::Null) };
+        let parent = self.frames.last().and_then(|f| f.class).and_then(|c| self.classes[c].parent);
+        let hook = parent.and_then(|p| self.prop_hook(p, prop.as_bytes(), true));
+        let takes = hook.and_then(|f| f.param_names.first()).map_or(&b"value"[..], |n| &n[..]);
+        if takes != name.as_bytes() {
+            return Err(PhpError::Error(format!("Unknown named parameter ${}", String::from_utf8_lossy(name.as_bytes()))));
+        }
+        Ok(value.deref_clone())
+    }
+
     /// The class a hook body runs in: the one declaring the property the hook was taken from.
     pub(in crate::vm) fn hook_decl(&self, cid: ClassId, name: &[u8], func: &Func) -> ClassId {
         let mut at = Some(cid);

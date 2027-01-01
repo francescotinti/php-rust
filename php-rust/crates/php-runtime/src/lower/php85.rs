@@ -225,6 +225,16 @@ pub(in crate::lower) fn promo_bind(name: Box<[u8]>, slot: crate::hir::Slot, by_r
     }
 }
 
+/// (lot 97) `parent::$p::set(value: 1)`: the one argument, its name judged at run time by the hidden `__hook_arg` (the
+/// hook that answers is known only there).
+pub(super) fn hook_named_arg(prop: &[u8], set: bool, mut args: Vec<Expr>, named: Vec<(Box<[u8]>, Expr)>, line: Line) -> Vec<Expr> {
+    if let (true, true, Some((name, value))) = (set, args.is_empty(), named.into_iter().next()) {
+        let s = |b: &[u8]| Expr { line, kind: ExprKind::Str(b.to_vec().into()) };
+        args.push(Expr { line, kind: ExprKind::Call { name: b"__hook_arg"[..].into(), fallback: None, args: vec![s(prop), s(&name), value], named: Vec::new() } });
+    }
+    args
+}
+
 /// (lot 97) The index of `$GLOBALS[$k]` is a variable's name: a string whatever `$k` is, with the messages of that cast.
 pub(super) fn globals_name(base: &Expression, key: Expr) -> Expr {
     match base {

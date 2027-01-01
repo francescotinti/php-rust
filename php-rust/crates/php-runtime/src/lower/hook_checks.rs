@@ -62,10 +62,21 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 }
                 PropertyHookBody::Abstract(_) => return self.fail("Non-abstract property hook must have a body".into(), at),
                 PropertyHookBody::Concrete(_) if iface => return self.fail("Abstract property hook cannot have body".into(), at),
-                PropertyHookBody::Concrete(b) => stored = stored || match b {
-                    PropertyHookConcreteBody::Expression(e) => is_set || backed(Node::Expression(e.expression), prop),
-                    PropertyHookConcreteBody::Block(b) => backed(Node::Block(b), prop),
-                },
+                PropertyHookBody::Concrete(b) => {
+                    let body = match b {
+                        PropertyHookConcreteBody::Expression(e) => Node::Expression(e.expression),
+                        PropertyHookConcreteBody::Block(b) => Node::Block(b),
+                    };
+                    stored = stored || (is_set && matches!(b, PropertyHookConcreteBody::Expression(_))) || backed(body, prop);
+                    if has_yield(body) { // (lot 97) a generator answers the type of the property, or the void of a 'set'
+                        let given = match hint {
+                            _ if is_set => Some("void".to_string()),
+                            Some(t) if self.admits_generator(t) == Some(false) => self.type_text(t, false),
+                            _ => None,
+                        };
+                        if let Some(t) = given { return self.fail(format!("Generator return type must be a supertype of Generator, {t} given"), at); }
+                    }
+                }
             }
             if let (true, Some(pl)) = (is_set, &h.parameter_list) {
                 let mut params = pl.parameters.iter();
@@ -137,17 +148,20 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
                 self.s.prop = Some(p.variable.name);
                 self.hooked(0, p.hint.as_ref(), false, &p.variable, list, false);
             },
-            Node::PropertyHook(h) => self.s.hook = self.s.prop.map(|p| (p, h.name.value)),
+            Node::PropertyHook(h) => {
+                self.s.hook = self.s.prop.map(|p| (p, h.name.value));
+                (self.s.in_fn, self.s.loops, self.s.ret) = (true, 0, None); // (lot 97) a function like another: it may yield
+            }
             // zend_compile_parent_property_hook_call.
-            Node::Expression(Expression::Call(Call::StaticMethod(c))) => {
-                let Expression::Access(Access::StaticProperty(p)) = c.class else { return };
-                let (Expression::Parent(_), Variable::Direct(v), ClassLikeMemberSelector::Identifier(m)) = (p.class, &p.property, &c.method) else { return };
+            Node::Expression(Expression::Call(Call::StaticMethod(StaticMethodCall { class, method, .. })) | Expression::PartialApplication(PartialApplication::StaticMethod(StaticMethodPartialApplication { class, method, .. }))) => {
+                let Expression::Access(Access::StaticProperty(p)) = *class else { return };
+                let (Expression::Parent(_), Variable::Direct(v), ClassLikeMemberSelector::Identifier(m)) = (p.class, &p.property, method) else { return };
                 let kind = m.value.to_ascii_lowercase();
                 if kind != b"get" && kind != b"set" { return }
-                // Outside a class the error is the one of 'parent'.
-                if self.s.class.is_none() { return }
+                if self.s.class.is_none() { return self.fail("Cannot use \"parent\" when no class scope is active".into(), off) }
                 let call = format!("parent::{}::{}()", lossy(v.name), lossy(&kind));
                 match self.s.hook {
+                    _ if matches!(node, Node::Expression(Expression::PartialApplication(_))) => self.fail("Cannot create Closure for parent property hook call".into(), off),
                     None => self.fail(format!("Must not use {call} outside a property hook"), off),
                     Some((prop, _)) if prop != v.name => self.fail(format!("Must not use {call} in a different property ({})", lossy(prop)), off),
                     Some((_, hook)) if !hook.eq_ignore_ascii_case(&kind) => self.fail(format!("Must not use {call} in a different property hook ({})", lossy(hook).to_ascii_lowercase()), off),

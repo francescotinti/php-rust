@@ -962,7 +962,8 @@ impl<'f> Lowerer<'f> {
                     if is_get || is_set {
                         let class = self.class_ref_of(sp.class, line)?;
                         let prop = static_prop_name(&sp.property, line)?;
-                        let (args, _named) = self.lower_args(&sm.argument_list, line)?;
+                        let (args, named) = self.lower_args(&sm.argument_list, line)?;
+                        let args = super::php85::hook_named_arg(prop, is_set, args, named, line); // (lot 97)
                         return Ok(ExprKind::ParentHookCall {
                             class,
                             prop: prop.into(),

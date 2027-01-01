@@ -77,7 +77,7 @@ fn statics<'arena>(node: Node<'_, 'arena>, seen: &mut Vec<&'arena [u8]>, twice: 
 
 impl<'ast, 'arena> Checker<'ast, 'arena> {
     /// Some(true): the type admits a Generator; Some(false): it surely does not; None: this pass cannot tell.
-    fn admits_generator(&self, h: &Hint<'arena>) -> Option<bool> {
+    pub(super) fn admits_generator(&self, h: &Hint<'arena>) -> Option<bool> {
         match h {
             Hint::Parenthesized(p) => self.admits_generator(p.hint),
             Hint::Nullable(n) => self.admits_generator(n.hint),

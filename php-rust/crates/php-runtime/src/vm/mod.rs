@@ -14285,7 +14285,7 @@ impl<'m> Vm<'m> {
     fn hook_guarded(&self, oid: u32, name: &[u8]) -> bool {
         // The guard set is empty except while a hook/magic frame is live — skip
         // the key allocation on the (hot) common path.
-        !self.magic_guard.is_empty() && self.magic_guard.contains(&self.hook_key(oid, name, self.frames.last().and_then(|f| f.class)))
+        (!self.magic_guard.is_empty() && self.magic_guard.contains(&self.hook_key(oid, name, self.frames.last().and_then(|f| f.class)))) || self.in_hook_generator(oid, name)
     }
 
     /// Whether `name` on `cid` is a *virtual* hooked property — it has hooks but
@@ -14338,7 +14338,8 @@ impl<'m> Vm<'m> {
         // `$o->prop[] = v`) run the hook via `byref_hook_root`, which clears
         // the flag to keep the cell.
         frame.flags.set(FrameFlags::RET_DEREF, func.by_ref && !is_set);
-        let key = (oid, MagicKind::Hook, name.to_vec());
+        if func.is_generator { if !is_set { self.push_bound(frame); } return; } // (lot 97)
+        let key = self.hook_key(oid, name, Some(decl));
         // Only the frame that first guards `(oid, name)` releases it on `Ret`. A
         // nested explicit hook call re-entering the same property (a parent hook
         // calling its own parent) must not release the outer hook's guard early.
@@ -14962,7 +14963,7 @@ host_builtins! {
     b"get_debug_type" => vm.ho_get_debug_type(args),
     b"spl_object_id" => vm.ho_spl_object_id(args),
     b"__clone_with" => vm.ho_clone_with(args), b"__trait_dep" => vm.ho_trait_dep(args),
-    b"__e_strict" => vm.ho_e_strict(), b"__hook_dep" => vm.ho_hook_dep(), b"__no_this" => Ok(vm.ho_no_this()), b"__dim_isset" => Ok(vm.ho_dim_isset()), b"__lit_static" => { vm.lit_static = true; Ok(Zval::Null) }, b"__ns_fn" => Ok(vm.ho_ns_fn(&args)), b"__sweep_now" => vm.ho_sweep_now(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__yield_call" => Ok(vm.ho_yield_call(args)), b"__ret_typed" => vm.ho_ret_typed(args), b"__tmp_args" => vm.ho_tmp_args(&args), b"__class_val" => vm.ho_class_val(&args), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__spl_ht" => Ok(vm.ho_spl_ht(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => vm.ho_ce_name(args), b"__ce_hold" => Ok(vm.ho_ce_hold(args)), b"__ce_operand" => vm.ho_ce_operand(args),
+    b"__e_strict" => vm.ho_e_strict(), b"__hook_dep" => vm.ho_hook_dep(), b"__hook_arg" => vm.ho_hook_arg(args), b"__no_this" => Ok(vm.ho_no_this()), b"__dim_isset" => Ok(vm.ho_dim_isset()), b"__lit_static" => { vm.lit_static = true; Ok(Zval::Null) }, b"__ns_fn" => Ok(vm.ho_ns_fn(&args)), b"__sweep_now" => vm.ho_sweep_now(), b"__mt_rand_php" => vm.ho_mt_rand_php(), b"__float_default" => Ok(php85::float_default(&args)), b"__sp_ok" => vm.ho_sp_ok(&args), b"__sp_bind" => vm.ho_sp_bind(&args), b"__sp_undef" => vm.ho_sp_undef(&args), b"__has_this" => Ok(vm.ho_has_this(&args)), b"__ret_none" => Err(vm.ho_ret_none()), b"__ret_call" => Ok(vm.ho_ret_call(args)), b"__yield_call" => Ok(vm.ho_yield_call(args)), b"__ret_typed" => vm.ho_ret_typed(args), b"__tmp_args" => vm.ho_tmp_args(&args), b"__class_val" => vm.ho_class_val(&args), b"__arg_call" => Ok(vm.ho_arg_call(args)), b"__var_bind" => vm.ho_var_bind(&args), b"__var_unset" => vm.ho_var_unset(&args), b"__var_setref" => vm.ho_var_setref(&args), b"__var_peek" => vm.ho_var_peek(&args), b"__spl_members" => Ok(vm.ho_spl_members(&args)), b"__spl_ht" => Ok(vm.ho_spl_ht(&args)), b"__settype" => vm.ho_settype(&args, false), b"__settype_warn" => vm.ho_settype(&args, true), b"__assert_on" => Ok(vm.ho_assert_on()), b"__const_ty" => vm.ho_const_ty(&args), b"__scope_class" => vm.ho_scope_class(&args), b"__ce_obj" => vm.ho_ce_obj(args), b"__ce_name" => vm.ho_ce_name(args), b"__ce_hold" => Ok(vm.ho_ce_hold(args)), b"__ce_operand" => vm.ho_ce_operand(args),
     b"spl_object_hash" => vm.ho_spl_object_hash(args),
     b"__weak_create" => vm.ho_weak_create(args),
     b"__weak_get" => vm.ho_weak_get(args), b"__fiber_close" => vm.ho_fiber_close(args), b"__fiber_cb" => vm.ho_fiber_cb(args),
