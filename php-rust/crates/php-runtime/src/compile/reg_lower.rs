@@ -96,7 +96,7 @@ pub fn mode_from_env(raw: Option<&std::ffi::OsStr>) -> bool {
 /// classificata qui (stessa classe del dente S-96 in vm/liveness.rs). Il
 /// gruppo «senza Addr» è la lista CHIUSA verificata a mano contro i payload
 /// di bytecode.rs (unici campi `Addr` oggi: i 16 bracci sopra).
-fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
+pub(crate) fn visit_addrs(op: &mut Op, f: &mut impl FnMut(&mut Addr)) {
     match op {
         Op::FillDefault { skip, .. } | Op::StaticGuard { skip, .. } => f(skip),
         Op::CatchMatch { body, .. } => f(body),

@@ -4429,14 +4429,14 @@ impl<'m> super::Vm<'m> {
         };
         let options = long_at(0).unwrap_or(PROVIDE_OBJECT);
         let limit = long_at(1).filter(|&n| n > 0).unwrap_or(0) as usize;
-        let provide_object = options & PROVIDE_OBJECT != 0;
-        let ignore_args = options & IGNORE_ARGS != 0;
-        let frames = self.collect_backtrace_opt(limit, ignore_args);
+        let frames = self.collect_backtrace_opt(limit, options & IGNORE_ARGS != 0);
         // After the script the engine calls the outermost frame (shutdown function, destructor): it has no call site.
         let engine = if self.final_flush && (limit == 0 || frames.len() < limit) { frames.len() } else { 0 };
-        // L-BT2 (S-153): chiavi e ZStr di `type` dal pool statico per-thread
-        // (zero alloc/hash per insert); i campi stringa del BtFrame sono ZStr
-        // e si MUOVONO in Zval::Str senza ricopiare il blocco.
+        self.backtrace_array(frames, options, engine)
+    }
+    /// The array form of a backtrace. L-BT2 (S-153): keys from the per-thread static pool, the ZStr fields of BtFrame MOVE into Zval::Str.
+    pub(super) fn backtrace_array(&mut self, frames: Vec<BtFrame>, options: i64, engine: usize) -> Result<Zval, PhpError> {
+        let (provide_object, ignore_args) = (options & 1 != 0, options & 2 != 0);
         BT_STATICS.with(|k| {
             let mut outer = PhpArray::new();
             for (n, bt) in frames.into_iter().enumerate() {

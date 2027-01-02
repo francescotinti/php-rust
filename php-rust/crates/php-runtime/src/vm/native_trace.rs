@@ -14,6 +14,8 @@ use std::rc::Rc;
 
 #[path = "debug_info.rs"]
 mod debug_info;
+#[path = "reflect_trace.rs"]
+mod reflect_trace;
 
 /// What a mark shows as the function: a host builtin by its name, or a native method of `Generator` / `Fiber`.
 pub(super) enum NativeName {
@@ -211,9 +213,9 @@ impl<'m> Vm<'m> {
         shown
     }
 
-    /// `debug_backtrace()`: the entries of the internal functions frame `k` is running.
-    pub(super) fn native_frames(&self, k: usize, top: usize, limit: usize, ignore_args: bool, out: &mut Vec<BtFrame>) {
-        for (m, site) in self.natives_of(k, top + 1) {
+    /// `debug_backtrace()`: the entries of the internal functions frame `k` is running (`skip`: see [`Self::natives_of`]).
+    pub(super) fn native_frames(&self, k: usize, skip: usize, limit: usize, ignore_args: bool, out: &mut Vec<BtFrame>) {
+        for (m, site) in self.natives_of(k, skip) {
             if limit != 0 && out.len() == limit {
                 return;
             }
@@ -227,7 +229,11 @@ impl<'m> Vm<'m> {
                 line: site.map_or(0, |s| self.cur_line(s)),
                 class,
                 is_static: matches!(&m.name, NativeName::Method(_, f) if *f == b"suspend"), internal: site.is_none(),
-                object: None,
+                object: match &m.name {
+                    // (lot 99) the fiber this call is running
+                    NativeName::Method(b"Fiber", b"start" | b"resume" | b"throw") => self.fiber_stack.iter().find(|c| c.baseline == m.depth).map(|c| c.obj.clone()),
+                    _ => None,
+                },
                 args: if ignore_args { Default::default() } else { BtArgs::plain(m.args.clone()) },
                 is_eval: false,
             });

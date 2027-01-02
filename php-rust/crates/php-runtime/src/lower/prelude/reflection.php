@@ -923,18 +923,12 @@ final class ReflectionGenerator {
     public function getExecutingFile() { return $this->__live()[1]; }
     public function getThis() { return $this->__live()[2]; }
     public function getFunction(): ReflectionFunctionAbstract {
-        $name = __reflect_gen_info($this->__gen)[3];
-        if (strpos($name, '::') !== false) {
-            [$c, $m] = explode('::', $name, 2);
-            return new ReflectionMethod($c, $m);
-        }
-        return new ReflectionFunction($name);
+        $i = __reflect_gen_info($this->__gen);
+        return $i[6] === null ? new ReflectionFunction($i[5] ?? $i[3]) : new ReflectionMethod($i[6], $i[3]); // (lot 99)
     }
     public function getExecutingGenerator(): Generator { $this->__live(); return $this->__gen; }
     public function isClosed(): bool { return __reflect_gen_info($this->__gen)[4]; }
-    // The suspended call stack is not modelled; return an empty trace rather than
-    // erroring (best-effort; the other accessors are exact).
-    public function getTrace($options = 1): array { $this->__live(); return []; }
+    public function getTrace($options = 1): array { $this->__live(); return __reflect_gen_info($this->__gen, $options); }
 }
 // Reflects a suspended Fiber: its current execution point and the callable it
 // runs. Backed by the host, which reads the fiber's parked frame.
@@ -951,8 +945,7 @@ final class ReflectionFiber {
         if ($this->__fiber->isTerminated()) { throw new Error('Cannot fetch the callable from a fiber that has terminated'); }
         return __reflect_fiber_info($this->__fiber)[2];
     }
-    // The suspended call stack is not modelled (see ReflectionGenerator::getTrace).
-    public function getTrace($options = 1): array { $this->__live(); return []; }
+    public function getTrace($options = 1): array { $this->__live(); return __reflect_fiber_info($this->__fiber, $options); }
 }
 class ReflectionConstant {
     public $name;

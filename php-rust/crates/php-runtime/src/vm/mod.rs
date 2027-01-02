@@ -10439,15 +10439,15 @@ impl<'m> Vm<'m> {
     fn collect_backtrace(&self) -> Vec<BtFrame> {
         self.collect_backtrace_opt(0, false)
     }
-
-    /// BT1 (S-149): `limit` 0 = tutti i frame; `ignore_args` salta la
-    /// raccolta (e il clone per-arg) degli argomenti — il chiamante omette
-    /// la chiave `args` per intero (semantica 8.5.7).
+    /// BT1 (S-149): `limit` 0 = every frame; `ignore_args` skips collecting the arguments: the caller omits the `args` key.
     fn collect_backtrace_opt(&self, limit: usize, ignore_args: bool) -> Vec<BtFrame> {
-        let top = self.frames.len() - 1;
+        self.collect_backtrace_in(0, self.frames.len() - 1, self.frames.len(), limit, ignore_args)
+    }
+    /// (lot 99) The frames `lo..=top` only: `lo` above 0 is the entry of a fiber or a generator, with no call site. `skip`: see `natives_of`.
+    fn collect_backtrace_in(&self, lo: usize, top: usize, skip: usize, limit: usize, ignore_args: bool) -> Vec<BtFrame> {
         let mut out = Vec::new();
-        for i in (0..=top).rev() {
-            self.native_frames(i, top, limit, ignore_args, &mut out); // S-195 p.96: the internal functions frame `i` is running
+        for i in (lo..=top).rev() {
+            self.native_frames(i, skip, limit, ignore_args, &mut out); // S-195 p.96: the internal functions frame `i` is running
             if i == 0 || (limit != 0 && out.len() == limit) {
                 break;
             }
@@ -10487,7 +10487,7 @@ impl<'m> Vm<'m> {
                 line: self.cur_line(ci),
                 class,
                 // A method with no bound `$this` is a static call ("::"); otherwise "->".
-                is_static: f.this.is_none() && f.class.is_some(), internal: self.native_site(i),
+                is_static: f.this.is_none() && f.class.is_some(), internal: i == lo || self.native_site(i),
                 object,
                 args: if ignore_args { Default::default() } else if f.unit_call().is_some() && f.func.name.is_empty() { trace_names::BtArgs::plain(out.last().map(|p| Zval::Str(p.file.clone())).into_iter().collect()) } else { self.frame_args_named(i) },
                 is_eval: f.eval_origin().is_some() || (f.unit_call().is_some() && f.func.name.is_empty() && out.is_empty()), // (no `args` entry: an eval, the innermost include)
