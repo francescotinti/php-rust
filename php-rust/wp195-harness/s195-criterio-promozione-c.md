@@ -6980,3 +6980,76 @@ Generato con assistenza AI (Claude Fable 5.2; codice scritto da sotto-agenti Cla
   `random` assente dalla lista delle caricate; liste di interfacce di `ArrayObject`/`DateTimeZone`; `prototype Throwable`;
   closure di funzioni interne ancora `<internal>`; `ReflectionFunction::hasTentativeReturnType()` assente; `get_class_methods()` e
   `method_exists()` vedono ancora gli aiutanti; i 42 metodi con nomi o numero di parametri diversi da PHP restano come nel prelude.
+
+## Lotto 99 — disable_functions, tracce di generatori e fiber in Reflection, avviso sulle callable relative, ArrayObject (pin G222 `264a1497bd00611e`, 02/01/2027)
+
+Generato con assistenza AI (Claude Fable 5.2; codice scritto da sotto-agenti Claude Opus 5.6).
+
+- **Origine**: piano a sei radici approvato dall'utente l'01/01 («io approvo»), compresi l'Error nuovo della radice 1 e l'avviso della 3.
+- **Metodo** (confermato per il lotto dall'utente): schede a Opus 5.6 (`s195-attrezzi/lotto99/`), una radice per agente. **Novità del lotto**,
+  concordate nella notte: le radici 2 e 3 scritte **in coppia nello stesso albero** con un lucchetto sulla finestra di scrittura
+  (`wl.sh` + `b16p.sh`, la build rifiuta chi non ha il lucchetto); catena veloce in parallelo; costo su WordPress solo se ORM supera
+  ±0,30 % (qui fatto comunque per la radice 6); documenti nel push di chiusura.
+- **Commit** (ritagliati a posteriori: compilata e provata la sola punta del lotto):
+  - `7733e37f` **Error nuovo, ritirabile** — radice 1: `disable_functions` toglie davvero le funzioni (`function_exists` falso, «Call to
+    undefined function», l'utente può ridichiararle); i metodi di ordinamento di `ArrayObject`/`ArrayIterator` lanciano «Cannot call
+    method asort when function asort is disabled». Elenco letto una volta prima del lowering; a elenco vuoto restano due letture di un flag
+    su percorsi freddi (chiamata per stringa a una builtin, `is_callable`).
+  - `d09582fb` radice 2: `ReflectionGenerator::getTrace()`/`ReflectionFiber::getTrace()` danno lo stack parcheggiato, `getFunction()` regge
+    closure e metodi; i frame `Fiber->start/resume/throw` portano l'oggetto anche in `debug_backtrace()`. Nulla registrato a yield/suspend.
+  - `352ff1f8` **avviso nuovo, ritirabile** — radice 3: «Use of "self" in callables is deprecated» anche su parametro e ritorno `callable`,
+    sollevato mentre la callable si risolve (frame del chiamante); col gestore che lancia, `call_user_func[_array]` incatena il TypeError
+    «must be a valid callback, (null)».
+  - `7bcbd2ad` radice 4: `ARRAY_AS_PROPS` porta `$ao->p` allo storage (lettura, scrittura, isset, unset, `property_exists`).
+  - `4b07c7a4` radice 5: ordinamenti sulla tabella delle proprietà dell'oggetto avvolto (`Props::reorder`), catene di `ArrayObject`,
+    oggetto costruito su sé stesso.
+  - `f22a9b50` **ritirabile da sola** — radice 6: iteratore vivo (posizione nell'hash ordinato, tabella a parte nella VM), `getIterator()`
+    sull'oggetto e non su una copia.
+  - `de97a614` 76 denti (tre file) + 59 sonde.
+- **Radice 6 da sola** (due binari di sviluppo, senza e con, stessa corsa): ORM 286,068 → 285,870 G (**−0,07 %**), WordPress
+  4245,024 → 4236,224 G (**−0,21 %**), righe sane, falliti identici per nome (WordPress 103 voci). Resta nel lotto. Lo stato «senza la 6»
+  è quello costruito e provato dopo la radice 5 (matrici, cancello sonde 0 morsi, ORM). Le radici 1 e 3 si ritirano col revert del loro
+  commit: lo stato senza di esse **non** è stato costruito a parte.
+- **Allargamenti oltre il piano** (comportamento dell'oracle): `==` fra due oggetti non dipende più dall'ordine delle proprietà (radice 5);
+  `(array)` con il solo `STD_PROP_LIST` dà le proprietà dell'oggetto; `: callable` di ritorno e unioni con `callable` coperti come i
+  parametri; l'avviso arriva dopo l'autoload; `new ArrayIterator($arrayObject)` condivide lo storage; le scritture lungo una catena non
+  chiamano più `offsetSet`/`offsetUnset`/`append` ridefiniti dall'utente; `RecursiveArrayIterator::getChildren()` oltre la fine dà null;
+  «Cannot append properties» nomina la classe vera; `var_export` segue la catena dietro l'oggetto.
+- **Morso del cancello sonde, curato nel lotto**: dopo la radice 4 `r192_lot75_array_object_and_array_iterator_serialize_like_the_engine`
+  mordeva tre volte (flag impostati dopo i membri nella deserializzazione di un oggetto che aveva già `ARRAY_AS_PROPS`). Cancello non
+  toccato, cura corretta dall'agente, poi 0 morsi.
+- **Rilettura Fable del diff** (sotto-agente, sola lettura): un risultato sbagliato nella radice 3 (segno `JUDGED` che sopravviveva a un
+  `finally` con `return`/`throw`: tolto, ora si legge dal bytecode) e tre costi nella radice 6 (controllo di classe a ogni passo di ogni
+  `foreach` su oggetto → un byte calcolato una volta; `unset` lineare negli iteratori vivi → per oggetto; spazzata dei distruttori a ogni
+  rewind → solo se serve), tutti curati prima dei cancelli. L'agente della 6 ha poi trovato e curato un suo regresso (unset dell'elemento
+  corrente + `exchangeArray`).
+- **Test esistenti toccati**: nessuno.
+- **Corpus** (binario di sviluppo, stesso albero, zero nomi nuovi): Zend `total: 5305` 4.934 → **4.945** (211 falliti, 149 saltati);
+  `ext/spl` 103 → **66** falliti (710 passati su 787); `ext/reflection` 61 → **52** falliti (436 su 493). **Cinquantasette test** (piano: 46
+  nominali, 32–40 attesi).
+- **Cancelli**: batteria rc 0 (7.228 passati); sonde G221→G222 0 morsi (7.458 sonde, 224.258 → 224.960 righe uguali); fin85 contro s192
+  rc 0, 0 morsi; `TREE-EQUALS-PIN`.
+- **ORM** sul pin: «Tests: 3484, Assertions: 11994, Errors: 3, Failures: 6», nomi identici. **WordPress** sul pin: «Tests: 30472,
+  Assertions: 4558029, Failures: 17», 103 voci identiche a G221 nella stessa corsa.
+- **Costo** (pin nella stessa corsa, G221 → G222): ORM **+0,09 %** (270,343 → 270,584 G); WordPress **+0,08 %** (4028,835 → 4031,898 G).
+  Non scomposto per radice oltre la 6. Costi locali dichiarati dagli agenti (binario di sviluppo): `offsetUnset` su `ArrayObject` +4 %
+  (+28 % con un iteratore vivo), `foreach` su un Iterator utente +1,4/+2,8 % (in gran parte disposizione del codice senza LTO, non
+  confermato sul pin), `$it[$k]` su un iteratore ottenuto da `getIterator()` +66 % (passa dall'oggetto); `foreach` su `ArrayObject` −56 %.
+- **Tempi dei cancelli**: catena veloce 14 min (erano 26: WordPress accanto a corpus, denti e ORM; tolta una gamba ORM doppia);
+  pesanti 46 min (confronto WordPress completo). Un solo push e una sola corsa di CI per il lotto.
+- **Confronto del metodo**: lotto 97 ~7 h 50 per 44 test (codice scritto da Fable); lotto 98 ~6 h 50 per 27 test; lotto 99 ~5 h 10 per 57
+  test. Agenti: ~2,0 M token (sei scrittori, quattro riprese) + ~0,25 M per la rilettura; tempi di scrittura 13–39 min a radice (la 1
+  comprende ~30 min di attesa della CI; la 6 ~78 min con le due riprese). La coppia 2+3 ha chiuso in 17 min contro ~31 in fila, senza
+  conflitti. Difetti trovati: cancello sonde 1, rilettura 1 (+3 costi), agente su sé stesso 1; nessuna radice rifatta.
+- **Residui** (dichiarati dagli agenti, non curati):
+  - radice 1: `natsort(1)` con `natsort` disabilitata dà prima l'errore di arità; voci in maiuscolo nell'elenco ignorate come nell'oracle.
+  - radice 2: `Fiber::suspend(<espressione>)` senza la chiave `args` in quel frame; generatore nato da `$o->m(...)` dà `ReflectionMethod`
+    (PHP: `ReflectionFunction`); `ReflectionFiber_notrace_1/2`, `ReflectionGenerator_basic` restano rossi per altre radici.
+  - radice 3: parametro su riga propria → riga della funzione; `["T","parent::ok"]` su parametro `callable` col gestore che lancia (PHP
+    esegue ancora la prima istruzione del corpo); funzioni del prelude (`iterator_apply`, `new Fiber("self::ok")`) senza avviso.
+  - radice 4: con il solo `offsetSet` ridefinito `$o->a++` lo chiama (Zend scrive lo slot); proprietà tipizzata mai inizializzata e `$o->t[] = 2`.
+  - radice 5: dopo un ordinamento Zend stacca la tabella dagli slot dichiarati (scritture successive invisibili a `var_dump`, protette
+    visibili da fuori): **non replicato**, phpr tiene valori vivi e visibilità; `array_022` rosso perché `$this['k'] = v` dentro un
+    metodo non compila (radice a sé).
+  - radice 6: array a chiavi stringa che cresce dopo degli unset e poi `exchangeArray` (i buchi si chiudono in momenti diversi da Zend);
+    `clone` di un `ArrayIterator` in PHP condivide lo storage; `json_encode` di un `ArrayIterator` dà `{}` (vecchio).
