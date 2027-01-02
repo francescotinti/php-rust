@@ -509,7 +509,7 @@ impl<'ast, 'arena> Checker<'ast, 'arena> {
             Expression::Identifier(Identifier::FullyQualified(q)) => &q.value[1..],
             _ => return false,
         };
-        SPECIAL.iter().any(|s| name.eq_ignore_ascii_case(s))
+        SPECIAL.iter().any(|s| name.eq_ignore_ascii_case(s)) && !crate::disabled_fns::is(name) // (lot 99: a disabled one is an ordinary unknown call)
     }
 
     /// zend_ensure_writable_variable and the write fetch of the chain under 'e'.

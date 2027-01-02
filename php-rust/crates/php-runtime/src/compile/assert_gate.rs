@@ -15,7 +15,7 @@ impl<'a> super::FnCompiler<'a> {
         }
         let ExprKind::Str(s) = &args.first()?.kind else { return None };
         const NAMES: [&[u8]; 6] = [b"extract", b"compact", b"get_defined_vars", b"func_get_args", b"func_get_arg", b"func_num_args"];
-        let f = NAMES.iter().find(|w| s.eq_ignore_ascii_case(w))?;
+        let f = NAMES.iter().find(|w| s.eq_ignore_ascii_case(w) && !crate::disabled_fns::is(w))?;
         let rest = match array {
             true if args.len() == 2 => vec![Expr { line: args[1].line, kind: ExprKind::Spread(Box::new(args[1].clone())) }],
             true => return None,
@@ -28,7 +28,7 @@ impl<'a> super::FnCompiler<'a> {
     /// is part of the call for Zend (zend_compile_func_cufa) and the callee gets the references of `$args`.
     fn cufa_slice(name: &[u8], fallback: Option<&[u8]>, args: &[Expr], named: &[(Box<[u8]>, Expr)]) -> Option<Vec<Expr>> {
         let is = |n: &[u8], w: &[u8]| n.strip_prefix(b"\\").unwrap_or(n).eq_ignore_ascii_case(w);
-        let ([f, slice], [], None, true) = (args, named, fallback, is(name, b"call_user_func_array")) else { return None };
+        let ([f, slice], [], None, true) = (args, named, fallback, is(name, b"call_user_func_array") && !crate::disabled_fns::is(b"array_slice")) else { return None };
         let ExprKind::Call { name, fallback: None, args, named } = &slice.kind else { return None };
         let ([a, Expr { kind: ExprKind::Int(0..), .. }, n], [], true) = (&args[..], &named[..], is(name, b"array_slice")) else { return None };
         if [a, n].iter().any(|e| matches!(e.kind, ExprKind::Spread(_))) { return None; }

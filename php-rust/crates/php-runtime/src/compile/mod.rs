@@ -455,7 +455,7 @@ fn compile_program_impl_mode(
     // WP-29 B2: case-insensitive function index (see `Module::fn_ci`).
     let mut fn_ci: Vec<(u64, u32)> = functions
         .iter()
-        .enumerate()
+        .enumerate().filter(|(_, f)| !crate::disabled_fns::gone(&f.file, &f.name)) // (lot 99)
         .map(|(i, f)| (crate::bytecode::ci_hash(&f.name), i as u32))
         .collect();
     fn_ci.sort_unstable();
@@ -632,7 +632,7 @@ struct FnCompiler<'a> {
     /// True only for the top-level script body: a destruction sweep
     /// ([`Op::Sweep`]) is emitted after each of its statements, mirroring the
     /// tree-walker's global-scope sweep (OOP-3d). Never set for functions/methods.
-    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool, /** (lot 67) a by-value `function f(): T` */ val_typed: bool, /** (lot 61) the receiver of a `?->m()` under `??` is read in silence */ quiet_recv: bool, /** (lot 61) inside a `const X = …;` statement */ gconst: bool, /** (lot 96) inside a constant expression of any kind */ cexpr: bool,
+    is_main: bool, /** (lot 60) compiling a constant expression's thunk */ in_const: bool, /** (lot 60) a `function &f(): T` */ ref_typed: bool, /** (lot 67) a by-value `function f(): T` */ val_typed: bool, /** (lot 61) the receiver of a `?->m()` under `??` is read in silence */ quiet_recv: bool, /** (lot 61) inside a `const X = …;` statement */ gconst: bool, /** (lot 96) inside a constant expression of any kind */ cexpr: bool, /** (lot 99) a body of the prelude */ engine: bool,
     /// True when compiling a `function &f()` body — a plain `return <expr>;` (or
     /// bare `return;`) then raises the "Only variable references should be returned
     /// by reference" notice (the operand is a non-lvalue). Set by `compile_body`.
@@ -733,7 +733,7 @@ impl<'a> FnCompiler<'a> {
             cur_class,
             closure_scope: false,
             closure_shift: 0, static_shift: 0,
-            is_main, in_const: false, ref_typed: false, val_typed: false, quiet_recv: false, gconst: false, cexpr: false,
+            is_main, in_const: false, ref_typed: false, val_typed: false, quiet_recv: false, gconst: false, cexpr: false, engine: false,
             returns_ref: false, gen_ref: false,
             slot_names,
             n_locals,

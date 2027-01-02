@@ -1192,12 +1192,12 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
     public function getFlags() { return $this->__flags; }
     public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
     // (S-195 lot 72) the sort family, the flags: they were "Call to undefined method".
-    public function asort(...$a) { $a = self::__n('asort', $a, 0, 1); $r = $this->__aiSort('asort', self::__fl('asort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function ksort(...$a) { $a = self::__n('ksort', $a, 0, 1); $r = $this->__aiSort('ksort', self::__fl('ksort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function uasort(...$a) { $a = self::__n('uasort', $a, 1, 1); $r = $this->__aiSort('uasort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function uksort(...$a) { $a = self::__n('uksort', $a, 1, 1); $r = $this->__aiSort('uksort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function natsort() { $r = $this->__aiSort('natsort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
-    public function natcasesort() { $r = $this->__aiSort('natcasesort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function asort(...$a) { if (__fn_off('asort')) { throw new Error('Cannot call method asort when function asort is disabled'); } $a = self::__n('asort', $a, 0, 1); $r = $this->__aiSort('asort', self::__fl('asort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function ksort(...$a) { if (__fn_off('ksort')) { throw new Error('Cannot call method ksort when function ksort is disabled'); } $a = self::__n('ksort', $a, 0, 1); $r = $this->__aiSort('ksort', self::__fl('ksort', $a)); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function uasort(...$a) { if (__fn_off('uasort')) { throw new Error('Cannot call method uasort when function uasort is disabled'); } $a = self::__n('uasort', $a, 1, 1); $r = $this->__aiSort('uasort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function uksort(...$a) { if (__fn_off('uksort')) { throw new Error('Cannot call method uksort when function uksort is disabled'); } $a = self::__n('uksort', $a, 1, 1); $r = $this->__aiSort('uksort', $a[0]); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function natsort() { if (__fn_off('natsort')) { throw new Error('Cannot call method natsort when function natsort is disabled'); } $r = $this->__aiSort('natsort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
+    public function natcasesort() { if (__fn_off('natcasesort')) { throw new Error('Cannot call method natcasesort when function natcasesort is disabled'); } $r = $this->__aiSort('natcasesort', null); $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); return $r; }
     public function unserialize($data) {
         $this->__aiW();
         $data = (string) $data; $n = strlen($data);
@@ -1331,12 +1331,12 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     public function getFlags() { return $this->__flags; }
     public function setFlags(...$a) { $a = self::__n('setFlags', $a, 1, 1); $this->__flags = self::__fl('setFlags', $a); }
     // (S-195 lot 72) the sort family, the flags, exchangeArray() and the iterator class: they were "Call to undefined method".
-    public function asort(...$a) { $a = self::__n('asort', $a, 0, 1); return $this->__aoSort('asort', self::__fl('asort', $a)); }
-    public function ksort(...$a) { $a = self::__n('ksort', $a, 0, 1); return $this->__aoSort('ksort', self::__fl('ksort', $a)); }
-    public function uasort(...$a) { $a = self::__n('uasort', $a, 1, 1); return $this->__aoSort('uasort', $a[0]); }
-    public function uksort(...$a) { $a = self::__n('uksort', $a, 1, 1); return $this->__aoSort('uksort', $a[0]); }
-    public function natsort() { return $this->__aoSort('natsort', null); }
-    public function natcasesort() { return $this->__aoSort('natcasesort', null); }
+    public function asort(...$a) { if (__fn_off('asort')) { throw new Error('Cannot call method asort when function asort is disabled'); } $a = self::__n('asort', $a, 0, 1); return $this->__aoSort('asort', self::__fl('asort', $a)); }
+    public function ksort(...$a) { if (__fn_off('ksort')) { throw new Error('Cannot call method ksort when function ksort is disabled'); } $a = self::__n('ksort', $a, 0, 1); return $this->__aoSort('ksort', self::__fl('ksort', $a)); }
+    public function uasort(...$a) { if (__fn_off('uasort')) { throw new Error('Cannot call method uasort when function uasort is disabled'); } $a = self::__n('uasort', $a, 1, 1); return $this->__aoSort('uasort', $a[0]); }
+    public function uksort(...$a) { if (__fn_off('uksort')) { throw new Error('Cannot call method uksort when function uksort is disabled'); } $a = self::__n('uksort', $a, 1, 1); return $this->__aoSort('uksort', $a[0]); }
+    public function natsort() { if (__fn_off('natsort')) { throw new Error('Cannot call method natsort when function natsort is disabled'); } return $this->__aoSort('natsort', null); }
+    public function natcasesort() { if (__fn_off('natcasesort')) { throw new Error('Cannot call method natcasesort when function natcasesort is disabled'); } return $this->__aoSort('natcasesort', null); }
     public function unserialize($data) {
         $this->__aoW();
         $data = (string) $data; $n = strlen($data);

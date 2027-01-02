@@ -976,7 +976,7 @@ impl<'a> super::FnCompiler<'a> {
                 .iter()
                 .enumerate()
                 .find(|(i, f)| {
-                    !self.ctx.conditional_fns.contains(i) && ascii_eq_ignore_case(&f.name, nm)
+                    !self.ctx.conditional_fns.contains(i) && ascii_eq_ignore_case(&f.name, nm) && !(self.engine && crate::disabled_fns::hijacks(&f.file, nm))
                 })
                 .map(|(i, _)| i)
         };
@@ -1113,7 +1113,7 @@ impl<'a> super::FnCompiler<'a> {
         // Evaluator-only *host* builtins (higher-order / class-introspection /
         // define-family, Sessions B–D) need the VM itself, so they are dispatched
         // VM-side via `Op::CallHostBuiltin` rather than the stateless registry.
-        if let Some(canon) = crate::vm::host_builtin_canonical(bname) {
+        if let Some(canon) = crate::vm::host_builtin_canonical(bname).filter(|_| !bname.starts_with(b"\\")) { // (lot 99: `\` marks a disabled name)
             // A spread (`json_encode(...$args)`) takes the same runtime-flatten
             // op as registry builtins; its VM handler routes host names too.
             if args.iter().any(|a| matches!(a.kind, ExprKind::Spread(_))) {
@@ -1350,7 +1350,7 @@ impl<'a> super::FnCompiler<'a> {
                             fallback: fb.into(),
                         });
                     } else {
-                        let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+                        let k = self.konst(Const::Str(php_types::PhpStr::new(name.strip_prefix(b"\\").unwrap_or(name))));
                         self.emit(Op::PushConst(k));
                         self.build_args_array(args)?;
                         self.emit(Op::CallValueArgs);
@@ -1371,7 +1371,7 @@ impl<'a> super::FnCompiler<'a> {
                     return Ok(());
                 }
                 self.push_dyn_args(args)?; // S-194 F: no callee constant, the by-name op binds the site (was PushConst + CallValue)
-                self.emit(crate::vm::call_bind::by_name_op(name, None, args.len()));
+                self.emit(crate::vm::call_bind::by_name_op(name.strip_prefix(b"\\").unwrap_or(name), None, args.len()));
                 Ok(())
             }
         }

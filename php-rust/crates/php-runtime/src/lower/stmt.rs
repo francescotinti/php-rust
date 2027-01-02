@@ -301,7 +301,7 @@ impl<'f> Lowerer<'f> {
             // conditionally, which is outside step 8 scope.
             Statement::Function(func) => {
                 let key = join_ns(&self.cur_namespace, func.name.value).to_ascii_lowercase();
-                if self.fn_index.contains_key(&key) {
+                if self.fn_index.get(&key).is_some_and(|&i| !crate::disabled_fns::gone(&self.functions[i].file, &key)) {
                     // Already hoisted (a top-level declaration): the hoist pass
                     // compiled it, so the statement itself is a no-op here.
                     return Ok(None);
@@ -542,7 +542,7 @@ impl<'f> Lowerer<'f> {
             decl.name = b"clone"[..].into(); // (the prelude's `clone` function, PHP 8.5)
         }
         let key = decl.name.to_ascii_lowercase();
-        if let Some(old) = self.fn_index.get(&key).map(|&i| &self.functions[i]) {
+        if let Some(old) = self.fn_index.get(&key).map(|&i| &self.functions[i]).filter(|f| !crate::disabled_fns::gone(&f.file, &key)) { // (lot 99)
             if old.file != decl.file || &*old.file == b"prelude" {
                 return Err(LowerError::Unsupported { what: "function redeclaration", line: decl.line });
             }

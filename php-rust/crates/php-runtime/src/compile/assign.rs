@@ -463,7 +463,8 @@ impl<'a> super::FnCompiler<'a> {
         if !named.is_empty() {
             return Err(CompileError::Unsupported("reference call with named arguments".into()));
         }
-        let Some(idx) = self.ctx.funcs.iter().position(|f| ascii_eq_ignore_case(&f.name, name)) else {
+        let name = name.strip_prefix(b"\\").unwrap_or(name); // (lot 99: the mark of a disabled name)
+        let Some(idx) = self.ctx.funcs.iter().position(|f| ascii_eq_ignore_case(&f.name, name) && !crate::disabled_fns::gone(&f.file, name)) else {
             return Err(CompileError::Unsupported(
                 "reference assignment from a builtin / undefined call".into(),
             ));

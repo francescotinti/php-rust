@@ -329,7 +329,7 @@ pub fn run_source_probed(
              the cached-main key does not carry ini state; refuse loudly"
         );
     }
-    crate::ZEND_MULTIBYTE.store(ini_overrides.iter().any(|(k, v)| k == b"zend.multibyte" && !matches!(v.to_ascii_lowercase().as_slice(), b"" | b"0" | b"off" | b"false" | b"no")), std::sync::atomic::Ordering::Relaxed);
+    crate::disabled_fns::set(ini_overrides); crate::ZEND_MULTIBYTE.store(ini_overrides.iter().any(|(k, v)| k == b"zend.multibyte" && !matches!(v.to_ascii_lowercase().as_slice(), b"" | b"0" | b"off" | b"false" | b"no")), std::sync::atomic::Ordering::Relaxed);
     let ini_on = |key: &[u8], default: bool| ini_overrides.iter().rev().find(|(k, _)| k == key).map_or(default, |(_, v)| !matches!(v.to_ascii_lowercase().as_slice(), b"" | b"0" | b"off" | b"false" | b"no"));
     crate::lower::php85::opcache_cli(Some(ini_on(b"opcache.enable", true) && ini_on(b"opcache.enable_cli", false))); // (lot 51) the main unit is lowered before the VM reads the INI
     let mut unit = match main_unit_acquire(name, source, registry, probe) {
@@ -889,7 +889,7 @@ pub fn vm_new<'m>(
     // Only the unconditionally-hoisted functions are pre-registered; a conditional
     // declaration registers itself via its `Op::DeclareFn` when reached.
     for (idx, f) in module.functions.iter().enumerate() {
-        if !module.conditional_fns.contains(&idx) {
+        if !module.conditional_fns.contains(&idx) && !crate::disabled_fns::gone(&f.file, &f.name) {
             vm.linked_functions.insert(f.name.to_ascii_lowercase(), (module, idx));
         }
     }
@@ -6546,7 +6546,7 @@ impl<'m> Vm<'m> {
                     .get(idx)
                     .is_some_and(|cf| Rc::ptr_eq(cf, f) || name_eq_ignore_case(&cf.name, &f.name))
                     || saved.functions.iter().any(|cf| name_eq_ignore_case(&cf.name, &f.name));
-                if !already {
+                if !already && !crate::disabled_fns::gone(&f.file, &f.name) {
                     self.linked_functions
                         .entry(f.name.to_ascii_lowercase())
                         .or_insert((leaked, idx));
@@ -6585,7 +6585,7 @@ impl<'m> Vm<'m> {
                         trace: String::from_utf8_lossy(&self.capture_trace().1).into_owned(),
                     });
                 }
-                continue; // prelude-named user fn: historical silent skip
+                if !crate::disabled_fns::is(&lower) { continue; } // prelude-named user fn: historical silent skip (lot 99: unless disabled)
             }
             self.linked_functions.insert(lower, (leaked, idx));
         }
@@ -9011,7 +9011,7 @@ impl<'m> Vm<'m> {
     /// unit. `None` for an unknown function or a builtin (no retained signature).
     fn find_user_function(&self, name: &[u8]) -> Option<&'m Func> {
         let lc = name.strip_prefix(b"\\").unwrap_or(name).to_ascii_lowercase();
-        if let Some(f) = self.module.functions.iter().find(|f| f.name.to_ascii_lowercase() == lc) {
+        if let Some(f) = self.module.functions.iter().find(|f| f.name.to_ascii_lowercase() == lc && !crate::disabled_fns::gone(&f.file, &lc)) {
             return Some(&**f);
         }
         self.linked_functions.get(&lc).map(|&(m, idx)| &*m.functions[idx])
@@ -9309,7 +9309,7 @@ impl<'m> Vm<'m> {
     /// in (needed to run an attribute thunk it owns).
     fn user_function_with_mod(&self, name: &[u8]) -> Option<(&'m Func, &'m Module)> {
         let lc = name.strip_prefix(b"\\").unwrap_or(name).to_ascii_lowercase();
-        if let Some(f) = self.module.functions.iter().find(|f| f.name.to_ascii_lowercase() == lc) {
+        if let Some(f) = self.module.functions.iter().find(|f| f.name.to_ascii_lowercase() == lc && !crate::disabled_fns::gone(&f.file, &lc)) {
             return Some((&**f, self.module));
         }
         self.linked_functions.get(&lc).map(|&(m, idx)| (&*m.functions[idx], m))
@@ -11429,7 +11429,7 @@ impl<'m> Vm<'m> {
             || self
                 .linked_functions
                 .contains_key(LcKey::new(name).as_slice())
-            || self.registry.get(LcKey::new(name).as_slice()).is_some() // (S-195 cure 71: in any case)
+            || !crate::disabled_fns::is(name) && (self.registry.get(LcKey::new(name).as_slice()).is_some() // (S-195 cure 71: in any case)
             || host_builtin_canonical(name).is_some()
             || host_builtin_ref_first(name).is_some()
             // Builtins with by-ref *output* parameters (preg_match's &$matches,
@@ -11439,7 +11439,7 @@ impl<'m> Vm<'m> {
             || host_builtin_scanf(name).is_some()
             // `array_multisort` is compiled to its own all-by-ref op, so it is
             // not in any registry/host table but is a real callable function.
-            || name.eq_ignore_ascii_case(b"array_multisort")
+            || name.eq_ignore_ascii_case(b"array_multisort"))
     }
 
     /// Install a frame for an anonymous closure: bind its captured variables into
@@ -14913,7 +14913,7 @@ host_builtins! {
     // HD2-hostcall (S-156) — prima tranche convertita: corpi SOLO-LETTURA verificati, un solo chiamante ciascuno; firme `&[Zval]`.
     slice:
     b"class_exists" => vm.ho_class_exists(args),
-    b"function_exists" => vm.ho_function_exists(args),
+    b"function_exists" => vm.ho_function_exists(args), b"__fn_off" => Ok(Zval::Bool(matches!(args.first(), Some(Zval::Str(s)) if crate::disabled_fns::is(s.as_bytes())))), // (lot 99)
     b"interface_exists" => vm.ho_interface_exists(args),
     b"trait_exists" => vm.ho_trait_exists(args),
     b"method_exists" => vm.ho_method_exists(args),

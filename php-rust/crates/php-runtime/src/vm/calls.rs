@@ -1506,7 +1506,7 @@ impl<'m> Vm<'m> {
         // by value: R-fetch any deferred place argument, like a native callee.
         // (S-195 cure 71: a builtin is found by its name in any case, like a user function.)
         let lower = LcKey::new(name);
-        let name = lower.as_slice();
+        let name = lower.as_slice(); if crate::disabled_fns::is(name) { return Err(undefined_builtin(written)); } // (lot 99)
         if let Some(r) = self.dyn_ref_builtin(name, &mut args)? { let top = self.frames.len() - 1; self.frames[top].stack.push(r); return Ok(()); } // S-195 lot 19
         if args.iter().any(|a| matches!(a, Zval::ArgPlace(_))) {
             let top = self.frames.len() - 1;

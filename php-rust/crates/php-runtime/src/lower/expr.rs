@@ -988,7 +988,7 @@ impl<'f> Lowerer<'f> {
         // A non-identifier callee (`$f(...)`, `$a['k'](...)`, an IIFE) is a
         // dynamic call dispatched on the runtime callee value (step 18, D-18.5).
         let (name, fallback) = match fc.function {
-            Expression::Identifier(id) => self.resolve_fn_call(id),
+            Expression::Identifier(id) => crate::disabled_fns::mark(self.resolve_fn_call(id), &self.file.name),
             other => {
                 let callee = Box::new(self.lower_expr(other)?);
                 let args = self.lower_positional_args(&fc.argument_list, line)?;

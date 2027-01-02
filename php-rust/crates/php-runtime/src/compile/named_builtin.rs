@@ -57,14 +57,14 @@ impl<'a> super::FnCompiler<'a> {
         let bname = fallback.unwrap_or(name);
         // (p.84) Not a builtin at all: a user function of another unit (an include, an eval, a conditional
         // declaration) or an undefined one. Resolved at the call, the names bound by the callee found there.
-        if self.ctx.registry.get(bname).is_none() && crate::vm::host_builtin_canonical(bname).is_none() && !crate::vm::has_spec(bname) {
+        if self.ctx.registry.get(bname).is_none() && (bname.starts_with(b"\\") || crate::vm::host_builtin_canonical(bname).is_none()) && !crate::vm::has_spec(bname) { // (lot 99: `\` marks a disabled name)
             match fallback {
                 Some(fb) => {
                     self.build_args_array_named(args, named)?;
                     self.emit(Op::CallNsFallbackArgs { name: name.into(), fallback: fb.into() });
                 }
                 None => {
-                    let k = self.konst(Const::Str(php_types::PhpStr::new(name)));
+                    let k = self.konst(Const::Str(php_types::PhpStr::new(name.strip_prefix(b"\\").unwrap_or(name))));
                     self.emit(Op::PushConst(k));
                     self.build_args_array_named(args, named)?;
                     self.emit(Op::CallValueArgs);

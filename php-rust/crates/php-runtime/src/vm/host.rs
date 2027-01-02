@@ -3113,7 +3113,7 @@ impl<'m> super::Vm<'m> {
             }
         }
         internal.sort();
-        internal.dedup();
+        internal.dedup(); internal.retain(|n| !crate::disabled_fns::is(n)); // (lot 99)
         user.sort();
         user.dedup();
         let mut ia = PhpArray::new();

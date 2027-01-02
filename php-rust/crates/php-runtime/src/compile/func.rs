@@ -105,7 +105,7 @@ pub(super) fn compile_body(
     let no_this = super::assign::STATIC_BODY.take(); let mut c = FnCompiler::new(ctx, n_locals, cur_class, is_main, slot_names); c.static_shift = super::assign::STATIC_SHIFT.take();
     c.returns_ref = by_ref; c.gen_ref = by_ref && is_generator; c.ref_typed = by_ref && !is_generator && ret_hint.is_some(); c.val_typed = !by_ref && !is_generator && ret_hint.is_some();
     c.closure_scope = closure_scope || (is_main && cur_class.is_none()); // (lot 40) a unit's own code: the scope is the includer's, known when it runs
-    c.closure_shift = closure_shift;
+    c.closure_shift = closure_shift; c.engine = file == b"prelude";
     // Default-parameter prologue (PAR): fill any omitted optional parameter with
     // its default before the body runs. Runs in the callee frame, so a default
     // may reference earlier parameters.

@@ -18,6 +18,7 @@ pub mod builtin;
 pub mod bytecode;
 pub mod coerce;
 pub mod compile;
+pub(crate) mod disabled_fns;
 pub mod hir;
 pub mod json;
 pub mod logging;
