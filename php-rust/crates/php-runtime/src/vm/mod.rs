@@ -8116,9 +8116,9 @@ impl<'m> Vm<'m> {
                     // object backing — are dropped, like PHP's handler never
                     // exposing them (monolog wraps __PHP_Incomplete_Class this
                     // way and expects only the public marker to survive).
+                    // (lot 75) Built on an object: its property table; (lot 99) on itself: its own.
                     let storage = deref_object(&v)
-                        .and_then(|o| { let ob = o.borrow(); ob.props.get(b"\0ArrayObject\0__o").filter(|v| matches!(v.deref_clone(), Zval::Object(_))).or_else(|| ob.props.get(b"\0ArrayObject\0__storage")).cloned() })
-                        .map(|s| match s.deref_clone() { Zval::Object(o) => php85::array_props::ap_table(&o, &mut self.diags), s => s }); // (lot 75) built on an object: its property table
+                        .map(|o| php85::array_props::ap_table(&o, &mut self.diags));
                     visiting.push(addr);
                     let mut entries: Vec<(Vec<u8>, Zval)> = Vec::new();
                     if let Some(Zval::Array(sa)) = storage {
@@ -9641,14 +9641,14 @@ impl<'m> Vm<'m> {
                 out.push((name.clone(), PropIterEntry::Slot { key }));
             }
         }
-        // Dynamic (undeclared) properties, always public, in insertion order.
-        // Mangled (private) slots are never dynamic.
+        // Dynamic (undeclared) properties, always public, in insertion order (mangled slots never are).
         for (name, _) in b.props.iter() {
             if !declared.contains(name) && !name.starts_with(b"\0") {
                 let n: Box<[u8]> = name.to_vec().into_boxed_slice();
                 out.push((n.clone(), PropIterEntry::Slot { key: n }));
             }
         }
+        if b.props.reordered() { php85::array_props::sort_entries(&b.props, &mut out); } // (lot 99)
         out
     }
 
@@ -9752,9 +9752,9 @@ impl<'m> Vm<'m> {
         for (name, val) in dynamic {
             arr.insert(Key::from_bytes(&name), val);
         }
+        if o.borrow().props.reordered() { arr = php85::array_props::sort_vars(&o.borrow().props, arr); } // (lot 99)
         Ok(arr)
     }
-
 
 
 

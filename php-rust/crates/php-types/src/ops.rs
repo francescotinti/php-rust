@@ -1123,7 +1123,9 @@ fn loose_eq_r(a: &Zval, b: &Zval) -> Result<bool, NestingTooDeep> {
                 return Ok(false);
             }
             for ((k1, v1), (k2, v2)) in lb.props.iter().zip(rb.props.iter()) {
-                if k1 != k2 || !loose_eq_r(v1, v2)? {
+                // (lot 99) The order does not count: two tables may hold the same entries in different ones.
+                let Some(v2) = (if k1 == k2 { Some(v2) } else { rb.props.get(k1) }) else { return Ok(false) };
+                if !loose_eq_r(v1, v2)? {
                     return Ok(false);
                 }
             }

@@ -21,12 +21,13 @@ impl<'m> Vm<'m> {
     pub(in crate::vm) fn spl_storage_view(o: &php_types::Object) -> Option<Zval> {
         const TAGS: [(&[u8], &[u8]); 2] = [(b"\0ArrayObject\0__", b"\0ArrayObject\0storage"), (b"\0ArrayIterator\0__", b"\0ArrayIterator\0storage")];
         let mut view = PhpArray::new();
-        let mut storage = None;
+        let (mut storage, mut itself) = (None, false);
         for (k, v) in o.props.iter() {
             let kb: &[u8] = &k[..];
             match TAGS.iter().find(|(p, _)| kb.starts_with(p)) {
                 Some((p, shown)) if &kb[p.len()..] == b"storage" => storage = Some((*shown, v.clone())),
-                Some(_) => {}
+                // (lot 99) Built on itself: no `storage` besides its own properties.
+                Some((p, _)) => itself |= &kb[p.len()..] == b"o" && matches!(v, Zval::Bool(true)),
                 None if matches!(v, Zval::Undef) => {}
                 None => {
                     // (protected props are stored unmangled: the marker is added here, as in the array cast)
@@ -37,7 +38,7 @@ impl<'m> Vm<'m> {
             }
         }
         let (shown, v) = storage?;
-        view.insert(php_types::Key::Str(php_types::PhpStr::new(shown.to_vec())), v);
+        if !itself { view.insert(php_types::Key::Str(php_types::PhpStr::new(shown.to_vec())), v); }
         Some(Zval::Array(Rc::new(view)))
     }
 

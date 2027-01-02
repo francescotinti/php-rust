@@ -61,7 +61,18 @@ impl<'m> Vm<'m> {
 
     /// (S-195 lot 75) `__spl_ht($object, $key[, $value])`: write (three arguments) or drop (two) an entry of the
     /// object's property table past the property handlers, as an ArrayObject built on that object does.
+    /// (lot 99) `__spl_ht($object, $keys)`, a list: put the table in the order of these keys.
     pub(in crate::vm) fn ho_spl_ht(&mut self, args: &[Zval]) -> Zval {
+        if let (Some(Zval::Object(o)), Some(Zval::Array(keys))) = (args.first().map(|v| v.deref_clone()), args.get(1).map(|v| v.deref_clone())) {
+            let stored = |v: &Zval| match v.deref_clone() {
+                Zval::Long(i) => i.to_string().into_bytes(),
+                Zval::Str(s) => s.as_bytes().strip_prefix(b"\0*\0").unwrap_or(s.as_bytes()).to_vec(),
+                _ => Vec::new(),
+            };
+            let keys: Vec<Vec<u8>> = keys.iter().map(|(_, v)| stored(v)).collect();
+            o.borrow_mut().props.reorder(&keys);
+            return Zval::Null;
+        }
         if let (Some(Zval::Object(o)), Some(Zval::Str(k))) = (args.first().map(|v| v.deref_clone()), args.get(1).map(|v| v.deref_clone())) {
             let key = k.as_bytes();
             let stored = key.strip_prefix(b"\0*\0").unwrap_or(key);

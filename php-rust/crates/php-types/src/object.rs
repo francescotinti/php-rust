@@ -734,19 +734,23 @@ impl ObjectInfo {
 /// `properties_info` — WP-26 measured ~800B/instance of duplicated key bytes
 /// plus 400B of fat pointers on a 25-property object under the old
 /// per-instance `Vec<(Box<[u8]>, Zval)>`.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, Clone)]
 pub struct PropsLayout {
     keys: Vec<Box<[u8]>>,
     /// FxHash of each key, parallel to `keys`. Built once per class, so
     /// lookups on large layouts compare hashes first without any
     /// per-instance state.
     hashes: Vec<u64>,
+    /// (lot 99) The layout of ONE object whose table was sorted through an ArrayObject ([`Props::reorder`]): every
+    /// declared slot with its raw position, by position; the other positions are the dynamic entries, in their order.
+    /// `None` in the layout of a class. The slots themselves never move.
+    order: Option<Box<[(u32, u32)]>>,
 }
 
 impl PropsLayout {
     pub fn new(keys: Vec<Box<[u8]>>) -> Self {
         let hashes = keys.iter().map(|k| prop_key_hash(k)).collect();
-        PropsLayout { keys, hashes }
+        PropsLayout { keys, hashes, order: None }
     }
 
     /// The slot index of storage key `name`, if it is a declared property.
@@ -1069,6 +1073,9 @@ impl Props {
             return v;
         }
         if let Some(pos) = self.dyn_entries.iter().position(|(k, _)| k.as_ref() == name) {
+            if self.layout.order.is_some() {
+                self.close_gap(pos);
+            }
             Some(self.dyn_entries.remove(pos).1)
         } else {
             None
@@ -1109,12 +1116,54 @@ impl Props {
 
     /// Iterate properties: declared first (declaration order, skipping absent
     /// slots), then dynamic in assignment order.
+    /// (lot 99) After [`Self::reorder`]: in the order it gave.
     pub fn iter(&self) -> impl Iterator<Item = (&[u8], &Zval)> {
-        self.slots
+        if self.layout.order.is_some() {
+            return PropsIter::Sorted((0..self.raw_len()).filter_map(|i| self.raw_at(i).and_then(|(k, v)| Some((k, v?)))));
+        }
+        PropsIter::Declared(
+            self.slots
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| s.as_ref().map(|v| (self.layout.keys[i].as_ref(), v)))
+                .chain(self.dyn_entries.iter().map(|(k, v)| (k.as_ref(), v))),
+        )
+    }
+
+    /// (lot 99) Put the table in the order of `keys` (storage keys); an entry they do not name goes last. The declared
+    /// slots stay where the compiled accesses find them: what changes is the order every walk of the table follows.
+    pub fn reorder(&mut self, keys: &[Vec<u8>]) {
+        let ranks: std::collections::HashMap<&[u8], usize> = keys.iter().enumerate().map(|(i, k)| (&k[..], i)).collect();
+        let rank = |k: &[u8]| ranks.get(k).copied().unwrap_or(usize::MAX);
+        self.dyn_entries.sort_by_key(|(k, _)| rank(k));
+        let mut slots: Vec<(usize, u32)> = self.layout.keys.iter().enumerate().map(|(i, k)| (rank(k), i as u32)).collect();
+        slots.sort();
+        let order: Box<[(u32, u32)]> = slots
             .iter()
             .enumerate()
-            .filter_map(|(i, s)| s.as_ref().map(|v| (self.layout.keys[i].as_ref(), v)))
-            .chain(self.dyn_entries.iter().map(|(k, v)| (k.as_ref(), v)))
+            .map(|(n, &(r, slot))| (slot, (n + self.dyn_entries.partition_point(|(k, _)| rank(k) < r)) as u32))
+            .collect();
+        if self.layout.order.is_some() || order.iter().enumerate().any(|(n, &(slot, pos))| slot as usize != n || pos as usize != n) {
+            Rc::make_mut(&mut self.layout).order = Some(order);
+        }
+    }
+
+    /// (lot 99) Whether the declared properties left their declaration order.
+    pub fn reordered(&self) -> bool {
+        self.layout.order.is_some()
+    }
+
+    /// (lot 99) The dynamic entry `gone` leaves a reordered table: the declared slots after it move up.
+    #[cold]
+    #[inline(never)]
+    fn close_gap(&mut self, gone: usize) {
+        if let Some(order) = &mut Rc::make_mut(&mut self.layout).order {
+            for (n, (_, pos)) in order.iter_mut().enumerate() {
+                if *pos as usize - n > gone {
+                    *pos -= 1;
+                }
+            }
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -1129,6 +1178,12 @@ impl Props {
     /// (lot 98) The entry at raw position `i`: a declared slot keeps its position while absent (`None`), like the
     /// `INDIRECT` entry of Zend's property table.
     pub fn raw_at(&self, i: usize) -> Option<(&[u8], Option<&Zval>)> {
+        if let Some(order) = &self.layout.order {
+            return match order.binary_search_by_key(&(i as u32), |&(_, pos)| pos) {
+                Ok(n) => Some((self.layout.keys[order[n].0 as usize].as_ref(), self.slots[order[n].0 as usize].as_ref())),
+                Err(n) => self.dyn_entries.get(i - n).map(|(k, v)| (k.as_ref(), Some(v))),
+            };
+        }
         match self.slots.get(i) {
             Some(s) => Some((self.layout.keys[i].as_ref(), s.as_ref())),
             None => self.dyn_entries.get(i - self.slots.len()).map(|(k, v)| (k.as_ref(), Some(v))),
@@ -1137,6 +1192,37 @@ impl Props {
 
     pub fn is_empty(&self) -> bool {
         self.live == 0 && self.dyn_entries.is_empty()
+    }
+}
+
+/// (lot 99) The two walks of [`Props::iter`].
+enum PropsIter<A, B> {
+    Declared(A),
+    Sorted(B),
+}
+
+impl<T, A: Iterator<Item = T>, B: Iterator<Item = T>> Iterator for PropsIter<A, B> {
+    type Item = T;
+    #[inline]
+    fn next(&mut self) -> Option<T> {
+        match self {
+            PropsIter::Declared(a) => a.next(),
+            PropsIter::Sorted(b) => b.next(),
+        }
+    }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            PropsIter::Declared(a) => a.size_hint(),
+            PropsIter::Sorted(b) => b.size_hint(),
+        }
+    }
+    #[inline]
+    fn fold<C, F: FnMut(C, T) -> C>(self, init: C, f: F) -> C {
+        match self {
+            PropsIter::Declared(a) => a.fold(init, f),
+            PropsIter::Sorted(b) => b.fold(init, f),
+        }
     }
 }
 

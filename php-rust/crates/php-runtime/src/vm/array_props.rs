@@ -32,9 +32,33 @@ pub(in crate::vm) fn ap_table(o: &Rc<RefCell<Object>>, d: &mut Diags) -> Zval {
     };
     match (storage, inner) {
         (Some(_), Some(Zval::Object(i))) => ap_table(&i, d),
+        (Some(_), Some(Zval::Bool(true))) => Zval::Array(Rc::new(spl_members::members_of(&o.borrow()))), // built on itself
         (Some(s), _) => s,
         (None, _) => apply_cast(CastKind::Array, &Zval::Object(Rc::clone(o)), d),
     }
+}
+
+/// The entries a `foreach` walks, in the order of a property table an ArrayObject sorted.
+#[cold]
+#[inline(never)]
+pub(in crate::vm) fn sort_entries(props: &Props, out: &mut [(Box<[u8]>, PropIterEntry)]) {
+    let at: Vec<&[u8]> = (0..props.raw_len()).filter_map(|i| props.raw_at(i)).map(|(k, _)| k).collect();
+    out.sort_by_key(|(name, e)| {
+        let key = match e { PropIterEntry::Slot { key } => key, _ => name };
+        at.iter().position(|k| *k == &key[..]).unwrap_or(usize::MAX)
+    });
+}
+
+/// The same for what `get_object_vars` gives.
+#[cold]
+#[inline(never)]
+pub(in crate::vm) fn sort_vars(props: &Props, vars: PhpArray) -> PhpArray {
+    let at: Vec<Key> = (0..props.raw_len()).filter_map(|i| props.raw_at(i)).map(|(k, _)| Key::from_bytes(php_types::prop_display_name(k))).collect();
+    let mut all: Vec<(Key, Zval)> = vars.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    all.sort_by_key(|(k, _)| at.iter().position(|a| a == k).unwrap_or(usize::MAX));
+    let mut out = PhpArray::new();
+    for (k, v) in all { out.insert(k, v); }
+    out
 }
 
 impl<'m> Vm<'m> {
