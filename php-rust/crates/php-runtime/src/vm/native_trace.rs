@@ -64,6 +64,19 @@ impl<'m> Vm<'m> {
         at
     }
 
+    /// Mark builtin `name` as running, whatever it is (lot 99: [`Self::native_enter`] leaves `call_user_func` out), unless it is marked.
+    pub(super) fn native_mark(&mut self, name: &[u8], args: &[Zval]) {
+        if matches!(self.native_calls.last(), Some(NativeCall { depth, name: NativeName::Host(n), .. }) if *depth == self.frames.len() && &n[..] == name) { return; }
+        self.native_calls.push(NativeCall { depth: self.frames.len(), name: NativeName::Host(Rc::from(name)), args: args.to_vec() });
+    }
+
+    /// Mark `Closure::fromCallable()` as running (lot 99; same contract as [`Self::native_enter`]).
+    pub(super) fn native_from_callable(&mut self, args: &[Zval]) -> usize {
+        let at = self.native_calls.len();
+        self.native_calls.push(NativeCall { depth: self.frames.len(), name: NativeName::Method(b"Closure", b"fromCallable"), args: args.to_vec() });
+        at
+    }
+
     /// Leave a native call. One that throws of its own is a frame of the trace: its engine error becomes the Throwable
     /// here, while the mark still stands (`unwind` would only make it once the mark is gone).
     #[inline]
@@ -228,7 +241,7 @@ impl<'m> Vm<'m> {
                 file: PhpStr::new(site.map_or(&b""[..], |s| &self.frames[s].module.file[..])),
                 line: site.map_or(0, |s| self.cur_line(s)),
                 class,
-                is_static: matches!(&m.name, NativeName::Method(_, f) if *f == b"suspend"), internal: site.is_none(),
+                is_static: matches!(&m.name, NativeName::Method(_, f) if matches!(*f, b"suspend" | b"fromCallable")), internal: site.is_none(),
                 object: match &m.name {
                     // (lot 99) the fiber this call is running
                     NativeName::Method(b"Fiber", b"start" | b"resume" | b"throw") => self.fiber_stack.iter().find(|c| c.baseline == m.depth).map(|c| c.obj.clone()),
@@ -260,7 +273,7 @@ impl<'m> Vm<'m> {
                 }
                 None => s.extend_from_slice(b"[internal function]: "),
             }
-            let ty: &[u8] = if function == b"suspend" { b"::" } else { b"->" }; // `Fiber::suspend()` is the one static native method
+            let ty: &[u8] = if matches!(function, b"suspend" | b"fromCallable") { b"::" } else { b"->" }; // the static native methods
             if let Some(c) = class {
                 s.extend_from_slice(c);
                 s.extend_from_slice(ty);

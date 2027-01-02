@@ -444,7 +444,6 @@ impl<'m> Vm<'m> {
             Zval::Str(s) => {
                 let b = s.as_bytes();
                 let lc = b.strip_prefix(b"\\").unwrap_or(b).to_ascii_lowercase();
-                if explicit { self.scope_word_note(b); } // (the `'self::m'(...)` syntax reads no scope word, as a direct call)
                 // S-195 lot 49: a class not loaded yet goes to the autoloaders first; still unknown, the `f(...)` syntax says so.
                 if !self.class_index.contains_key(&lc[..]) && !["self", "parent", "static"].iter().any(|w| lc == w.as_bytes()) {
                     self.resolve_class_autoload(b).map_err(Some)?;

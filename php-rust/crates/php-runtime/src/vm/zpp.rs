@@ -262,7 +262,7 @@ impl<'m> Vm<'m> {
             let Some(par) = spec.get(i).or_else(|| spec.last().filter(|p| p.variadic)) else { break };
             if let Some(nullable) = par.callable {
                 if arity_fits(spec, args.len()) {
-                    self.zpp_callable(name, i, par.name, nullable, &args[i])?;
+                    self.zpp_callable(name, i, par.name, nullable, &args[i], Some(&*args))?;
                 }
                 continue;
             }
@@ -330,9 +330,10 @@ impl<'m> Vm<'m> {
 
     /// Zend's `Z_PARAM_FUNC` (S-195, cure 70): a `callable` parameter is refused where the arguments are parsed, with the
     /// reason `zend_is_callable_ex` gives — not when (and if) the builtin gets to call it. Only the forms
-    /// [`Self::callable_reason`] diagnoses are refused: any other is left to the call, as before.
+    /// [`Self::callable_reason`] diagnoses are refused: any other is left to the call, as before. `mark` (lot 99): the
+    /// arguments of a builtin not entered yet, for the trace of the deprecation raised here; `None`: it is running.
     #[inline(never)]
-    pub(super) fn zpp_callable(&mut self, f: &[u8], i: usize, par: &str, nullable: bool, arg: &Zval) -> Result<(), PhpError> {
+    pub(super) fn zpp_callable(&mut self, f: &[u8], i: usize, par: &str, nullable: bool, arg: &Zval, mark: Option<&[Zval]>) -> Result<(), PhpError> {
         if matches!(arg, Zval::Closure(_) | Zval::Undef | Zval::ArgPlace(_)) {
             return Ok(());
         }
@@ -349,11 +350,10 @@ impl<'m> Vm<'m> {
             },
             _ => None,
         };
-        if let Some(c) = &class { self.scope_word_note(c); }
-        self.rel_note(&v);
         if let Some(c) = class.filter(|c| !c.is_empty() && !is_scope_word(c)) {
             if self.resolve_class_autoload(&c)?.is_none() { self.trait_shadow(&c); } // (lot 50) a trait's own name: its entry
         }
+        if Self::relative_callable(&v) { match mark { Some(args) => self.zpp_note(f, args, &v)?, None => self.callable_note(&v)? } } // (lot 99)
         // (An array is judged by its members 0 and 1, whatever `is_value_callable` makes of two others.)
         let keyed = matches!(&v, Zval::Array(a) if a.len() != 2 || (a.get(&Key::Int(0)).is_some() && a.get(&Key::Int(1)).is_some()));
         if self.is_value_callable(&v) && (keyed || !matches!(v, Zval::Array(_))) {
@@ -381,7 +381,7 @@ impl<'m> Vm<'m> {
             return Err(PhpError::ArgumentCountError(format!("{f}() expects at least {} arguments, {} given", n + 1, args.len())));
         }
         for i in args.len() - n..args.len() {
-            self.zpp_callable(name, i, "", false, &args[i])?;
+            self.zpp_callable(name, i, "", false, &args[i], Some(args))?;
         }
         Ok(())
     }
@@ -402,7 +402,7 @@ impl<'m> Vm<'m> {
         }
         for (i, a) in rest.iter().enumerate() {
             if let Some((par, nullable)) = spec.get(i + 1).and_then(|p| Some((p, p.callable?))) {
-                self.zpp_callable(name, i + 1, par.name, nullable, a)?;
+                self.zpp_callable(name, i + 1, par.name, nullable, a, None)?;
             }
         }
         Ok(())
@@ -473,21 +473,9 @@ impl<'m> Vm<'m> {
     }
 
     /// Zend's notice for a scope word that resolves, given as the class of a callable (deprecated since PHP 8.2).
-    pub(super) fn scope_word_note(&mut self, class: &[u8]) {
-        if self.scope_word_class(class).is_some() {
-            let word = String::from_utf8_lossy(class).to_ascii_lowercase();
-            self.diag_stamped(self.frames.len() - 1, Diag::Deprecated(format!("Use of \"{word}\" in callables is deprecated")));
-        }
-    }
-
-    /// [`Self::scope_word_note`] for a callable value.
-    pub(super) fn scope_word_note_of(&mut self, v: &Zval) {
-        let class: Option<Vec<u8>> = match v {
-            Zval::Str(s) => s.as_bytes().windows(2).position(|w| w == b"::").map(|at| s.as_bytes()[..at].to_vec()),
-            Zval::Array(a) if a.len() == 2 => a.iter().next().and_then(|(_, c)| match c.deref_clone() { Zval::Str(c) => Some(c.as_bytes().to_vec()), _ => None }),
-            _ => None,
-        };
-        if let Some(c) = class { self.scope_word_note(&c); }
+    pub(super) fn scope_word_msg(&self, class: &[u8]) -> Option<String> {
+        self.scope_word_class(class)?;
+        Some(format!("Use of \"{}\" in callables is deprecated", String::from_utf8_lossy(class).to_ascii_lowercase()))
     }
 
     /// The class and method of a callable whose class part is a scope word that resolves in the running frame.

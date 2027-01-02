@@ -7180,7 +7180,7 @@ impl<'m> super::Vm<'m> {
                 let strict = self.frames[top].module.strict;
                 match self.coerce_or_check_hint(ret, hint, strict) {
                     Ok(c) => ret = c,
-                    Err(given) => return Err(self.return_type_error(func, hint, &given)),
+                    Err(given) => { let e = self.return_type_error(func, hint, &given); return Err(self.thrown_for_return(e)); }
                 }
                 let line = self.cur_line(top); // S-194: a conversion Deprecated is reported at the `return`, not at a later flush
                 self.flush_diags(line)?;

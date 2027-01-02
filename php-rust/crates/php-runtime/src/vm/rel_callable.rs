@@ -79,15 +79,10 @@ impl<'m> Vm<'m> {
     }
 
     /// Zend's notice for a relative array callable that resolves.
-    pub(in crate::vm) fn rel_note(&mut self, v: &Zval) {
-        let Some((c, m)) = Self::rel_parts(v) else { return };
-        if let Some((base, _, _)) = self.rel_method(&c, &m) {
-            let msg = format!("Callables of the form [\"{}\", \"{}\"] are deprecated", String::from_utf8_lossy(&self.classes[base].name), String::from_utf8_lossy(&m));
-            match self.frames.len().checked_sub(1) {
-                Some(top) => self.diag_stamped(top, Diag::Deprecated(msg)),
-                None => self.diags.push(Diag::Deprecated(msg)),
-            }
-        }
+    pub(in crate::vm) fn rel_msg(&self, v: &Zval) -> Option<String> {
+        let (c, m) = Self::rel_parts(v)?;
+        let (base, _, _) = self.rel_method(&c, &m)?;
+        Some(format!("Callables of the form [\"{}\", \"{}\"] are deprecated", String::from_utf8_lossy(&self.classes[base].name), String::from_utf8_lossy(&m)))
     }
 
     /// [`Self::callable_reason`] for a relative array callable.

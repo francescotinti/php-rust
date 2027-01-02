@@ -23,7 +23,7 @@ impl Vm<'_> {
         let f = convert::to_zstr_cast(args.first().unwrap_or(&Zval::Null), &mut self.diags).as_bytes().to_vec();
         let i = convert::to_long_cast(args.get(1).unwrap_or(&Zval::Null), &mut self.diags).max(1) as usize - 1;
         let par = String::from_utf8_lossy(convert::to_zstr_cast(args.get(2).unwrap_or(&Zval::Null), &mut self.diags).as_bytes()).into_owned();
-        self.zpp_callable(&f, i, &par, false, args.get(3).unwrap_or(&Zval::Null))?;
+        self.zpp_callable(&f, i, &par, false, args.get(3).unwrap_or(&Zval::Null), None)?;
         Ok(Zval::Null)
     }
 }

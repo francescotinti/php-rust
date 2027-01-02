@@ -1298,7 +1298,7 @@ impl<'m> Vm<'m> {
                     "Closure::fromCallable(): Argument #1 ($callback) is not callable".to_string(),
                 )
             };
-            if explicit { if let Some(v) = args.first().map(|v| v.deref_clone()) { self.callable_class_autoload(&v)?; } } if let Some(e) = args.first().filter(|_| explicit).and_then(|v| self.from_callable_refusal(&v.deref_clone())) { return Err(e); } if method.ends_with(b"\0v") { if let Some(v) = args.first().map(|v| v.deref_clone()) { self.fcc_value_refusal(&v)?; } }
+            if explicit { if let Some(v) = args.first().map(|v| v.deref_clone()) { self.callable_class_autoload(&v)?; self.from_callable_note(&v, &args)?; } } if let Some(e) = args.first().filter(|_| explicit).and_then(|v| self.from_callable_refusal(&v.deref_clone())) { return Err(e); } if method.ends_with(b"\0v") { if let Some(v) = args.first().map(|v| v.deref_clone()) { self.fcc_value_refusal(&v)?; } }
             match args.into_iter().next().map(|v| v.deref_clone()) {
                 // An existing closure passes through unchanged.
                 Some(Zval::Closure(cl)) => Ok(Zval::Closure(cl)),
@@ -1968,6 +1968,7 @@ impl<'m> Vm<'m> {
         given: &str,
         call_line: Line,
     ) -> PhpError {
+        if let Some(e) = Self::thrown_for_arg() { return e; } // (lot 99)
         let file = String::from_utf8_lossy(&self.module.file).into_owned();
         let named = match pname {
             Some(n) => format!(" (${})", String::from_utf8_lossy(n)),

@@ -89,6 +89,8 @@ mod trait_names;
 mod trait_shadow;
 #[path = "rel_callable.rs"]
 mod rel_callable;
+#[path = "callable_note.rs"]
+mod callable_note;
 #[path = "const_ty.rs"]
 mod const_ty;
 #[path = "internal_sigs.rs"]

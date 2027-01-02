@@ -525,7 +525,7 @@ impl<'m> Vm<'m> {
     /// `__fiber_cb($callback)` (internal, first statement of the prelude's `Fiber::__construct`): Zend's Z_PARAM_FUNC.
     pub(super) fn ho_fiber_cb(&mut self, args: Vec<Zval>) -> Result<Zval, PhpError> {
         if let Some(a) = args.first() {
-            self.zpp_callable(b"Fiber::__construct", 0, "callback", false, a)?;
+            self.zpp_callable(b"Fiber::__construct", 0, "callback", false, a, None)?;
         }
         Ok(Zval::Null)
     }
@@ -768,7 +768,7 @@ impl<'m> Vm<'m> {
                 // Reached only on an already built Fiber; the argument is parsed first, as Zend does.
                 match args.first() {
                     None => return Err(PhpError::ArgumentCountError("Fiber::__construct() expects exactly 1 argument, 0 given".to_string())),
-                    Some(a) => self.zpp_callable(b"Fiber::__construct", 0, "callback", false, a)?,
+                    Some(a) => self.zpp_callable(b"Fiber::__construct", 0, "callback", false, a, None)?,
                 }
                 Err(self.fiber_error("Cannot call constructor twice"))
             }

@@ -11226,7 +11226,7 @@ impl<'m> Vm<'m> {
                 other => Err(other.value_name_for_error()),
             },
             HintKind::Callable => {
-                if self.is_value_callable(v) {
+                if self.callable_hint(v) {
                     Ok(value)
                 } else {
                     Err(v.value_name_for_error())
@@ -11261,7 +11261,7 @@ impl<'m> Vm<'m> {
                         HintKind::Object => {
                             matches!(v, Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_))
                         }
-                        HintKind::Callable => self.is_value_callable(v),
+                        HintKind::Callable => !Self::relative_callable(v) && self.is_value_callable(v), // (a relative one: below)
                         HintKind::Iterable => {
                             matches!(v, Zval::Array(_))
                                 || self.value_satisfies_class(v, b"Traversable")
@@ -11272,9 +11272,9 @@ impl<'m> Vm<'m> {
                         HintKind::Union(_) => false, // unions do not nest
                     }
                 };
-                if members.iter().any(exact) {
-                    return Ok(value);
-                }
+                if members.iter().any(exact) { return Ok(value); }
+                let relative = self.union_callable(members, v); // (lot 99)
+                if let Some(ok) = relative { return if ok { Ok(value) } else { Err(String::new()) }; }
                 if strict && matches!(value, Zval::Long(_)) && members.iter().any(|k| matches!(k, HintKind::Scalar(ScalarType::Float))) { // S-195: strict mode still widens int to float (reference contexts and property writes undo it: calls::undo_ref_widen, calls::coerce_prop_hint)
                     return self.widen_long_strict(value, hint.nullable); // out of line: this function is on every typed path
                 }

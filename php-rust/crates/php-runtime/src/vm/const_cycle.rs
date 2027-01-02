@@ -45,7 +45,7 @@ impl<'m> Vm<'m> {
                 Zval::Ref(cell) => { *cell.borrow_mut() = c; Ok(v) }
                 _ => Ok(c),
             },
-            Err(given) => Err(self.return_type_error(func, hint, &given)),
+            Err(given) => { let e = self.return_type_error(func, hint, &given); Err(self.thrown_for_return(e)) } // (lot 99)
         }
     }
 
