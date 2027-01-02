@@ -3283,7 +3283,7 @@ impl<'m> super::Vm<'m> {
                                 it: deref.clone(),
                                 stage: ObjStage::Start,
                                 pending: None,
-                                cur_val: None, h: self.iter_handle(&deref),
+                                cur_val: None, spl: self.spl_native(&deref, None), h: self.iter_handle(&deref),
                             }
                         }
                         // A plain (non-Traversable) object iterates its visible
@@ -3414,7 +3414,7 @@ impl<'m> super::Vm<'m> {
                                 let new_state = match &inner {
                                     Zval::Generator(gs) => IterState::Gen { rc: Rc::clone(gs), primed: false, h: self.iter_handle(&inner) },
                                     Zval::Object(_) if it_obj_cid.is_some_and(|c| self.is_traversable(c)) => {
-                                        IterState::Object { it: inner.clone(), stage: ObjStage::Start, pending: None, cur_val: None, h: self.iter_handle(&inner) }
+                                        IterState::Object { it: inner.clone(), stage: ObjStage::Start, pending: None, cur_val: None, spl: self.spl_native(&inner, Some(top)), h: self.iter_handle(&inner) }
                                     }
                                     _ => {
                                         let cls = String::from_utf8_lossy(&self.classes[object_class_id(&self.obj_iter_value(top)).unwrap_or(0)].name).into_owned();

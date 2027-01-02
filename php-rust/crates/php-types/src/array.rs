@@ -1083,6 +1083,42 @@ impl PhpArray {
         }
     }
 
+    /// (lot 99) How many slots the array has, holes included: the positions an ArrayIterator can stand on.
+    pub fn raw_len(&self) -> usize {
+        self.slots_len()
+    }
+
+    /// (lot 99) The first live slot at or after `from`; [`Self::raw_len`] past the end.
+    #[inline]
+    pub fn raw_next(&self, from: usize) -> usize {
+        let n = self.slots_len();
+        (from..n).find(|&i| self.live_at(i)).unwrap_or(n)
+    }
+
+    /// (lot 99) The entry in slot `i`.
+    pub fn raw_at(&self, i: usize) -> Option<(Key, &Zval)> {
+        match &self.repr {
+            Repr::Packed(slots) => slots.get(i)?.as_ref().map(|v| (Key::Int(i as i64), v)),
+            Repr::Hashed { entries, .. } => entries.get(i)?.as_ref().map(|(k, v)| (k.clone(), v)),
+        }
+    }
+
+    /// (lot 99) The slot `key` is in.
+    pub fn raw_find(&self, key: &Key) -> Option<usize> {
+        match &self.repr {
+            Repr::Packed(slots) => match key {
+                Key::Int(i) if *i >= 0 && (*i as usize) < slots.len() && slots[*i as usize].is_some() => Some(*i as usize),
+                _ => None,
+            },
+            Repr::Hashed { entries, index } => index.lookup(key, entries).map(|p| p as usize),
+        }
+    }
+
+    /// (lot 99) Whether removing one more entry closes the holes ([`Self::remove`]), which moves the entries.
+    pub fn closes_holes_next(&self) -> bool {
+        matches!(&self.repr, Repr::Hashed { entries, .. } if entries.len() >= 8 && (self.count as usize) <= entries.len() / 2)
+    }
+
     /// The effective position of the internal pointer: the first live entry at or
     /// after `cursor` (skipping tombstones), or `None` when the pointer is past the
     /// end. A read never moves `cursor`; it skips forward lazily, so deleting the

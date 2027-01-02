@@ -580,7 +580,7 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
             // (a private property is exported under its plain, unmangled name).
             // An opaque handle class (GdImage) exports none at all.
             // (lot 59) An ArrayObject / ArrayIterator exports its ELEMENTS (Zend's get_properties is the storage).
-            let spl = obj.props.get(b"\0ArrayObject\0__storage").or_else(|| obj.props.get(b"\0ArrayIterator\0__storage")).map(|v| v.deref_clone());
+            let spl = spl_elements(&obj);
             if let Some(Zval::Array(a)) = &spl {
                 for (key, val) in a.iter() {
                     spaces(out, level + 2);
@@ -630,6 +630,20 @@ pub(crate) fn export_into(out: &mut Vec<u8>, v: &Zval, level: usize, seen: &mut 
             out.extend_from_slice(b"NULL")
         }
     }
+}
+/// What an ArrayObject / ArrayIterator wraps; (lot 99) the one built on another, or on an object, shows what is behind it.
+fn spl_elements(obj: &php_types::Object) -> Option<Zval> {
+    let at = |n: &[u8]| obj.props.get(&[b"\0ArrayObject\0", n].concat()).or_else(|| obj.props.get(&[b"\0ArrayIterator\0", n].concat())).map(|v| v.deref_clone());
+    let storage = at(b"__storage")?;
+    let Some(Zval::Object(behind)) = at(b"__o") else { return Some(storage) };
+    let b = behind.borrow();
+    Some(spl_elements(&b).unwrap_or_else(|| {
+        let mut all = PhpArray::new();
+        for (k, v) in b.props.iter().filter(|(k, v)| !matches!(v, Zval::Undef) && !php_types::hides_props(b.class_name.as_bytes()) && !reflection_hidden(b.class_name.as_bytes(), k)) {
+            all.insert(Key::Str(PhpStr::new(php_types::unmangle_prop_key(k, &b.info).0.to_vec())), v.clone());
+        }
+        Zval::Array(Rc::new(all))
+    }))
 }
 /// `var_export` float: shortest round-trip, but always a valid PHP float literal
 /// — if the result has no `.`/`e`/`E` and is finite, append `.0` (`1.0`, `-0.0`).

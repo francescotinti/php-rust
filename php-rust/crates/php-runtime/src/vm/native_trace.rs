@@ -43,7 +43,7 @@ impl<'m> Vm<'m> {
     /// Zend compiles them into the call itself.
     pub(super) fn native_enter(&mut self, name: &Rc<[u8]>, args: &[Zval], slot: Option<Slot>) -> usize {
         let at = self.native_calls.len();
-        if matches!(&name[..], b"call_user_func" | b"call_user_func_array" | b"__fiber_cb" | b"__sp_ok" | b"__sp_undef" | b"__sp_bind" | b"__var_bind" | b"__var_unset" | b"__var_setref" | b"__var_peek" | b"__ret_none" | b"__ret_typed" | b"__tmp_args" | b"__class_val" | b"__const_ty" | b"__scope_class" | b"__trait_dep" | b"__link_note" | b"__ce_obj" | b"__ce_name" | b"__ce_hold" | b"__ce_operand" | b"__hook_dep" | b"__hook_arg" | b"__sweep_now") { // (__sp_ok: the hidden guard of a silent static read)
+        if matches!(&name[..], b"call_user_func" | b"call_user_func_array" | b"__fiber_cb" | b"__sp_ok" | b"__sp_undef" | b"__sp_bind" | b"__var_bind" | b"__var_unset" | b"__var_setref" | b"__var_peek" | b"__ret_none" | b"__ret_typed" | b"__tmp_args" | b"__class_val" | b"__const_ty" | b"__scope_class" | b"__trait_dep" | b"__link_note" | b"__ce_obj" | b"__ce_name" | b"__ce_hold" | b"__ce_operand" | b"__hook_dep" | b"__hook_arg" | b"__sweep_now" | b"__spl_it" | b"__spl_gone" | b"__spl_iter") { // (__sp_ok: the hidden guard of a silent static read)
             return at;
         }
         let mut shown = Vec::with_capacity(args.len() + 1);

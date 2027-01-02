@@ -855,7 +855,7 @@ pub fn vm_new<'m>(
         stringify_args: std::collections::HashMap::new(),
         reflect_method_info_cache: HashMap::default(),
         lazy_options: HashMap::default(),
-        reflect_object_bound: HashMap::default(), object_pointers: HashMap::default(),
+        reflect_object_bound: HashMap::default(), object_pointers: HashMap::default(), spl_positions: Default::default(),
         lazy_initializing: HashSet::default(),
         zips: HashMap::default(),
         zip_writers: HashMap::default(),
@@ -2883,7 +2883,7 @@ enum IterState {
     /// (step 51): the protocol methods are driven by a re-entrant state machine in
     /// `IterNext` (see [`ObjStage`]). `pending` is the cell the last protocol call
     /// wrote into; `cur_val` holds `current()` while `key()` is fetched.
-    Object { it: Zval, stage: ObjStage, pending: Option<Rc<RefCell<Zval>>>, cur_val: Option<Zval>, h: Option<php85::IterHandle> },
+    Object { it: Zval, stage: ObjStage, pending: Option<Rc<RefCell<Zval>>>, cur_val: Option<Zval>, spl: u8, h: Option<php85::IterHandle> }, // `spl`: lot 99, `Vm::spl_native`
 }
 
 /// How one step of a live plain-object `foreach` ([`IterState::ObjVals`] /
@@ -3628,7 +3628,7 @@ pub struct Vm<'m> {
     /// ReflectionObject's own id. Zend keeps this pointer internally (invisible to
     /// var_dump); the prelude cannot store it as a visible property, so it lives
     /// here. Read by `ReflectionObject::__toString` to list dynamic properties.
-    reflect_object_bound: HashMap<u32, Zval>, object_pointers: HashMap<u32, php85::object_pointer::ObjPos>, // (the second: lot 98, `next($obj)`)
+    reflect_object_bound: HashMap<u32, Zval>, object_pointers: HashMap<u32, php85::object_pointer::ObjPos>, spl_positions: php85::spl_iter::SplPositions, // (the second: lot 98, `next($obj)`)
     /// Object ids whose initializer/factory is *currently running* (PHP 8.4):
     /// re-entering `resetAsLazy*` on such an object is an error ("Can not reset an
     /// object while it is being initialized"). Populated by `realize_lazy` around
@@ -8268,17 +8268,17 @@ impl<'m> Vm<'m> {
         next: ObjStage,
     ) -> Result<(), PhpError> {
         let cell = if capture { Some(php_types::zcell(Zval::Null)) } else { None };
-        let it = {
-            let Some(IterState::Object { it, stage, pending, .. }) =
+        let (it, spl) = {
+            let Some(IterState::Object { it, stage, pending, spl, .. }) =
                 self.frames[top].iters.last_mut()
             else {
                 unreachable!("issue_iter_call without an object iterator");
             };
             *stage = next;
             *pending = cell.clone();
-            it.clone()
+            (it.clone(), *spl)
         };
-        self.frames[top].ip = ip; // re-run IterNext after the protocol call returns
+        self.frames[top].ip = ip; if spl & php85::spl_iter::STEPS != 0 { return self.spl_step(it, spl, method, args, cell); } // re-run IterNext after the protocol call returns
         let ret = match cell {
             Some(c) => RetMode::Capture(c),
             None => RetMode::Discard,
@@ -14915,7 +14915,7 @@ host_builtins! {
     b"class_exists" => vm.ho_class_exists(args),
     b"function_exists" => vm.ho_function_exists(args), b"__fn_off" => Ok(Zval::Bool(matches!(args.first(), Some(Zval::Str(s)) if crate::disabled_fns::is(s.as_bytes())))), // (lot 99)
     b"interface_exists" => vm.ho_interface_exists(args),
-    b"trait_exists" => vm.ho_trait_exists(args),
+    b"trait_exists" => vm.ho_trait_exists(args), b"__spl_it" => vm.ho_spl_it(args), b"__spl_gone" => Ok(vm.ho_spl_gone(args)), b"__spl_iter" => vm.ho_spl_iter(args), // (lot 99)
     b"method_exists" => vm.ho_method_exists(args),
     b"debug_backtrace" => vm.ho_debug_backtrace(args),
     // L-RF2 (S-158) — tranche-2: famiglia __reflect_* (corpi SOLO-LETTURA, un chiamante, arita' <=3).

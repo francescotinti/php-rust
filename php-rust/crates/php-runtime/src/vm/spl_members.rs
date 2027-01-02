@@ -4,7 +4,7 @@
 use super::*;
 
 /// A private field of a prelude SPL class (`\0Class\0__name`): the state Zend keeps outside the property table.
-fn spl_private(key: &[u8]) -> bool {
+pub(in crate::vm) fn spl_private(key: &[u8]) -> bool {
     const OWNERS: [&[u8]; 13] = [
         b"ArrayObject", b"ArrayIterator", b"SplFixedArray", b"SplDoublyLinkedList", b"SplObjectStorage", b"SplHeap", b"SplPriorityQueue",
         b"SplFileInfo", b"SplFileObject", b"DirectoryIterator", b"FilesystemIterator", b"RecursiveDirectoryIterator", b"GlobIterator",
