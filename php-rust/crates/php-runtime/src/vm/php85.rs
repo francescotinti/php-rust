@@ -25,7 +25,7 @@ mod autoload_reg;
 #[path = "preg_delim.rs"]
 pub(in crate::vm) mod preg_delim;
 #[path = "magic_get_typed.rs"]
-mod magic_get_typed; #[path = "typed_edges.rs"] mod typed_edges; #[path = "repeat_err.rs"] mod repeat_err;
+mod magic_get_typed; #[path = "array_props.rs"] pub(in crate::vm) mod array_props; #[path = "typed_edges.rs"] mod typed_edges; #[path = "repeat_err.rs"] mod repeat_err;
 #[path = "lot18_builtins.rs"]
 mod lot18_builtins;
 #[path = "const_cycle.rs"]

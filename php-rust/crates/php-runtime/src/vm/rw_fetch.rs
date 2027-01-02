@@ -226,7 +226,7 @@ impl<'m> Vm<'m> {
                     Some(_) => { stop = Some((i, here)); break }
                     None => {
                         if b.lazy.is_some()
-                            || resolve_method_runtime(&self.classes, cid, b"__get").is_some()
+                            || resolve_method_runtime(&self.classes, cid, b"__get").is_some() || self.magic_applies(o, name, self.frames[top].class, MagicKind::Get, b"__get").is_some()
                             || self.prop_hook(cid, name, false).is_some()
                             || self.prop_hook(cid, name, true).is_some()
                         {

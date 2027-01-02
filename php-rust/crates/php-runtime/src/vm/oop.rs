@@ -1104,7 +1104,8 @@ impl<'m> Vm<'m> {
         let cid = o.borrow().class_id as usize;
         // S-194: no magic method on the class means None whatever the access
         // resolves to: skip the resolve and the presence scans.
-        self.magic_lookup(cid, magic_name)?;
+        let hit = self.magic_lookup(cid, magic_name)?;
+        if hit.1 & php85::array_props::AP != 0 { self.ap_pick(o, hit.1, kind, magic_name)?; } // (lot 99)
         let access = resolve_prop_access(&self.classes, cid, name, cur_class);
         self.magic_applies_resolved(o, name, &access, kind, magic_name)
     }
@@ -1112,7 +1113,7 @@ impl<'m> Vm<'m> {
     /// resolve_method_runtime(classes, cid, magic_name) through the per-class
     /// memo of [`Self::magic_method`] for the four property accessors (S-194).
     #[inline]
-    fn magic_lookup(&self, cid: ClassId, magic_name: &[u8]) -> Option<(ClassId, usize)> {
+    pub(super) fn magic_lookup(&self, cid: ClassId, magic_name: &[u8]) -> Option<(ClassId, usize)> {
         let kind = match magic_name {
             b"__get" => 2,
             b"__set" => 3,
@@ -1140,7 +1141,9 @@ impl<'m> Vm<'m> {
     ) -> Option<(ClassId, usize, u32)> {
         // S-194: asked FIRST (memoized per class). Every check below can only
         // turn a hit into None, so the order is free.
-        let (defc, midx) = self.magic_lookup(o.borrow().class_id as usize, magic_name)?;
+        let (mut defc, mut midx) = self.magic_lookup(o.borrow().class_id as usize, magic_name)?;
+        let mut ap = false; // (lot 99) ARRAY_AS_PROPS: a slot that holds nothing is no property
+        if midx & php85::array_props::AP != 0 { (defc, midx, ap) = self.ap_pick(o, midx, kind, magic_name)?; }
         let (oid, present, accessible) = {
             let obj = o.borrow();
             // Presence is judged at the *resolved* slot: a declared-but-unset
@@ -1152,7 +1155,7 @@ impl<'m> Vm<'m> {
             // never-initialized typed slots (Undef, unmarked) stay "present"
             // and keep the before-init fatal on read instead.
             let undef_unset = |key: &[u8]| {
-                matches!(obj.props.get(key), Some(Zval::Undef)) && obj.is_typed_unset(key)
+                matches!(obj.props.get(key), Some(Zval::Undef)) && (ap || obj.is_typed_unset(key))
             };
             let (present, accessible) = match access {
                 PropAccess::Slot { key: k, .. } => (obj.props.contains(k) && !undef_unset(k), true),

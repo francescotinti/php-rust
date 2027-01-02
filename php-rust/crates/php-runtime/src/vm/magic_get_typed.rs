@@ -15,6 +15,7 @@ impl<'m> Vm<'m> {
     pub(in crate::vm) fn magic_get_checked(&mut self, at: (ClassId, usize, u32), target: Zval, cid: ClassId, name: &[u8]) -> Result<Zval, PhpError> {
         let baseline = self.frames.len();
         self.push_magic_prop(at.0, at.1, at.2, MagicKind::Get, target, name, None, None, false)?;
+        if self.classes[at.0].methods[at.1].func.name.first() != Some(&b'_') { return self.drive_to_return(baseline).map(|v| v.deref_clone()); } // (lot 99) offsetGet: an element, not the property
         self.magic_get_judged(baseline, cid, name).map(|v| v.deref_clone())
     }
 

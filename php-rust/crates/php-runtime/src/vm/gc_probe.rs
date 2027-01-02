@@ -94,7 +94,8 @@ impl<'m> Vm<'m> {
             1 => None,
             2 => Some((e.hit[kind].0 as usize, e.hit[kind].1 as usize)),
             _ => {
-                let r = resolve_method_runtime(&self.classes, cid, NAMES[kind]);
+                let mut r = resolve_method_runtime(&self.classes, cid, NAMES[kind]);
+                if kind >= 2 { r = self.ap_entry(cid, r.is_some()).or(r); } // (lot 99) marked: see vm/array_props
                 e.state[kind] = if r.is_some() { 2 } else { 1 };
                 if let Some((d, m)) = r {
                     e.hit[kind] = (d as u32, m as u32);

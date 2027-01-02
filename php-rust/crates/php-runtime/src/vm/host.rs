@@ -3260,8 +3260,8 @@ impl<'m> super::Vm<'m> {
         if let Zval::Object(o) = &v { // (an object: its dynamic properties, and the private ones of the calling scope it is an instance of)
             let scope = self.frames[self.frames.len() - 1].class.filter(|&s| s != cid && self.instance_of(cid, s) && prop_vis_decl(&self.classes, s, pname).is_some_and(|(vis, d)| vis == Visibility::Private && d == s));
             if scope.is_some_and(|s| o.borrow().props.get(&self.prop_decl_storage_key(s, pname)[..]).is_some()) || (prop_vis_decl(&self.classes, cid, pname).is_none() && o.borrow().props.get(pname).is_some()) { return Ok(Zval::Bool(true)); }
-        }
-        Ok(Zval::Bool(false))
+            return Ok(Zval::Bool(self.ap_has(&v, pname)?)); // (lot 99)
+        } Ok(Zval::Bool(false))
     }
     /// `get_called_class()` (Session B4): the late-static-binding class name (the
     /// receiver's actual class), a fatal `Error` outside class context.

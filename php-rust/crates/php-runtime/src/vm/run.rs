@@ -1204,7 +1204,7 @@ impl<'m> super::Vm<'m> {
             // magic-check un fatto di classe e non di istanza.
             if np_fillable && declared_slot && (ro_decl.is_none() || ro_mark == 1) && (key.as_ref() == &name[..] || cur == Some(ocid)) { // S-194 P3: a private (mangled key) of the scope's own class
                 if let Some(i) = slot_idx {
-                    if resolve_method_runtime(&self.classes, ocid, b"__set").is_none() {
+                    if resolve_method_runtime(&self.classes, ocid, b"__set").is_none() && (prop_type_decl(&self.classes, ocid, name).is_none() || self.magic_method(ocid, 3).is_none()) { // (lot 99)
                         debug_assert_eq!(i & !crate::bytecode::PropIc::SLOT_MASK, 0);
                         let bits = crate::bytecode::PropIc::NP
                             | if prop_type_decl(&self.classes, ocid, name).is_some() {
@@ -6818,7 +6818,7 @@ impl<'m> super::Vm<'m> {
                         let oid = o.borrow().id;
                         let gkey = (oid, MagicKind::Unset, name.clone());
                         let ins = self.magic_guard.insert(gkey.clone());
-                        let r = self.call_method_sync(v.clone(), b"__unset", vec![Zval::Str(PhpStr::new(name))]);
+                        let r = self.call_method_sync(v.clone(), self.ap_name(&v, MagicKind::Unset, b"__unset"), vec![Zval::Str(PhpStr::new(name))]);
                         if ins {
                             self.magic_guard.remove(&gkey);
                         }

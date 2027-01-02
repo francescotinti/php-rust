@@ -13,6 +13,25 @@ fn spl_private(key: &[u8]) -> bool {
     key == b"__path" || key == b"__fh" || key.strip_prefix(b"\0").is_some_and(|k| OWNERS.iter().any(|o| k.strip_prefix(*o).is_some_and(|r| r.starts_with(b"\0__"))))
 }
 
+/// The own properties of an object of these classes, keyed as Zend keys them.
+pub(in crate::vm) fn members_of(ob: &Object) -> PhpArray {
+    let mut arr = PhpArray::new();
+    for (key, val) in ob.props.iter() {
+        if matches!(val, Zval::Undef) || spl_private(key) {
+            continue;
+        }
+        let (disp, vis) = php_types::unmangle_prop_key(key, &ob.info);
+        if matches!(vis, php_types::PropVis::Protected) {
+            let mut k = b"\0*\0".to_vec();
+            k.extend_from_slice(disp);
+            arr.insert(Key::from_bytes(&k), val.deref_clone());
+        } else {
+            arr.insert(Key::from_bytes(key), val.deref_clone());
+        }
+    }
+    arr
+}
+
 impl<'m> Vm<'m> {
     /// `__spl_members($object)`: the object's own properties keyed as Zend keys them (a private as
     /// `\0Class\0name`, a protected as `\0*\0name`), without the private storage of the prelude classes.
@@ -35,20 +54,7 @@ impl<'m> Vm<'m> {
                 }
             }
         } else if let Some(Zval::Object(o)) = args.first().map(|v| v.deref_clone()) {
-            let ob = o.borrow();
-            for (key, val) in ob.props.iter() {
-                if matches!(val, Zval::Undef) || spl_private(key) {
-                    continue;
-                }
-                let (disp, vis) = php_types::unmangle_prop_key(key, &ob.info);
-                if matches!(vis, php_types::PropVis::Protected) {
-                    let mut k = b"\0*\0".to_vec();
-                    k.extend_from_slice(disp);
-                    arr.insert(Key::from_bytes(&k), val.deref_clone());
-                } else {
-                    arr.insert(Key::from_bytes(key), val.deref_clone());
-                }
-            }
+            arr = members_of(&o.borrow());
         }
         Zval::Array(Rc::new(arr))
     }

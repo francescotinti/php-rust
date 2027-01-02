@@ -7941,10 +7941,10 @@ impl<'m> Vm<'m> {
         {
             let gkey = (oid, MagicKind::Set, name.to_vec());
             let inserted = self.magic_guard.insert(gkey.clone());
-            let recv = Zval::Object(o);
+            let (recv, set) = { let v = Zval::Object(o); let n = self.ap_name(&v, MagicKind::Set, b"__set"); (v, n) };
             let r = self.call_method_sync(
                 recv,
-                b"__set",
+                set,
                 vec![Zval::Str(PhpStr::new(name.to_vec())), value],
             );
             if inserted {
@@ -8118,7 +8118,7 @@ impl<'m> Vm<'m> {
                     // way and expects only the public marker to survive).
                     let storage = deref_object(&v)
                         .and_then(|o| { let ob = o.borrow(); ob.props.get(b"\0ArrayObject\0__o").filter(|v| matches!(v.deref_clone(), Zval::Object(_))).or_else(|| ob.props.get(b"\0ArrayObject\0__storage")).cloned() })
-                        .map(|s| match s.deref_clone() { o @ Zval::Object(_) => apply_cast(CastKind::Array, &o, &mut self.diags), s => s }); // (lot 75) built on an object: its property table
+                        .map(|s| match s.deref_clone() { Zval::Object(o) => php85::array_props::ap_table(&o, &mut self.diags), s => s }); // (lot 75) built on an object: its property table
                     visiting.push(addr);
                     let mut entries: Vec<(Vec<u8>, Zval)> = Vec::new();
                     if let Some(Zval::Array(sa)) = storage {
@@ -13904,7 +13904,7 @@ impl<'m> Vm<'m> {
                     let isset_res = if has_isset {
                         let gkey = (oid, MagicKind::Isset, name.clone());
                         let ins = self.magic_guard.insert(gkey.clone());
-                        let r = self.call_method_sync(v.clone(), b"__isset", vec![name_z.clone()]);
+                        let r = self.call_method_sync(v.clone(), self.ap_name(&v, MagicKind::Isset, b"__isset"), vec![name_z.clone()]);
                         if ins {
                             self.magic_guard.remove(&gkey);
                         }
@@ -13921,7 +13921,7 @@ impl<'m> Vm<'m> {
                     ) -> Result<Zval, PhpError> {
                         let gkey = (oid, MagicKind::Get, name.to_vec());
                         let ins = vm.magic_guard.insert(gkey.clone());
-                        let r = vm.call_method_sync(v.clone(), b"__get", vec![name_z.clone()]);
+                        let r = vm.call_method_sync(v.clone(), vm.ap_name(v, MagicKind::Get, b"__get"), vec![name_z.clone()]);
                         if ins {
                             vm.magic_guard.remove(&gkey);
                         }
@@ -14233,7 +14233,7 @@ impl<'m> Vm<'m> {
         ret_bool: bool,
     ) -> Result<(), PhpError> {
         let lsb = object_class_id(&recv).unwrap_or(defc);
-        let callee = &self.classes[defc].methods[midx].func;
+        let callee = &self.classes[defc].methods[midx].func; if callee.name.first() != Some(&b'_') { return self.push_ap(&callee.name, recv, name, extra, ret_cell, ret_bool); } // (lot 99) an offset method
         self.magic_deprecated(callee, defc, None)?;
         let m = self.class_mod(defc);
         let mut frame = self.pooled_frame(callee, m);
@@ -18714,9 +18714,9 @@ fn apply_cast(kind: CastKind, a: &Zval, d: &mut Diags) -> Zval {
             Zval::Object(o) => {
                 let ob = o.borrow();
                 // S-195 p.74: ArrayObject / ArrayIterator cast to the array they wrap, not to their properties.
-                if let Some(inner @ Zval::Object(_)) = ob.props.get(b"\0ArrayObject\0__o").or_else(|| ob.props.get(b"\0ArrayIterator\0__o")).map(|v| v.deref_clone()) { drop(ob); return apply_cast(kind, &inner, d); } // (lot 75) built on an object
-                if let Some(Zval::Array(s)) = ob.props.get(b"\0ArrayObject\0__storage").or_else(|| ob.props.get(b"\0ArrayIterator\0__storage")).map(|v| v.deref_clone()) {
-                    return Zval::Array(s);
+                // (lot 99) Under STD_PROP_LIST to their properties after all.
+                if ob.props.get(b"\0ArrayObject\0__storage").or_else(|| ob.props.get(b"\0ArrayIterator\0__storage")).is_some() {
+                    drop(ob); return php85::array_props::ap_cast(&o, d);
                 }
                 // (lot 94) SplFixedArray: its elements, then its properties.
                 let mut arr = match ob.props.get(b"\0SplFixedArray\0__storage") { Some(Zval::Array(s)) => (**s).clone(), _ => PhpArray::new() };

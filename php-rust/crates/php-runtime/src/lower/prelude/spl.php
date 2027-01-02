@@ -1222,10 +1222,11 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         $m = __unser_at($data, $p);
         if ($m === null) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
         if (!is_array($m[0])) { throw new UnexpectedValueException('Error at offset ' . ($m[1]) . " of $n bytes"); }
-        $this->__flags = $flags & 65535;
         if (is_object($st)) { __spl_array_backing($st, 'ArrayIterator'); __deprecated_from_caller('ArrayIterator::unserialize(): Using an object as a backing array for ArrayIterator is deprecated, as it allows violating class constraints and invariants'); $this->__o = $st; $this->__storage = []; $this->__w = true; }
         else { $this->__o = null; $this->__storage = $st; $this->__w = false; }
+        $this->__flags = 0; // (lot 99) the members are properties even under ARRAY_AS_PROPS, the flag held before or the new one
         foreach (__spl_members($this, $m[0]) as $__k => $__v) { $this->$__k = $__v; }
+        $this->__flags = $flags & 65535;
     }
     public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
     public function __serialize() { return [$this->__flags & 65535, $this->__o ?? $this->__storage, __spl_members($this), null]; }
@@ -1233,11 +1234,12 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         $__m = $data[2] ?? null; $__ic = $data[3] ?? null;
         if (!array_key_exists(0, $data) || !array_key_exists(1, $data) || !is_int($data[0]) || !is_array($__m) || ($__ic !== null && !is_string($__ic))) { throw new UnexpectedValueException('Incomplete or ill-typed serialization data'); }
         if (!is_array($data[1]) && !is_object($data[1])) { throw new InvalidArgumentException('Passed variable is not an array or object'); }
-        $this->__flags = $data[0] & 65535;
         if (is_object($data[1])) { __spl_array_backing($data[1], 'ArrayIterator'); __deprecated_from_caller('ArrayIterator::__unserialize(): Using an object as a backing array for ArrayIterator is deprecated, as it allows violating class constraints and invariants'); $this->__o = $data[1]; $this->__storage = []; $this->__w = true; }
         else { $this->__o = null; $this->__storage = $data[1]; $this->__w = false; }
         $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); $this->__pos = 0;
+        $this->__flags = 0;
         foreach (__spl_members($this, $__m) as $__k => $__v) { $this->$__k = $__v; }
+        $this->__flags = $data[0] & 65535;
     }
     public function rewind() { $this->__keys = array_keys($this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage); $this->__pos = 0; }
     public function current() { if (!isset($this->__keys[$this->__pos])) { return null; } if ($this->__o !== null) { return __spl_ht_of($this->__o)[$this->__keys[$this->__pos]] ?? null; } return $this->__storage[$this->__keys[$this->__pos]]; } // (lot 91) past the end: NULL, silently
@@ -1262,6 +1264,24 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable {
         if ($i === false || array_key_exists($k, $this->__o !== null ? __spl_ht_of($this->__o, true) : $this->__storage)) { return; }
         array_splice($this->__keys, $i, 1);
         if ($i < $this->__pos) { $this->__pos--; }
+    }
+    // (lot 99) ARRAY_AS_PROPS (vm/array_props): isset(), property_exists() and the write fetch of a name that is no property.
+    private function __apIsset($n) { return $this->__o !== null ? isset(__spl_ht_of($this->__o)[$n]) : isset($this->__storage[$n]); }
+    private function __apHas($n) { return array_key_exists($n, $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage); }
+    private function &__apRef($n) {
+        if ($this->__w) { $this->__aiW(); }
+        $o = $this->__o;
+        if ($o === null) { if (!array_key_exists($n, $this->__storage)) { $this->__storage[$n] = null; } return $this->__storage[$n]; }
+        while ($o instanceof ArrayObject || $o instanceof ArrayIterator) {
+            $b = $o->__splBack();
+            if (is_array($b)) { return $o->__offsetRef($n); }
+            if ($b === $o) { $v = __spl_ht_of($o)[$n] ?? null; return $v; }
+            $o = $b;
+        }
+        $there = array_key_exists($n, __spl_ht_of($o));
+        if (!$there && property_exists($o, $n)) { $v = null; return $v; }
+        if (!$there) { __spl_ht($o, $n, null); }
+        return $o->$n;
     }
     public function __splBack() { return $this->__o ?? $this->__storage; }
     private function __aiSort($fn, $a) {
@@ -1361,10 +1381,11 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         $m = __unser_at($data, $p);
         if ($m === null) { throw new UnexpectedValueException('Error at offset ' . ($p) . " of $n bytes"); }
         if (!is_array($m[0])) { throw new UnexpectedValueException('Error at offset ' . ($m[1]) . " of $n bytes"); }
-        $this->__flags = $flags & 65535;
         if (is_object($st)) { __spl_array_backing($st, 'ArrayObject'); __deprecated_from_caller('ArrayObject::unserialize(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); $this->__o = $st; $this->__storage = []; $this->__w = true; }
         else { $this->__o = null; $this->__storage = $st; $this->__w = false; }
+        $this->__flags = 0; // (lot 99) the members are properties even under ARRAY_AS_PROPS, the flag held before or the new one
         foreach (__spl_members($this, $m[0]) as $__k => $__v) { $this->$__k = $__v; }
+        $this->__flags = $flags & 65535;
     }
     public function serialize() { return 'x:i:' . ($this->__flags & 65535) . ';' . serialize($this->__o ?? $this->__storage) . ';m:' . serialize(__spl_members($this)); }
     public function __serialize() { return [$this->__flags & 65535, $this->__o ?? $this->__storage, __spl_members($this), $this->__ic === 'ArrayIterator' ? null : $this->__ic]; }
@@ -1372,10 +1393,11 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
         $__m = $data[2] ?? null; $__ic = $data[3] ?? null;
         if (!array_key_exists(0, $data) || !array_key_exists(1, $data) || !is_int($data[0]) || !is_array($__m) || ($__ic !== null && !is_string($__ic))) { throw new UnexpectedValueException('Incomplete or ill-typed serialization data'); }
         if (!is_array($data[1]) && !is_object($data[1])) { throw new InvalidArgumentException('Passed variable is not an array or object'); }
-        $this->__flags = $data[0] & 65535;
         if (is_object($data[1])) { __spl_array_backing($data[1], 'ArrayObject'); __deprecated_from_caller('ArrayObject::__unserialize(): Using an object as a backing array for ArrayObject is deprecated, as it allows violating class constraints and invariants'); $this->__o = $data[1]; $this->__storage = []; $this->__w = true; }
         else { $this->__o = null; $this->__storage = $data[1]; $this->__w = false; }
+        $this->__flags = 0;
         foreach (__spl_members($this, $__m) as $__k => $__v) { $this->$__k = $__v; }
+        $this->__flags = $data[0] & 65535;
         if ($__ic !== null && !class_exists($__ic)) { throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$__ic'; no such class exists"); }
         if ($__ic !== null && !is_a($__ic, 'Iterator', true)) { throw new UnexpectedValueException("Cannot deserialize ArrayObject with iterator class '$__ic'; this class does not implement the Iterator interface"); }
         if ($__ic !== null) { $this->__ic = (new ReflectionClass($__ic))->getName(); }
@@ -1410,6 +1432,24 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Countable {
     public function &__offsetRef($key) { if (!is_int($key) && !is_string($key) && $key !== null) { $d = null; $key = __spl_key($key, 'ArrayObject', 0, $d); } if ($this->__w) { $this->__aoW(); $v = $key === null ? null : (__spl_ht_of($this->__o)[$key] ?? null); return $v; } if ($key === null) { $this->__storage[] = null; return $this->__storage[array_key_last($this->__storage)]; } if (!array_key_exists($key, $this->__storage)) { $this->__storage[$key] = null; } return $this->__storage[$key]; }
     // A sort in progress forbids every change; an object behind this one takes the write in its property table.
     private function __aoW() { if ($this->__lock) { throw new Error('Modification of ArrayObject during sorting is prohibited'); } }
+    // (lot 99) ARRAY_AS_PROPS (vm/array_props): isset(), property_exists() and the write fetch of a name that is no property.
+    private function __apIsset($n) { return $this->__o !== null ? isset(__spl_ht_of($this->__o)[$n]) : isset($this->__storage[$n]); }
+    private function __apHas($n) { return array_key_exists($n, $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage); }
+    private function &__apRef($n) {
+        if ($this->__w) { $this->__aoW(); }
+        $o = $this->__o;
+        if ($o === null) { if (!array_key_exists($n, $this->__storage)) { $this->__storage[$n] = null; } return $this->__storage[$n]; }
+        while ($o instanceof ArrayObject || $o instanceof ArrayIterator) {
+            $b = $o->__splBack();
+            if (is_array($b)) { return $o->__offsetRef($n); }
+            if ($b === $o) { $v = __spl_ht_of($o)[$n] ?? null; return $v; }
+            $o = $b;
+        }
+        $there = array_key_exists($n, __spl_ht_of($o));
+        if (!$there && property_exists($o, $n)) { $v = null; return $v; }
+        if (!$there) { __spl_ht($o, $n, null); }
+        return $o->$n;
+    }
     public function __splBack() { return $this->__o ?? $this->__storage; }
     private function __aoSort($fn, $a) {
         $s = $this->__o !== null ? __spl_ht_of($this->__o) : $this->__storage;

@@ -28,14 +28,16 @@ impl<'m> Vm<'m> {
         let Some(o) = deref_object(&self.proxy_redirect(obj.clone())) else { return Ok(None) };
         let cur = self.frames[top].class;
         let Some((defc, midx, oid)) = self.magic_applies(&o, name, cur, MagicKind::Get, b"__get") else { return Ok(None) };
-        let (cid, by_ref) = (o.borrow().class_id as usize, self.classes[defc].methods[midx].func.by_ref);
+        let cid = o.borrow().class_id as usize;
+        let (defc, midx, ap) = self.ap_write(cid, defc, midx); // (lot 99)
+        let by_ref = self.classes[defc].methods[midx].func.by_ref;
         let recv = Zval::Object(Rc::clone(&o));
         let baseline = self.frames.len();
         self.push_magic_prop(defc, midx, oid, MagicKind::Get, recv, name, None, None, false)?;
         self.frames.last_mut().expect("__get frame just pushed").flags.set(FrameFlags::RET_DEREF, false);
-        let got = if self.magic_get_typed(cid, name, cur) { self.magic_get_judged(baseline, cid, name)? } else { self.drive_to_return(baseline)? };
+        let got = if !ap && self.magic_get_typed(cid, name, cur) { self.magic_get_judged(baseline, cid, name)? } else { self.drive_to_return(baseline)? };
         let got = if by_ref { got } else { got.deref_clone() };
-        if !matches!(got, Zval::Ref(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
+        if !ap && !matches!(got, Zval::Ref(_) | Zval::Object(_) | Zval::Closure(_) | Zval::Generator(_)) {
             self.diags.push(Diag::Notice(format!(
                 "Indirect modification of overloaded property {}::${} has no effect",
                 String::from_utf8_lossy(&self.classes[cid].name),
